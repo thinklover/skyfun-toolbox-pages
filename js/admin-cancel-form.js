@@ -715,6 +715,9 @@
         const byType = dashCountMap(rows, (r) => r.objectType);
         const byReason = dashCountMap(rows, dashReasonOf);
         const byTaker = dashCountMap(rows, (r) => String(r.takerCompany || '').trim());
+        const byAgent = dashCountMap(rows, (r) => r.agentName);
+        const agentNoName = rows.filter((r) => !String(r.agentName || '').trim()).length;
+        const topAgent = byAgent.find(([name]) => name !== '（未填）');
         const topDept = byDept[0];
         const topTaker = byTaker[0];
         chips.innerHTML =
@@ -724,7 +727,8 @@
             '<span class="apt-chip"><strong>' + rejected + '</strong>不同意</span>' +
             '<span class="apt-chip"><strong>' + rate + '</strong>同意率</span>' +
             (topDept ? '<span class="apt-chip apt-chip--warn"><strong>' + esc(topDept[0]) + '</strong>申請最多處所（' + topDept[1] + '）</span>' : '') +
-            (topTaker ? '<span class="apt-chip"><strong>' + esc(topTaker[0]) + '</strong>最常承接（' + topTaker[1] + '）</span>' : '');
+            (topTaker ? '<span class="apt-chip"><strong>' + esc(topTaker[0]) + '</strong>最常承接（' + topTaker[1] + '）</span>' : '') +
+            (topAgent ? '<span class="apt-chip apt-chip--warn"><strong>' + esc(topAgent[0]) + '</strong>申請最多業務（' + topAgent[1] + '）</span>' : '');
         insight.innerHTML = '';
         ranks.innerHTML =
             '<section class="apt-block apt-block--charts">' +
@@ -743,8 +747,9 @@
             dashPolicyList(byTaker, '尚無承接業者') +
             '</div></div>' +
             '<details class="apt-lvr-rank-fold">' +
-            '<summary>排行明細<small>物件區域／物件型態／申請處所表</small></summary>' +
+            '<summary>排行明細<small>業務／物件區域／物件型態／申請處所表</small></summary>' +
             '<div class="apt-lvr-ana-grid">' +
+            dashRankTable('業務', '星鴻業務姓名' + (agentNoName ? '；未填 ' + agentNoName + ' 件' : ''), byAgent, total) +
             dashRankTable('物件區域', '縣市分布', byRegion, total) +
             dashRankTable('物件型態', '代管／包租', byType, total) +
             dashRankTable('申請處所', '送件處所明細', byDept, total) +

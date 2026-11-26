@@ -1,17 +1,470 @@
 /**
- * 591 自動上架（工具箱）— 表單對齊 591上架RPA/public
+ * 591 自動上架（工具箱）— 本機擴充填表為主；雲端遠端瀏覽器為備援
  */
 (function () {
   const API = (window.SKYFUN_591_API || 'https://skyfun-591-listing.dahwork123.workers.dev').replace(/\/$/, '');
+  // 591 照片→標題：獨立 Worker（sf591-photo-title），金鑰只在伺服器端
+  const TITLE_API = (window.SKYFUN_591_TITLE_BASE || 'https://sf591-photo-title.dahwork123.workers.dev').replace(/\/$/, '');
+  // 內文模板：所有縣市（含高雄）一律用桃園模板，再把地區性內容換成當地（經紀人、地址、戶籍地、所得／財產標準）
+  const TEMPLATE_REGIONS = ['桃園市'];
+  const FALLBACK_TEMPLATE_REGION = '桃園市';
+  // 後端地區經紀人查詢只取樣前 80 筆合約，下列縣市會誤帶高雄經紀人。
+  // 資料來源：星鴻系統（skyfunsystem.com）已生效合約 /Contrat/GetContract 的 company 欄位，2026-11-17 唯讀查詢。
+  const BROKER_OVERRIDES = {
+    基隆市: { name: '賴永村', certNo: '(109)新北經字第003687號', phone: '02-7755-2669', address: '基隆市中正區義二路196號', matchNo: '星鴻基隆G2M10500052' },
+    新竹市: { name: '黃兆駿', certNo: '(114)桃市經字第002128號', phone: '03-275-7773', address: '新竹市北區四維路130號9樓之8', matchNo: '星鴻竹市H2M30500017' },
+    宜蘭縣: { name: '江柏樵', certNo: '(114)宜字第00420號', phone: '02-7755-2669', address: '宜蘭縣頭城鎮沙成路38號', matchNo: '星鴻宜蘭Q2M30500123' },
+  };
+  // 星鴻系統已生效合約中完全沒有物件的縣市（查無當地經紀人，維持黃色提醒）
+  const NO_BROKER_REGIONS = ['苗栗縣', '雲林縣', '屏東縣', '花蓮縣', '台東縣', '澎湖縣', '金門縣', '連江縣'];
+  // 社宅所得／財產標準：與工具箱「承租資格試算」js/tenant-eligibility-calc.js 的 BY_CITY.she 相同
+  const SHE_STD = {
+    台北市: [71327, 943, 760], 新北市: [59150, 675, 479], 桃園市: [58688, 663, 479], 台中市: [56270, 560, 479],
+    台南市: [54303, 560, 479], 高雄市: [56140, 575, 479], 新竹縣: [56270, 560, 479], 新竹市: [56270, 560, 479],
+    彰化縣: [54303, 560, 333], 南投縣: [54303, 560, 333], 嘉義縣: [54303, 560, 333], 嘉義市: [54303, 560, 333],
+    宜蘭縣: [54303, 560, 333], 基隆市: [59150, 675, 479], 金門縣: [50194, 443, 333], 連江縣: [50194, 443, 333],
+  };
+  const SHE_STD_OTHER = [54303, 560, 333]; // 其餘縣市
+  // 「家庭成員於…無自有住宅」生活圈：依《社會住宅包租代管第三期至第五期計畫執行要點》附表一
+  // （工具箱 docs/training/1140902…執行要點.pdf；與新人考題 g064「臺北市物件須臺北市、新北市、基隆市及桃園市」一致）
+  // 寫法照原桃園模板：本縣市放第一個，新竹縣市合寫「新竹縣(市)」
+  const NO_HOME_CIRCLE = {
+    桃園市: '桃園市、新北市、台北市、新竹縣(市)、基隆市',
+    新北市: '新北市、台北市、桃園市、新竹縣(市)、基隆市',
+    台北市: '台北市、新北市、基隆市、桃園市',
+    基隆市: '基隆市、台北市、新北市、桃園市',
+    宜蘭縣: '宜蘭縣、台北市、新北市、基隆市',
+    新竹市: '新竹縣(市)',
+    新竹縣: '新竹縣(市)',
+    台中市: '台中市、彰化縣、南投縣',
+    彰化縣: '彰化縣、台中市、南投縣',
+    南投縣: '南投縣、台中市、彰化縣',
+    雲林縣: '雲林縣、彰化縣、南投縣、嘉義市、嘉義縣',
+  }; // 其他縣市（含台南、高雄）：該縣市行政區域內
+  const NEARBY_API = TITLE_API; // 同一個獨立 Worker 的 /nearby
   const CRED_KEY = 'sf591-local-cred-v1';
+  const EXT_PAGE_SOURCE = 'sf591-toolbox';
+  const EXT_SOURCE = 'sf591-ext';
   const form = document.getElementById('sf591-listing-form');
   if (!form) return;
+
+
+  function ensureAmenityDefaults() {
+    const box = document.getElementById('sf591-amenity-checks');
+    if (!box) return;
+    const inputs = [...box.querySelectorAll('input[type="checkbox"]')];
+    if (inputs.length && !inputs.some((n) => n.checked)) {
+      inputs.forEach((n) => {
+        n.checked = true;
+      });
+    }
+  }
+  ensureAmenityDefaults();
+
 
   const el = (id) => document.getElementById(id);
   const status = (msg) => {
     const s = el('sf591-status');
     if (s) s.textContent = msg;
   };
+
+  let extInstalled = false;
+  let extVersion = '';
+  const EXT_MIN_VERSION = '1.2.4'; // 1.2.4：號／樓依後綴定位並讀回驗證，面板以實際值打勾
+  function verLt(a, b) {
+    const pa = String(a || '0').split('.').map(Number), pb = String(b).split('.').map(Number);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+      const x = pa[i] || 0, y = pb[i] || 0;
+      if (x !== y) return x < y;
+    }
+    return false;
+  }
+  const extOutdated = () => extInstalled && verLt(extVersion, EXT_MIN_VERSION);
+  function friendlyAiError(e) {
+    const m = String(e?.message || e || '');
+    if (/location is not supported|地區限制/i.test(m)) return 'AI 服務暫時連不上（機房地區限制），請稍等 1 分鐘再按一次';
+    if (/Failed to fetch|NetworkError|load failed/i.test(m)) return '網路連不上 AI 服務，請檢查網路後再按一次';
+    if (/\b(503|429)\b|overloaded|UNAVAILABLE|太頻繁/i.test(m)) return 'AI 服務忙碌中，請稍等一下再按一次';
+    return m;
+  }
+  /** Chrome 線上應用程式商店（不公開）網址；上架通過後填入，例：https://chromewebstore.google.com/detail/xxxx。空白＝只顯示 zip 手動安裝 */
+  const SF591_EXT_STORE_URL = String(window.SKYFUN_591_EXT_STORE_URL || '').trim();
+  let pingTimer = null;
+
+  const STATUS_LABEL = {
+    started: '開始上架',
+    awaiting_confirm: '待確認刊登',
+    published: '已刊登',
+    failed: '失敗',
+    abandoned: '未完成',
+    needs_review: '待複核',
+  };
+
+  let logId = null;
+  let myItems = [];
+
+  function authToken() {
+    try {
+      return window.skyfunAuth?.getToken?.() || '';
+    } catch {
+      return '';
+    }
+  }
+
+  async function logRpc(name, args) {
+    try {
+      const auth = window.skyfunAuth;
+      if (!auth?.rpc || !authToken()) return null;
+      const res = await auth.rpc(name, args);
+      if (!res?.ok) return null;
+      return res;
+    } catch (e) {
+      console.warn('[sf591-log]', name, e?.message || e);
+      return null;
+    }
+  }
+
+  function buildAddressLine(listing) {
+    const a = listing?.address || {};
+    const parts = [
+      a.region || '',
+      a.section || '',
+      a.street || '',
+      a.lane ? a.lane + '巷' : '',
+      a.alley ? a.alley + '弄' : '',
+      a.number ? a.number + '號' : '',
+      a.floor ? a.floor + '樓' : '',
+    ];
+    const built = parts.join('').replace(/\s+/g, '');
+    return built || String(a.full || '').trim();
+  }
+
+  function normalizeAddrKey(text) {
+    return String(text || '')
+      .replace(/\s+/g, '')
+      .replace(/臺/g, '台')
+      .replace(/－/g, '-')
+      .trim();
+  }
+
+  function extract591ListingId(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    if (/^\d{5,10}$/.test(s)) return s;
+    const fromPath =
+      s.match(/rent\.591\.com\.tw\/(?:home\/)?(\d{5,10})\b/i) ||
+      s.match(/591\.com\.tw\/(?:v2\/)?rent\/(?:detail\/)?(\d{5,10})\b/i) ||
+      s.match(/[?&](?:house|post|id)=(\d{5,10})\b/i) ||
+      s.match(/\/(\d{5,10})(?:[/?#]|$)/);
+    if (fromPath) return fromPath[1];
+    const any = s.match(/\b(\d{6,10})\b/);
+    return any ? any[1] : '';
+  }
+
+  function currentAddrKey() {
+    const listing = formToListing();
+    return normalizeAddrKey(buildAddressLine(listing) || listing.address?.full || '');
+  }
+
+  function findDuplicateAddress(addrKey) {
+    if (!addrKey) return null;
+    return (
+      myItems.find((it) => {
+        if (!['started', 'awaiting_confirm', 'published', 'needs_review'].includes(it.status)) return false;
+        return normalizeAddrKey(it.address) === addrKey;
+      }) || null
+    );
+  }
+
+  function warnDuplicateAddress() {
+    const warn = el('sf591-addr-dup-warn');
+    const dup = findDuplicateAddress(currentAddrKey());
+    if (!warn) return !!dup;
+    if (dup) {
+      warn.textContent =
+        '⚠ 你曾上架過相同地址（' +
+        (STATUS_LABEL[dup.status] || dup.status) +
+        (dup.listingId ? '／物件 ' + dup.listingId : '') +
+        '），請確認是否重複刊登。';
+      warn.classList.remove('hidden');
+    } else {
+      warn.textContent = '';
+      warn.classList.add('hidden');
+    }
+    return !!dup;
+  }
+
+  function fmtLogTime(iso) {
+    if (!iso) return '—';
+    try {
+      return new Date(iso).toLocaleString('zh-TW', { hour12: false });
+    } catch {
+      return iso;
+    }
+  }
+
+  function escHtml(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function renderMyLogs() {
+    const box = el('sf591-my-logs');
+    const count = el('sf591-my-logs-count');
+    if (!box) return;
+    if (count) count.textContent = myItems.length ? '共 ' + myItems.length + ' 筆' : '';
+    if (!myItems.length) {
+      box.innerHTML = '<p class="text-sm text-slate-500">尚無上架紀錄（開始上架後會自動留下摘要）。</p>';
+      return;
+    }
+    box.innerHTML =
+      '<ul class="divide-y divide-slate-100">' +
+      myItems
+        .map((it) => {
+          const link = it.listingUrl
+            ? '<a class="text-violet-700 underline break-all" href="' +
+              escHtml(it.listingUrl) +
+              '" target="_blank" rel="noopener">' +
+              escHtml(it.listingId || it.listingUrl) +
+              '</a>'
+            : escHtml(it.listingId || '—');
+          return (
+            '<li class="py-2.5 text-sm space-y-0.5">' +
+            '<div class="flex flex-wrap items-center gap-2">' +
+            '<span class="font-bold text-slate-800">' +
+            escHtml(STATUS_LABEL[it.status] || it.status) +
+            '</span>' +
+            '<span class="text-xs text-slate-500">' +
+            escHtml(fmtLogTime(it.startedAt || it.createdAt)) +
+            '</span>' +
+            (it.rent != null ? '<span class="text-xs text-slate-500">租金 ' + escHtml(String(it.rent)) + '</span>' : '') +
+            '</div>' +
+            '<div class="text-slate-700">' +
+            escHtml(it.address || '（未填地址）') +
+            '</div>' +
+            '<div class="text-xs text-slate-500">591：' +
+            link +
+            (it.errorMsg ? '　<span class="text-rose-600">' + escHtml(it.errorMsg) + '</span>' : '') +
+            '</div>' +
+            '</li>'
+          );
+        })
+        .join('') +
+      '</ul>';
+  }
+
+  async function loadMyLogs() {
+    const res = await logRpc('sf591_listing_my', { p_token: authToken(), p_limit: 30 });
+    if (!res) return;
+    myItems = res.items || [];
+    renderMyLogs();
+    warnDuplicateAddress();
+  }
+
+  async function logStart(listing) {
+    const res = await logRpc('sf591_listing_start', {
+      p_token: authToken(),
+      p_data: {
+        posterName: listing.posterName || '',
+        address: buildAddressLine(listing),
+        region: listing.address?.region || '',
+        rent: listing.rent?.rent ?? null,
+        title: listing.title || '',
+        kind: listing.kind || '',
+        sessionId: lastSessionId || '',
+      },
+    });
+    if (res?.id) logId = res.id;
+    if (res?.duplicateAddress) warnDuplicateAddress();
+    void loadMyLogs();
+    return res;
+  }
+
+  async function logUpdate(data) {
+    if (!logId) return null;
+    const res = await logRpc('sf591_listing_update', {
+      p_token: authToken(),
+      p_id: logId,
+      p_data: data || {},
+    });
+    void loadMyLogs();
+    return res;
+  }
+
+  async function applyPublishedResult(result) {
+    const rawId = result?.listingId || '';
+    const rawUrl = result?.listingUrl || '';
+    const listingId = extract591ListingId(rawId) || extract591ListingId(rawUrl);
+    const listingUrl = /^https?:\/\//i.test(String(rawUrl))
+      ? String(rawUrl).trim()
+      : listingId
+        ? 'https://rent.591.com.tw/' + listingId
+        : '';
+    if (result?.logId != null && result.logId !== '') logId = result.logId;
+    if (!logId) {
+      status(
+        listingId
+          ? '擴充回報物件 ' + listingId + '，但找不到對應上架紀錄（請用手動貼網址或重新整理後再試）'
+          : '擴充回報刊登成功，但缺少紀錄編號'
+      );
+      return;
+    }
+    await logUpdate({
+      status: 'published',
+      listingId: listingId || '',
+      listingUrl: listingUrl || '',
+    });
+    status(listingId ? '已自動記錄 591 物件編號：' + listingId : '已標記刊登，請確認網址是否正確');
+  }
+
+  async function promptListingResult() {
+    if (!logId) {
+      status('尚無進行中的上架紀錄。請先按「在我的瀏覽器開 591 上架」，或先完成一次上架流程。');
+      return;
+    }
+    const raw = window.prompt(
+      '請貼上 591 刊登網址或物件編號（可留空，之後可在「我的上架紀錄」對照）：',
+      ''
+    );
+    if (raw == null) return;
+    const trimmed = String(raw).trim();
+    if (!trimmed) return;
+    const listingId = extract591ListingId(trimmed);
+    const listingUrl = /^https?:\/\//i.test(trimmed)
+      ? trimmed
+      : listingId
+        ? 'https://rent.591.com.tw/' + listingId
+        : '';
+    const payload = {
+      listingId: listingId || '',
+      listingUrl: listingUrl || (listingId ? '' : trimmed.slice(0, 500)),
+    };
+    if (listingId || listingUrl) payload.status = 'published';
+    await logUpdate(payload);
+    status(
+      listingId
+        ? '已記錄 591 物件編號：' + listingId
+        : '已記錄網址（未能自動抽出編號，請確認格式）'
+    );
+  }
+
+  /** 送給擴充的 listing：不含 591 帳密、身分證、證照號 */
+  function listingForExtension(listing) {
+    let clone;
+    try {
+      clone = JSON.parse(JSON.stringify(listing || {}));
+    } catch {
+      clone = { ...(listing || {}) };
+    }
+    delete clone.salesLicense;
+    delete clone.username;
+    delete clone.password;
+    delete clone.idCard;
+    delete clone.nationalId;
+    delete clone.identityId;
+    delete clone.cred;
+    if (clone.broker && typeof clone.broker === 'object') {
+      delete clone.broker.certNo;
+      delete clone.broker.license;
+      delete clone.broker.idCard;
+    }
+    return clone;
+  }
+
+  function postToExt(payload) {
+    window.postMessage({ source: EXT_PAGE_SOURCE, ...payload }, '*');
+  }
+
+  function updateExtUi() {
+    const banner = el('sf591-ext-banner');
+    const ok = el('sf591-ext-ok');
+    const ver = el('sf591-ext-ver');
+    const outdated = extOutdated();
+    if (banner) banner.classList.toggle('hidden', extInstalled && !outdated);
+    if (ok) ok.classList.toggle('hidden', !extInstalled || outdated);
+    const head = el('sf591-ext-head');
+    if (head) {
+      head.textContent = outdated
+        ? `請更新擴充功能：你裝的是舊版 v${extVersion}（填不到 591 新表單），請更新到 v${EXT_MIN_VERSION} 以上`
+        : '第一次使用：先裝「591 小幫手」';
+    }
+    const upd = el('sf591-ext-update-tip');
+    if (upd) upd.classList.toggle('hidden', !outdated);
+    if (ver) ver.textContent = extVersion ? '（v' + extVersion + '）' : '';
+    const store = el('sf591-ext-store');
+    const zip = el('sf591-ext-zip');
+    if (SF591_EXT_STORE_URL) {
+      if (store) store.classList.remove('hidden');
+      if (zip && !zipForced) zip.classList.add('hidden');
+      const a = el('sf591-ext-store-btn');
+      if (a) a.href = SF591_EXT_STORE_URL;
+    } else {
+      if (store) store.classList.add('hidden');
+      if (zip) zip.classList.remove('hidden');
+    }
+  }
+  let zipForced = false;
+  el('sf591-ext-zip-toggle')?.addEventListener('click', () => {
+    zipForced = true;
+    el('sf591-ext-zip')?.classList.remove('hidden');
+  });
+  ['sf591-ext-reload', 'sf591-ext-reload-zip'].forEach((id) =>
+    el(id)?.addEventListener('click', () => window.location.reload())
+  );
+
+  function pingExtension() {
+    postToExt({ type: 'ping' });
+  }
+
+  function flushExtPending() {
+    postToExt({ type: 'flushPending' });
+  }
+
+  window.addEventListener('message', (event) => {
+    if (event.source !== window) return;
+    const data = event.data;
+    if (!data || data.source !== EXT_SOURCE) return;
+
+    if (data.type === 'ready' || data.type === 'pong') {
+      if (data.ok !== false) {
+        extInstalled = true;
+        if (data.version) extVersion = String(data.version);
+        updateExtUi();
+      }
+      return;
+    }
+
+    if (data.type === 'startLocalListingResult') {
+      if (data.ok) {
+        status('已在瀏覽器開啟 591。請登入後核對／補填，確認刊登請自己按；成功後編號會自動回寫。');
+      } else {
+        status('無法開啟 591：' + (data.error || '擴充未回應') + '。請確認已載入擴充，或改用手動／雲端備援。');
+      }
+      return;
+    }
+
+    if (data.type === 'listingPublished') {
+      void applyPublishedResult(data);
+      return;
+    }
+
+    if (data.type === 'pendingResults' && Array.isArray(data.results)) {
+      (async () => {
+        for (const r of data.results) {
+          await applyPublishedResult(r);
+        }
+      })();
+    }
+  });
+
+  updateExtUi();
+  pingExtension();
+  flushExtPending();
+  pingTimer = setInterval(pingExtension, 8000);
+  setTimeout(flushExtPending, 1200);
 
   function loadSavedCreds() {
     try {
@@ -153,6 +606,113 @@
     updatePhotoUi();
   });
 
+  function selectedText(name) {
+    const n = form.elements.namedItem(name);
+    if (!n) return '';
+    if (n.selectedOptions && n.selectedOptions[0]) return String(n.selectedOptions[0].textContent || '').trim();
+    return String(n.value || '').trim();
+  }
+
+  function titleHints() {
+    const l = formToListing();
+    const lay = l.layout || {};
+    const parts = [];
+    if (lay.bedrooms != null) parts.push(lay.bedrooms + '房');
+    if (lay.livingRooms != null) parts.push(lay.livingRooms + '廳');
+    if (lay.bathrooms != null) parts.push(lay.bathrooms + '衛');
+    const h = {
+      region: l.address?.region || '',
+      district: l.address?.section || '',
+      road: l.address?.street || '',
+      kind: selectedText('kind'),
+      layout: parts.join(''),
+      ping: lay.areaPing != null ? String(lay.areaPing) : '',
+      rent: l.rent?.rent != null ? String(l.rent.rent) : '',
+      floor: l.address?.floor ? l.address.floor + '樓' : '',
+    };
+    Object.keys(h).forEach((k) => {
+      if (!h[k]) delete h[k];
+    });
+    return h;
+  }
+
+  let aiTitleBusy = false;
+  let lastAiTitle = '';
+  let lastPrepTitle = ''; // 後端規則標題（可被 AI 標題取代）
+  let lastPrepDescBase = ''; // 上次產生的內文（不含生活機能），用來判斷業務是否改過
+  async function aiTitleFromPhotos(opts) {
+    const auto = !!opts?.auto;
+    const btn = el('sf591-btn-ai-title');
+    const st = el('sf591-ai-title-status');
+    const alts = el('sf591-ai-title-alts');
+    const setSt = (msg, cls) => {
+      if (st) {
+        st.textContent = msg || '';
+        st.className = 'text-xs ' + (cls || 'text-slate-600');
+      }
+    };
+    if (aiTitleBusy) return;
+    if (!photoItems.length) {
+      setSt('請先在「10 · 照片」上傳照片', 'text-rose-700');
+      return;
+    }
+    const titleEl = form.elements.namedItem('title');
+    aiTitleBusy = true;
+    const prevLabel = btn?.textContent || '';
+    try {
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = '辨識照片中…';
+      }
+      setSt('AI 正在看照片產生標題（約 5～20 秒）…', 'text-amber-700');
+      const res = await fetch(TITLE_API + '/title', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          images: photoItems.slice(0, 6).map((p) => ({ mimeType: p.mimeType, base64: p.base64 })),
+          hints: titleHints(),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok || !data.title) throw new Error(data.error || 'HTTP ' + res.status);
+      // 自動模式：業務已自己打標題就不覆蓋
+      const curT = String(titleEl?.value || '').trim();
+      if (titleEl && (!auto || !curT || curT === lastAiTitle || curT === lastPrepTitle)) {
+        titleEl.value = data.title;
+        lastAiTitle = data.title;
+      }
+      if (alts) {
+        alts.innerHTML = '';
+        const list = [data.title, ...(data.alternatives || [])].filter((t, i, a) => t && a.indexOf(t) === i);
+        list.forEach((t) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'btn btn-sm tone-slate-soft';
+          b.textContent = t;
+          b.title = '套用這個標題';
+          b.addEventListener('click', () => {
+            if (titleEl) titleEl.value = t;
+            lastAiTitle = t;
+          });
+          alts.appendChild(b);
+        });
+        alts.classList.toggle('hidden', !list.length);
+      }
+      const feat = (data.features || []).slice(0, 6).join('、');
+      setSt(`已產生標題（依 ${data.imagesUsed || photoItems.length} 張照片）` + (feat ? `｜看到：${feat}` : '') + '｜可點下方備選替換', 'text-emerald-700');
+    } catch (e) {
+      setSt('AI 標題失敗：' + friendlyAiError(e) + '（可手動輸入）', 'text-rose-700');
+    } finally {
+      aiTitleBusy = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = prevLabel || 'AI 依照片產生標題';
+      }
+    }
+  }
+
+  el('sf591-btn-ai-title')?.addEventListener('click', () => aiTitleFromPhotos({ auto: false }));
+
   const REGIONS = [
     '台北市', '臺北市', '新北市', '桃園市', '台中市', '臺中市', '台南市', '臺南市', '高雄市',
     '基隆市', '新竹市', '新竹縣', '苗栗縣', '彰化縣', '南投縣', '雲林縣', '嘉義市', '嘉義縣',
@@ -279,6 +839,158 @@
     }
   }
 
+  /**
+   * 把桃園模板裡寫死的地區內容換成當地；找不到資料的項目不亂填，回傳 notes 提醒業務
+   */
+  function regionalizeTemplate(text, region, broker, brokerIsLocal) {
+    let t = String(text || '');
+    const notes = [];
+    const fmt = (n) => Math.round(n).toLocaleString('en-US');
+    const isBase = region === FALLBACK_TEMPLATE_REGION;
+    // 1. 經紀人
+    const line = isBase ? '' : formatBrokerLine(broker);
+    if (line) t = t.replace(/^不動產經紀人.*$/m, line);
+    // 2. 戶籍／就學就業地
+    t = t.replace(/『戶籍於桃園市』或『就學或就業於桃園市/, `『戶籍於${region}』或『就學或就業於${region}`);
+    // 3. 無自有住宅範圍：依執行要點附表一的生活圈（NO_HOME_CIRCLE），其他縣市只寫本縣市
+    t = t.replace(/戶籍內家庭成員於桃園市、新北市、台北市、新竹縣\(市\)、基隆市無自有住宅/, `戶籍內家庭成員於${NO_HOME_CIRCLE[region] || region}無自有住宅`);
+    // 4. 所得／財產標準（工具箱承租資格試算的社宅標準；桃園也統一用這份）
+    const std = SHE_STD[region] || SHE_STD_OTHER;
+    if (!SHE_STD[region]) notes.push(`${region}所得／財產標準用「其餘縣市」標準`);
+    t = t.replace(/每人每月平均所得低於[\d,]+元/, `每人每月平均所得低於${fmt(std[0])}元`);
+    t = t.replace(/不動產總額每戶不得超過[\d,.]+萬元/, `不動產總額每戶不得超過${std[1]}萬元`);
+    t = t.replace(/動產總額每戶低於[\d,.]+萬/, `動產總額每戶低於${std[2]}萬`);
+    if (isBase) return { text: t, notes };
+    // 5. 公司地址（桃園模板的地址＝經紀人合約上的公司地址，換成當地經紀人的）
+    const addr = brokerIsLocal ? String(broker?.address || '').trim() : '';
+    if (addr) {
+      t = t.replace(/^地址：.*$/m, `地址：${addr.replace(/^臺/, '台')}`);
+    } else {
+      t = t.replace(/^地址：.*$/m, '地址：（請填寫當地服務據點地址）');
+      notes.push('沒有當地地址，內文「地址」那行請手動填');
+    }
+    return { text: t, notes };
+  }
+
+  // ---- 附近生活機能（OpenStreetMap → 獨立 Worker /nearby）----
+  const NEARBY_HEAD = '【生活機能】';
+  let lastNearby = null; // { key, text, precision, precisionLabel, count }
+
+  function nearbyAddrPayload() {
+    const l = formToListing();
+    const a = l.address || {};
+    return {
+      address: a.full || buildAddressLine(l),
+      region: a.region || '',
+      section: a.section || '',
+      street: a.street || '',
+      lane: a.lane || '',
+      alley: a.alley || '',
+      number: a.number || '',
+    };
+  }
+  function nearbyKey(p) {
+    return [p.region, p.section, p.street, p.lane, p.alley, p.number, p.address].join('|');
+  }
+  /** 取出內文目前的生活機能段落（沒有回傳 null） */
+  function readNearbySection(desc) {
+    const i = desc.indexOf(NEARBY_HEAD);
+    if (i < 0) return null;
+    const after = desc.slice(i + NEARBY_HEAD.length);
+    const end = after.search(/\n\s*\n/);
+    return (end < 0 ? after : after.slice(0, end)).trim();
+  }
+  function stripNearbySection(desc) {
+    const d = String(desc || '');
+    const i = d.indexOf(NEARBY_HEAD);
+    if (i < 0) return d.trim();
+    const after = d.slice(i + NEARBY_HEAD.length);
+    const end = after.search(/\n\s*\n/);
+    return (d.slice(0, i) + (end < 0 ? '' : after.slice(end).replace(/^\s*\n/, ''))).trim();
+  }
+  function hasTemplate(desc) {
+    return /✴社會住宅租客條件✴|★星鴻股份有限公司|不動產經紀人/.test(String(desc || ''));
+  }
+  /** 把生活機能段落放進內文：已有就替換，否則放在「社會住宅租客條件」前（找不到就放公司資料前／最後） */
+  function upsertNearbySection(desc, body) {
+    const block = `${NEARBY_HEAD}\n${body}`;
+    const i = desc.indexOf(NEARBY_HEAD);
+    if (i >= 0) {
+      const after = desc.slice(i + NEARBY_HEAD.length);
+      const end = after.search(/\n\s*\n/);
+      return desc.slice(0, i) + block + (end < 0 ? '' : after.slice(end));
+    }
+    const anchors = ['✴社會住宅租客條件✴', '承租人須符合社會住宅資格', '★星鴻股份有限公司'];
+    for (const a of anchors) {
+      const j = desc.indexOf(a);
+      if (j >= 0) return desc.slice(0, j) + block + '\n\n' + desc.slice(j);
+    }
+    return desc.replace(/\s*$/, '') + '\n\n' + block;
+  }
+  function setNearbyStatus(msg, cls) {
+    const st = el('sf591-nearby-status');
+    if (st) {
+      st.textContent = msg || '';
+      st.className = 'text-xs ' + (cls || 'text-slate-600');
+    }
+  }
+  /** 套到內文；業務改過的段落不覆蓋 */
+  function applyNearbyToDescription(force) {
+    const d = form.elements.namedItem('description');
+    if (!d || !lastNearby?.text) return false;
+    if (!hasTemplate(d.value) && !force) {
+      // 內文模板還沒產生：先不放，避免整個內文只剩生活機能
+      setNearbyStatus('已查好生活機能，等內文模板產生後一起放進去', 'text-amber-700');
+      return false;
+    }
+    const cur = readNearbySection(d.value || '');
+    if (cur != null && cur !== lastNearby.text && cur !== (lastNearby.prevText || '') && !force) {
+      setNearbyStatus('內文的【生活機能】你改過了，不覆蓋（要更新請先刪掉那段再按）', 'text-amber-700');
+      return false;
+    }
+    d.value = upsertNearbySection(d.value || '', lastNearby.text);
+    return true;
+  }
+  let nearbyBusy = null;
+  async function fetchNearby(opts) {
+    const p = nearbyAddrPayload();
+    if (!p.street && !p.section) {
+      if (!opts?.silent) setNearbyStatus('請先填地址（至少行政區＋路名）', 'text-rose-700');
+      return null;
+    }
+    const key = nearbyKey(p);
+    if (lastNearby && lastNearby.key === key) return lastNearby;
+    if (nearbyBusy && nearbyBusy.key === key) return nearbyBusy.promise;
+    const btn = el('sf591-btn-nearby');
+    const run = (async () => {
+      try {
+        if (btn) btn.disabled = true;
+        setNearbyStatus('查附近生活機能中（OpenStreetMap，第一次約 15～25 秒）…', 'text-amber-700');
+        const res = await fetch(NEARBY_API + '/nearby', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(p),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error(data.error || 'HTTP ' + res.status);
+        if (!data.paragraph) throw new Error(data.places?.length ? 'AI 沒有寫出段落' + (data.aiError ? '：' + data.aiError : '') : '附近 800 公尺內地圖上沒有可用的地點');
+        const prevText = lastNearby?.text || '';
+        lastNearby = { key, text: data.paragraph, prevText, precision: data.precision, precisionLabel: data.precisionLabel, count: (data.places || []).length };
+        const approx = data.precision !== 'house' ? `｜⚠ 地圖只定位到「${data.precisionLabel || data.precision}」，距離是約略值，請自行確認` : '';
+        setNearbyStatus(`已加入【生活機能】（附近 ${lastNearby.count} 個地點，資料：OpenStreetMap）${approx}｜可直接在內文修改`, approx ? 'text-amber-700' : 'text-emerald-700');
+        return lastNearby;
+      } catch (e) {
+        setNearbyStatus('生活機能查詢失敗：' + (e.message || e) + '（可手動寫）', 'text-rose-700');
+        return null;
+      } finally {
+        if (btn) btn.disabled = false;
+        nearbyBusy = null;
+      }
+    })();
+    nearbyBusy = { key, promise: run };
+    return run;
+  }
+
   function formatBrokerLine(broker) {
     if (!broker) return '';
     const name = String(broker.name || '')
@@ -327,6 +1039,12 @@
     const city = form.elements.namedItem('region')?.value?.trim() || '';
     if (city.length < 2) return;
     try {
+      const ov = BROKER_OVERRIDES[normalizeAddr(city)];
+      if (ov) {
+        setBrokerUi({ ...ov, rawLine: '', source: 'override' });
+        status('經紀人已帶入（星鴻系統合約資料）：' + formatBrokerLine(ov));
+        return;
+      }
       status('自動抓取地區經紀人…');
       const data = await api('/api/broker/lookup', { city });
       if (!data.ok) throw new Error(data.error || '找不到經紀人');
@@ -535,6 +1253,7 @@
 
   let lastSessionId = '';
   let lastLiveUrl = '';
+  let lastModalPhase = '';
   let heartbeatTimer = null;
 
   function stopHeartbeat() {
@@ -578,6 +1297,7 @@
     lastSessionId = data.sessionId || lastSessionId || '';
     lastLiveUrl = url || lastLiveUrl || '';
     const isLogin = data.phase === 'login' || data.needManualLogin;
+    lastModalPhase = isLogin ? 'login' : 'confirm';
 
     if (title) title.textContent = isLogin ? '請登入 591' : '後台已填完—請確認刊登';
     if (sub) {
@@ -620,18 +1340,31 @@
   async function sendToolboxDone(action) {
     const hint = el('sf591-modal-hint');
     const doneBtn = el('sf591-btn-done');
+    const failBtn = el('sf591-btn-fail');
     if (!lastSessionId) {
       if (hint) hint.textContent = '沒有 session，請重新按「開始上架」。';
       return;
     }
     if (doneBtn) doneBtn.disabled = true;
+    if (failBtn) failBtn.disabled = true;
     if (hint) hint.textContent = action === 'fail' ? '已送出 Fail…' : '已送出 Done，後台繼續處理中…';
     try {
       await api('/api/session/done', { sessionId: lastSessionId, action: action || 'done' });
       status(action === 'fail' ? '已按 Fail' : '已按 Done，請稍候…');
+      if (action === 'fail') {
+        await logUpdate({ status: 'failed', errorMsg: '業務按 Fail', sessionId: lastSessionId });
+      } else if (lastModalPhase === 'confirm') {
+        await logUpdate({ status: 'published', sessionId: lastSessionId });
+        await promptListingResult();
+      } else {
+        // 登入階段 Done：只更新 session，狀態仍為 started，等 confirm 再標 awaiting_confirm
+        await logUpdate({ sessionId: lastSessionId });
+      }
     } catch (e) {
       if (hint) hint.textContent = '送出失敗：' + (e.message || e);
       if (doneBtn) doneBtn.disabled = false;
+      if (failBtn) failBtn.disabled = false;
+      void logUpdate({ status: 'failed', errorMsg: String(e.message || e).slice(0, 1000) });
     }
   }
 
@@ -676,19 +1409,38 @@
 
   el('sf591-btn-relive')?.addEventListener('click', () => reconnectLiveView());
   el('sf591-btn-done')?.addEventListener('click', () => sendToolboxDone('done'));
+  el('sf591-btn-fail')?.addEventListener('click', () => sendToolboxDone('fail'));
+  el('sf591-btn-refresh-logs')?.addEventListener('click', () => loadMyLogs());
+  el('sf591-btn-paste-url')?.addEventListener('click', () => promptListingResult());
 
   form.elements.namedItem('billingMode')?.addEventListener('change', syncBillingModeUi);
   syncBillingModeUi();
 
-  el('sf591-btn-parse-addr')?.addEventListener('click', parseFullAddress);
+  el('sf591-btn-parse-addr')?.addEventListener('click', () => {
+    parseFullAddress();
+    warnDuplicateAddress();
+  });
   const fullAddr = form.elements.namedItem('fullAddress');
-  fullAddr?.addEventListener('paste', () => setTimeout(parseFullAddress, 50));
-  fullAddr?.addEventListener('change', parseFullAddress);
+  fullAddr?.addEventListener('paste', () =>
+    setTimeout(() => {
+      parseFullAddress();
+      warnDuplicateAddress();
+    }, 50)
+  );
+  fullAddr?.addEventListener('change', () => {
+    parseFullAddress();
+    warnDuplicateAddress();
+  });
   fullAddr?.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
       parseFullAddress();
+      warnDuplicateAddress();
     }
+  });
+  ['region', 'section', 'street', 'lane', 'alley', 'number', 'floor'].forEach((name) => {
+    form.elements.namedItem(name)?.addEventListener('change', warnDuplicateAddress);
+    form.elements.namedItem(name)?.addEventListener('blur', warnDuplicateAddress);
   });
 
   form.elements.namedItem('posterName')?.addEventListener('change', scheduleLicenseLookup);
@@ -727,12 +1479,20 @@
     return false;
   }
 
-  document.addEventListener('skyfun-auth-ready', () => prefillPosterFromToolbox(true));
+  document.addEventListener('skyfun-auth-ready', () => {
+    prefillPosterFromToolbox(true);
+    void loadMyLogs();
+  });
   // 進入 591 頁時再帶一次（auth 通常已就緒）
   const pageEl = document.getElementById('page-business-591-listing');
   if (pageEl && typeof MutationObserver !== 'undefined') {
     const mo = new MutationObserver(() => {
-      if (!pageEl.classList.contains('hidden')) prefillPosterFromToolbox(true);
+      if (!pageEl.classList.contains('hidden')) {
+        prefillPosterFromToolbox(true);
+        void loadMyLogs();
+        pingExtension();
+        flushExtPending();
+      }
     });
     mo.observe(pageEl, { attributes: true, attributeFilter: ['class'] });
   }
@@ -740,10 +1500,14 @@
   let tries = 0;
   const boot = setInterval(() => {
     tries += 1;
-    if (prefillPosterFromToolbox(true) || tries >= 20) clearInterval(boot);
+    const ok = prefillPosterFromToolbox(true);
+    if (ok || tries >= 20) {
+      clearInterval(boot);
+      void loadMyLogs();
+    }
   }, 300);
 
-  el('sf591-btn-prepare')?.addEventListener('click', async () => {
+  async function runPrepare() {
     const btn = el('sf591-btn-prepare');
     const prepSt = el('sf591-prepare-status');
     const setPrep = (msg, cls) => {
@@ -760,18 +1524,80 @@
         btn.textContent = '產生中…';
       }
       setPrep('正在產生標題／開場（約數秒）…', 'text-amber-700');
-      const data = await api('/api/prepare', { listing: formToListing() });
+      const req = formToListing();
+      // 業務員＝登入工具箱的本人
+      const me = toolboxDisplayName();
+      if (me) req.posterName = me;
+      const realRegion = normalizeAddr(req.address?.region || '');
+      const borrowTemplate = !!realRegion && !TEMPLATE_REGIONS.includes(realRegion);
+      if (borrowTemplate) req.address = { ...req.address, region: FALLBACK_TEMPLATE_REGION };
+      const data = await api('/api/prepare', { listing: req });
       if (!data?.ok) throw new Error(data?.error || '準備失敗');
+      let brokerWarn = '';
+      let regionNotes = [];
+      if (borrowTemplate && data.listing) {
+        // 經紀人換成當地：先用星鴻系統查到的補充資料，否則沿用既有的地區經紀人查詢
+        let local = BROKER_OVERRIDES[realRegion] ? { ...BROKER_OVERRIDES[realRegion] } : null;
+        if (!local) {
+          try {
+            const b = await api('/api/broker/lookup', { city: realRegion });
+            if (b?.ok && b.broker) local = b.broker;
+          } catch {
+            /* 下面提示 */
+          }
+        }
+        let localOk = false;
+        if (local && formatBrokerLine(local)) {
+          const office = String(local.matchNo || '').replace(/^星鴻/, '').replace(/臺/g, '台');
+          const abbr = { 新竹縣: '竹縣', 新竹市: '竹市', 嘉義市: '嘉市', 嘉義縣: '嘉縣' }[realRegion] || realRegion.replace(/[市縣]$/, '');
+          localOk = !office || office.startsWith(abbr);
+          if (!localOk) {
+            brokerWarn = `「${realRegion}」在星鴻系統沒有當地經紀人（已查已生效合約），目前帶入的是 ${local.name}（${office.slice(0, 2)}），請確認`;
+          }
+          data.listing.broker = local;
+        } else {
+          data.listing.broker = null;
+          brokerWarn = `查不到「${realRegion}」的經紀人，內文經紀人那行請手動確認`;
+        }
+        if (data.listing.description) {
+          const r = regionalizeTemplate(data.listing.description, realRegion, local, localOk);
+          data.listing.description = r.text;
+          regionNotes = r.notes;
+        }
+      }
+      if (!borrowTemplate && realRegion === FALLBACK_TEMPLATE_REGION && data.listing?.description) {
+        // 桃園本身：所得／財產標準統一成工具箱承租資格試算的數字
+        data.listing.description = regionalizeTemplate(data.listing.description, realRegion, null, true).text;
+      }
       if (data.listing?.salesLicense) setLicenseUi(data.listing.salesLicense, true);
       if (data.listing?.broker) setBrokerUi(data.listing.broker);
+      else if (borrowTemplate) setBrokerUi(null);
+      // 已有標題（AI 依照片產生的，或業務自己打的）就保留，不被後端的規則標題蓋掉
+      const curTitle = String(form.elements.namedItem('title')?.value || '').trim();
+      if (data.listing && curTitle && curTitle !== lastPrepTitle) data.listing.title = curTitle;
+      else if (data.listing?.title) lastPrepTitle = data.listing.title;
       if (data.listing?.title && form.elements.namedItem('title')) {
         form.elements.namedItem('title').value = data.listing.title;
       }
       if (data.listing?.aiBody && form.elements.namedItem('aiBody')) {
         form.elements.namedItem('aiBody').value = data.listing.aiBody;
       }
-      if (data.listing?.description && form.elements.namedItem('description')) {
-        form.elements.namedItem('description').value = data.listing.description;
+      const descEl = form.elements.namedItem('description');
+      const keptNearby = descEl ? readNearbySection(descEl.value || '') : null;
+      let keepUserDesc = false;
+      if (data.listing?.description && descEl && String(descEl.value || '').trim()) {
+        const curBase = stripNearbySection(descEl.value);
+        if (curBase && curBase !== lastPrepDescBase) {
+          keepUserDesc = !window.confirm('「完整描述」你改過了，要用新產生的內文覆蓋嗎？\n（按取消＝保留你改的內容）');
+        }
+      }
+      if (data.listing?.description && descEl && !keepUserDesc) {
+        let nd = data.listing.description;
+        lastPrepDescBase = stripNearbySection(nd);
+        // 業務自己改過的生活機能段落：重新準備文案時原樣保留
+        if (keptNearby && (!lastNearby || keptNearby !== lastNearby.text)) nd = upsertNearbySection(nd, keptNearby);
+        descEl.value = nd;
+        data.listing.description = nd;
       }
       const prev = el('sf591-preview');
       if (prev) {
@@ -789,17 +1615,81 @@
       const okMsg =
         `已帶入標題／描述（${src}）` +
         (data.listing?.salesLicense ? `｜${data.listing.salesLicense}` : '') +
-        (data.warning ? `｜${data.warning}` : '');
-      setPrep(okMsg, 'text-emerald-700');
-      form.elements.namedItem('title')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+        (data.warning ? `｜${data.warning}` : '') +
+        (borrowTemplate ? `｜${realRegion}套用桃園內文模板（地區內容已換成當地）` : '') +
+        (regionNotes.length ? `｜⚠ ${regionNotes.join('；')}` : '') +
+        (brokerWarn ? `｜⚠ ${brokerWarn}` : '');
+      setPrep(okMsg, brokerWarn || regionNotes.length ? 'text-amber-700' : 'text-emerald-700');
+      return true;
     } catch (e) {
-      setPrep('準備失敗：' + (e.message || e), 'text-rose-700');
+      setPrep('內文產生失敗：' + (e.message || e), 'text-rose-700');
+      return false;
     } finally {
       if (btn) {
         btn.disabled = false;
         btn.textContent = prevLabel || '準備文案（AI 標題＋開場＋模板）';
       }
     }
+  }
+  el('sf591-btn-prepare')?.addEventListener('click', () => runPrepare());
+
+  // ---- 一顆 AI 按鈕：經紀人 → 照片標題＋附近生活機能（同時）→ 開場＋模板 → 放入生活機能 ----
+  let aiAllBusy = false;
+  async function aiAll() {
+    if (aiAllBusy) return;
+    const btn = el('sf591-btn-ai-all');
+    const st = el('sf591-prepare-status');
+    const say = (m, c) => {
+      if (st) {
+        st.textContent = m;
+        st.className = 'text-xs ' + (c || 'text-slate-600');
+      }
+    };
+    const region = form.elements.namedItem('region')?.value?.trim() || '';
+    if (!region) {
+      say('請先填地址（至少縣市），再按 AI 一鍵產生', 'text-rose-700');
+      form.elements.namedItem('fullAddress')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    aiAllBusy = true;
+    const label = btn?.textContent || '';
+    try {
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'AI 產生中…（約 10～30 秒）';
+      }
+      say('1/3 帶入地區經紀人…', 'text-amber-700');
+      await autoLookupBroker();
+      say('2/3 AI 看照片寫標題、查附近生活機能…', 'text-amber-700');
+      const titleP = photoItems.length
+        ? aiTitleFromPhotos({ auto: true })
+        : Promise.resolve(el('sf591-ai-title-status') && (el('sf591-ai-title-status').textContent = '沒有照片，標題改用規則產生（先在上面上傳照片可讓 AI 依照片寫標題）'));
+      const nearbyP = fetchNearby({ silent: true });
+      await titleP;
+      say('3/3 產生開場與內文模板…', 'text-amber-700');
+      const ok = await runPrepare();
+      const nb = await nearbyP;
+      if (ok && nb) applyNearbyToDescription(false);
+      if (ok) form.elements.namedItem('title')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    } finally {
+      aiAllBusy = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = label || 'AI 一鍵產生';
+      }
+    }
+  }
+  el('sf591-btn-ai-all')?.addEventListener('click', () => aiAll());
+
+  el('sf591-btn-nearby')?.addEventListener('click', async () => {
+    const p = nearbyAddrPayload();
+    if (lastNearby && lastNearby.key === nearbyKey(p)) {
+      // 同地址再按：直接套用（沒改過才覆蓋）
+      if (applyNearbyToDescription(false)) setNearbyStatus('已更新內文的【生活機能】', 'text-emerald-700');
+      return;
+    }
+    const r = await fetchNearby({ silent: false });
+    if (r) applyNearbyToDescription(false);
   });
 
   el('sf591-modal-close')?.addEventListener('click', closeConfirm);
@@ -807,26 +1697,85 @@
     if (e.target === el('sf591-modal')) closeConfirm();
   });
 
-  el('sf591-btn-run')?.addEventListener('click', async () => {
-    const btn = el('sf591-btn-run');
+  async function validateBeforeStart() {
     if (!form.reportValidity()) {
       status('請補齊必填欄位（標 * 者）');
-      return;
+      return null;
     }
     if (!photoItems.length) {
       status('請至少上傳 1 張照片（建議 5 張以上）');
       el('sf591-dropzone')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      return null;
+    }
+    const listing = formToListing();
+    if (warnDuplicateAddress()) {
+      const go = window.confirm('偵測到你曾上架過相同地址，確定要繼續上架嗎？');
+      if (!go) return null;
+    }
+    return listing;
+  }
+
+  el('sf591-btn-local')?.addEventListener('click', async () => {
+    const btn = el('sf591-btn-local');
+    if (extOutdated()) {
+      updateExtUi();
+      el('sf591-ext-banner')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      status(`擴充功能是舊版 v${extVersion}，填不到 591 新表單。請先依上方步驟更新到 v${EXT_MIN_VERSION}，再按一次上架。`);
+      return;
+    }
+    const listing = await validateBeforeStart();
+    if (!listing) return;
+
+    if (!extInstalled) {
+      el('sf591-ext-banner')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      updateExtUi();
+      pingExtension();
+      status('尚未偵測到擴充。請先依上方步驟安裝，或暫時使用「備援：雲端上架」。');
       return;
     }
 
+    logId = null;
+    try {
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = '開啟中…';
+      }
+      status('寫入上架紀錄並交給擴充…');
+      // 紀錄失敗不擋本機流程
+      try {
+        await logStart(listing);
+      } catch (e) {
+        console.warn('[sf591] logStart failed', e);
+      }
+      postToExt({
+        type: 'startLocalListing',
+        listing: listingForExtension(listing),
+        logId: logId,
+      });
+      status('已送出給擴充，正在開啟 591…');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '在我的瀏覽器開 591 上架';
+      }
+    }
+  });
+
+  el('sf591-btn-run')?.addEventListener('click', async () => {
+    const btn = el('sf591-btn-run');
+    const listing = await validateBeforeStart();
+    if (!listing) return;
+
+    logId = null;
     try {
       if (btn) {
         btn.disabled = true;
         btn.textContent = '後台執行中…';
       }
       status('後台準備中…接著會開啟 591 登入分頁，請自行輸入帳密');
+      await logStart(listing);
       const data = await apiRunStream(
-        { listing: formToListing() },
+        { listing },
         async (ev) => {
           if (ev.phase === 'status' && ev.message) status(ev.message);
           if (ev.listing?.salesLicense) setLicenseUi(ev.listing.salesLicense, true);
@@ -841,10 +1790,12 @@
               prev.textContent = (ev.listing.title || '') + '\n\n' + (ev.listing.description || '');
             }
           }
+          if (ev.sessionId) lastSessionId = ev.sessionId;
           // 開 591 分頁；Done 一定在工具箱按（不用內頁按鈕）
           if (ev.phase === 'login' && ev.liveViewUrl) {
             status(ev.message || '請在 591 分頁登入，再回工具箱按 Done');
             showConfirm({ ...ev, needManualLogin: true });
+            void logUpdate({ sessionId: ev.sessionId || lastSessionId });
             try {
               window.open(ev.liveViewUrl, '_blank', 'noopener,noreferrer');
             } catch {
@@ -854,11 +1805,22 @@
           if (ev.phase === 'confirm' && ev.liveViewUrl) {
             status(ev.message || '後台已填完，請確認刊登後回工具箱按 Done');
             showConfirm(ev);
+            void logUpdate({
+              status: 'awaiting_confirm',
+              sessionId: ev.sessionId || lastSessionId,
+            });
             try {
               window.open(ev.liveViewUrl, '_blank', 'noopener,noreferrer');
             } catch {
               /* ignore */
             }
+          }
+          if (ev.phase === 'error') {
+            void logUpdate({
+              status: 'failed',
+              errorMsg: String(ev.error || '執行失敗').slice(0, 1000),
+              sessionId: ev.sessionId || lastSessionId,
+            });
           }
         }
       );
@@ -870,6 +1832,11 @@
       }
     } catch (e) {
       status('失敗：' + (e.message || e));
+      void logUpdate({
+        status: 'failed',
+        errorMsg: String(e.message || e).slice(0, 1000),
+        sessionId: lastSessionId,
+      });
     } finally {
       if (btn) {
         btn.disabled = false;

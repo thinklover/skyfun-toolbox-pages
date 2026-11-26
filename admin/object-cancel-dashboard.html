@@ -125,6 +125,10 @@
         <h3>承接業者排行（前 10 名）</h3><p class="hint">物件轉去哪些業者；點長條可篩選該業者</p>
         <div class="ch" id="ch-taker" style="height:260px"><canvas></canvas><p class="ch-empty hidden">沒有資料</p></div>
       </div>
+      <div class="chart-card md:col-span-2">
+        <h3>業務排行（前 15 名）</h3><p class="hint">依星鴻業務姓名統計件數；點長條會用該業務姓名搜尋明細<span id="agent-nohint"></span></p>
+        <div class="ch" id="ch-agent" style="height:260px"><canvas></canvas><p class="ch-empty hidden">沒有資料</p></div>
+      </div>
       <div class="chart-card">
         <h3>註銷原因</h3><p class="hint">依「合約狀況」判斷：含「不續約／到期」為到期不續約，含「解約」為提前解約</p>
         <div class="ch" id="ch-reason" style="height:240px"><canvas></canvas><p class="ch-empty hidden">沒有資料</p></div>
@@ -247,7 +251,8 @@
         region: (it) => it.region || '（未填）',
         type: (it) => it.objectType || '（未填）',
         reason: reasonOf,
-        taker: (it) => String(it.takerCompany || '').trim() || '（未填）'
+        taker: (it) => String(it.takerCompany || '').trim() || '（未填）',
+        agent: (it) => String(it.agentName || '').trim() || '（未填）'
       };
 
       function countBy(list, get) {
@@ -409,6 +414,12 @@
       }
 
       function pickFilter(k, value) {
+        if (k === 'agent') {
+          if (value === '（未填）') return;
+          $('q').value = value;
+          apply();
+          return;
+        }
         $(SELECTS[k]).value = value;
         apply();
       }
@@ -493,6 +504,9 @@
         }, !list.length);
         hbar('dept', countBy(list, FIELD.dept), '#2dd4bf', 'dept');
         hbar('taker', countBy(list, FIELD.taker).slice(0, 10), '#38bdf8', 'taker');
+        hbar('agent', countBy(list, FIELD.agent).slice(0, 15), '#f59e0b', 'agent');
+        const noAgent = list.filter((it) => !String(it.agentName || '').trim()).length;
+        $('agent-nohint').textContent = noAgent ? '；未填業務 ' + noAgent + ' 件' : '';
         doughnut('reason', countBy(list, FIELD.reason), 'reason');
         doughnut('type', countBy(list, FIELD.type), 'type');
         const regions = countBy(list, FIELD.region);

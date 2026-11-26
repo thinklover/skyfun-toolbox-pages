@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-TW">
 <head>
     <meta charset="UTF-8">
@@ -4658,7 +4658,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="./js/supabase-config.js"></script>
 <link rel="stylesheet" href="./css/admin-points.css?v=20261125-bonusdtl">
-<link rel="stylesheet" href="./css/spot-audit-log.css?v=20261126-spotlog">
+<link rel="stylesheet" href="./css/spot-audit-log.css?v=20261126-spotday">
 <link rel="stylesheet" href="./css/admin-zone.css?v=20261123-exam3">
 <link rel="stylesheet" href="./css/ai-tingting.css?v=20261125-prod3x">
 <link rel="stylesheet" href="./css/newbie-ui.css?v=20261016-2">
@@ -10381,7 +10381,37 @@
             <div class="bg-white rounded-[2rem] p-6 border border-purple-200 shadow-lg space-y-6">
                 <div class="text-center space-y-2">
                     <h2 class="text-3xl font-bold text-purple-900 mb-1">🏠 591 自動上架</h2>
-                    <p class="text-slate-600 text-sm max-w-2xl mx-auto leading-relaxed">填好 591 帳密按「開始上架」，後台會自動登入並填表。若出現驗證碼，會開啟登入分頁請你手動完成一次。</p>
+                    <p class="text-slate-600 text-sm max-w-2xl mx-auto leading-relaxed">填好物件資料後，按「在我的瀏覽器開 591 上架」：會在你自己的 Chrome 開 591 刊登頁並盡力帶入欄位；請用自己的 591 帳號登入，最後「確認刊登」一定要自己按。</p>
+                </div>
+
+                <div id="sf591-ext-banner" class="hidden rounded-2xl border-2 border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 space-y-3">
+                    <div id="sf591-ext-head" class="font-black text-amber-900">第一次使用：先裝「591 小幫手」</div>
+                    <div id="sf591-ext-update-tip" class="hidden rounded-xl bg-white/80 border border-amber-200 p-3 text-amber-950 leading-relaxed">更新方法：① 到 Chrome 網址列輸入 <code class="bg-amber-100 px-1 rounded">chrome://extensions</code>，把舊的「星鴻 591 本機填表」按「移除」；② 用下面的方法裝新版；③ 回到這頁按「裝好了，重新整理」。</div>
+                    <div id="sf591-ext-store" class="hidden space-y-3 text-center">
+                        <p class="leading-relaxed text-amber-900/90">按下面紫色按鈕 → 在 Chrome 商店按「<strong>加到 Chrome</strong>」→「<strong>新增擴充功能</strong>」。裝好回到這頁按綠色按鈕。</p>
+                        <div class="flex flex-col sm:flex-row gap-3 justify-center">
+                            <a id="sf591-ext-store-btn" href="#" target="_blank" rel="noopener" class="btn tone-purple px-8 py-4 text-lg font-black">① 安裝 591 小幫手</a>
+                            <button type="button" id="sf591-ext-reload" class="btn tone-emerald px-8 py-4 text-lg font-black">② 裝好了，重新整理</button>
+                        </div>
+                        <button type="button" id="sf591-ext-zip-toggle" class="text-xs text-slate-500 underline">商店打不開？改用手動安裝（zip）</button>
+                    </div>
+                    <div id="sf591-ext-zip" class="space-y-3">
+                        <p class="leading-relaxed text-amber-900/90">手動安裝（約 2 分鐘）。安裝後重新整理本頁即可。</p>
+                        <ol class="list-decimal pl-5 space-y-1 leading-relaxed text-amber-950">
+                            <li>下載擴充 zip 並<strong>解壓縮</strong>成資料夾。</li>
+                            <li>Chrome 網址列輸入 <code class="bg-white/80 px-1 rounded">chrome://extensions</code>。</li>
+                            <li>打開右上角「開發人員模式」→「載入未封裝項目」→ 選剛解壓的資料夾。</li>
+                        </ol>
+                        <div class="flex flex-wrap gap-2">
+                            <a id="sf591-ext-download" href="./extensions/sf591-fill.zip?v=1.2.4" download="sf591-fill-1.2.4.zip" class="btn tone-purple">下載擴充 zip</a>
+                            <a href="./extensions/sf591-fill/README.md" target="_blank" rel="noopener" class="btn tone-slate-mid">安裝說明（繁中）</a>
+                            <button type="button" id="sf591-ext-reload-zip" class="btn tone-emerald">裝好了，重新整理</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="sf591-ext-ok" class="hidden rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-sm text-emerald-900">
+                    ✓ 已偵測到本機填表擴充<span id="sf591-ext-ver" class="text-emerald-800/80"></span>。可直接按下方綠色按鈕上架。
                 </div>
 
                 <div class="rounded-2xl border-2 border-rose-200 bg-rose-50 p-4 text-sm text-rose-950 space-y-2">
@@ -10453,6 +10483,7 @@
                             </div>
                         </label>
                         <p id="sf591-addr-hint" class="text-xs text-slate-500"></p>
+                        <p id="sf591-addr-dup-warn" class="hidden text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2"></p>
                         <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
                             <label class="block">縣市 *<input name="region" class="sf591-in w-full mt-1" required placeholder="桃園市" /></label>
                             <label class="block">行政區 *<input name="section" class="sf591-in w-full mt-1" required /></label>
@@ -10571,22 +10602,22 @@
 
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <section class="rounded-2xl border border-slate-200 p-4 space-y-3">
-                            <h3 class="font-bold text-purple-950 text-base">5 · 設備（可多選）</h3>
+                            <h3 class="font-bold text-purple-950 text-base">5 · 設備（可多選） <span class="font-normal text-slate-500 text-xs">預設全選，可取消</span></h3>
                             <div id="sf591-amenity-checks" class="grid grid-cols-2 gap-2">
-                                <label class="flex gap-2 items-center"><input type="checkbox" value="冷氣" />冷氣</label>
-                                <label class="flex gap-2 items-center"><input type="checkbox" value="洗衣機" />洗衣機</label>
-                                <label class="flex gap-2 items-center"><input type="checkbox" value="冰箱" />冰箱</label>
-                                <label class="flex gap-2 items-center"><input type="checkbox" value="熱水器" />熱水器</label>
-                                <label class="flex gap-2 items-center"><input type="checkbox" value="電視" />電視</label>
-                                <label class="flex gap-2 items-center"><input type="checkbox" value="床" />床</label>
-                                <label class="flex gap-2 items-center"><input type="checkbox" value="衣櫃" />衣櫃</label>
-                                <label class="flex gap-2 items-center"><input type="checkbox" value="沙發" />沙發</label>
-                                <label class="flex gap-2 items-center"><input type="checkbox" value="桌子" />桌子</label>
-                                <label class="flex gap-2 items-center"><input type="checkbox" value="椅子" />椅子</label>
-                                <label class="flex gap-2 items-center"><input type="checkbox" value="第四台" />第四台</label>
-                                <label class="flex gap-2 items-center"><input type="checkbox" value="天然瓦斯" />天然瓦斯</label>
-                                <label class="flex gap-2 items-center"><input type="checkbox" value="網路" />網路</label>
-                                <label class="flex gap-2 items-center"><input type="checkbox" value="電梯" />電梯</label>
+                                <label class="flex gap-2 items-center"><input type="checkbox" checked value="冷氣" />冷氣</label>
+                                <label class="flex gap-2 items-center"><input type="checkbox" checked value="洗衣機" />洗衣機</label>
+                                <label class="flex gap-2 items-center"><input type="checkbox" checked value="冰箱" />冰箱</label>
+                                <label class="flex gap-2 items-center"><input type="checkbox" checked value="熱水器" />熱水器</label>
+                                <label class="flex gap-2 items-center"><input type="checkbox" checked value="電視" />電視</label>
+                                <label class="flex gap-2 items-center"><input type="checkbox" checked value="床" />床</label>
+                                <label class="flex gap-2 items-center"><input type="checkbox" checked value="衣櫃" />衣櫃</label>
+                                <label class="flex gap-2 items-center"><input type="checkbox" checked value="沙發" />沙發</label>
+                                <label class="flex gap-2 items-center"><input type="checkbox" checked value="桌子" />桌子</label>
+                                <label class="flex gap-2 items-center"><input type="checkbox" checked value="椅子" />椅子</label>
+                                <label class="flex gap-2 items-center"><input type="checkbox" checked value="第四台" />第四台</label>
+                                <label class="flex gap-2 items-center"><input type="checkbox" checked value="天然瓦斯" />天然瓦斯</label>
+                                <label class="flex gap-2 items-center"><input type="checkbox" checked value="網路" />網路</label>
+                                <label class="flex gap-2 items-center"><input type="checkbox" checked value="電梯" />電梯</label>
                             </div>
                         </section>
                         <section class="rounded-2xl border border-slate-200 p-4 space-y-3">
@@ -10654,24 +10685,42 @@
                     </div>
 
                     <section class="rounded-2xl border border-slate-200 p-4 space-y-3">
-                        <h3 class="font-bold text-purple-950 text-base">9 · 標題、描述、聯絡</h3>
+                        <h3 class="font-bold text-purple-950 text-base">9 · 照片 *</h3>
+                        <p class="text-xs text-slate-500">先上傳照片：AI 會看照片寫標題。建議 5 張以上、第 1 張為封面。可拖曳或點選上傳（最多 8 張，會自動壓縮）。</p>
+                        <div id="sf591-dropzone" class="rounded-xl border-2 border-dashed border-purple-200 bg-purple-50/40 px-4 py-8 text-center cursor-pointer hover:border-purple-400 transition">
+                            <div class="font-bold text-purple-900">拖曳照片到這裡，或點擊選擇</div>
+                            <div class="text-xs text-slate-500 mt-1">支援 JPG／PNG／WebP</div>
+                            <input type="file" id="sf591-photo-input" accept="image/*" multiple class="hidden" />
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" id="sf591-btn-clear-photos" class="btn btn-sm tone-slate-soft">清空照片</button>
+                            <span id="sf591-photo-count" class="text-xs text-slate-600">尚未選擇照片</span>
+                        </div>
+                        <div id="sf591-photo-grid" class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2"></div>
+                    </section>
+
+                    <section class="rounded-2xl border border-slate-200 p-4 space-y-3">
+                        <h3 class="font-bold text-purple-950 text-base">10 · 標題、描述、聯絡</h3>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
                             <label class="block">地區經紀人 <span class="font-normal text-slate-500 text-xs">填縣市後自動帶入，例：不動產經紀人易奷柔：(111)高市字第01481號</span>
                                 <input name="brokerLine" class="sf591-in w-full mt-1 bg-slate-50" readonly placeholder="填縣市後自動帶入" />
                             </label>
-                            <div class="flex flex-wrap items-center gap-2">
-                                <button type="button" id="sf591-btn-broker" class="btn tone-slate-mid">重新抓取經紀人</button>
-                                <button type="button" id="sf591-btn-prepare" class="btn tone-purple">準備文案（AI 標題＋開場＋模板）</button>
-                                <span id="sf591-prepare-status" class="text-xs text-slate-600" aria-live="polite"></span>
-                            </div>
+                        </div>
+                        <div class="rounded-xl border border-purple-200 bg-purple-50/50 p-3 space-y-1">
+                            <button type="button" id="sf591-btn-ai-all" class="btn tone-purple w-full md:w-auto">✨ AI 一鍵產生（標題＋內文＋附近生活機能）</button>
+                            <div class="text-xs text-slate-500">會依序：帶入地區經紀人 → 看照片寫標題 → 產生開場與內文模板 → 查附近 800 公尺生活機能並放進內文。你改過的標題／內文不會被直接蓋掉。</div>
+                            <div id="sf591-prepare-status" class="text-xs text-slate-600" aria-live="polite"></div>
                         </div>
                         <input type="hidden" name="brokerJson" value="" />
                         <label class="block">廣告標題 *
-                            <input name="title" maxlength="30" class="sf591-in w-full mt-1" required placeholder="建議 20 字內（可先按準備文案）" />
+                            <input name="title" maxlength="30" class="sf591-in w-full mt-1" required placeholder="591 上限 25 字（按上面 AI 一鍵產生）" />
                         </label>
+                        <div class="-mt-1"><span id="sf591-ai-title-status" class="text-xs text-slate-600" aria-live="polite"></span></div>
+                        <div id="sf591-ai-title-alts" class="hidden flex flex-wrap gap-2"></div>
                         <label class="block">AI 開場內文
-                            <textarea name="aiBody" rows="2" class="sf591-in w-full mt-1" placeholder="準備文案後帶入，可微調"></textarea>
+                            <textarea name="aiBody" rows="2" class="sf591-in w-full mt-1" placeholder="AI 一鍵產生後帶入，可微調"></textarea>
                         </label>
+                        <div><span id="sf591-nearby-status" class="text-xs text-slate-600" aria-live="polite"></span></div>
                         <label class="block">完整描述 *
                             <textarea name="description" rows="8" class="sf591-in w-full mt-1" required placeholder="制式模板預覽，可微調"></textarea>
                         </label>
@@ -10689,24 +10738,14 @@
                         </div>
                     </section>
 
-                    <section class="rounded-2xl border border-slate-200 p-4 space-y-3">
-                        <h3 class="font-bold text-purple-950 text-base">10 · 照片 *</h3>
-                        <p class="text-xs text-slate-500">建議 5 張以上、第 1 張為封面。可拖曳或點選上傳（最多 8 張，會自動壓縮）。</p>
-                        <div id="sf591-dropzone" class="rounded-xl border-2 border-dashed border-purple-200 bg-purple-50/40 px-4 py-8 text-center cursor-pointer hover:border-purple-400 transition">
-                            <div class="font-bold text-purple-900">拖曳照片到這裡，或點擊選擇</div>
-                            <div class="text-xs text-slate-500 mt-1">支援 JPG／PNG／WebP</div>
-                            <input type="file" id="sf591-photo-input" accept="image/*" multiple class="hidden" />
-                        </div>
-                        <div class="flex flex-wrap items-center gap-2">
-                            <button type="button" id="sf591-btn-clear-photos" class="btn btn-sm tone-slate-soft">清空照片</button>
-                            <span id="sf591-photo-count" class="text-xs text-slate-600">尚未選擇照片</span>
-                        </div>
-                        <div id="sf591-photo-grid" class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2"></div>
-                    </section>
-
                     <section class="rounded-2xl border border-emerald-200 bg-emerald-50/50 p-4 space-y-2">
-                        <h3 class="font-bold text-emerald-950 text-base">591 登入方式</h3>
-                        <p class="text-xs text-emerald-900/90 leading-relaxed">按「開始上架」後會<strong>自動開啟 591 登入分頁</strong>，請自行輸入帳密登入。完成後請<strong>回到工具箱按綠色 Done</strong>（不要用分頁內的內頁按鈕）。</p>
+                        <h3 class="font-bold text-emerald-950 text-base">本機上架怎麼走</h3>
+                        <ol class="list-decimal pl-5 text-xs text-emerald-900/90 leading-relaxed space-y-1">
+                            <li>按「在我的瀏覽器開 591 上架」→ 擴充開新分頁到 591。</li>
+                            <li>用<strong>自己的 591 帳號</strong>登入（若尚未登入）。</li>
+                            <li>進入刊登表單後擴充會盡力填欄位；右上角面板可複製未填項目。照片請手動上傳。</li>
+                            <li>核對後自己按 591「確認刊登」。成功後物件編號會自動回寫；也可手動貼網址當備援。</li>
+                        </ol>
                     </section>
                 </form>
 
@@ -10725,12 +10764,34 @@
                 </style>
 
                 <div class="flex flex-wrap gap-3 justify-center">
-                    <button type="button" id="sf591-btn-run" class="btn tone-purple px-8 py-3 text-base font-black">開始上架（後台執行）</button>
+                    <button type="button" id="sf591-btn-local" class="btn tone-emerald px-8 py-3 text-base font-black">在我的瀏覽器開 591 上架</button>
+                    <button type="button" id="sf591-btn-paste-url" class="btn tone-slate-mid px-6 py-3 text-base">手動貼上 591 網址／編號</button>
                     <button type="button" onclick="showPage('newbie-business')" class="btn tone-slate-mid px-6 py-3 text-base">業務專線教材</button>
                 </div>
 
-                <div id="sf591-status" class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 min-h-[3rem]" aria-live="polite">填完欄位與照片後按「開始上架」：會先開 591 讓你自行登入，登入後後台填完才跳出確認刊登。</div>
+                <div id="sf591-status" class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700 min-h-[3rem]" aria-live="polite">填完欄位與照片後按「在我的瀏覽器開 591 上架」。需先安裝本機填表擴充；刊登成功後編號會自動回寫上架紀錄。</div>
                 <pre id="sf591-preview" class="hidden text-xs whitespace-pre-wrap bg-white border border-slate-200 rounded-xl p-3 max-h-48 overflow-auto"></pre>
+
+                <details id="sf591-cloud-fallback" class="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 space-y-3">
+                    <summary class="cursor-pointer font-bold text-slate-800 text-base select-none">備援：雲端上架（遠端瀏覽器）</summary>
+                    <p class="text-xs text-slate-600 leading-relaxed mt-2">本機擴充無法使用時才用。會在雲端遠端瀏覽器登入並填表；若出現驗證碼會開分頁請你手動完成，最後仍須自己確認刊登。</p>
+                    <div class="flex flex-wrap gap-3 justify-center pt-1">
+                        <button type="button" id="sf591-btn-run" class="btn tone-purple px-8 py-3 text-base font-black">開始上架（後台執行）</button>
+                    </div>
+                </details>
+
+                <section class="rounded-2xl border border-slate-200 bg-white p-4 space-y-3" id="sf591-my-logs-panel">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h3 class="font-bold text-purple-950 text-base">我的上架紀錄</h3>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span id="sf591-my-logs-count" class="text-xs text-slate-500"></span>
+                            <button type="button" id="sf591-btn-refresh-logs" class="btn btn-sm tone-slate-soft">重新整理</button>
+                            <a href="./admin/sf591-listing-dashboard.html" target="_blank" rel="noopener" class="text-xs text-slate-500 underline">管理員：591 上架後台 ↗</a>
+                        </div>
+                    </div>
+                    <p class="text-xs text-slate-500">只顯示你自己的摘要（地址、租金、狀態、591 編號／網址）；不記錄身分證、證號、591 帳密或照片。</p>
+                    <div id="sf591-my-logs" class="max-h-72 overflow-auto"></div>
+                </section>
             </div>
 
             <div id="sf591-modal" class="hidden fixed inset-0 z-[80] flex items-center justify-center p-3 bg-black/60">
@@ -10745,6 +10806,7 @@
                     <div class="px-4 py-4 space-y-3 border-b border-slate-100">
                         <a id="sf591-open-tab" href="#" target="_blank" rel="noopener noreferrer" class="btn tone-slate-mid w-full text-center text-base font-black py-3">開啟 591 分頁</a>
                         <button type="button" id="sf591-btn-done" class="btn tone-emerald w-full text-center text-base font-black py-3">Done（已完成，繼續）</button>
+                        <button type="button" id="sf591-btn-fail" class="btn tone-slate-soft w-full text-center text-sm font-bold py-2">Fail（中止／失敗）</button>
                         <div class="flex flex-wrap gap-2">
                             <button type="button" id="sf591-btn-relive" class="btn btn-sm tone-purple">重新取得連結</button>
                             <span id="sf591-modal-hint" class="text-xs text-slate-600 self-center"></span>
@@ -10757,7 +10819,7 @@
                     </div>
                 </div>
             </div>
-            <script src="./js/sf591-listing.js?v=20261016-toolbox-done"></script>
+            <script src="./js/sf591-listing.js?v=20261126-ext124"></script>
         </div>
 
         <!-- 業務專區：公證費試算（公證法第119條欄位，依公證費用標準表） -->
@@ -14754,8 +14816,8 @@
         <script src="./js/sim-practice.js?v=20261124-nosim"></script>
         <script src="./js/improve-plan.js?v=20261017-61"></script>
         <script src="./js/growth-compass.js?v=20261124-nosim"></script>
-        <script src="./js/spot-audit-log.js?v=20261126-spotlog"></script>
-        <script src="./js/admin-points.js?v=20261126-spotlog"></script>
+        <script src="./js/spot-audit-log.js?v=20261126-spotday"></script>
+        <script src="./js/admin-points.js?v=20261126-spotday"></script>
         <script src="./js/spot-notice.js?v=20261013-1"></script>
         <script src="./js/photo-guide-data.js"></script>
         <script src="./js/photo-guide-preview.js"></script>
@@ -14784,12 +14846,13 @@
         <script src="./js/skyfun-job-titles.js"></script>
         <script src="./js/skyfun-departments.js"></script>
         <script src="./js/toolbox-auth.js?v=20261118-rentmgr-gate"></script>
+        <script src="./js/docs-session.js?v=20261126-pdfauth"></script>
         <script src="./js/deep-link.js?v=20261125-prod3x"></script>
         <script src="./js/newbie-exam-data.js?v=20260930-1"></script>
         <script src="./js/newbie-exam.js?v=20261030-1"></script>
         <script src="./js/subsidy-checkin.js?v=20260930-1"></script>
         <script src="./js/subsidy-petition.js?v=20261001-3"></script>
-        <script src="./js/admin-cancel-form.js?v=20261119-dash-lvr"></script>
+        <script src="./js/admin-cancel-form.js?v=20261126-agent-rank"></script>
         <script src="./js/admin-calendar-sheet.js?v=20261011-1"></script>
         <script src="./js/admin-calendar.js?v=20261011-5"></script>
         <script src="./js/admin-org.js?v=20261024-orgdoc"></script>
@@ -16555,6 +16618,7 @@
             { file: './admin/admin-points-dashboard.html', title: '行政績效中心後台（報表、組長登錄、考試成績、改善計畫）', category: '管理工具', keywords: '後台 admin 行政績效中心 行政點數表 每月進度報表 手填點數 審件抽查 客訴 教育訓練 執行要點 考試 成績 補考 改善計畫 人力明細' },
             { file: './admin/rentmgr-report-dashboard.html', title: '租賃管理部月報一鍵產出', category: '管理工具', keywords: '後台 admin 租管 月報 PPT 簡報 不續約 催收 績效 租賃管理部 租管部月報 各地區KPI 週報 週月報' },
             { file: './admin/object-cancel-dashboard.html', title: '註銷物件申請後台', category: '管理工具', keywords: '後台 admin 註銷 註銷物件 註銷物件申請 物件註銷 行政 管理部 承接業者 解編 同意解編' },
+            { file: './admin/sf591-listing-dashboard.html', title: '591 自動上架紀錄後台', category: '管理工具', keywords: '後台 admin 591 上架 自動上架 刊登 物件編號 業務 追蹤 匯出 CSV' },
             { page: 'administration', title: '星鴻註銷物件申請・解編儀表板', category: '行政專區', keywords: '解編 解編儀表板 註銷 同意解編 不同意解編 承接業者 註銷物件' },
             { file: './admin/subsidy-checkin-dashboard.html', title: '財補打卡紀錄後台', category: '管理工具', keywords: '後台 admin 財補 打卡 每日打卡 照片 上傳 Excel 匯出 財補計畫照片上傳 簽呈 展延' },
             { page: 'business-notary-fee', title: '租賃公證費試算', category: '業務專區', keywords: '公證 公證費 租賃公證 119條' },

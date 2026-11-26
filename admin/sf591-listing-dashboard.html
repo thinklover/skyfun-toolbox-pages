@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>591 自動上架紀錄 — 星鴻工具箱</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../js/supabase-config.js"></script>
+  <link rel="stylesheet" href="../css/admin-shell.css?v=20261013-1" />
+  <style>
+    table { font-size: 0.85rem; }
+    th, td { padding: 0.55rem 0.5rem; vertical-align: top; }
+    td.nw { white-space: nowrap; }
+    .badge { font-size: 0.72rem; padding: 0.1rem 0.5rem; border-radius: 0.35rem; white-space: nowrap; font-weight: 800; }
+    .b-started { background: #e0e7ff; color: #3730a3; }
+    .b-awaiting { background: #fef3c7; color: #92400e; }
+    .b-published { background: #d1fae5; color: #065f46; }
+    .b-failed { background: #fee2e2; color: #b91c1c; }
+    .b-abandoned { background: #f1f5f9; color: #475569; }
+    .b-review { background: #fae8ff; color: #86198f; }
+    .stat { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 0.65rem; padding: 0.6rem 0.75rem; }
+    .stat[data-status] { cursor: pointer; }
+    .stat.is-active { border-color: #4f46e5; box-shadow: 0 0 0 1px #4f46e5 inset; }
+    .stat b { display: block; font-size: 1.35rem; color: #1e1b4b; line-height: 1.2; }
+    .stat span { font-size: 0.75rem; color: #64748b; }
+    .detail { background: #f8fafc; border-top: 2px solid #6366f1; }
+    .flt label { display: block; font-size: 0.72rem; color: #64748b; margin-bottom: 0.2rem; font-weight: 700; }
+    .flt select, .flt input { width: 100%; font-size: 0.85rem; }
+  </style>
+</head>
+<body class="p-4 md:p-6 max-w-[96rem] mx-auto space-y-4">
+  <header>
+    <div class="topbar">
+      <h1>591 自動上架紀錄後台</h1>
+      <a class="back" href="../index.html">← 回工具箱</a>
+    </div>
+    <p class="lead">業務專區「591 自動上架」摘要紀錄（不含身分證、證號、591 帳密、照片）</p>
+  </header>
+
+  <section class="card p-4 space-y-3 max-w-xl" id="login-panel">
+    <label class="block text-sm text-slate-600 font-bold">後台密碼（Supabase admin_secret）</label>
+    <div class="flex flex-wrap gap-2">
+      <input type="password" id="admin-secret" placeholder="後台密碼" class="flex-1 min-w-[12rem]" />
+      <button type="button" id="btn-login" class="btn btn-main">連線</button>
+    </div>
+    <p id="login-msg" class="text-sm err hidden"></p>
+  </section>
+
+  <section class="card p-4 hidden space-y-4" id="filter-panel">
+    <div class="flt grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div>
+        <label for="f-from">起日</label>
+        <input type="date" id="f-from" />
+      </div>
+      <div>
+        <label for="f-to">迄日</label>
+        <input type="date" id="f-to" />
+      </div>
+      <div>
+        <label for="f-status">狀態</label>
+        <select id="f-status">
+          <option value="">全部</option>
+          <option value="started">開始上架</option>
+          <option value="awaiting_confirm">待確認刊登</option>
+          <option value="published">已刊登</option>
+          <option value="failed">失敗</option>
+          <option value="abandoned">未完成</option>
+          <option value="needs_review">待複核</option>
+        </select>
+      </div>
+      <div>
+        <label for="f-region">區域</label>
+        <select id="f-region"><option value="">全部</option></select>
+      </div>
+      <div class="md:col-span-2">
+        <label for="q">業務／地址／物件編號</label>
+        <input type="search" id="q" placeholder="姓名、帳號、處別、地址、標題、591 編號" />
+      </div>
+    </div>
+    <div class="flex flex-wrap items-end gap-2">
+      <button type="button" id="btn-clear" class="btn btn-ghost">清除條件</button>
+      <button type="button" id="btn-refresh" class="btn btn-ghost">重新整理</button>
+      <button type="button" id="btn-csv" class="btn btn-ghost">匯出 CSV（篩選結果）</button>
+      <p id="msg" class="text-sm text-slate-400 pb-1"></p>
+    </div>
+  </section>
+
+  <section class="card p-4 hidden space-y-3" id="overview-panel">
+    <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-2" id="stats"></div>
+    <div id="overview-empty" class="hidden text-center py-4">
+      <p class="text-base font-bold text-slate-700">目前還沒有上架紀錄</p>
+      <p class="text-sm text-slate-500 mt-1">業務用 591 本機上架完成後，紀錄會出現在這裡</p>
+    </div>
+  </section>
+
+  <section class="card p-4 hidden space-y-3" id="main-panel">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 class="section-h">上架明細</h2>
+      <p class="text-sm text-slate-400" id="count">—</p>
+    </div>
+    <div class="overflow-x-auto">
+      <table>
+        <thead>
+          <tr>
+            <th>開始時間</th>
+            <th>業務</th>
+            <th>處別</th>
+            <th>區域</th>
+            <th>地址</th>
+            <th>租金</th>
+            <th>狀態</th>
+            <th>591 編號</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <script>
+    (function () {
+      const SECRET_KEY = 'skyfun-pages-admin-secret';
+      const STATUS = {
+        started: ['b-started', '開始上架'],
+        awaiting_confirm: ['b-awaiting', '待確認刊登'],
+        published: ['b-published', '已刊登'],
+        failed: ['b-failed', '失敗'],
+        abandoned: ['b-abandoned', '未完成'],
+        needs_review: ['b-review', '待複核']
+      };
+      let client = null;
+      let secret = '';
+      let allItems = [];
+      let items = [];
+      let counts = {};
+      let openId = null;
+
+      const $ = (id) => document.getElementById(id);
+
+      function sb() {
+        if (client) return client;
+        const c = window.SKYFUN_SUPABASE || {};
+        client = window.supabase.createClient(String(c.url || '').trim(), String(c.anonKey || '').trim());
+        return client;
+      }
+      async function rpc(name, args) {
+        const { data, error } = await sb().rpc(name, args);
+        if (error) throw new Error(error.message || 'Supabase 錯誤');
+        if (!data?.ok) throw new Error(data?.error || '讀取失敗');
+        return data;
+      }
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      }
+      function fmt(iso) {
+        if (!iso) return '—';
+        try { return new Date(iso).toLocaleString('zh-TW', { hour12: false }); } catch { return iso; }
+      }
+      function badge(st) {
+        const [cls, label] = STATUS[st] || ['b-abandoned', st || '—'];
+        return '<span class="badge ' + cls + '">' + label + '</span>';
+      }
+      function emptyDate(v) {
+        const s = String(v || '').trim();
+        return s || null;
+      }
+
+      function fillRegions() {
+        const sel = $('f-region');
+        const cur = sel.value;
+        const regions = [...new Set(allItems.map((it) => String(it.region || '').trim()).filter(Boolean))]
+          .sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+        sel.innerHTML = '<option value="">全部</option>' + regions.map((r) => '<option value="' + esc(r) + '">' + esc(r) + '</option>').join('');
+        if (regions.includes(cur)) sel.value = cur;
+      }
+
+      function applyLocal() {
+        const st = $('f-status').value;
+        const region = $('f-region').value;
+        const q = $('q').value.trim().toLowerCase();
+        items = allItems.filter((it) => {
+          if (st && it.status !== st) return false;
+          if (region && it.region !== region) return false;
+          if (!q) return true;
+          return [it.userName, it.username, it.team, it.posterName, it.address, it.title, it.listingId, it.region]
+            .some((v) => String(v || '').toLowerCase().includes(q));
+        });
+        renderStats();
+        renderRows();
+      }
+
+      function renderStats() {
+        const c = counts || {};
+        const cards = [
+          ['', '全部', c.all],
+          ['started', '開始上架', c.started],
+          ['awaiting_confirm', '待確認', c.awaiting_confirm],
+          ['published', '已刊登', c.published],
+          ['failed', '失敗', c.failed],
+          ['abandoned', '未完成', c.abandoned],
+          ['needs_review', '待複核', c.needs_review]
+        ];
+        const active = $('f-status').value;
+        $('stats').innerHTML = cards.map(([st, label, n]) =>
+          '<div class="stat' + (active === st ? ' is-active' : '') + '" data-status="' + st + '"><b>' + (n == null ? 0 : n) + '</b><span>' + label + '</span></div>'
+        ).join('');
+        const empty = $('overview-empty');
+        if (empty) empty.classList.toggle('hidden', allItems.length > 0);
+      }
+
+      function detailHtml(it) {
+        return '<div class="space-y-3 text-sm">' +
+          '<div class="grid grid-cols-1 md:grid-cols-2 gap-2">' +
+          '<div><span class="muted">上架人</span><div>' + esc(it.posterName || '—') + '</div></div>' +
+          '<div><span class="muted">標題</span><div>' + esc(it.title || '—') + '</div></div>' +
+          '<div><span class="muted">房屋現況</span><div>' + esc(it.kind || '—') + '</div></div>' +
+          '<div><span class="muted">確認時間</span><div>' + esc(fmt(it.confirmedAt)) + '</div></div>' +
+          '<div><span class="muted">完成時間</span><div>' + esc(fmt(it.finishedAt)) + '</div></div>' +
+          '<div><span class="muted">錯誤訊息</span><div class="text-rose-300">' + esc(it.errorMsg || '—') + '</div></div>' +
+          '<div class="md:col-span-2"><span class="muted">591 網址</span><div>' +
+          (it.listingUrl ? '<a class="text-teal-300 underline break-all" href="' + esc(it.listingUrl) + '" target="_blank" rel="noopener">' + esc(it.listingUrl) + '</a>' : '—') +
+          '</div></div></div>' +
+          '<div><label class="block text-xs text-slate-400 mb-1">後台備註</label>' +
+          '<textarea id="admin-note" rows="2" maxlength="1000" class="w-full">' + esc(it.adminNote || '') + '</textarea>' +
+          '<div class="flex flex-wrap gap-2 mt-2">' +
+          '<button type="button" class="act border border-teal-600 text-teal-300 px-3 py-1.5 rounded-lg font-bold" data-act="note">儲存備註</button>' +
+          '<button type="button" class="act border border-fuchsia-600 text-fuchsia-300 px-3 py-1.5 rounded-lg font-bold" data-act="review">標為待複核</button>' +
+          '</div><p id="detail-msg" class="text-sm text-slate-400 mt-1"></p></div></div>';
+      }
+
+      function renderRows() {
+        $('count').textContent = '篩選結果 ' + items.length + ' 筆／本次載入 ' + allItems.length + ' 筆';
+        if (!allItems.length) {
+          $('rows').innerHTML =
+            '<tr><td colspan="8" class="text-center py-6">' +
+            '<p class="text-base font-bold text-slate-700">目前還沒有上架紀錄</p>' +
+            '<p class="text-sm text-slate-500 mt-1">業務用 591 本機上架完成後，紀錄會出現在這裡</p>' +
+            '</td></tr>';
+          return;
+        }
+        $('rows').innerHTML = items.map((it) =>
+          '<tr class="row' + (openId === it.id ? ' is-open' : '') + '" data-id="' + it.id + '">' +
+          '<td class="nw">' + fmt(it.startedAt || it.createdAt) + '</td>' +
+          '<td>' + esc(it.userName || it.posterName || '—') + '<div class="muted text-xs">' + esc(it.username || '') + '</div></td>' +
+          '<td class="nw">' + esc(it.team || '—') + '</td>' +
+          '<td class="nw">' + esc(it.region || '—') + '</td>' +
+          '<td>' + esc(it.address || '—') + '</td>' +
+          '<td class="nw">' + (it.rent == null || it.rent === '' ? '—' : esc(String(it.rent))) + '</td>' +
+          '<td class="nw">' + badge(it.status) + '</td>' +
+          '<td class="nw">' + (it.listingUrl
+            ? '<a class="text-teal-300 underline" href="' + esc(it.listingUrl) + '" target="_blank" rel="noopener">' + esc(it.listingId || '連結') + '</a>'
+            : esc(it.listingId || '—')) + '</td></tr>' +
+          (openId === it.id ? '<tr><td colspan="8" class="detail" data-detail="' + it.id + '">' + detailHtml(it) + '</td></tr>' : '')
+        ).join('') || '<tr><td colspan="8" class="muted">沒有符合條件的資料</td></tr>';
+      }
+
+      async function loadList() {
+        const msg = $('msg');
+        msg.textContent = '讀取中…';
+        try {
+          const res = await rpc('sf591_listing_admin_list', {
+            p_secret: secret,
+            p_query: $('q').value.trim(),
+            p_status: $('f-status').value,
+            p_region: '',
+            p_from: emptyDate($('f-from').value),
+            p_to: emptyDate($('f-to').value),
+            p_limit: 2000
+          });
+          allItems = res.items || [];
+          counts = res.counts || {};
+          msg.textContent = '';
+          fillRegions();
+          applyLocal();
+        } catch (e) {
+          msg.textContent = e.message;
+        }
+      }
+
+      async function saveNote(markReview) {
+        const it = items.find((x) => x.id === openId) || allItems.find((x) => x.id === openId);
+        if (!it) return;
+        const dmsg = $('detail-msg');
+        try {
+          await rpc('sf591_listing_admin_note', {
+            p_secret: secret,
+            p_id: it.id,
+            p_admin_note: $('admin-note')?.value || '',
+            p_status: markReview ? 'needs_review' : ''
+          });
+          await loadList();
+          const m = $('detail-msg');
+          if (m) m.textContent = markReview ? '已標為待複核並儲存備註' : '已儲存備註';
+        } catch (e) {
+          if (dmsg) dmsg.textContent = e.message;
+        }
+      }
+
+      function exportCsv() {
+        const head = ['開始時間', '狀態', '業務姓名', '帳號', '處別', '上架人', '區域', '地址', '租金', '標題', '房屋現況', '591編號', '591網址', '錯誤訊息', '後台備註', '確認時間', '完成時間'];
+        const rows = items.map((it) => [
+          fmt(it.startedAt || it.createdAt),
+          (STATUS[it.status] || [ '', it.status])[1],
+          it.userName, it.username, it.team, it.posterName, it.region, it.address, it.rent ?? '',
+          it.title, it.kind, it.listingId, it.listingUrl, it.errorMsg, it.adminNote,
+          it.confirmedAt ? fmt(it.confirmedAt) : '', it.finishedAt ? fmt(it.finishedAt) : ''
+        ]);
+        const csv = [head].concat(rows).map((r) => r.map((v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+        const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = '591上架紀錄_' + new Date().toISOString().slice(0, 10) + '.csv';
+        a.click();
+        URL.revokeObjectURL(a.href);
+      }
+
+      $('rows').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-act]');
+        if (btn) {
+          saveNote(btn.dataset.act === 'review');
+          return;
+        }
+        if (e.target.closest('[data-detail]')) return;
+        if (e.target.closest('a')) return;
+        const tr = e.target.closest('tr.row');
+        if (!tr) return;
+        const id = Number(tr.dataset.id);
+        openId = openId === id ? null : id;
+        renderRows();
+      });
+      $('stats').addEventListener('click', (e) => {
+        const card = e.target.closest('.stat[data-status]');
+        if (!card) return;
+        $('f-status').value = card.dataset.status || '';
+        loadList();
+      });
+      let qTimer = null;
+      $('q').addEventListener('input', () => { clearTimeout(qTimer); qTimer = setTimeout(loadList, 300); });
+      ['f-from', 'f-to', 'f-status'].forEach((id) => $(id).addEventListener('change', loadList));
+      $('f-region').addEventListener('change', applyLocal);
+      $('btn-clear').addEventListener('click', () => {
+        $('f-from').value = '';
+        $('f-to').value = '';
+        $('f-status').value = '';
+        $('f-region').value = '';
+        $('q').value = '';
+        loadList();
+      });
+      $('btn-refresh').addEventListener('click', loadList);
+      $('btn-csv').addEventListener('click', exportCsv);
+
+      async function login() {
+        secret = $('admin-secret').value.trim();
+        const msg = $('login-msg');
+        msg.classList.add('hidden');
+        try {
+          await rpc('sf591_listing_admin_list', {
+            p_secret: secret, p_query: '', p_status: '', p_region: '', p_from: null, p_to: null, p_limit: 1
+          });
+          sessionStorage.setItem(SECRET_KEY, secret);
+          $('login-panel').classList.add('hidden');
+          ['filter-panel', 'overview-panel', 'main-panel'].forEach((id) => $(id).classList.remove('hidden'));
+          await loadList();
+        } catch (e) {
+          msg.textContent = e.message;
+          msg.classList.remove('hidden');
+        }
+      }
+      $('btn-login').addEventListener('click', login);
+      $('admin-secret').addEventListener('keydown', (e) => { if (e.key === 'Enter') login(); });
+
+      const saved = sessionStorage.getItem(SECRET_KEY);
+      if (saved) { $('admin-secret').value = saved; login(); }
+    })();
+  </script>
+<script src="../js/reveal.js?v=20261018-29"></script>
+</body>
+</html>

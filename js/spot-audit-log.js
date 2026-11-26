@@ -16,22 +16,75 @@
   'use strict';
 
   const TEST_SITE = !/^toolbox\.skyfunsystem\.com$/i.test(location.hostname);
-  const DEMO_URL = './data/spot-audit-log-demo.json?v=20261126-spotlog';
+  const DEMO_URL = './data/spot-audit-log-demo.json?v=20261126-spotday';
   const CASE_TYPES = ['物審', '房客審核', '合約預審', '複審', '修繕審核', '解約審核', '其他'];
   const RESULT = { pass: '通過', fail: '不通過', pending: '待確認' };
   const RESULT_ALIAS = { pass: 'pass', 通過: 'pass', ok: 'pass', true: 'pass', fail: 'fail', 不通過: 'fail', 未通過: 'fail', false: 'fail', pending: 'pending', 待確認: 'pending', '': 'pending' };
   const NODE_TO_TYPE = { 物審: '物審', 房客: '房客審核', 預審: '合約預審', 複審: '複審', 修繕審核: '修繕審核', 解約審核: '解約審核' };
+  const TZ = 'Asia/Taipei';
+  const WDAY = '日一二三四五六';
+  const DAY_SPAN = 14;
+  const RANGE_DAYS = 120;
 
-  const st = { leader: '', showDemo: false, db: null, dbLoading: false, dbError: '', local: null, demo: null, demoLoading: false, open: '', filter: 'all', importOpen: false, msg: '', msgTone: '', rerender: null };
+  const st = { leader: '', showDemo: false, db: null, dbLoading: false, dbError: '', local: null, demo: null, demoLoading: false, open: '', filter: 'all', importOpen: false, msg: '', msgTone: '', rerender: null, dateMode: 'day', day: '', rangeStart: '', rangeEnd: '' };
 
   const esc = (s) =>
     String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const pad = (n) => String(n).padStart(2, '0');
+
+  function zonedParts(iso) {
+    const d = iso instanceof Date ? iso : new Date(iso);
+    if (Number.isNaN(d.getTime())) return null;
+    const parts = {};
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: TZ,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23'
+    }).formatToParts(d).forEach((p) => {
+      if (p.type !== 'literal') parts[p.type] = p.value;
+    });
+    return parts;
+  }
+  function ymdOf(iso) {
+    const p = zonedParts(iso);
+    return p ? `${p.year}-${p.month}-${p.day}` : '';
+  }
+  function todayYmd() {
+    return ymdOf(new Date());
+  }
+  function recYmd(r) {
+    return ymdOf(r.checkedAt) || String(r.caseDate || '').slice(0, 10);
+  }
+  function addDays(ymd, n) {
+    const [y, m, d] = String(ymd).split('-').map(Number);
+    if (!y || !m || !d) return ymd;
+    return ymdOf(new Date(Date.UTC(y, m - 1, d + n, 4, 0, 0)));
+  }
+  function wdayOf(ymd) {
+    const [y, m, d] = String(ymd).split('-').map(Number);
+    if (!y) return '';
+    return WDAY[new Date(Date.UTC(y, m - 1, d, 4, 0, 0)).getUTCDay()];
+  }
+  function labelYmd(ymd) {
+    if (!ymd) return '';
+    const [y, mo, d] = ymd.split('-');
+    return `${y}/${mo}/${d}（${wdayOf(ymd)}）`;
+  }
   function fmtTime(iso) {
     if (!iso) return '';
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return String(iso);
-    return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    const p = zonedParts(iso);
+    if (!p) return String(iso);
+    return `${p.year}/${p.month}/${p.day} ${p.hour}:${p.minute}`;
+  }
+  function currentDay() {
+    return st.day || todayYmd();
+  }
+  function minYmd() {
+    return addDays(todayYmd(), -RANGE_DAYS);
   }
 
   function normResult(v) {
@@ -147,10 +200,9 @@
     st.dbError = '';
     st.rerender?.();
     try {
-      const end = new Date();
-      const start = new Date(end.getTime() - 120 * 86400000);
-      const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-      const res = await rpc('admin_points_spot_log_list', { p_token: token(), p_start: iso(start), p_end: iso(end) });
+      const end = todayYmd();
+      const start = addDays(end, -RANGE_DAYS);
+      const res = await rpc('admin_points_spot_log_list', { p_token: token(), p_start: start, p_end: end });
       if (!res?.ok) throw new Error(res?.error || '讀取失敗');
       st.db = (res.records || []).map(fromDb);
     } catch (e) {
@@ -220,14 +272,127 @@
     return { ok: errors.length === 0, saved, errors };
   }
 
-  function allRecords() {
+  function leaderRecords() {
     const list = [...loadLocal(), ...(st.demo || [])];
     return list
       .filter((r) => !st.leader || r.leader === st.leader)
       .sort((a, b) => String(b.checkedAt || b.caseDate).localeCompare(String(a.checkedAt || a.caseDate)));
   }
 
+  function inDate(r) {
+    const d = recYmd(r);
+    if (st.dateMode === 'all') return true;
+    if (st.dateMode === 'range') {
+      const a = st.rangeStart || st.rangeEnd;
+      const b = st.rangeEnd || st.rangeStart;
+      if (!a) return true;
+      const start = a <= b ? a : b;
+      const end = a <= b ? b : a;
+      return !!d && d >= start && d <= end;
+    }
+    return d === currentDay();
+  }
+
+  function allRecords() {
+    return leaderRecords().filter(inDate);
+  }
+
+  function dateCaption(n) {
+    if (st.dateMode === 'all') return `目前顯示：近 ${RANGE_DAYS} 天全部　共 ${n} 件`;
+    if (st.dateMode === 'range') {
+      const a = st.rangeStart || st.rangeEnd;
+      const b = st.rangeEnd || st.rangeStart;
+      if (!a) return `目前顯示：請選擇區間　共 ${n} 件`;
+      const start = a <= b ? a : b;
+      const end = a <= b ? b : a;
+      return `目前顯示：${labelYmd(start)} ～ ${labelYmd(end)}　共 ${n} 件`;
+    }
+    return `目前顯示：${labelYmd(currentDay())}　共 ${n} 件`;
+  }
+
+  function dailyRows() {
+    const today = todayYmd();
+    const days = [];
+    for (let i = DAY_SPAN - 1; i >= 0; i--) days.push(addDays(today, -i));
+    const by = {};
+    days.forEach((d) => {
+      by[d] = { day: d, total: 0, pass: 0, fail: 0, pending: 0, todo: 0 };
+    });
+    leaderRecords().forEach((r) => {
+      const d = recYmd(r);
+      const o = by[d];
+      if (!o) return;
+      o.total++;
+      if (r.overall === 'pass') o.pass++;
+      else if (r.overall === 'fail') o.fail++;
+      else o.pending++;
+      if (r.notify?.status === 'todo') o.todo++;
+    });
+    return days.map((d) => by[d]);
+  }
+
   const badge = (o) => `<span class="sal-badge sal-badge--${o}">${o === 'pass' ? '✅ 通過' : o === 'fail' ? '❌ 不通過' : '⏳ 待確認'}</span>`;
+
+  function dateBarHtml() {
+    const today = todayYmd();
+    const day = currentDay();
+    const min = minYmd();
+    const mode = st.dateMode;
+    const btn = (key, label, extra) =>
+      `<button type="button" class="apt-btn-lite${mode === key || extra ? ' is-sal-on' : ''}" data-sal-date-${key}>${label}</button>`;
+    return `<div class="sal-date" lang="zh-Hant">
+        <div class="sal-date-row">
+          <span class="sal-date-label">日期（台北時間）</span>
+          <button type="button" class="apt-btn-lite${mode === 'day' && day === today ? ' is-sal-on' : ''}" data-sal-date-today>今天</button>
+          <button type="button" class="apt-btn-lite" data-sal-date-prev>前一天</button>
+          <input type="date" class="sal-date-input" data-sal-date-day value="${esc(day)}" min="${min}" max="${today}" aria-label="選擇單日" />
+          <button type="button" class="apt-btn-lite" data-sal-date-next${day >= today ? ' disabled' : ''}>後一天</button>
+          ${btn('all', `全部（近${RANGE_DAYS}天）`)}
+          <span class="sal-date-range">
+            <span class="sal-date-label">區間</span>
+            <input type="date" class="sal-date-input" data-sal-date-from value="${esc(st.rangeStart)}" min="${min}" max="${today}" aria-label="區間開始" />
+            <span>～</span>
+            <input type="date" class="sal-date-input" data-sal-date-to value="${esc(st.rangeEnd)}" min="${min}" max="${today}" aria-label="區間結束" />
+          </span>
+        </div>
+      </div>`;
+  }
+
+  function dailyHtml() {
+    const rows = dailyRows().slice().reverse();
+    const today = todayYmd();
+    const max = Math.max(1, ...rows.map((x) => x.total));
+    const body = rows
+      .map((o) => {
+        const rate = o.total ? `${Math.round((o.pass / o.total) * 100)}%` : '—';
+        const active = st.dateMode === 'day' && currentDay() === o.day;
+        const start = st.rangeStart <= st.rangeEnd ? st.rangeStart : st.rangeEnd;
+        const end = st.rangeStart <= st.rangeEnd ? st.rangeEnd : st.rangeStart;
+        const inRange = st.dateMode === 'range' && st.rangeStart && st.rangeEnd && o.day >= start && o.day <= end;
+        const wPass = o.total ? (o.pass / max) * 100 : 0;
+        const wFail = o.total ? (o.fail / max) * 100 : 0;
+        const wPend = o.total ? (o.pending / max) * 100 : 0;
+        const mark = o.day === today ? '今天' : '';
+        return `<tr class="sal-day-row${active ? ' is-active' : ''}${o.day === today ? ' is-today' : ''}${o.total ? '' : ' is-empty'}${inRange ? ' is-inrange' : ''}" data-sal-pick-day="${o.day}" tabindex="0">
+            <td>${o.day.slice(5).replace('-', '/')}（${wdayOf(o.day)}）${mark ? `<span class="sal-day-today">${mark}</span>` : ''}</td>
+            <td class="num">${o.total}</td>
+            <td class="num">${o.pass}</td>
+            <td class="num">${o.fail}</td>
+            <td class="num">${o.pending}</td>
+            <td class="num">${o.todo}</td>
+            <td class="num">${rate}</td>
+            <td class="sal-day-bar-td"><span class="sal-day-bar" aria-hidden="true"><i class="is-pass" style="width:${wPass}%"></i><i class="is-fail" style="width:${wFail}%"></i><i class="is-pending" style="width:${wPend}%"></i></span></td>
+          </tr>`;
+      })
+      .join('');
+    return `<div class="sal-daily">
+        <div class="sal-daily-head">每日進度（近 ${DAY_SPAN} 天・台北時間）<small>點某一天可看當天列表；數字已套用小組長篩選</small></div>
+        <div class="apt-table-wrap"><table class="apt-table sal-daily-table">
+          <thead><tr><th>日期</th><th class="num">件數</th><th class="num">通過</th><th class="num">不通過</th><th class="num">待確認</th><th class="num">待通知</th><th class="num">通過率</th><th>進度</th></tr></thead>
+          <tbody>${body}</tbody>
+        </table></div>
+      </div>`;
+  }
 
   function detailHtml(r) {
     const rows = r.items
@@ -328,20 +493,29 @@
           </tr>${open ? `<tr class="sal-detail-row"><td colspan="10">${detailHtml(r)}</td></tr>` : ''}`;
       })
       .join('');
+    const empty =
+      st.dateMode === 'day'
+        ? `這一天（${labelYmd(currentDay())}）還沒有抽查紀錄`
+        : st.dateMode === 'range'
+          ? '這個區間還沒有抽查紀錄'
+          : '還沒有抽查紀錄';
     return `<section class="sal" id="sal-root">
         <h4 class="apt-sec-title">自動化抽查<small>抽查小幫手每抽一件就留一筆：抽查時間、案件、每個檢查點與整體結果；與「小組長抽查」分開，不影響內部審件良率與點數</small></h4>
         ${TEST_SITE ? '<p class="sal-banner">🧪 測試版：紀錄讀寫資料庫的自動化抽查紀錄表（與小組長抽查、內部審件良率分開）；不發 LINE，只產通知草稿。「示範資料」是假資料，只在畫面上顯示、不寫入資料庫。</p>' : ''}
         ${st.dbLoading ? '<p class="apt-sub-note">讀取抽查紀錄中…</p>' : ''}
         ${st.dbError ? `<p class="sal-msg is-err">抽查紀錄讀取失敗：${esc(st.dbError)}</p>` : ''}
         ${st.msg ? `<p class="sal-msg is-${st.msgTone}">${esc(st.msg)}</p>` : ''}
+        ${dateBarHtml()}
+        ${dailyHtml()}
+        <p class="sal-date-caption">${esc(dateCaption(all.length))}</p>
         <div class="sal-bar"><div class="sal-bar-l"><div class="apt-sub-tabs">${tabs}</div>${leaderSel}</div>
           <div class="sal-bar-l">${TEST_SITE ? `<label class="sal-leader"><input type="checkbox" data-sal-demo${st.showDemo ? ' checked' : ''} /> 顯示示範資料</label>` : ''}<button type="button" class="apt-btn-lite" data-sal-reload>重新讀取</button><button type="button" class="apt-btn" data-sal-import-toggle>匯入 JSON（抽查小幫手）</button></div></div>
         ${importHtml()}
         <div class="apt-table-wrap"><table class="apt-table sal-table">
           <thead><tr><th>抽查時間</th><th>案號</th><th>地址</th><th>案件類別</th><th>審件人</th><th>抽查人</th><th class="num">檢查點通過</th><th>整體</th><th>通知</th><th>來源</th></tr></thead>
-          <tbody>${rows || '<tr><td colspan="10" class="apt-empty">還沒有抽查紀錄</td></tr>'}</tbody>
+          <tbody>${rows || `<tr><td colspan="10" class="apt-empty">${empty}</td></tr>`}</tbody>
         </table></div>
-        <p class="apt-sub-note">點任一列看檢查點明細；不通過會列出待通知對象（該組小組長、審件人本人）與通知草稿。</p>
+        <p class="apt-sub-note">點任一列看檢查點明細；不通過會列出待通知對象（該組小組長、審件人本人）與通知草稿。列表與上方數字依所選日期、小組長一起篩選。</p>
       </section>`;
   }
 
@@ -361,6 +535,18 @@
     if (f) return (st.filter = f.dataset.salFilter), st.rerender?.();
     if (t.closest('[data-sal-import-toggle]')) return (st.importOpen = !st.importOpen), st.rerender?.();
     if (t.closest('[data-sal-reload]')) return loadDb(true);
+    if (t.closest('[data-sal-date-today]')) return (st.dateMode = 'day'), (st.day = todayYmd()), st.rerender?.();
+    if (t.closest('[data-sal-date-prev]')) return (st.dateMode = 'day'), (st.day = addDays(currentDay(), -1)), st.rerender?.();
+    if (t.closest('[data-sal-date-next]')) {
+      const next = addDays(currentDay(), 1);
+      if (next > todayYmd()) return;
+      st.dateMode = 'day';
+      st.day = next;
+      return st.rerender?.();
+    }
+    if (t.closest('[data-sal-date-all]')) return (st.dateMode = 'all'), st.rerender?.();
+    const pick = t.closest('[data-sal-pick-day]');
+    if (pick) return (st.dateMode = 'day'), (st.day = pick.dataset.salPickDay), st.rerender?.();
     if (t.closest('[data-sal-import-go]')) {
       const text = document.getElementById('sal-import-text')?.value || '';
       runImport(text);
@@ -418,11 +604,44 @@
       st.rerender?.();
       return;
     }
+    if (e.target?.matches?.('[data-sal-date-day]')) {
+      st.dateMode = 'day';
+      st.day = e.target.value || todayYmd();
+      st.rerender?.();
+      return;
+    }
+    if (e.target?.matches?.('[data-sal-date-from]')) {
+      st.rangeStart = e.target.value;
+      if (!st.rangeEnd) st.rangeEnd = todayYmd();
+      if (st.rangeStart) st.dateMode = 'range';
+      st.rerender?.();
+      return;
+    }
+    if (e.target?.matches?.('[data-sal-date-to]')) {
+      st.rangeEnd = e.target.value;
+      if (!st.rangeStart) st.rangeStart = st.rangeEnd || todayYmd();
+      if (st.rangeEnd) st.dateMode = 'range';
+      st.rerender?.();
+      return;
+    }
     if (e.target?.id !== 'sal-import-file') return;
     const file = e.target.files?.[0];
     if (!file) return;
     file.text().then(runImport);
   });
 
-  window.SpotAuditLog = { TEST_SITE, CASE_TYPES, page, ingest, normalize, reload: () => loadDb(true), showDemo: (on) => ((st.showDemo = !!on), on || (st.demo = null), st.rerender?.()), open: (id) => ((st.open = id), st.rerender?.()), setFilter: (f) => ((st.filter = f), st.rerender?.()) };
+  window.SpotAuditLog = {
+    TEST_SITE,
+    CASE_TYPES,
+    page,
+    ingest,
+    normalize,
+    reload: () => loadDb(true),
+    showDemo: (on) => ((st.showDemo = !!on), on || (st.demo = null), st.rerender?.()),
+    open: (id) => ((st.open = id), st.rerender?.()),
+    setFilter: (f) => ((st.filter = f), st.rerender?.()),
+    setDay: (ymd) => ((st.dateMode = 'day'), (st.day = ymd || todayYmd()), st.rerender?.()),
+    setDateMode: (mode) => ((st.dateMode = mode === 'range' || mode === 'all' ? mode : 'day'), st.rerender?.()),
+    setRange: (a, b) => ((st.dateMode = 'range'), (st.rangeStart = a), (st.rangeEnd = b), st.rerender?.())
+  };
 })();

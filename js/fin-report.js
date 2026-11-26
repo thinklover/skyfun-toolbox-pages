@@ -42,9 +42,13 @@
   const BIZ_REFUND_ONLY = '僅退押';
   const BIZ_INCOME_OFFICE = '辦公室繳租';
   const BIZ_INCOME_ROOM = '會議室租借';
-  const BIZ_INCOME_COPY = '影印費';
+  const BIZ_INCOME_BRAND = '商牌';
+  const BIZ_INCOME_COPY = '影印/傳真費';
   const BIZ_INV_2 = '二聯式發票';
   const BIZ_INV_3 = '三聯式發票';
+  function isBizCopyIncome(v) {
+    return v === BIZ_INCOME_COPY || v === '影印費';
+  }
 
   const PAY_REMIT = '租金補匯款/重匯款申請';
   const PAY_CANCEL = '取消包租/退款訂金申請';
@@ -223,8 +227,10 @@
     stopPayStart: '止付起始日', genItem: '一般宅項目', genLeaseStart: '一般宅租期起',
     genLeaseEnd: '一般宅租期迄', genKind: '一般宅類型', genCancelDate: '一般宅解約日',
     genSettle: '結清方式', venue: '館別', officeItem: '商辦項目',
-    bizCase: '案件類型', clientInfo: '客戶資料', invoiceType: '發票開立類型',
-    invoiceAmount: '發票金額', refundAmount: '退款金額'
+    bizCase: '案件類型', bizPostKind: '查帳類型', clientInfo: '客戶資料',
+    cashAmount: '收現金金額', remitCopy: '匯款影印/傳真費',
+    contractPostage: '郵資費', contractBrand: '商牌',
+    invoiceType: '發票開立類型', invoiceAmount: '發票金額', refundAmount: '退款金額'
   };
   const FIN_PAYLOAD_ORDER = [
     'address', 'landlord', 'tenant', 'rent', 'managementFee', 'deposit', 'caseType',
@@ -239,7 +245,8 @@
     'adjustItem', 'feeChange', 'changedAmount', 'abnormalNote',
     'originSerial', 'originAddress', 'missingItems', 'expectCancelDate', 'cancelTogether', 'stopPayStart',
     'genLeaseStart', 'genLeaseEnd', 'genKind', 'genCancelDate', 'genSettle',
-    'bizCase', 'clientInfo', 'invoiceType', 'invoiceAmount', 'refundAmount', 'note'
+    'bizCase', 'bizPostKind', 'clientInfo', 'cashAmount', 'remitCopy',
+    'contractPostage', 'contractBrand', 'invoiceType', 'invoiceAmount', 'refundAmount', 'note'
   ];
 
   const FIN_RING_LEN = 2 * Math.PI * 42;
@@ -2015,19 +2022,28 @@
         const roomInv = roomReady && (bBoth || bInv);
         const roomMeet = roomReady && bizIncome === BIZ_INCOME_ROOM;
         const roomOffice = roomReady && bizIncome === BIZ_INCOME_OFFICE;
-        const roomCopy = roomReady && bizIncome === BIZ_INCOME_COPY;
+        const roomBrand = roomReady && bizIncome === BIZ_INCOME_BRAND;
+        const roomCopy = roomReady && isBizCopyIncome(bizIncome);
         const meetCheck = roomMeet && (bBoth || bCheck);
         const meetInvOnly = roomMeet && bInv;
         const officeCheck = roomOffice && (bBoth || bCheck);
         const officeInvOnly = roomOffice && bInv;
+        const brandCheck = roomBrand && (bBoth || bCheck);
+        const copyCheck = roomCopy && (bBoth || bCheck);
         const needInv = aBothYes || aInvYes || roomInv || dInv;
         if (rule === 'biz-signed') ok = aBoth || aInv;
         else if (rule === 'biz-signed-to-check') ok = aBoth && signedNo;
         else if (rule === 'biz-signed-block') ok = aInv && signedNo;
         else if (rule === 'biz-check') {
           ok = isC || aCheckPath || aBothYes || roomCheck;
+        } else if (rule === 'biz-check-client') {
+          ok = isC || aCheckPath || aBothYes || officeCheck || brandCheck;
         } else if (rule === 'biz-check-simple') {
-          ok = isC || aCheckPath || aBothYes || (roomCheck && roomCopy);
+          ok = isC || aCheckPath || aBothYes || brandCheck || copyCheck;
+        } else if (rule === 'biz-check-cash') {
+          ok = copyCheck;
+        } else if (rule === 'biz-check-remit-meta') {
+          ok = isC || aCheckPath || aBothYes || (roomCheck && !roomCopy);
         } else if (rule === 'biz-check-amounts') {
           ok = (roomCheck && roomMeet) || officeCheck;
         } else if (rule === 'biz-check-room') {
@@ -2528,10 +2544,12 @@
       payload.bizIncome = checked('fin-biz-income');
       payload.bizRoomAction = checked('fin-biz-room-action');
       payload.bizRefundAction = checked('fin-biz-refund-action');
+      payload.bizPostKind = checked('fin-biz-post-kind');
       payload.signedDone = checked('fin-signed-done');
       payload.clientInfo = val('fin-client-info');
       payload.officeRoom = val('fin-office-room') || val('fin-invoice-office-room');
       payload.remitAmount = val('fin-remit-amount');
+      payload.cashAmount = val('fin-cash-amount');
       payload.remitTotal = val('fin-remit-total');
       payload.remitDeposit = val('fin-remit-deposit');
       payload.remitRent = val('fin-remit-rent');
@@ -2547,6 +2565,8 @@
       payload.periodPrice = val('fin-period-price');
       payload.rentTotal = val('fin-rent-total');
       payload.deposit = val('fin-deposit');
+      payload.contractPostage = val('fin-contract-postage');
+      payload.contractBrand = val('fin-contract-brand');
       payload.invoiceItem = checked('fin-invoice-item');
       payload.invoiceType = checked('fin-invoice-type');
       payload.invoiceClient = val('fin-invoice-client');
@@ -2771,15 +2791,19 @@
       const roomInv = roomReady && (bBoth || bInv);
       const incomeMeet = payload.bizIncome === BIZ_INCOME_ROOM;
       const incomeOffice = payload.bizIncome === BIZ_INCOME_OFFICE;
-      const incomeCopy = payload.bizIncome === BIZ_INCOME_COPY;
+      const incomeBrand = payload.bizIncome === BIZ_INCOME_BRAND;
+      const incomeCopy = isBizCopyIncome(payload.bizIncome);
       const roomMeet = roomCheck && incomeMeet;
       const roomOffice = roomCheck && incomeOffice;
+      const roomBrand = roomCheck && incomeBrand;
       const roomCopy = roomCheck && incomeCopy;
       const meetInvOnly = isB && incomeMeet && bInv;
       const officeInvOnly = isB && incomeOffice && bInv;
       const dInv = isD && payload.bizRefundAction === BIZ_REFUND_INV;
       const dOnly = isD && payload.bizRefundAction === BIZ_REFUND_ONLY;
       const needCheck = isC || aCheckPath || aBothYes || roomCheck;
+      const needClient = isC || aCheckPath || aBothYes || roomOffice || roomBrand;
+      const needRemitMeta = isC || aCheckPath || aBothYes || (roomCheck && !incomeCopy);
       const needContract = aCheckPath || aBothYes;
       const needInvoice = aBothYes || aInvYes || roomInv || dInv;
       const needRefund = dInv || dOnly;
@@ -2796,10 +2820,11 @@
         if (!payload.bizIncome) return '請選收入類型';
         if (!payload.bizRoomAction) return '請選作業需求';
       }
+      if (isC && !payload.bizPostKind) return '請選查帳類型';
       if (isD && !payload.bizRefundAction) return '請選作業需求';
 
       if (needCheck) {
-        if (!payload.clientInfo) return '請填客戶資訊';
+        if (needClient && !payload.clientInfo) return '請填客戶資訊';
         if (roomMeet) {
           if (!payload.remitTotal) return '請填匯款總金額';
           if (!payload.remitDeposit) return '請填匯款押金金額';
@@ -2810,12 +2835,15 @@
           if (!payload.officeRoom) return '請填辦公室房號';
           if (!payload.remitTotal) return '請填匯款總金額';
           if (!payload.remitRent) return '請填匯款租金金額';
-          if (payload.remitCopy === '') return '請填匯款影印費金額（沒有請打 0）';
-        } else if (isC || aCheckPath || aBothYes || roomCopy) {
+          if (payload.remitCopy === '') return '請填匯款影印/傳真費金額（沒有請打 0）';
+        } else if (isC || aCheckPath || aBothYes || roomBrand || roomCopy) {
           if (!payload.remitAmount) return '請填匯款金額';
         }
-        if (!payload.remitDate) return '請填匯款日期';
-        if (!payload.remitTail) return '請填匯款後5碼';
+        if (roomCopy && payload.cashAmount === '') return '請填收現金金額（沒有請打 0）';
+        if (needRemitMeta) {
+          if (!payload.remitDate) return '請填匯款日期';
+          if (!payload.remitTail) return '請填匯款後5碼';
+        }
       }
       if (needContract) {
         if (!payload.contractStart) return '請填合約開始日期';

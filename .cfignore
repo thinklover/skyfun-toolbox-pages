@@ -4,3 +4,11 @@ assets/lal/*.ttf
 node_modules/
 services/*/node_modules/
 .git/
+workers/
+supabase/
+scripts/
+services/
+.cursor/
+.vscode/
+.github/
+DEPLOY-SOURCE.md

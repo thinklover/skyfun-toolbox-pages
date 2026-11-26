@@ -52,3 +52,33 @@
 .sal-leader select { margin-left: 0.3rem; padding: 0.25rem 0.5rem; border: 1.5px solid #c7d2fe; border-radius: 0.5rem; font-size: 0.85rem; font-weight: 700; }
 #page-admin-points .sal, #page-admin-points .sal .sal-draft, #page-admin-points .sal .sal-items th, #page-admin-points .sal .sal-items td, #page-admin-points .sal .sal-table th, #page-admin-points .sal .sal-table td { text-align: left !important; }
 #page-admin-points .sal .sal-table td.num, #page-admin-points .sal .sal-table th.num { text-align: right !important; }
+
+.sal-date { margin: 0.35rem 0 0.7rem; padding: 0.7rem 0.85rem; border: 1.5px solid #c7d2fe; border-radius: 0.7rem; background: #f5f7ff; }
+.sal-date-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.65rem; }
+.sal-date-label { font-size: 0.85rem; font-weight: 800; color: #312e81; }
+.sal-date-input { padding: 0.28rem 0.45rem; border: 1.5px solid #c7d2fe; border-radius: 0.5rem; font-size: 0.85rem; font-weight: 700; color: #1e1b4b; background: #fff; }
+.sal-date-range { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.45rem; margin-left: 0.2rem; padding-left: 0.65rem; border-left: 1.5px solid #c7d2fe; }
+.sal-date .apt-btn-lite { font-size: 0.85rem; padding: 0.28rem 0.7rem; }
+.sal-date .apt-btn-lite.is-sal-on { background: #4338ca; color: #fff; border-color: #4338ca; }
+.sal-date .apt-btn-lite:disabled { opacity: 0.45; cursor: not-allowed; }
+.sal-date-caption { margin: 0 0 0.55rem; font-size: 0.85rem; font-weight: 800; color: #1e293b; }
+.sal-daily { margin: 0 0 0.7rem; padding: 0.7rem 0.85rem; border: 1.5px solid #e2e8f0; border-radius: 0.7rem; background: #fff; }
+.sal-daily-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.45rem 0.8rem; margin-bottom: 0.55rem; font-size: 0.9rem; font-weight: 900; color: #0f172a; }
+.sal-daily-head small { font-size: 0.85rem; font-weight: 700; color: #475569; }
+.sal-daily-table { font-size: 0.85rem; width: 100%; }
+.sal-daily-table th { font-size: 0.85rem; }
+.sal-day-row { cursor: pointer; }
+.sal-day-row.is-today > td { background: #f8fafc; }
+.sal-day-row.is-inrange > td { background: #f5f7ff; }
+.sal-day-row.is-active > td { background: #eef2ff !important; font-weight: 800; }
+.sal-day-row:hover > td { background: #eef2ff; }
+.sal-day-row:focus-visible { outline: 2px solid #6366f1; outline-offset: -2px; }
+.sal-day-today { display: inline-block; margin-left: 0.35rem; padding: 0.02rem 0.4rem; border-radius: 0.35rem; background: #4338ca; color: #fff; font-size: 0.8rem; font-weight: 800; }
+.sal-day-bar-td { min-width: 8rem; vertical-align: middle; }
+.sal-day-bar { display: flex; height: 0.7rem; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
+.sal-day-bar i { display: block; height: 100%; }
+.sal-day-bar i.is-pass { background: #16a34a; }
+.sal-day-bar i.is-fail { background: #dc2626; }
+.sal-day-bar i.is-pending { background: #ca8a04; }
+#page-admin-points .sal .sal-daily-head, #page-admin-points .sal .sal-date-caption, #page-admin-points .sal .sal-daily-table th, #page-admin-points .sal .sal-daily-table td { text-align: left !important; }
+#page-admin-points .sal .sal-daily-table th.num, #page-admin-points .sal .sal-daily-table td.num { text-align: right !important; }
