@@ -1,0 +1,54 @@
+/* 行政績效中心 › 自動化抽查（沿用行政績效中心樣式，字級不小於既有表格） */
+.sal { margin-top: 1.4rem; text-align: left; }
+.sal-table th, .sal-table td { text-align: left; }
+.sal-table .num { text-align: right; }
+.sal-banner { margin: 0.4rem 0 0.6rem; padding: 0.55rem 0.8rem; border: 1.5px dashed #f59e0b; border-radius: 0.6rem; background: #fffbeb; color: #92400e; font-size: 0.85rem; font-weight: 700; }
+.sal-msg { margin: 0.3rem 0 0.5rem; padding: 0.45rem 0.75rem; border-radius: 0.55rem; font-size: 0.85rem; font-weight: 700; }
+.sal-msg.is-ok { background: #ecfdf5; color: #166534; }
+.sal-msg.is-warn { background: #fffbeb; color: #92400e; }
+.sal-msg.is-err { background: #fef2f2; color: #b91c1c; }
+.sal-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.sal-bar .apt-sub-tabs { margin-bottom: 0.5rem; }
+.sal-table { font-size: 0.85rem; }
+.sal-table th { font-size: 0.78rem; }
+.sal-row { cursor: pointer; }
+.sal-row.is-open > td { background: #eef2ff !important; }
+.sal-row:focus-visible { outline: 2px solid #6366f1; outline-offset: -2px; }
+.sal-addr { max-width: 20rem; overflow: hidden; text-overflow: ellipsis; }
+.sal-dim { color: #94a3b8; }
+.sal-badge { display: inline-block; padding: 0.1rem 0.5rem; border-radius: 0.4rem; font-weight: 800; white-space: nowrap; }
+.sal-badge--pass { background: #dcfce7; color: #166534; }
+.sal-badge--fail { background: #fee2e2; color: #b91c1c; }
+.sal-badge--pending { background: #fef9c3; color: #92400e; }
+.sal-tag { display: inline-block; padding: 0.08rem 0.5rem; border-radius: 999px; font-weight: 800; font-size: 0.8rem; }
+.sal-tag.is-todo { background: #fee2e2; color: #b91c1c; }
+.sal-tag.is-sent { background: #e0e7ff; color: #3730a3; }
+.sal-src { color: #475569; font-weight: 700; }
+.sal-src.is-demo { padding: 0.05rem 0.45rem; border-radius: 0.35rem; background: #fef3c7; color: #92400e; }
+.sal-src.is-legacy { color: #64748b; }
+.sal-detail-row > td { background: #f8fafc !important; padding: 0.9rem 1rem !important; border-left: 4px solid #6366f1; white-space: normal !important; }
+.sal-detail { display: grid; gap: 0.75rem; }
+.sal-meta { display: flex; flex-wrap: wrap; gap: 0.5rem 1.4rem; font-size: 0.9rem; color: #0f172a; font-weight: 700; }
+.sal-meta small { display: block; color: #64748b; font-size: 0.76rem; font-weight: 700; }
+.sal-items { font-size: 0.88rem; background: #fff; }
+.sal-items td.sal-wrap { white-space: normal; min-width: 10rem; line-height: 1.45; }
+.sal-items td.sal-no { font-weight: 900; color: #4338ca; width: 3rem; }
+.sal-item--fail td { background: #fef2f2; }
+.sal-item--pending td { background: #fefce8; }
+.sal-notify { padding: 0.75rem 0.9rem; border: 1.5px solid #fca5a5; border-radius: 0.7rem; background: #fff; }
+.sal-notify-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; font-weight: 900; color: #b91c1c; font-size: 0.95rem; }
+.sal-test { color: #92400e; background: #fef3c7; border-radius: 0.35rem; padding: 0.05rem 0.45rem; font-size: 0.8rem; }
+.sal-targets { margin: 0.5rem 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; font-size: 0.88rem; font-weight: 700; color: #334155; }
+.sal-target { display: inline-flex; flex-direction: column; padding: 0.25rem 0.6rem; border: 1px solid #fecaca; border-radius: 0.5rem; background: #fff7f7; color: #0f172a; }
+.sal-target small { font-size: 0.74rem; color: #b91c1c; }
+.sal-draft { margin: 0; padding: 0.65rem 0.8rem; border-radius: 0.55rem; background: #f8fafc; border: 1px solid #e2e8f0; font-family: inherit; font-size: 0.88rem; line-height: 1.55; white-space: pre-wrap; color: #1e293b; }
+.sal-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
+.sal-import { margin: 0 0 0.75rem; padding: 0.75rem 0.9rem; border: 1.5px solid #c7d2fe; border-radius: 0.7rem; background: #f5f7ff; }
+.sal-import textarea { width: 100%; font-family: ui-monospace, Menlo, monospace; font-size: 0.85rem; border: 1px solid #cbd5e1; border-radius: 0.5rem; padding: 0.5rem; }
+.sal-hint { font-size: 0.85rem; color: #334155; margin: 0 0 0.45rem; }
+.sal-file { cursor: pointer; }
+.sal-bar-l { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.sal-leader { font-size: 0.85rem; font-weight: 800; color: #334155; margin-bottom: 0.5rem; }
+.sal-leader select { margin-left: 0.3rem; padding: 0.25rem 0.5rem; border: 1.5px solid #c7d2fe; border-radius: 0.5rem; font-size: 0.85rem; font-weight: 700; }
+#page-admin-points .sal, #page-admin-points .sal .sal-draft, #page-admin-points .sal .sal-items th, #page-admin-points .sal .sal-items td, #page-admin-points .sal .sal-table th, #page-admin-points .sal .sal-table td { text-align: left !important; }
+#page-admin-points .sal .sal-table td.num, #page-admin-points .sal .sal-table th.num { text-align: right !important; }

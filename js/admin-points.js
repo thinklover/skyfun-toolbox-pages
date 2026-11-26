@@ -6592,6 +6592,10 @@
     const spotTab = document.querySelector('.apt-tab[data-tab="spot"]');
     if (spotTab) spotTab.hidden = !spotOk;
     if (state.tab === 'spot' && !spotOk) state.tab = 'month';
+    /* 自動化抽查（新頁，與小組長抽查分開）：權限同小組長抽查 */
+    const autoTab = document.querySelector('.apt-tab[data-tab="autospot"]');
+    if (autoTab) autoTab.hidden = !spotOk || !window.SpotAuditLog;
+    if (state.tab === 'autospot' && (!spotOk || !window.SpotAuditLog)) state.tab = 'month';
     document.querySelectorAll('.apt-tab').forEach((b) => b.classList.toggle('is-active', b.dataset.tab === state.tab));
     // 行政績效中心所有頁籤一律加寬
     $('page-admin-points')?.classList.add('apt-wide');
@@ -6600,6 +6604,7 @@
     else if (state.tab === 'area') box.innerHTML = renderArea();
     else if (state.tab === 'duration') box.innerHTML = renderDuration();
     else if (state.tab === 'spot') box.innerHTML = renderSpot();
+    else if (state.tab === 'autospot') box.innerHTML = window.SpotAuditLog.page({ me: myName(), staff: state.sb?.staff || [] }, () => state.tab === 'autospot' && render());
     else if (state.tab === 'lvraudit') box.innerHTML = renderLvrAuditTab();
     else if (state.tab === 'trainscores') box.innerHTML = renderTrainScoresTab();
     else box.innerHTML = renderMonth();
