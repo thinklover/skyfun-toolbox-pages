@@ -1,4 +1,4 @@
--- ⚠ 尚未執行：需處長同意後才在 Supabase 執行（測試版只用瀏覽器本地資料展示）。
+-- 2026-11-26 處長同意執行（只新增本檔兩張表與三個函式，不動現有表）。
 -- 行政績效中心 › 自動化抽查（新頁）：每件抽查一筆，含每個檢查點與整體結果、不通過通知草稿與待通知對象。
 -- 與 admin_points_check（內部審件良率／點數用的抽查列）完全分開：本檔不改 admin_points_check、
 -- 不改 admin_points_spot_check、不改 admin_points_payload，既有 11 月 69 筆與良率計算不受影響。
@@ -15,7 +15,8 @@ create table if not exists public.admin_points_spot_log (
   reviewer      text not null,                        -- 審件人（被抽查的行政）
   checker       text not null default '',             -- 抽查人
   leader        text not null default '',             -- 寫入當下依人力明細帶出的小組長
-  source        text not null default '抽查小幫手',     -- 抽查小幫手／工具箱判定
+  source        text not null default '抽查小幫手',     -- 抽查小幫手／工具箱匯入
+  is_test       boolean not null default false,       -- 測試資料（可整批刪：delete from admin_points_spot_log where is_test）
   spot_key      text,                                 -- 選填參考碼（只存，不連動小組長抽查／良率）
   items         jsonb not null,                       -- [{no, content, result: pass|fail|pending, reason, rule}]
   overall       text not null check (overall in ('pass','fail','pending')),
@@ -94,14 +95,14 @@ begin
         else 'pass' end;
       select s.leader into v_leader from public.admin_points_staff s where s.name = r->>'reviewer';
       insert into public.admin_points_spot_log as l
-        (ext_id, checked_at, case_no, address, case_type, case_date, reviewer, checker, leader, source, spot_key,
+        (ext_id, checked_at, case_no, address, case_type, case_date, reviewer, checker, leader, source, is_test, spot_key,
          items, overall, notify_status, notify_targets, notify_draft, created_by)
       values (
         coalesce(nullif(r->>'id',''), (r->>'caseNo') || '|' || (r->>'caseType') || '|' || coalesce(r->>'checkedAt', now()::text)),
         coalesce((r->>'checkedAt')::timestamptz, now()), r->>'caseNo', coalesce(r->>'address',''), r->>'caseType',
         nullif(r->>'caseDate','')::date, r->>'reviewer', coalesce(nullif(r->>'checker',''), v_me),
         coalesce(nullif(v_leader,''), coalesce(r->>'leader','')), coalesce(nullif(r->>'source',''), v_me),
-        nullif(r->>'spotKey',''), v_items, v_overall,
+        coalesce((r->>'test')::boolean, false), nullif(r->>'spotKey',''), v_items, v_overall,
         case when v_overall = 'fail' then 'todo' else 'none' end,
         case when v_overall = 'fail' then jsonb_build_array(
           jsonb_build_object('role','該組小組長','name', coalesce(nullif(v_leader,''), r->>'leader', '')),
@@ -110,7 +111,7 @@ begin
       on conflict (ext_id) do update set
         checked_at = excluded.checked_at, case_no = excluded.case_no, address = excluded.address,
         case_type = excluded.case_type, case_date = excluded.case_date, reviewer = excluded.reviewer,
-        checker = excluded.checker, leader = excluded.leader, source = excluded.source, spot_key = excluded.spot_key,
+        checker = excluded.checker, leader = excluded.leader, source = excluded.source, is_test = excluded.is_test, spot_key = excluded.spot_key,
         items = excluded.items, overall = excluded.overall,
         notify_status = case when l.notify_status = 'sent' and excluded.overall = 'fail' then 'sent' else excluded.notify_status end,
         notify_targets = excluded.notify_targets, notify_draft = excluded.notify_draft, updated_at = now();
@@ -143,7 +144,7 @@ begin
     select json_agg(json_build_object(
       'id', l.ext_id, 'checkedAt', l.checked_at, 'caseNo', l.case_no, 'address', l.address, 'caseType', l.case_type,
       'caseDate', l.case_date, 'reviewer', l.reviewer, 'checker', l.checker, 'leader', l.leader, 'source', l.source,
-      'spotKey', l.spot_key, 'items', l.items, 'overall', l.overall,
+      'spotKey', l.spot_key, 'test', l.is_test, 'items', l.items, 'overall', l.overall,
       'notify', case when l.notify_status = 'none' then null else json_build_object(
         'status', l.notify_status, 'targets', l.notify_targets, 'draft', l.notify_draft) end
     ) order by l.checked_at desc)

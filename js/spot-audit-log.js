@@ -10,20 +10,19 @@
  *   1. window.SpotAuditLog.ingest(json)  —— 一筆、陣列，或 { records: [...] }
  *   2. 頁面上「匯入 JSON」貼上或選檔
  *   3. 正式版（資料庫建好後）：Supabase RPC admin_points_spot_log_ingest（見 supabase/admin-points-spot-log.sql）
- * 測試站（非 toolbox.skyfunsystem.com）一律只存在這台瀏覽器（localStorage），不寫正式資料庫、不發 LINE。
+ * 紀錄存在 Supabase admin_points_spot_log；示範資料只在測試站畫面顯示（勾選才出現），不會寫進資料庫。任何情況都不發 LINE，只產草稿。
  */
 (function () {
   'use strict';
 
   const TEST_SITE = !/^toolbox\.skyfunsystem\.com$/i.test(location.hostname);
-  const LS_KEY = 'skyfun.spotAuditLog.v1';
   const DEMO_URL = './data/spot-audit-log-demo.json?v=20261126-spotlog';
   const CASE_TYPES = ['物審', '房客審核', '合約預審', '複審', '修繕審核', '解約審核', '其他'];
   const RESULT = { pass: '通過', fail: '不通過', pending: '待確認' };
   const RESULT_ALIAS = { pass: 'pass', 通過: 'pass', ok: 'pass', true: 'pass', fail: 'fail', 不通過: 'fail', 未通過: 'fail', false: 'fail', pending: 'pending', 待確認: 'pending', '': 'pending' };
   const NODE_TO_TYPE = { 物審: '物審', 房客: '房客審核', 預審: '合約預審', 複審: '複審', 修繕審核: '修繕審核', 解約審核: '解約審核' };
 
-  const st = { leader: '', local: null, demo: null, demoLoading: false, open: '', filter: 'all', importOpen: false, msg: '', msgTone: '', rerender: null };
+  const st = { leader: '', showDemo: false, db: null, dbLoading: false, dbError: '', local: null, demo: null, demoLoading: false, open: '', filter: 'all', importOpen: false, msg: '', msgTone: '', rerender: null };
 
   const esc = (s) =>
     String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -118,26 +117,55 @@
     return lines.join('\n');
   }
 
-  function loadLocal() {
-    if (st.local) return st.local;
-    try {
-      st.local = JSON.parse(localStorage.getItem(LS_KEY) || '[]');
-      if (!Array.isArray(st.local)) st.local = [];
-    } catch {
-      st.local = [];
-    }
-    return st.local;
+  const token = () => window.skyfunAuth?.getToken?.() || '';
+  const rpc = (name, args) => window.skyfunAuth.rpc(name, args);
+
+  /** 從資料庫補上通知對象姓名與草稿（小幫手可以不帶草稿） */
+  function fromDb(r) {
+    const rec = { ...r, items: Array.isArray(r.items) ? r.items : [] };
+    if (rec.overall === 'fail') {
+      const n = rec.notify || { status: 'todo' };
+      rec.notify = {
+        status: n.status === 'sent' ? 'sent' : 'todo',
+        targets: [
+          { role: '該組小組長', name: rec.leader || '（人力明細查無組長）' },
+          { role: '案件本人（審件人）', name: rec.reviewer }
+        ],
+        draft: n.draft || notifyDraft(rec)
+      };
+    } else rec.notify = null;
+    return rec;
   }
-  function saveLocal() {
+
+  function loadLocal() {
+    return st.db || [];
+  }
+
+  async function loadDb(force) {
+    if (st.dbLoading || (st.db && !force)) return;
+    st.dbLoading = true;
+    st.dbError = '';
+    st.rerender?.();
     try {
-      localStorage.setItem(LS_KEY, JSON.stringify(st.local || []));
-    } catch {
-      /* 空間滿就只留在這次頁面 */
+      const end = new Date();
+      const start = new Date(end.getTime() - 120 * 86400000);
+      const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+      const res = await rpc('admin_points_spot_log_list', { p_token: token(), p_start: iso(start), p_end: iso(end) });
+      if (!res?.ok) throw new Error(res?.error || '讀取失敗');
+      st.db = (res.records || []).map(fromDb);
+    } catch (e) {
+      st.dbError = String(e.message || e);
+      if (!st.db) st.db = [];
+    } finally {
+      st.dbLoading = false;
+      st.rerender?.();
     }
   }
 
+  const toDbResult = (v) => normResult(v) || 'pending';
+
   function loadDemo() {
-    if (!TEST_SITE || st.demo || st.demoLoading) return;
+    if (!TEST_SITE || !st.showDemo || st.demo || st.demoLoading) return;
     st.demoLoading = true;
     fetch(DEMO_URL, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : { records: [] }))
@@ -159,8 +187,8 @@
       });
   }
 
-  /** 抽查小幫手／匯入：寫入紀錄（同一 id 覆蓋） */
-  function ingest(input, opts) {
+  /** 抽查小幫手／匯入：先在畫面檢查格式，再寫入資料庫（同一 id 覆蓋） */
+  async function ingest(input, opts) {
     let data = input;
     if (typeof data === 'string') data = JSON.parse(data);
     const list = Array.isArray(data) ? data : Array.isArray(data?.records) ? data.records : [data];
@@ -169,22 +197,27 @@
     const errors = [];
     list.forEach((raw, i) => {
       try {
-        ok.push(normalize(raw, staff));
+        const r = normalize(raw, staff);
+        ok.push({
+          id: r.id, checkedAt: r.checkedAt, caseNo: r.caseNo, address: r.address, caseType: r.caseType, caseDate: r.caseDate,
+          reviewer: r.reviewer, checker: r.checker, leader: r.leader, source: r.source, spotKey: r.spotKey,
+          test: raw.test === true,
+          items: r.items.map((x) => ({ ...x, result: toDbResult(x.result) })),
+          notify: r.notify ? { draft: r.notify.draft } : undefined
+        });
       } catch (e) {
         errors.push(`第 ${i + 1} 筆：${e.message || e}`);
       }
     });
-    const local = loadLocal();
-    ok.forEach((r) => {
-      const at = local.findIndex((x) => x.id === r.id);
-      if (at >= 0) {
-        if (local[at].notify?.status === 'sent' && r.notify) r.notify.status = 'sent';
-        local[at] = r;
-      } else local.push(r);
-    });
-    saveLocal();
-    st.rerender?.();
-    return { ok: errors.length === 0, saved: ok.length, errors, testSite: TEST_SITE };
+    let saved = 0;
+    if (ok.length) {
+      const res = await rpc('admin_points_spot_log_ingest', { p_token: token(), p_bot_key: null, p_records: ok });
+      if (res?.error && !res.saved) throw new Error(res.error);
+      saved = res?.saved || 0;
+      (res?.errors || []).forEach((x) => errors.push(`資料庫：${x}`));
+      await loadDb(true);
+    }
+    return { ok: errors.length === 0, saved, errors };
   }
 
   function allRecords() {
@@ -212,7 +245,7 @@
     const notify = n
       ? `<div class="sal-notify">
           <div class="sal-notify-head">📣 不通過通知草稿 <span class="sal-tag ${n.status === 'sent' ? 'is-sent' : 'is-todo'}">${n.status === 'sent' ? '已標示通知' : '待通知'}</span>
-            ${TEST_SITE ? '<span class="sal-test">測試版：不會發 LINE</span>' : ''}</div>
+            <span class="sal-test">只產草稿，不會發 LINE</span></div>
           <div class="sal-targets">待通知對象：${n.targets.map((t) => `<span class="sal-target"><small>${esc(t.role)}</small>${esc(t.name)}</span>`).join('')}</div>
           <pre class="sal-draft">${esc(n.draft)}</pre>
           <div class="sal-actions">
@@ -244,7 +277,7 @@
   function importHtml() {
     if (!st.importOpen) return '';
     return `<div class="sal-import">
-        <p class="sal-hint">貼上抽查小幫手產生的 JSON（一筆、陣列或 {"records":[…]}），或選擇 .json 檔。格式見 docs/spot-audit-log-api.md。${TEST_SITE ? '<b>測試版只存在這台瀏覽器，不寫正式資料庫。</b>' : ''}</p>
+        <p class="sal-hint">貼上抽查小幫手產生的 JSON（一筆、陣列或 {"records":[…]}），或選擇 .json 檔。格式見 docs/spot-audit-log-api.md。<b>會寫進資料庫（自動化抽查紀錄表，與小組長抽查、良率分開）。測試資料請加 "test": true，之後可整批刪除。</b></p>
         <textarea id="sal-import-text" rows="7" placeholder='{"caseNo":"B115-01234","caseType":"物審","reviewer":"王小明","items":[{"no":"1","content":"權狀與謄本地址一致","result":"通過"}]}'></textarea>
         <div class="sal-actions">
           <button type="button" class="apt-btn" data-sal-import-go>匯入</button>
@@ -258,6 +291,7 @@
   function page(ctx, rerender) {
     st.rerender = rerender;
     window.__spotAuditStaff = ctx.staff || [];
+    loadDb();
     loadDemo();
     const pool = [...loadLocal(), ...(st.demo || [])];
     const leaders = [...new Set(pool.map((r) => r.leader).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'zh-Hant'));
@@ -290,16 +324,18 @@
             <td class="num">${passN}／${r.items.length}</td>
             <td>${badge(r.overall)}</td>
             <td>${r.notify ? `<span class="sal-tag ${r.notify.status === 'sent' ? 'is-sent' : 'is-todo'}">${r.notify.status === 'sent' ? '已通知' : '待通知'}</span>` : '<span class="sal-dim">—</span>'}</td>
-            <td><span class="sal-src${r.demo ? ' is-demo' : r.legacy ? ' is-legacy' : ''}">${r.demo ? '示範資料' : esc(r.source)}</span></td>
+            <td><span class="sal-src${r.demo || r.test ? ' is-demo' : ''}">${r.demo ? '示範資料' : r.test ? `測試（可刪）· ${esc(r.source)}` : esc(r.source)}</span></td>
           </tr>${open ? `<tr class="sal-detail-row"><td colspan="10">${detailHtml(r)}</td></tr>` : ''}`;
       })
       .join('');
     return `<section class="sal" id="sal-root">
         <h4 class="apt-sec-title">自動化抽查<small>抽查小幫手每抽一件就留一筆：抽查時間、案件、每個檢查點與整體結果；與「小組長抽查」分開，不影響內部審件良率與點數</small></h4>
-        ${TEST_SITE ? '<p class="sal-banner">🧪 測試版：這裡的抽查紀錄只存在這台瀏覽器，匯入的紀錄不寫正式資料庫、不發 LINE；標「示範資料」的是假資料。</p>' : ''}
+        ${TEST_SITE ? '<p class="sal-banner">🧪 測試版：紀錄讀寫資料庫的自動化抽查紀錄表（與小組長抽查、內部審件良率分開）；不發 LINE，只產通知草稿。「示範資料」是假資料，只在畫面上顯示、不寫入資料庫。</p>' : ''}
+        ${st.dbLoading ? '<p class="apt-sub-note">讀取抽查紀錄中…</p>' : ''}
+        ${st.dbError ? `<p class="sal-msg is-err">抽查紀錄讀取失敗：${esc(st.dbError)}</p>` : ''}
         ${st.msg ? `<p class="sal-msg is-${st.msgTone}">${esc(st.msg)}</p>` : ''}
         <div class="sal-bar"><div class="sal-bar-l"><div class="apt-sub-tabs">${tabs}</div>${leaderSel}</div>
-          <button type="button" class="apt-btn" data-sal-import-toggle>匯入 JSON（抽查小幫手）</button></div>
+          <div class="sal-bar-l">${TEST_SITE ? `<label class="sal-leader"><input type="checkbox" data-sal-demo${st.showDemo ? ' checked' : ''} /> 顯示示範資料</label>` : ''}<button type="button" class="apt-btn-lite" data-sal-reload>重新讀取</button><button type="button" class="apt-btn" data-sal-import-toggle>匯入 JSON（抽查小幫手）</button></div></div>
         ${importHtml()}
         <div class="apt-table-wrap"><table class="apt-table sal-table">
           <thead><tr><th>抽查時間</th><th>案號</th><th>地址</th><th>案件類別</th><th>審件人</th><th>抽查人</th><th class="num">檢查點通過</th><th>整體</th><th>通知</th><th>來源</th></tr></thead>
@@ -324,15 +360,10 @@
     const f = t.closest('[data-sal-filter]');
     if (f) return (st.filter = f.dataset.salFilter), st.rerender?.();
     if (t.closest('[data-sal-import-toggle]')) return (st.importOpen = !st.importOpen), st.rerender?.();
+    if (t.closest('[data-sal-reload]')) return loadDb(true);
     if (t.closest('[data-sal-import-go]')) {
       const text = document.getElementById('sal-import-text')?.value || '';
-      try {
-        const res = ingest(text);
-        flash(res.errors.length ? `匯入 ${res.saved} 筆，有 ${res.errors.length} 筆沒匯入：${res.errors.join('；')}` : `已匯入 ${res.saved} 筆抽查紀錄。`, res.errors.length ? 'warn' : 'ok');
-        if (!res.errors.length) st.importOpen = false;
-      } catch (err) {
-        flash(`JSON 看不懂：${err.message || err}`, 'err');
-      }
+      runImport(text);
       return;
     }
     const copy = t.closest('[data-sal-copy]');
@@ -345,9 +376,15 @@
     if (sent) {
       const r = loadLocal().find((x) => x.id === sent.dataset.salSent);
       if (r?.notify) {
-        r.notify.status = r.notify.status === 'sent' ? 'todo' : 'sent';
-        saveLocal();
-        st.rerender?.();
+        const want = r.notify.status !== 'sent';
+        sent.disabled = true;
+        rpc('admin_points_spot_log_mark', { p_token: token(), p_ext_id: r.id, p_sent: want })
+          .then((res) => {
+            if (!res?.ok) throw new Error(res?.error || '沒有權限或找不到這筆');
+            r.notify.status = want ? 'sent' : 'todo';
+            flash(want ? '已標示為已通知（系統沒有發出任何訊息）。' : '已改回待通知。', 'ok');
+          })
+          .catch((e) => flash(`標示失敗：${e.message || e}`, 'err'));
       }
       return;
     }
@@ -357,7 +394,25 @@
       st.rerender?.();
     }
   });
+  async function runImport(text) {
+    try {
+      flash('寫入中…', 'ok');
+      const res = await ingest(text);
+      flash(res.errors.length ? `寫入 ${res.saved} 筆，有 ${res.errors.length} 筆沒寫入：${res.errors.join('；')}` : `已寫入 ${res.saved} 筆抽查紀錄。`, res.errors.length ? 'warn' : 'ok');
+      if (!res.errors.length) st.importOpen = false;
+      st.rerender?.();
+    } catch (err) {
+      flash(`沒有寫入：${err.message || err}`, 'err');
+    }
+  }
+
   document.addEventListener('change', (e) => {
+    if (e.target?.matches?.('[data-sal-demo]')) {
+      st.showDemo = e.target.checked;
+      if (!st.showDemo) st.demo = null;
+      st.rerender?.();
+      return;
+    }
     if (e.target?.matches?.('[data-sal-leader]')) {
       st.leader = e.target.value;
       st.rerender?.();
@@ -366,15 +421,8 @@
     if (e.target?.id !== 'sal-import-file') return;
     const file = e.target.files?.[0];
     if (!file) return;
-    file.text().then((text) => {
-      try {
-        const res = ingest(text);
-        flash(res.errors.length ? `匯入 ${res.saved} 筆，有 ${res.errors.length} 筆沒匯入：${res.errors.join('；')}` : `已匯入 ${res.saved} 筆抽查紀錄。`, res.errors.length ? 'warn' : 'ok');
-      } catch (err) {
-        flash(`JSON 看不懂：${err.message || err}`, 'err');
-      }
-    });
+    file.text().then(runImport);
   });
 
-  window.SpotAuditLog = { TEST_SITE, CASE_TYPES, page, ingest, normalize, open: (id) => ((st.open = id), st.rerender?.()), setFilter: (f) => ((st.filter = f), st.rerender?.()) };
+  window.SpotAuditLog = { TEST_SITE, CASE_TYPES, page, ingest, normalize, reload: () => loadDb(true), showDemo: (on) => ((st.showDemo = !!on), on || (st.demo = null), st.rerender?.()), open: (id) => ((st.open = id), st.rerender?.()), setFilter: (f) => ((st.filter = f), st.rerender?.()) };
 })();

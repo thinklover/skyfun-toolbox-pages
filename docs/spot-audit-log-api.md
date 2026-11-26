@@ -34,8 +34,8 @@
 
 ## 寫入方式
 
-1. 測試版：自動化抽查頁按「匯入 JSON（抽查小幫手）」貼上或選檔；或在瀏覽器執行 `SpotAuditLog.ingest(json)`。測試版只存在該瀏覽器，不寫正式資料庫、不發 LINE。
-2. 正式版（需先執行 `supabase/admin-points-spot-log.sql`，處長同意後）：
+1. 頁面：自動化抽查頁按「匯入 JSON（抽查小幫手）」貼上或選檔（用登入者身分寫入資料庫）。測試資料請加 `"test": true`。
+2. 抽查小幫手（資料庫已建好，2026-11-26）：
    `POST {SUPABASE_URL}/rest/v1/rpc/admin_points_spot_log_ingest`
    body：`{"p_token": null, "p_bot_key": "<小幫手金鑰>", "p_records": [ …紀錄陣列… ]}`
    回傳：`{"ok":true,"saved":N,"errors":[]}`
