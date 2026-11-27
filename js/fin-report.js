@@ -1334,6 +1334,7 @@
       issueType: r.issueType,
       status: r.status || 'submitted',
       rejectReason: r.rejectReason || '',
+      reviewNote: String(r.reviewNote || r.approveNote || '').trim(),
       handledAt: r.handledAt || null,
       payload: p,
       files: Array.isArray(r.files) ? r.files : [],
@@ -1553,19 +1554,35 @@
     return st === 'submitted' || st === 'resubmitted' || st === 'processing';
   }
 
+  function isOfficeCase(r) {
+    return String(r.issueType || '') === ISSUE_OFFICE;
+  }
+
   function renderCaseActions(r) {
     if (!canActOn(r)) return '';
     const st = String(r.status || 'submitted');
     const doingBtn = st === 'processing'
       ? ''
       : '<button type="button" class="fin-act-btn is-doing" data-fin-act="processing" data-fin-id="' + esc(r.id) + '">處理中</button>';
+    const office = isOfficeCase(r);
+    const approveBtn = office
+      ? '<button type="button" class="fin-act-btn is-ok" data-fin-act="approve-toggle" data-fin-id="' + esc(r.id) + '">通過</button>'
+      : '<button type="button" class="fin-act-btn is-ok" data-fin-act="closed" data-fin-id="' + esc(r.id) + '">通過</button>';
+    const approveBox = office
+      ? '<div class="fin-approve-box" data-fin-approve-box="' + esc(r.id) + '" hidden>' +
+        '<label class="fin-note-lab" for="fin-approve-note-' + esc(r.id) + '">通過備註（選填）</label>' +
+        '<textarea id="fin-approve-note-' + esc(r.id) + '" class="fin-approve-ta" rows="2" maxlength="1000" placeholder="可填寫說明，也可空白直接通過"></textarea>' +
+        '<button type="button" class="fin-act-btn is-ok" data-fin-act="closed" data-fin-id="' + esc(r.id) + '">確認通過</button>' +
+        '</div>'
+      : '';
     return '<div class="fin-act-bar">' +
       doingBtn +
-      '<button type="button" class="fin-act-btn is-ok" data-fin-act="closed" data-fin-id="' + esc(r.id) + '">通過</button>' +
+      approveBtn +
       '<button type="button" class="fin-act-btn is-reject" data-fin-act="reject-toggle" data-fin-id="' + esc(r.id) + '">退件</button>' +
       '</div>' +
+      approveBox +
       '<div class="fin-reject-box" data-fin-reject-box="' + esc(r.id) + '" hidden>' +
-        '<label class="sr-only" for="fin-reject-reason-' + esc(r.id) + '">退件原因</label>' +
+        '<label class="fin-note-lab" for="fin-reject-reason-' + esc(r.id) + '">退件原因（必填）</label>' +
         '<textarea id="fin-reject-reason-' + esc(r.id) + '" class="fin-reject-ta" rows="2" maxlength="1000" placeholder="請填退件原因（必填）"></textarea>' +
         '<button type="button" class="fin-act-btn is-reject-confirm" data-fin-act="reject" data-fin-id="' + esc(r.id) + '">確認退件</button>' +
       '</div>';
@@ -1589,7 +1606,9 @@
         : '';
       const reason = r.status === 'rejected' && r.rejectReason
         ? '<div class="fin-detail-reason">退件原因：' + esc(r.rejectReason) + '</div>'
-        : '';
+        : (r.status === 'closed' && r.reviewNote
+          ? '<div class="fin-detail-reason">通過備註：' + esc(r.reviewNote) + '</div>'
+          : '');
       const rejectNote = r.status === 'rejected'
         ? '<div class="fin-detail-type">已退回填寫人；補件重新送出後會回到財務待處理。</div>'
         : '';
@@ -1758,15 +1777,47 @@
     else state.mine.unshift(mapped);
   }
 
-  async function financeSetStatus(id, status) {
-    const res = await rpc('fin_report_finance_set_status', {
+  function isMissingRpcParamError(err) {
+    if (err && String(err.code) === 'PGRST202') return true;
+    const s = String((err && err.message) || (err && err.error) || err || '');
+    return /could not find the function|PGRST202|schema cache|does not exist|無此函數|找不到.*函[數式]/i.test(s);
+  }
+
+  async function financeSetStatus(id, status, note) {
+    const args = {
       p_token: token(),
       p_id: Number(id),
       p_status: status
-    });
-    if (!res?.ok) throw new Error(res?.error || '更新失敗');
-    if (res.row) patchMineRow(res.row);
+    };
+    const trimmed = String(note || '').trim().slice(0, 1000);
+    let res = null;
+    let savedNote = false;
+    /* 後端尚未接收 p_note 時，不可把多出來的參數送出去，否則會通過失敗。 */
+    if (status === 'closed' && trimmed) {
+      try {
+        res = await rpc('fin_report_finance_set_status', Object.assign({}, args, { p_note: trimmed }));
+        if (res && res.ok) {
+          savedNote = true;
+        } else if (isMissingRpcParamError(res && (res.error || res))) {
+          res = null;
+        } else {
+          throw new Error((res && res.error) || '更新失敗');
+        }
+      } catch (err) {
+        if (!isMissingRpcParamError(err)) throw err;
+        res = null;
+      }
+    }
+    if (!res) {
+      res = await rpc('fin_report_finance_set_status', args);
+      if (!res?.ok) throw new Error(res?.error || '更新失敗');
+    }
+    if (res.row) {
+      if (savedNote && !res.row.reviewNote && trimmed) res.row.reviewNote = trimmed;
+      patchMineRow(res.row);
+    }
     renderDash();
+    return { savedNote: savedNote, omittedNote: !!(trimmed && !savedNote) };
   }
 
   async function financeReject(id, reason) {
@@ -1881,16 +1932,35 @@
         return;
       }
       if (!state.mineAll) return;
-      if (act === 'reject-toggle') {
-        const box = document.querySelector('[data-fin-reject-box="' + id + '"]');
-        if (box) box.hidden = !box.hidden;
+      if (act === 'reject-toggle' || act === 'approve-toggle') {
+        const rejectBox = document.querySelector('[data-fin-reject-box="' + id + '"]');
+        const approveBox = document.querySelector('[data-fin-approve-box="' + id + '"]');
+        if (act === 'reject-toggle') {
+          if (rejectBox) rejectBox.hidden = !rejectBox.hidden;
+          if (approveBox) approveBox.hidden = true;
+          if (rejectBox && !rejectBox.hidden) {
+            document.getElementById('fin-reject-reason-' + id)?.focus();
+          }
+        } else {
+          if (approveBox) approveBox.hidden = !approveBox.hidden;
+          if (rejectBox) rejectBox.hidden = true;
+          if (approveBox && !approveBox.hidden) {
+            document.getElementById('fin-approve-note-' + id)?.focus();
+          }
+        }
         return;
       }
       actBtn.disabled = true;
       try {
         if (act === 'processing' || act === 'closed') {
-          await financeSetStatus(id, act);
-          setMsg(act === 'closed' ? '已通過（結案）#' + id : '已改為處理中 #' + id, 'ok');
+          const noteEl = act === 'closed' ? document.getElementById('fin-approve-note-' + id) : null;
+          const note = noteEl ? String(noteEl.value || '').trim() : '';
+          const out = await financeSetStatus(id, act, note);
+          if (act === 'closed' && out && out.omittedNote) {
+            setMsg('已通過（結案）#' + id + '。通過備註尚未寫入（後端函式尚不接收備註）', 'ok');
+          } else {
+            setMsg(act === 'closed' ? '已通過（結案）#' + id : '已改為處理中 #' + id, 'ok');
+          }
         } else if (act === 'reject') {
           const ta = document.getElementById('fin-reject-reason-' + id);
           const reason = String(ta && ta.value || '').trim();
