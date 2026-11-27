@@ -1737,7 +1737,7 @@ div.apt-lvr-office-hit { cursor: default; }
 .apt-spot-qdetail .apt-table tr.is-err td { background: #fff1f2; }
 .apt-guild {
   margin: -0.3rem 0 1rem; padding: 0.85rem 1rem 0.7rem; border: 1.5px solid #c7d2fe; border-radius: 1rem;
-  background: linear-gradient(180deg, #f8faff, #fff 5rem); animation: apt-due-in 0.2s ease-out;
+  background: linear-gradient(180deg, #f8faff, #fff 5rem);
 }
 .apt-guild--roster { border-color: #99f6e4; background: linear-gradient(180deg, #f0fdfa, #fff 5rem); }
 .apt-guild-head { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; margin-bottom: 0.4rem; }
@@ -1766,7 +1766,10 @@ div.apt-lvr-office-hit { cursor: default; }
 .apt-gcity-name { min-width: 0; font-size: 0.95rem; font-weight: 900; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .apt-gcity-name small { display: block; font-size: 0.7rem; font-weight: 700; color: #94a3b8; }
 .apt-gcity-track { position: relative; height: 0.85rem; border-radius: 999px; background: #f1f5f9; }
-.apt-gcity-fill { position: absolute; inset: 0 auto 0 0; border-radius: 999px; transition: width 0.4s ease; }
+.apt-gcity-fill { position: absolute; inset: 0 auto 0 0; border-radius: 999px; }
+@media (prefers-reduced-motion: no-preference) {
+  .apt-gcity-fill.is-tween { transition: width 0.4s ease; }
+}
 .apt-gcity-fill--g { background: linear-gradient(90deg, #86efac, #22c55e); }
 .apt-gcity-fill--y { background: linear-gradient(90deg, #fde68a, #f59e0b); }
 .apt-gcity-fill--r { background: linear-gradient(90deg, #fecaca, #ef4444); }
