@@ -276,6 +276,9 @@
   const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/heic', 'image/heif', 'image/webp', 'application/pdf'];
   const MAX_FILE_BYTES = 4 * 1024 * 1024; // 4MB：做件小幫手在瀏覽器記憶體搬檔，單檔 >5MB 時 Chrome 會把 blob 暫存到硬碟
   const MAX_FILES_PER_SLOT = 8;
+  /** 室內設備（photo_other）放寬到 20 張；其他欄維持 8 張 */
+  const MAX_FILES_BY_SLOT = { photo_other: 20 };
+  function maxFilesForSlot(slot) { return MAX_FILES_BY_SLOT[slot] || MAX_FILES_PER_SLOT; }
   const STATUS_LABEL = { uploading: '上傳中', received: '已收件', filing: '建檔中', need_more: '缺件待補', filed: '已建檔', purged: '已建檔（檔案已刪除）' };
 
   /** 遮罩：身分證 A12****789、手機 0912***678 */
@@ -619,7 +622,7 @@
 
   const api = {
     SECTIONS, validate, fileSlots, sanitize, idOk, phoneOk, addYears,
-    ALLOWED_MIME, MAX_FILE_BYTES, MAX_FILES_PER_SLOT, STATUS_LABEL, maskId, maskPhone,
+    ALLOWED_MIME, MAX_FILE_BYTES, MAX_FILES_PER_SLOT, MAX_FILES_BY_SLOT, maxFilesForSlot, STATUS_LABEL, maskId, maskPhone,
     FOLDER_CLASSIFY, skipUploadPath, mimeOf, isAllowedUploadFile, sourceFolderOf,
     classifyFolderPath, folderDocNeedsAiFields, preferredSlotsFor,
     SYS_COLS, DOC_TO_SYS, DOC_TO_SLOT, sysColOfSlot, pdfNameLooksLikeDeed, pdfTextDocType,

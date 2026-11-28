@@ -258,7 +258,7 @@
     if (!slot) return false;
     const prior = st.edit?.counts?.[slot] || 0;
     const have = (st.files[slot] && st.files[slot].length) || 0;
-    if (multi) return prior + have < R.MAX_FILES_PER_SLOT; // 後端每欄最多 8 個檔
+    if (multi) return prior + have < R.maxFilesForSlot(slot);
     return prior === 0 && have === 0;
   }
   function defOf(slot) {
@@ -560,7 +560,7 @@
         sourceFolder, byFolder: false, by, sysCol, manual,
         suggest: R.DOC_TO_SLOT[type] || ((type !== 'unknown' && !/^id_/.test(type)) ? type : ''),
         fields, confidence: r.confidence || 0,
-        note: slot === '' && type === 'photo_indoor' ? '室內設備欄已滿 8 張（系統上限），其餘請改選或不使用' : ''
+        note: slot === '' && type === 'photo_indoor' ? `室內設備欄已滿 ${R.maxFilesForSlot('photo_other')} 張（系統上限），其餘請改選或不使用` : ''
       });
       applyAiFields(fields);
     }
@@ -693,7 +693,7 @@
       list.push({ name: f.name, type, size: f.size, blob: f, url: URL.createObjectURL(f), sourceFolder, byFolder, by, sysCol, manual });
     }
     if (!multi && st.files[slot]) st.files[slot].forEach((x) => URL.revokeObjectURL(x.url));
-    st.files[slot] = list.slice(0, R.MAX_FILES_PER_SLOT);
+    st.files[slot] = list.slice(0, R.maxFilesForSlot(slot));
     saveDraftSoon(); render();
   }
   function gotoKey(key) {
