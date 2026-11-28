@@ -1,0 +1,12 @@
+# 測試版：自動建檔照片分類／讀字。只給 skyfun-toolbox-preview 呼叫。
+name = "filing-ai-preview"
+main = "src/index.js"
+compatibility_date = "2026-11-23"
+account_id = "04541942b8064eb4cf12b3434d52ae3b"
+workers_dev = true
+
+[ai]
+binding = "AI"
+
+[vars]
+FILING_API = "https://xpbownhiedurytlyqszu.supabase.co/functions/v1/filing-api-preview"

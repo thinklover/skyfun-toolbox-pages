@@ -90,14 +90,14 @@
         { key: 'q_parking_type', label: '停車位種類', type: 'text', when: (d) => d.q_parking === '有' }
       ],
       files: [
-        { slot: 'photo_door_front', label: '大門前方淨空照（前方不能有雜物）', req: true },
-        { slot: 'photo_entrance', label: '出入口照', req: true },
-        { slot: 'photo_stairs', label: '樓梯間', req: true },
-        { slot: 'photo_extinguisher', label: '滅火器手寫地址近照（看得清楚地址）', req: true },
-        { slot: 'photo_smoke_near', label: '偵煙器銀標近照', req: true },
-        { slot: 'photo_smoke_far', label: '偵煙器遠照', req: true },
-        { slot: 'photo_heater', label: '熱水器', req: true },
-        { slot: 'photo_other', label: '其他（選填）', req: false, multi: true }
+        { slot: 'photo_door_front', label: '門牌及大門（門牌特寫、大門外觀；前方不能有雜物）', req: true, multi: true },
+        { slot: 'photo_entrance', label: '出入口照（門內走道、入口通道）', req: true, multi: true },
+        { slot: 'photo_stairs', label: '樓梯間（階梯、扶手）', req: true, multi: true },
+        { slot: 'photo_extinguisher', label: '滅火器手寫地址近照（看得清楚地址；遠照、鋼瓶近照、銀標、認證字號）', req: true, multi: true },
+        { slot: 'photo_smoke_near', label: '偵煙器銀標近照', req: true, multi: true },
+        { slot: 'photo_smoke_far', label: '偵煙器遠照', req: true, multi: true },
+        { slot: 'photo_heater', label: '熱水器（本體近照、所在位置遠景）', req: true, multi: true },
+        { slot: 'photo_other', label: '室內設備／其他（選填；客廳、房間、床、衣櫥、廚房、洗衣區等）', req: false, multi: true }
       ],
       /** 衛浴照片依「格局－衛」動態產生 photo_bath_1..n */
       dynamicFiles: (d) => {
@@ -317,9 +317,11 @@
   /**
    * 資料夾名稱對照表（易於擴充）：在 keys 加關鍵字即可。
    * 比對時會去掉空白與標點，資料夾名稱包含關鍵字即命中，較長的優先。
-   * - roles：把身分證、存摺等歸到對應角色
-   * - sections：分頁名稱，單獨出現時不夠當成具體欄位，交給 AI
-   * - docs：文件或照片類型
+   * 資料夾只當「大分類參考」：
+   * - roles：房東／房客等角色，用來把身分證、存摺歸到對應角色
+   * - sections：分頁名稱，只當大分類
+   * - docs：kind='document'（身分證、存摺、謄本等文件）資料夾明確寫出就採用；
+   *         kind='photo'（現況照片）只當提示，內容判斷優先，AI 判斷不了才退回資料夾提示
    */
   const FOLDER_CLASSIFY = {
     roles: [
@@ -339,24 +341,25 @@
       { keys: ['6契約內容', '契約內容', '契約', '合約', '租約'], section: 'contract' }
     ],
     docs: [
-      { keys: ['身分證正面', '身份證正面', '證件正面', 'id正面'], doc: 'id_front' },
-      { keys: ['身分證反面', '身份證反面', '證件反面', 'id反面'], doc: 'id_back' },
-      { keys: ['身分證', '身份證', '證件'], doc: 'id' },
-      { keys: ['存摺封面', '存摺', '銀行存摺', '帳戶封面', 'passbook'], doc: 'passbook' },
-      { keys: ['戶籍謄本', '戶口名簿', '戶籍', '名簿'], doc: 'household' },
-      { keys: ['建物謄本', '土地謄本', '權狀', '所有權狀', '謄本', 'deed'], doc: 'deed' },
-      { keys: ['房屋稅單', '房屋稅', '稅單'], doc: 'house_tax' },
-      { keys: ['大門前方', '大門淨空', '前方淨空', '淨空照'], doc: 'photo_door_front' },
-      { keys: ['出入口', '入口照'], doc: 'photo_entrance' },
-      { keys: ['樓梯間', '樓梯'], doc: 'photo_stairs' },
-      { keys: ['滅火器'], doc: 'photo_extinguisher' },
-      { keys: ['偵煙器銀標', '銀標近照', '偵煙器近', '偵煙近照'], doc: 'photo_smoke_near' },
-      { keys: ['偵煙器遠', '偵煙遠照'], doc: 'photo_smoke_far' },
-      { keys: ['偵煙器', '偵煙'], doc: 'photo_smoke' },
-      { keys: ['熱水器'], doc: 'photo_heater' },
-      { keys: ['衛浴', '浴室', '廁所'], doc: 'photo_bath' },
-      { keys: ['300億', '補貼畫面', '租屋補貼', '補貼'], doc: 'tenant_subsidy' },
-      { keys: ['其他照片', '其他'], doc: 'photo_other' }
+      { keys: ['身分證正面', '身份證正面', '證件正面', 'id正面'], doc: 'id_front', kind: 'document' },
+      { keys: ['身分證反面', '身份證反面', '證件反面', 'id反面'], doc: 'id_back', kind: 'document' },
+      { keys: ['身分證', '身份證', '證件'], doc: 'id', kind: 'document' },
+      { keys: ['存摺封面', '存摺', '銀行存摺', '帳戶封面', 'passbook'], doc: 'passbook', kind: 'document' },
+      { keys: ['戶籍謄本', '戶口名簿', '戶籍', '名簿'], doc: 'household', kind: 'document' },
+      { keys: ['建物謄本', '土地謄本', '權狀', '所有權狀', '謄本', 'deed'], doc: 'deed', kind: 'document' },
+      { keys: ['房屋稅單', '房屋稅', '稅單'], doc: 'house_tax', kind: 'document' },
+      { keys: ['300億', '補貼畫面', '租屋補貼', '補貼'], doc: 'tenant_subsidy', kind: 'document' },
+      { keys: ['門牌及大門', '門牌', '大門前方', '大門淨空', '前方淨空', '淨空照', '大門'], doc: 'photo_door_front', kind: 'photo' },
+      { keys: ['出入口', '入口照', '入口走道'], doc: 'photo_entrance', kind: 'photo' },
+      { keys: ['樓梯間', '樓梯'], doc: 'photo_stairs', kind: 'photo' },
+      { keys: ['滅火器'], doc: 'photo_extinguisher', kind: 'photo' },
+      { keys: ['偵煙器銀標', '銀標近照', '偵煙器近', '偵煙近照'], doc: 'photo_smoke_near', kind: 'photo' },
+      { keys: ['偵煙器遠', '偵煙遠照'], doc: 'photo_smoke_far', kind: 'photo' },
+      { keys: ['偵煙器', '偵煙', '警報器'], doc: 'photo_smoke', kind: 'photo' },
+      { keys: ['熱水器'], doc: 'photo_heater', kind: 'photo' },
+      { keys: ['衛浴', '浴室', '廁所'], doc: 'photo_bath', kind: 'photo' },
+      { keys: ['室內設備', '室內', '客廳', '廚房'], doc: 'photo_other', kind: 'photo' },
+      { keys: ['其他照片', '其他'], doc: 'photo_other', kind: 'photo' }
     ],
     fileHints: [
       { keys: ['身分證正面', '身份證正面', '證件正面'], doc: 'id_front' },
@@ -399,7 +402,7 @@
     const fileName = parts.length ? parts[parts.length - 1] : '';
     const folders = parts.slice(0, -1);
     const sourceFolder = folders.join('/');
-    let role = '', section = '', doc = '', bath = 0, matched = [];
+    let role = '', section = '', doc = '', docKind = '', bath = 0, matched = [];
     const remember = (kind, row, from) => {
       if (!row) return;
       matched.push({ kind, from, keys: row.keys });
@@ -410,7 +413,7 @@
       const s = bestKeyHit(FOLDER_CLASSIFY.sections, folder);
       if (s) { section = s.section; remember('section', s, folder); }
       const d = bestKeyHit(FOLDER_CLASSIFY.docs, folder);
-      if (d) { doc = d.doc; remember('doc', d, folder); }
+      if (d) { doc = d.doc; docKind = d.kind || ''; remember('doc', d, folder); }
       const b = bathIndex(folder);
       if (b) bath = b;
     }
@@ -418,20 +421,23 @@
     const base = fileName.replace(/\.[^.]+$/, '');
     if (!doc) {
       const d = bestKeyHit(FOLDER_CLASSIFY.docs, base);
-      if (d) { doc = d.doc; remember('doc-file', d, base); }
+      if (d) { doc = d.doc; docKind = d.kind || ''; remember('doc-file', d, base); }
     }
     if (doc === 'id' || (role && (doc === 'id' || !doc))) {
       const h = bestKeyHit(FOLDER_CLASSIFY.fileHints, base);
       if (h && (doc === 'id' || doc === '' || doc === h.doc)) {
         doc = h.doc;
+        docKind = 'document';
         remember('hint-file', h, base);
       }
     }
     const b2 = bathIndex(base);
     if (b2) bath = b2;
     const preferredSlots = preferredSlotsFor({ role, doc, section, bath });
-    const byFolder = preferredSlots.length > 0;
-    return { role, doc, section, bath, sourceFolder, fileName, preferredSlots, byFolder, matched };
+    // 文件類（身分證、存摺、謄本…）資料夾明確寫出才直接採用；現況照片只當提示，內容判斷優先
+    const byFolder = preferredSlots.length > 0 && docKind === 'document';
+    const hintSlots = preferredSlots.length > 0 && docKind === 'photo' ? preferredSlots : [];
+    return { role, doc, docKind, section, bath, sourceFolder, fileName, preferredSlots, byFolder, hintSlots, matched };
   }
 
   function preferredSlotsFor(info) {
@@ -479,11 +485,145 @@
     return [];
   }
 
+  // ---------- 星鴻安檢表 9 欄對照（8 漏水處、9 其他：沒有就空著，不自動分類） ----------
+  const SYS_COLS = {
+    1: '門牌及大門', 2: '衛浴設備', 3: '出入口及樓梯間', 4: '滅火器', 5: '偵煙器',
+    6: '熱水器', 7: '室內設備', 8: '漏水處', 9: '其他'
+  };
+  /** AI 輸出的類型 → 星鴻欄位 */
+  const DOC_TO_SYS = {
+    photo_door_front: 1, photo_bath: 2, photo_entrance: 3, photo_stairs: 3, photo_extinguisher: 4,
+    photo_smoke_near: 5, photo_smoke_far: 5, photo_heater: 6, photo_indoor: 7
+  };
+  /** AI 輸出的類型 → 本工具的檔案欄位（室內設備放在「室內設備／其他」） */
+  const DOC_TO_SLOT = { photo_indoor: 'photo_other' };
+  function sysColOfSlot(slot) {
+    const s = String(slot || '');
+    if (s === 'photo_door_front') return 1;
+    if (/^photo_bath_\d+$/.test(s)) return 2;
+    if (s === 'photo_entrance' || s === 'photo_stairs') return 3;
+    if (s === 'photo_extinguisher') return 4;
+    if (s === 'photo_smoke_near' || s === 'photo_smoke_far') return 5;
+    if (s === 'photo_heater') return 6;
+    if (s === 'photo_other') return 7;
+    return 0;
+  }
+
+  // ---------- PDF：檔名是地址或內文有建物標示部／建號 → 建物謄本 ----------
+  const NOT_DEED_NAME = /身分證|身份證|存摺|稅單|房屋稅|戶籍|戶口|補貼|契約|合約|租約/;
+  function pdfNameLooksLikeDeed(name) {
+    const base = String(name || '').replace(/^.*[/\\]/, '').replace(/\.[^.]+$/, '');
+    if (!base || NOT_DEED_NAME.test(base)) return false;
+    if (/謄本|建物登記|建物標示|建號|所有權狀|權狀/.test(base)) return true;
+    // 檔名像地址：有路／街／段，又有號／巷／弄／樓，且含數字
+    return /(路|街|段)/.test(base) && /(號|巷|弄|樓)/.test(base) && /[0-9０-９一二三四五六七八九十]/.test(base);
+  }
+  function pdfTextDocType(text) {
+    const s = String(text || '').replace(/\s+/g, '');
+    if (!s) return '';
+    if (/建物標示部|建物所有權部|建號/.test(s)) return 'deed';
+    if (/房屋稅|稅籍編號|房屋現值/.test(s)) return 'house_tax';
+    if (/戶籍謄本|戶口名簿|戶長/.test(s)) return 'household';
+    return '';
+  }
+
+  // ---------- 拍攝順序：EXIF 時間或檔名數字 ----------
+  /** 從 JPEG 前段讀 DateTimeOriginal（毫秒，沒有就回傳 null）。buf 為 ArrayBuffer／Uint8Array */
+  function exifTimeFromBuffer(buf) {
+    try {
+      const u = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+      if (u[0] !== 0xff || u[1] !== 0xd8) return null;
+      let i = 2;
+      while (i + 4 < u.length) {
+        if (u[i] !== 0xff) { i++; continue; }
+        const marker = u[i + 1];
+        const len = (u[i + 2] << 8) | u[i + 3];
+        if (marker === 0xe1 && u[i + 4] === 0x45 && u[i + 5] === 0x78) {
+          const base = i + 10; // 'Exif\0\0' 之後
+          const le = u[base] === 0x49;
+          const r16 = (o) => (le ? u[o] | (u[o + 1] << 8) : (u[o] << 8) | u[o + 1]);
+          const r32 = (o) => (le ? (u[o] | (u[o + 1] << 8) | (u[o + 2] << 16) | (u[o + 3] << 24)) >>> 0 : ((u[o] << 24) | (u[o + 1] << 16) | (u[o + 2] << 8) | u[o + 3]) >>> 0);
+          const readStr = (o, n) => { let s = ''; for (let k = 0; k < n - 1; k++) s += String.fromCharCode(u[o + k]); return s; };
+          const ifd0 = base + r32(base + 4);
+          const scan = (ifd, tag, sub) => {
+            const n = r16(ifd);
+            for (let k = 0; k < n; k++) {
+              const e = ifd + 2 + k * 12;
+              if (r16(e) === tag) {
+                if (sub) return base + r32(e + 8);
+                const cnt = r32(e + 4);
+                return readStr(cnt > 4 ? base + r32(e + 8) : e + 8, cnt);
+              }
+            }
+            return null;
+          };
+          const subIfd = scan(ifd0, 0x8769, true);
+          let s = subIfd ? scan(subIfd, 0x9003, false) : null;
+          if (!s) s = scan(ifd0, 0x0132, false);
+          const m = s && /^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})/.exec(s);
+          return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : null;
+        }
+        if (marker === 0xda) break;
+        i += 2 + len;
+      }
+    } catch { /* ignore */ }
+    return null;
+  }
+  function fileNumber(name) {
+    const m = String(name || '').replace(/^.*[/\\]/, '').replace(/\.[^.]+$/, '').match(/(\d+)(?:_\d+)?$/);
+    return m ? +m[1] : null;
+  }
+  function naturalCmp(a, b) {
+    return String(a).localeCompare(String(b), 'zh-Hant', { numeric: true });
+  }
+  const SEQ_DEVICES = new Set(['photo_extinguisher', 'photo_smoke_near', 'photo_smoke_far', 'photo_heater']);
+  const devGroup = (t) => (t === 'photo_smoke_near' || t === 'photo_smoke_far' ? 'smoke' : (t === 'photo_extinguisher' ? 'ext' : (t === 'photo_heater' ? 'heater' : '')));
+  const SCENE_OK = { smoke: ['ceiling', 'wall', 'other', ''], ext: ['floor', 'wall', 'other', ''], heater: ['balcony', 'outdoor', 'wall', 'other', ''] };
+  /**
+   * 遠照特徵不明顯時，用拍攝時間（EXIF）或檔名順序，跟同一個設備的近照放一起。
+   * items: [{ name, time, type, scene, weak }]；weak=true 表示判斷不穩（未分類，或室內設備但沒有任何室內特徵）
+   * 回傳 { index: 新類型 }。相鄰：EXIF 差 ≤ 120 秒，或檔名數字差 ≤ 2。
+   */
+  function sequenceAssign(items) {
+    const order = items.map((x, i) => i).sort((a, b) => {
+      const A = items[a], B = items[b];
+      if (A.time != null && B.time != null && A.time !== B.time) return A.time - B.time;
+      const na = fileNumber(A.name), nb = fileNumber(B.name);
+      if (na != null && nb != null && na !== nb) return na - nb;
+      return naturalCmp(A.name, B.name);
+    });
+    const near = (a, b) => {
+      const A = items[a], B = items[b];
+      if (A.time != null && B.time != null) return Math.abs(A.time - B.time) <= 120000;
+      const na = fileNumber(A.name), nb = fileNumber(B.name);
+      return na != null && nb != null && Math.abs(na - nb) <= 2;
+    };
+    const out = {};
+    order.forEach((idx, pos) => {
+      const it = items[idx];
+      if (!it.weak) return;
+      const cand = [];
+      for (const q of [pos - 1, pos + 1]) {
+        if (q < 0 || q >= order.length) continue;
+        const o = order[q];
+        if (SEQ_DEVICES.has(items[o].type) && !items[o].weak && near(idx, o)) cand.push(items[o]);
+      }
+      const groups = [...new Set(cand.map((c) => devGroup(c.type)))].filter((g) => (SCENE_OK[g] || []).includes(it.scene || ''));
+      if (groups.length !== 1) return;
+      const g = groups[0];
+      const src = cand.find((c) => devGroup(c.type) === g);
+      out[idx] = g === 'smoke' ? 'photo_smoke_far' : src.type;
+    });
+    return out;
+  }
+
   const api = {
     SECTIONS, validate, fileSlots, sanitize, idOk, phoneOk, addYears,
     ALLOWED_MIME, MAX_FILE_BYTES, MAX_FILES_PER_SLOT, STATUS_LABEL, maskId, maskPhone,
     FOLDER_CLASSIFY, skipUploadPath, mimeOf, isAllowedUploadFile, sourceFolderOf,
-    classifyFolderPath, folderDocNeedsAiFields, preferredSlotsFor
+    classifyFolderPath, folderDocNeedsAiFields, preferredSlotsFor,
+    SYS_COLS, DOC_TO_SYS, DOC_TO_SLOT, sysColOfSlot, pdfNameLooksLikeDeed, pdfTextDocType,
+    exifTimeFromBuffer, fileNumber, sequenceAssign
   };
   root.AutoFilingRules = api;
 })(typeof window !== 'undefined' ? window : globalThis);
