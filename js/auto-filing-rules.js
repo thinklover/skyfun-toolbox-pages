@@ -548,6 +548,31 @@
     return { slots: slot ? [slot] : [], needConfirm: !slot, notes: slot ? [] : ['請人工確認：找不到對應的證件欄'], side, role, both: false };
   }
 
+  /** 同一檔識別：檔名＋大小＋lastModified（壓縮前）。用來避免同一欄或同一批重複放入。 */
+  function fileSig(file) {
+    if (!file) return '';
+    if (file.fileSig) return String(file.fileSig);
+    const name = String(file.name || '');
+    const size = Number(file.size) || 0;
+    const mod = Number(file.lastModified) || 0;
+    if (!name && !size && !mod) return '';
+    return name + '\t' + size + '\t' + mod;
+  }
+  function dedupeByFileSig(items) {
+    const seen = new Set();
+    const out = [];
+    for (const item of items || []) {
+      const file = item && (item.file || item.blob || item);
+      if (!file) continue;
+      const relativePath = (item && item.relativePath) || file.webkitRelativePath || file.name || '';
+      const sig = (item && item.fileSig) || fileSig(file);
+      if (!sig || seen.has(sig)) continue;
+      seen.add(sig);
+      out.push({ file, relativePath, fileSig: sig });
+    }
+    return out;
+  }
+
   // ---------- 星鴻安檢表 9 欄對照（8 漏水處、9 其他：沒有就空著，不自動分類） ----------
   const SYS_COLS = {
     1: '門牌及大門', 2: '衛浴設備', 3: '出入口及樓梯間', 4: '滅火器', 5: '偵煙器',
@@ -686,6 +711,7 @@
     FOLDER_CLASSIFY, skipUploadPath, mimeOf, isAllowedUploadFile, sourceFolderOf,
     classifyFolderPath, folderDocNeedsAiFields, preferredSlotsFor,
     parseIdDocType, idSideFromFeatures, idSlotForRole, resolveIdPlacement,
+    fileSig, dedupeByFileSig,
     SYS_COLS, DOC_TO_SYS, DOC_TO_SLOT, sysColOfSlot, pdfNameLooksLikeDeed, pdfTextDocType,
     exifTimeFromBuffer, fileNumber, sequenceAssign
   };

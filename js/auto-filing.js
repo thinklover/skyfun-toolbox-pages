@@ -69,7 +69,7 @@
     try {
       const db = await idb();
       const files = {};
-      for (const [slot, list] of Object.entries(st.files)) files[slot] = list.map((f) => ({ name: f.name, type: f.type, size: f.size, blob: f.blob, sourceFolder: f.sourceFolder || '', byFolder: !!f.byFolder, by: f.by || '', sysCol: f.sysCol || 0, manual: f.manual || null }));
+      for (const [slot, list] of Object.entries(st.files)) files[slot] = list.map((f) => ({ name: f.name, type: f.type, size: f.size, blob: f.blob, sourceFolder: f.sourceFolder || '', byFolder: !!f.byFolder, by: f.by || '', sysCol: f.sysCol || 0, manual: f.manual || null, bothSides: !!f.bothSides, note: f.note || '', fileSig: f.fileSig || R.fileSig(f.blob || f) }));
       await new Promise((ok, no) => { const tx = db.transaction('drafts', 'readwrite'); tx.objectStore('drafts').put({ data: st.data, files, at: Date.now() }, draftKey()); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
       const el = $('#af-draft-state'); if (el) el.textContent = '草稿已存在這台裝置 ' + new Date().toLocaleTimeString('zh-TW', { hour12: false });
     } catch { /* 無痕模式等情況存不了就算了 */ }
@@ -81,7 +81,7 @@
       if (!d) return false;
       st.data = d.data || {};
       st.files = {};
-      for (const [slot, list] of Object.entries(d.files || {})) st.files[slot] = list.map((f) => ({ ...f, url: URL.createObjectURL(f.blob) }));
+      for (const [slot, list] of Object.entries(d.files || {})) st.files[slot] = list.map((f) => ({ ...f, fileSig: f.fileSig || R.fileSig(f.blob || f), url: URL.createObjectURL(f.blob) }));
       return true;
     } catch { return false; }
   }
@@ -265,6 +265,22 @@
   function defOf(slot) {
     return R.fileSlots(st.data).find((f) => f.slot === slot) || {};
   }
+  function sigOf(x) {
+    if (!x) return '';
+    return x.fileSig || R.fileSig(x.blob || x.file || x);
+  }
+  function alreadyInSlot(slot, sig) {
+    if (!slot || !sig) return false;
+    return (st.files[slot] || []).some((x) => sigOf(x) === sig);
+  }
+  function slotsHolding(sig) {
+    if (!sig) return [];
+    const out = [];
+    for (const [slot, list] of Object.entries(st.files || {})) {
+      if ((list || []).some((x) => sigOf(x) === sig)) out.push(slot);
+    }
+    return out;
+  }
   function looseHtml() {
     if (!st.loose.length && !st.aiBusy) return '';
     const opts = slotOptions();
@@ -349,6 +365,11 @@
   }
   async function placeFile(file, slot, fields, fromAi, meta) {
     const def = defOf(slot);
+    const sig = (meta && meta.fileSig) || sigOf(file);
+    const bothSides = !!(meta && meta.bothSides) || !!(file && file.bothSides);
+    if (slot && sig && alreadyInSlot(slot, sig)) return true; // 同一欄已有這張，略過
+    // 已在其他欄：一般不要再放；正反面同一張可以進不同欄
+    if (slot && sig && !bothSides && slotsHolding(sig).length) return true;
     if (slot && canPut(slot, !!def.multi)) {
       const payload = Object.assign(file, {
         sourceFolder: (meta && meta.sourceFolder) || file.sourceFolder || '',
@@ -356,8 +377,9 @@
         by: (meta && meta.by) || file.by || '',
         sysCol: (meta && meta.sysCol) || file.sysCol || 0,
         manual: (meta && meta.manual) || file.manual || null,
-        bothSides: !!(meta && meta.bothSides) || !!file.bothSides,
-        note: (meta && meta.note) || file.note || ''
+        bothSides,
+        note: (meta && meta.note) || file.note || '',
+        fileSig: sig
       });
       await addFiles(slot, [payload], !!def.multi);
       if (fromAi) markAi('file:' + slot, true);
@@ -376,16 +398,16 @@
     }, extra || {}));
   }
   function normalizeIncoming(fileList) {
-    const out = [];
+    const raw = [];
     for (const item of fileList || []) {
       const file = item && (item.file || item.blob || item);
       if (!file) continue;
       const relativePath = item.relativePath || file.webkitRelativePath || file.name || '';
       if (R.skipUploadPath(relativePath) || R.skipUploadPath(file.name)) continue;
       if (!R.isAllowedUploadFile(file)) continue;
-      out.push({ file, relativePath });
+      raw.push({ file, relativePath, fileSig: item.fileSig || R.fileSig(file) });
     }
-    return out;
+    return R.dedupeByFileSig(raw);
   }
   function updateBulkStatus(extra) {
     const n = st.aiTotal, d = st.aiDone;
@@ -448,8 +470,19 @@
   }
   /** 一次上傳：資料夾（文件類明確寫出才採用）→ 內容判斷（AI／PDF 內文）→ 拍攝順序補遠照 → 放入欄位，剩下留在未分類 */
   async function runBulk(fileList) {
-    const incoming = normalizeIncoming(fileList);
-    if (!incoming.length) { st.msg = '沒有可上傳的圖片或 PDF（會略過隱藏檔與系統檔）'; st.msgKind = 'err'; render(); return; }
+    if (st.aiBusy) return;
+    const incomingAll = normalizeIncoming(fileList);
+    let skippedDup = 0;
+    const incoming = [];
+    for (const item of incomingAll) {
+      if (item.fileSig && slotsHolding(item.fileSig).length) { skippedDup += 1; continue; }
+      incoming.push(item);
+    }
+    if (!incoming.length) {
+      st.msg = skippedDup ? `這些檔已在欄位裡，已略過 ${skippedDup} 張重複照片` : '沒有可上傳的圖片或 PDF（會略過隱藏檔與系統檔）';
+      st.msgKind = skippedDup ? 'ok' : 'err';
+      render(); return;
+    }
     st.aiBusy = true; st.aiAllConfirmed = false;
     st.aiTotal += incoming.length; render();
     let folderHits = 0, seqHits = 0, pdfHits = 0;
@@ -472,6 +505,7 @@
       }
       let file = item.file;
       try { file = await compress(item.file); } catch { file = item.file; }
+      if (file && item.fileSig) file.fileSig = item.fileSig;
       if (file.size > R.MAX_FILE_BYTES) {
         st.msg = `「${file.name}」超過 4MB（照片會自動壓縮；PDF 請分頁或降解析度）`; st.msgKind = 'err';
         tick(); continue;
@@ -613,6 +647,7 @@
     if (folderHits) parts.push(`${folderHits} 個依資料夾分類`);
     if (pdfHits) parts.push(`${pdfHits} 個 PDF 依內容判成文件`);
     if (seqHits) parts.push(`${seqHits} 張依拍攝順序歸到近照同組`);
+    if (skippedDup) parts.push(`略過 ${skippedDup} 張重複`);
     st.msg = st.loose.length
       ? `有 ${st.loose.length} 個檔尚未入欄，請改選或拖到正確欄位。${loginHint}`
       : `已放入欄位${parts.length ? '（' + parts.join('、') + '）' : ''}，請確認標示「AI 帶入」的項目`;
@@ -735,7 +770,9 @@
       const manual = (f0 && f0.manual) || null;
       const bothSides = !!(f0 && f0.bothSides);
       const note = (f0 && f0.note) || '';
-      list.push({ name: f.name, type, size: f.size, blob: f, url: URL.createObjectURL(f), sourceFolder, byFolder, by, sysCol, manual, bothSides, note });
+      const fileSig = (f0 && f0.fileSig) || R.fileSig(raw) || R.fileSig(f);
+      if (fileSig && list.some((x) => (x.fileSig || R.fileSig(x.blob || x)) === fileSig)) continue;
+      list.push({ name: f.name, type, size: f.size, blob: f, url: URL.createObjectURL(f), sourceFolder, byFolder, by, sysCol, manual, bothSides, note, fileSig });
     }
     if (!multi && st.files[slot]) st.files[slot].forEach((x) => URL.revokeObjectURL(x.url));
     st.files[slot] = list.slice(0, R.maxFilesForSlot(slot));
@@ -840,16 +877,21 @@
   }
   async function ingestDropped(dt) {
     const items = dt && dt.items ? [...dt.items] : [];
-    const fromEntries = [];
-    let usedEntries = false;
+    const entries = [];
     for (const it of items) {
       const entry = it.webkitGetAsEntry ? it.webkitGetAsEntry() : (it.getAsEntry && it.getAsEntry());
-      if (!entry) continue;
-      usedEntries = true;
-      fromEntries.push(...(await readEntryTree(entry, '')));
+      if (entry) entries.push(entry);
     }
-    if (usedEntries) return fromEntries;
-    return [...(dt && dt.files ? dt.files : [])].map((file) => ({ file, relativePath: file.webkitRelativePath || file.name }));
+    if (!entries.length) {
+      return R.dedupeByFileSig((dt && dt.files ? [...dt.files] : []).map((file) => ({ file, relativePath: file.webkitRelativePath || file.name })));
+    }
+    const dirs = entries.filter((e) => e.isDirectory);
+    const files = entries.filter((e) => e.isFile);
+    const fromEntries = [];
+    // 有資料夾項目時只走資料夾樹，不要再把同一批檔案項目加一次（Chrome 拖資料夾常兩者都有）
+    const walk = dirs.length ? dirs : files;
+    for (const entry of walk) fromEntries.push(...(await readEntryTree(entry, '')));
+    return R.dedupeByFileSig(fromEntries);
   }
 
 
@@ -914,6 +956,8 @@
       const t = e.target;
       if (t.matches('input[type=file][data-bulk]')) {
         const files = [...t.files]; t.value = '';
+        // 拖到「選取資料夾／選取照片」上時，drop 已處理，忽略接著觸發的 change
+        if (st.aiBusy || Date.now() < st.ignoreBulkChangeUntil) return;
         runBulk(files); return;
       }
       if (t.matches('select[data-loose-assign]')) {
@@ -1053,7 +1097,10 @@
       const bulk = e.target.closest && e.target.closest('#af-bulk');
       if (!bulk) return;
       e.preventDefault();
+      e.stopPropagation();
       bulk.classList.remove('is-drop');
+      // 先擋住 input change，因 ingestDropped 是非同步，此時 aiBusy 還沒收
+      st.ignoreBulkChangeUntil = Date.now() + 2500;
       if (st.aiBusy) return;
       ingestDropped(e.dataTransfer).then((items) => { if (items.length) runBulk(items); });
     });
