@@ -13,7 +13,7 @@ const ALLOWED_MIME = new Set(["image/jpeg", "image/png", "image/webp", "image/he
 const DOC_TYPES = [
   "landlord_id_front", "landlord_id_back", "landlord_passbook",
   "tenant_id_front", "tenant_id_back", "tenant_passbook",
-  "id_front", "id_back",
+  "id_front", "id_back", "id",
   "deed", "house_tax",
   "photo_door_front", "photo_entrance", "photo_stairs",
   "photo_extinguisher", "photo_smoke_near", "photo_smoke_far",
@@ -127,6 +127,7 @@ function asText(r) {
 const FEATURE_KEYS = [
   "house_number", "toilet_basin_shower", "extinguisher_parts", "ceiling_round_alarm", "heater_body_or_exhaust",
   "stairs_or_handrail", "iron_gate_exterior", "corridor_inside", "indoor_furniture_or_room", "closeup",
+  "id_front_marks", "id_back_marks",
 ];
 
 function cleanResult(obj) {
@@ -229,6 +230,44 @@ function refineResult(r) {
     delete r.fields.heater_location;
   }
   if (SYS_COL[r.doc_type]) r.sys_col = SYS_COL[r.doc_type];
+  return refineIdSide(r);
+}
+
+/**
+ * 身分證正反面依畫面特徵覆寫（特徵優先於模型類型）。
+ * 正面：國旗、「中華民國國民身分證」、大頭照、姓名、出生年月日。
+ * 背面：配偶、父母、役別、出生地、住址、條碼。
+ * 角色（房東／房客）不由影像決定，一律正規成 id_front / id_back / id，由前端依資料夾判斷。
+ */
+function refineIdSide(r) {
+  const ft = r.features || {};
+  const raw = String(r.raw_type || r.doc_type || "");
+  const isNamedId = /(?:^|_)id_front$|(?:^|_)id_back$|^id$/.test(raw);
+  const hasMarks = !!(ft.id_front_marks || ft.id_back_marks);
+  if (!isNamedId && !hasMarks) return r;
+  if (ft.id_front_marks && ft.id_back_marks) {
+    r.doc_type = "id";
+    r.id_sides = "both";
+    if (r.confidence < 0.5) r.confidence = 0.5;
+    r.by = "features";
+    return r;
+  }
+  if (ft.id_back_marks) {
+    r.doc_type = "id_back";
+    if (r.confidence < 0.5) r.confidence = 0.5;
+    r.by = "features";
+    return r;
+  }
+  if (ft.id_front_marks) {
+    r.doc_type = "id_front";
+    if (r.confidence < 0.5) r.confidence = 0.5;
+    r.by = "features";
+    return r;
+  }
+  if (/(?:^|_)id_back$/.test(raw)) r.doc_type = "id_back";
+  else if (/(?:^|_)id_front$/.test(raw)) r.doc_type = "id_front";
+  else r.doc_type = "id";
+  r.manual_check = [...(Array.isArray(r.manual_check) ? r.manual_check : []), "id_side"];
   return r;
 }
 
@@ -237,7 +276,7 @@ function promptFor() {
     "你是台灣房屋租賃文件與現況照片的影像分類與讀字助手。只輸出一段 JSON，不要 markdown，不要解釋。",
     "先看影像「內容」判斷，不要被檔名或資料夾影響。證件／文件以內容為準。",
     "JSON 格式：",
-    '{"doc_type":"...","confidence":0.0,"scene":"","evidence":"","features":{"house_number":false,"toilet_basin_shower":false,"extinguisher_parts":false,"ceiling_round_alarm":false,"heater_body_or_exhaust":false,"stairs_or_handrail":false,"iron_gate_exterior":false,"corridor_inside":false,"indoor_furniture_or_room":false,"closeup":false},"fields":{"name":"","id_no":"","address":"","address_city":"","address_district":"","address_detail":"","deed_date":"","heater_type":"","heater_location":""}}',
+    '{"doc_type":"...","confidence":0.0,"scene":"","evidence":"","features":{"house_number":false,"toilet_basin_shower":false,"extinguisher_parts":false,"ceiling_round_alarm":false,"heater_body_or_exhaust":false,"stairs_or_handrail":false,"iron_gate_exterior":false,"corridor_inside":false,"indoor_furniture_or_room":false,"closeup":false,"id_front_marks":false,"id_back_marks":false},"fields":{"name":"","id_no":"","address":"","address_city":"","address_district":"","address_detail":"","deed_date":"","heater_type":"","heater_location":""}}',
     "features 每項只填 true／false，只有「真的在畫面中清楚看到」才填 true：",
     "- house_number：看得到門牌（路名、巷弄號、樓層的牌子）。",
     "- toilet_basin_shower：看得到馬桶、洗面盆（洗手台）或蓮蓬頭／淋浴／浴缸。",
@@ -249,10 +288,13 @@ function promptFor() {
     "- corridor_inside：門內走道、入口通道、公共走廊（沒有家具的通道）。",
     "- indoor_furniture_or_room：室內房間或家具／家電：客廳、房間、床、衣櫥、椅子、冰箱、餐桌、廚房、洗衣區。",
     "- closeup：主體為近距離特寫（本體佔畫面大部分）。",
+    "- id_front_marks：國民身分證正面特徵：國旗、「中華民國國民身分證」字樣、大頭照、姓名、出生年月日。有看到這些才填 true。",
+    "- id_back_marks：國民身分證反面特徵：配偶、父母、役別、出生地、住址、條碼。有看到這些才填 true。不要把反面當成正面。",
     "scene 只填其中之一：ceiling（拍天花板）、floor（拍地板或牆腳）、balcony（陽台或窗外／鐵窗）、wall（牆面）、room（室內房間）、outdoor（戶外）、other。",
     "doc_type 只能是以下之一：",
     DOC_TYPES.filter((x) => x !== "unknown").join(", "),
-    "說明：landlord_id_front / landlord_id_back 為國民身分證正／反面（若無法分辨房東或房客，用 id_front / id_back）。",
+    "說明：國民身分證一律用 id_front（正面）或 id_back（反面）；正反面都在同一張時 doc_type 用 id，並把 id_front_marks 與 id_back_marks 都填 true。",
+    "不要從證件判斷是房東還是房客，不要輸出 landlord_id_* 或 tenant_id_*（角色由資料夾名稱決定）。看不出正反面就 doc_type 用 unknown，不要猜。",
     "landlord_passbook / tenant_passbook 為存摺封面。deed 為建物謄本（有「建物標示部」「建號」字樣的文件），house_tax 為房屋稅單。",
     "photo_door_front 門牌及大門（門牌特寫、大門外觀），photo_entrance 門內走道／入口通道，photo_stairs 樓梯間（階梯、扶手），",
     "photo_extinguisher 滅火器（遠照、鋼瓶近照、銀標、認證字號），photo_smoke_near 偵煙器本體近照，photo_smoke_far 偵煙器安裝位置遠照（天花板），",

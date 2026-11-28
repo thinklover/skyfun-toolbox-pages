@@ -456,7 +456,7 @@
       if (role === 'guarantor') return ['guarantors.0.' + key];
       if (role === 'agent') return ['agents.0.' + key];
       if (role === 'landlord') return ['landlord_' + key];
-      return ['landlord_' + key, 'tenant_' + key];
+      return []; // 看不出角色時不要預設房東，改請人工確認
     };
     if (doc === 'id_front') return idSide('front');
     if (doc === 'id_back') return idSide('back');
@@ -464,7 +464,7 @@
     if (doc === 'passbook') {
       if (role === 'tenant') return ['tenant_passbook'];
       if (role === 'landlord') return ['landlord_passbook'];
-      return ['landlord_passbook', 'tenant_passbook'];
+      return []; // 看不出角色時不要預設房東
     }
     if (doc === 'household') return ['tenant_household'];
     if (doc === 'tenant_subsidy') return ['tenant_subsidy'];
@@ -486,6 +486,66 @@
     }
     if (doc === 'photo_other') return ['photo_other'];
     return [];
+  }
+
+  // ---------- 身分證：角色看資料夾，正反面看內容 ----------
+  function parseIdDocType(docType) {
+    const t = String(docType || '');
+    if (t === 'id_back' || /(?:^|_)id_back$/.test(t)) return 'id_back';
+    if (t === 'id_front' || /(?:^|_)id_front$/.test(t)) return 'id_front';
+    if (t === 'id' || t === 'id_card') return 'id';
+    if (t === 'passbook' || /(?:^|_)passbook$/.test(t)) return 'passbook';
+    return '';
+  }
+  /** 正反面：特徵優先（正面：國旗、「中華民國國民身分證」、大頭照、姓名、出生年月日；背面：配偶、父母、役別、出生地、住址、條碼）。都有就是同一張含正反面。 */
+  function idSideFromFeatures(features, docType) {
+    const ft = features || {};
+    const front = !!ft.id_front_marks;
+    const back = !!ft.id_back_marks;
+    if (front && back) return 'both';
+    if (front) return 'front';
+    if (back) return 'back';
+    const p = parseIdDocType(docType);
+    if (p === 'id_front') return 'front';
+    if (p === 'id_back') return 'back';
+    return '';
+  }
+  function idSlotForRole(role, side) {
+    if (!side || side === 'both') return '';
+    const key = 'id_' + side;
+    if (role === 'tenant') return 'tenant_' + key;
+    if (role === 'landlord') return 'landlord_' + key;
+    if (role === 'coowner') return 'coowners.0.' + key;
+    if (role === 'cohabitant') return 'cohabitants.0.' + key;
+    if (role === 'guarantor') return 'guarantors.0.' + key;
+    if (role === 'agent') return 'agents.0.' + key;
+    return '';
+  }
+  /**
+   * 決定身分證要進哪幾欄。
+   * 角色：資料夾路徑有「房客／房東／共有人／代理人／保證人／共住人」才採用，不要預設房東。
+   * 正反面：畫面特徵 > 資料夾寫明的正／反面 > AI 類型；判不出來請人工確認。
+   * 同一張同時有正反面特徵時，回傳兩個欄位。
+   */
+  function resolveIdPlacement({ role, docType, features, folderDoc } = {}) {
+    const parsed = parseIdDocType(docType) || parseIdDocType(folderDoc);
+    if (parsed === 'passbook') return null;
+    const looksId = parsed === 'id' || parsed === 'id_front' || parsed === 'id_back'
+      || !!(features && (features.id_front_marks || features.id_back_marks));
+    if (!looksId) return null;
+    let side = idSideFromFeatures(features, '');
+    if (!side && (folderDoc === 'id_front' || folderDoc === 'id_back')) side = folderDoc === 'id_back' ? 'back' : 'front';
+    if (!side) side = idSideFromFeatures({}, parsed);
+    const notes = [];
+    if (!role) notes.push('請人工確認：看不出是房東或房客，請改選欄位');
+    if (!side) notes.push('請人工確認：看不出身分證正反面');
+    if (!role || !side) return { slots: [], needConfirm: true, notes, side, role: role || '', both: false };
+    if (side === 'both') {
+      const slots = [idSlotForRole(role, 'front'), idSlotForRole(role, 'back')].filter(Boolean);
+      return { slots, needConfirm: false, notes: ['正反面在同一張，已同時放入兩欄，請確認'], side, role, both: true };
+    }
+    const slot = idSlotForRole(role, side);
+    return { slots: slot ? [slot] : [], needConfirm: !slot, notes: slot ? [] : ['請人工確認：找不到對應的證件欄'], side, role, both: false };
   }
 
   // ---------- 星鴻安檢表 9 欄對照（8 漏水處、9 其他：沒有就空著，不自動分類） ----------
@@ -625,6 +685,7 @@
     ALLOWED_MIME, MAX_FILE_BYTES, MAX_FILES_PER_SLOT, MAX_FILES_BY_SLOT, maxFilesForSlot, STATUS_LABEL, maskId, maskPhone,
     FOLDER_CLASSIFY, skipUploadPath, mimeOf, isAllowedUploadFile, sourceFolderOf,
     classifyFolderPath, folderDocNeedsAiFields, preferredSlotsFor,
+    parseIdDocType, idSideFromFeatures, idSlotForRole, resolveIdPlacement,
     SYS_COLS, DOC_TO_SYS, DOC_TO_SLOT, sysColOfSlot, pdfNameLooksLikeDeed, pdfTextDocType,
     exifTimeFromBuffer, fileNumber, sequenceAssign
   };

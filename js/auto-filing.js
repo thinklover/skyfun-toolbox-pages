@@ -129,7 +129,9 @@
     if (x.byFolder || x.by === 'folder') out.push('<span class="af-folder-badge">依資料夾分類</span>');
     else if (BY_LABEL[x.by]) out.push(`<span class="af-seq-badge">${BY_LABEL[x.by]}</span>`);
     if (x.sysCol && R.SYS_COLS[x.sysCol]) out.push(`<span class="af-sys-badge">星鴻 ${x.sysCol} ${esc(R.SYS_COLS[x.sysCol])}</span>`);
-    if (x.manual && x.manual.length && (!st.data.heater_type || !st.data.heater_location)) out.push('<span class="af-manual">熱水器瓦斯／電、室內／室外：請人工確認</span>');
+    if (x.bothSides || (x.note && /正反面在同一張/.test(x.note))) out.push('<span class="af-folder-badge">正反面在同一張，請確認</span>');
+    else if (x.note && /請人工確認/.test(x.note)) out.push(`<span class="af-manual">${esc(x.note)}</span>`);
+    if (x.manual && x.manual.length && (!st.data.heater_type || !st.data.heater_location) && x.manual.some((k) => k === 'heater_type' || k === 'heater_location')) out.push('<span class="af-manual">熱水器瓦斯／電、室內／室外：請人工確認</span>');
     return out.join('');
   }
   function slotHtml(f) {
@@ -138,7 +140,9 @@
     const thumbs = list.map((x, i) => {
       const img = x.type.startsWith('image/') && x.type !== 'image/heic' ? `<img src="${x.url}" alt="">` : `<b>${esc((x.name.split('.').pop() || '').toUpperCase())}</b>`;
       const src = x.sourceFolder ? `<small class="af-src" title="${esc(x.sourceFolder)}">資料夾：${esc(x.sourceFolder)}</small>` : '';
-      return `<span class="af-thumb-wrap"><span class="af-thumb">${img}<button type="button" class="af-x" data-del-slot="${esc(f.slot)}" data-del-i="${i}" aria-label="移除">×</button></span>${src}${tagsHtml(x)}</span>`;
+      const canPrev = !!(x.url && ((x.type.startsWith('image/') && x.type !== 'image/heic') || x.type === 'application/pdf'));
+      const prevAttrs = canPrev ? ` data-preview-url="${esc(x.url)}" data-preview-name="${esc(x.name)}" data-preview-type="${esc(x.type)}"` : '';
+      return `<span class="af-thumb-wrap"><span class="af-thumb"${prevAttrs} role="${canPrev ? 'button' : 'img'}" tabindex="${canPrev ? '0' : '-1'}" aria-label="${canPrev ? '預覽 ' + esc(x.name) : esc(x.name)}">${img}<button type="button" class="af-x" data-del-slot="${esc(f.slot)}" data-del-i="${i}" aria-label="移除">×</button></span>${src}${tagsHtml(x)}</span>`;
     }).join('');
     const done = list.length + prior > 0;
     const aiSlot = !!st.aiFlags['file:' + f.slot];
@@ -230,20 +234,17 @@
   function slotFromFolder(info) {
     return info && info.byFolder ? pickPreferred(info.preferredSlots) : '';
   }
-  function pickSlot(docType, role) {
+  function pickSlot(docType, role, features) {
     if (!docType || docType === 'unknown') return '';
+    const idp = R.resolveIdPlacement({ role, docType, features });
+    if (idp) return pickPreferred(idp.slots);
     if (R.DOC_TO_SLOT[docType]) return pickPreferred([R.DOC_TO_SLOT[docType]]);
     const slots = new Set(R.fileSlots(st.data).map((f) => f.slot));
-    if (role && (docType === 'id_front' || docType === 'id_back' || docType === 'passbook' || docType === 'id')) {
-      const info = { role, doc: docType === 'id' ? '' : docType };
-      const found = pickPreferred(R.preferredSlotsFor(info));
+    if (role && (docType === 'passbook' || /(?:^|_)passbook$/.test(String(docType)))) {
+      const found = pickPreferred(R.preferredSlotsFor({ role, doc: 'passbook' }));
       if (found) return found;
     }
     if (slots.has(docType)) return docType;
-    if (docType === 'id_front' && slots.has('landlord_id_front') && !(st.files.landlord_id_front || []).length) return 'landlord_id_front';
-    if (docType === 'id_back' && slots.has('landlord_id_back') && !(st.files.landlord_id_back || []).length) return 'landlord_id_back';
-    if (docType === 'id_front' && slots.has('tenant_id_front') && !(st.files.tenant_id_front || []).length) return 'tenant_id_front';
-    if (docType === 'id_back' && slots.has('tenant_id_back') && !(st.files.tenant_id_back || []).length) return 'tenant_id_back';
     if (docType === 'photo_bath') {
       const baths = [...slots].filter((x) => /^photo_bath_\d+$/.test(x)).sort();
       for (const s of baths) {
@@ -277,7 +278,7 @@
       if (fields.heater_type) bits.push('熱水器 ' + esc(fields.heater_type) + (fields.heater_location ? '／' + esc(fields.heater_location) : ''));
       const src = x.sourceFolder ? `<div class="af-src" title="${esc(x.sourceFolder)}">資料夾：${esc(x.sourceFolder)}</div>` : '';
       return `<div class="af-ai-card" draggable="true" data-loose-i="${i}">
-        ${x.type.startsWith('image/') ? `<img src="${x.url}" alt="">` : '<b>檔案</b>'}
+        ${x.type.startsWith('image/') && x.type !== 'image/heic' && x.url ? `<img src="${x.url}" alt="" class="af-loose-preview" data-preview-url="${esc(x.url)}" data-preview-name="${esc(x.name)}" data-preview-type="${esc(x.type)}" role="button" tabindex="0" aria-label="預覽 ${esc(x.name)}">` : (x.type === 'application/pdf' && x.url ? `<b class="af-loose-preview" data-preview-url="${esc(x.url)}" data-preview-name="${esc(x.name)}" data-preview-type="${esc(x.type)}" role="button" tabindex="0" aria-label="預覽 ${esc(x.name)}">PDF</b>` : '<b>檔案</b>')}
         <div class="af-ai-name">${esc(x.name)}</div>
         ${tagsHtml(x)}
         ${src}
@@ -354,7 +355,9 @@
         byFolder: !!(meta && meta.byFolder) || !!file.byFolder,
         by: (meta && meta.by) || file.by || '',
         sysCol: (meta && meta.sysCol) || file.sysCol || 0,
-        manual: (meta && meta.manual) || file.manual || null
+        manual: (meta && meta.manual) || file.manual || null,
+        bothSides: !!(meta && meta.bothSides) || !!file.bothSides,
+        note: (meta && meta.note) || file.note || ''
       });
       await addFiles(slot, [payload], !!def.multi);
       if (fromAi) markAi('file:' + slot, true);
@@ -536,11 +539,52 @@
         continue;
       }
       const type = x.finalType || 'unknown';
-      let slot = R.DOC_TO_SLOT[type] ? pickPreferred([R.DOC_TO_SLOT[type]]) : pickSlot(type, x.info.role);
+      const fields = r.fields || {};
+      const idp = R.resolveIdPlacement({
+        role: x.info.role,
+        docType: type,
+        features: r.features,
+        folderDoc: x.info.doc || ''
+      });
+      if (idp) {
+        if (idp.needConfirm || !idp.slots.length) {
+          pushLoose(x.file, {
+            sourceFolder, byFolder: false, by: 'ai',
+            fields, confidence: r.confidence || 0,
+            manual: ['id_role_or_side'],
+            note: (idp.notes || []).join('；') || '請人工確認'
+          });
+          applyAiFields(fields);
+          continue;
+        }
+        let placed = 0;
+        for (const slot of idp.slots) {
+          const def = defOf(slot);
+          const multi = !!(def && def.multi);
+          if (!canPut(slot, multi)) continue;
+          const meta = metaFor(x.info, {
+            by: 'ai', byFolder: false,
+            bothSides: idp.both,
+            note: idp.both ? (idp.notes || []).join('；') : '',
+            sysCol: R.sysColOfSlot(slot)
+          });
+          const put = await placeFile(x.file, slot, fields, true, meta);
+          if (put) placed += 1;
+        }
+        if (placed) { applyAiFields(fields); continue; }
+        pushLoose(x.file, {
+          sourceFolder, byFolder: false, by: 'ai', fields, confidence: r.confidence || 0,
+          suggest: idp.slots[0] || '',
+          note: '對應證件欄已有檔，請改選或換一張'
+        });
+        applyAiFields(fields);
+        continue;
+      }
+      let slot = R.DOC_TO_SLOT[type] ? pickPreferred([R.DOC_TO_SLOT[type]]) : pickSlot(type, x.info.role, r.features);
       if (!slot && type === 'photo_bath' && !(parseInt(st.data.layout_baths, 10) > 0)) {
         // 表單還沒填格局－衛：先帶入 1 間，請使用者確認
         st.data.layout_baths = '1'; markAi('layout_baths', true);
-        slot = pickSlot(type, x.info.role);
+        slot = pickSlot(type, x.info.role, r.features);
       }
       let usedHint = false;
       if (!slot && (!r.ok || type === 'unknown')) {
@@ -549,7 +593,6 @@
         if (hint) { slot = hint; usedHint = true; }
       }
       const sysCol = R.DOC_TO_SYS[type] || R.sysColOfSlot(slot);
-      const fields = r.fields || {};
       const manual = slot === 'photo_heater' ? (r.manual_check || (x.bySeq || usedHint ? ['heater_type', 'heater_location'] : null)) : null;
       const by = usedHint ? 'folder' : (x.bySeq ? 'seq' : 'ai');
       const meta = metaFor(x.info, { by, byFolder: usedHint, sysCol, manual });
@@ -558,7 +601,7 @@
       if (put) { if (usedHint) folderHits += 1; if (manual) st.heaterManual = true; continue; }
       pushLoose(x.file, {
         sourceFolder, byFolder: false, by, sysCol, manual,
-        suggest: R.DOC_TO_SLOT[type] || ((type !== 'unknown' && !/^id_/.test(type)) ? type : ''),
+        suggest: R.DOC_TO_SLOT[type] || ((type !== 'unknown' && !/^id_/.test(type) && !/_id_/.test(type)) ? type : ''),
         fields, confidence: r.confidence || 0,
         note: slot === '' && type === 'photo_indoor' ? `室內設備欄已滿 ${R.maxFilesForSlot('photo_other')} 張（系統上限），其餘請改選或不使用` : ''
       });
@@ -690,7 +733,9 @@
       const by = (f0 && f0.by) || '';
       const sysCol = (f0 && f0.sysCol) || R.sysColOfSlot(slot) || 0;
       const manual = (f0 && f0.manual) || null;
-      list.push({ name: f.name, type, size: f.size, blob: f, url: URL.createObjectURL(f), sourceFolder, byFolder, by, sysCol, manual });
+      const bothSides = !!(f0 && f0.bothSides);
+      const note = (f0 && f0.note) || '';
+      list.push({ name: f.name, type, size: f.size, blob: f, url: URL.createObjectURL(f), sourceFolder, byFolder, by, sysCol, manual, bothSides, note });
     }
     if (!multi && st.files[slot]) st.files[slot].forEach((x) => URL.revokeObjectURL(x.url));
     st.files[slot] = list.slice(0, R.maxFilesForSlot(slot));
@@ -807,6 +852,54 @@
     return [...(dt && dt.files ? dt.files : [])].map((file) => ({ file, relativePath: file.webkitRelativePath || file.name }));
   }
 
+
+  let previewKeyHandler = null;
+  function closePreview() {
+    const box = document.getElementById('af-lightbox');
+    if (box) {
+      box.hidden = true;
+      const body = box.querySelector('.af-lightbox-body');
+      if (body) body.innerHTML = '';
+    }
+    document.documentElement.style.overflow = '';
+    if (previewKeyHandler) {
+      document.removeEventListener('keydown', previewKeyHandler);
+      previewKeyHandler = null;
+    }
+  }
+  function openPreview(url, name, type) {
+    if (!url) return;
+    let box = document.getElementById('af-lightbox');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'af-lightbox';
+      box.className = 'af-lightbox';
+      box.setAttribute('role', 'dialog');
+      box.setAttribute('aria-modal', 'true');
+      box.setAttribute('aria-label', '照片預覽');
+      box.innerHTML = '<button type="button" class="af-lightbox-close" data-act="preview-close" aria-label="關閉預覽">×</button><div class="af-lightbox-body"></div><div class="af-lightbox-name"></div>';
+      box.addEventListener('click', (e) => {
+        if (e.target === box || e.target.closest('[data-act="preview-close"]')) closePreview();
+      });
+      document.body.appendChild(box);
+    }
+    const body = box.querySelector('.af-lightbox-body');
+    const safeName = esc(name || '預覽');
+    if (type === 'application/pdf') {
+      body.innerHTML = `<iframe src="${url}" title="${safeName}" class="af-lightbox-frame"></iframe>`;
+    } else {
+      body.innerHTML = `<img src="${url}" alt="${safeName}">`;
+    }
+    box.querySelector('.af-lightbox-name').textContent = name || '';
+    box.hidden = false;
+    document.documentElement.style.overflow = 'hidden';
+    const closeBtn = box.querySelector('.af-lightbox-close');
+    if (closeBtn) closeBtn.focus();
+    if (previewKeyHandler) document.removeEventListener('keydown', previewKeyHandler);
+    previewKeyHandler = (e) => { if (e.key === 'Escape') { e.preventDefault(); closePreview(); } };
+    document.addEventListener('keydown', previewKeyHandler);
+  }
+
   function bind(root) {
     root.addEventListener('input', (e) => {
       const t = e.target;
@@ -846,6 +939,28 @@
       }
     });
     root.addEventListener('click', async (e) => {
+      // 刪除 × 優先處理，避免點縮圖預覽時誤觸刪除；點縮圖本身只開預覽
+      if (e.target.closest('.af-x, [data-del-slot]')) {
+        const t = e.target.closest('[data-del-slot], button, a');
+        if (t && t.dataset.delSlot) {
+          e.preventDefault();
+          e.stopPropagation();
+          const slot = t.dataset.delSlot;
+          const l = st.files[slot] || [];
+          const [x] = l.splice(+t.dataset.delI, 1);
+          if (x?.url) URL.revokeObjectURL(x.url);
+          if (!l.length) markAi('file:' + slot, false);
+          closePreview();
+          saveDraftSoon(); render(); return;
+        }
+      }
+      const prev = e.target.closest('[data-preview-url]');
+      if (prev && !e.target.closest('.af-x, [data-del-slot]')) {
+        e.preventDefault();
+        e.stopPropagation();
+        openPreview(prev.getAttribute('data-preview-url'), prev.getAttribute('data-preview-name') || '', prev.getAttribute('data-preview-type') || '');
+        return;
+      }
       const t = e.target.closest('button, a, tr[data-open]');
       if (!t) return;
       if (t.dataset.tab) { st.tab = t.dataset.tab; st.msg = ''; if (st.tab === 'cases') await loadCases(); else render(); return; }
@@ -857,7 +972,6 @@
         if (item) st.loose.splice(i, 1);
         saveDraftSoon(); render(); return;
       }
-      if (t.dataset.delSlot) { const l = st.files[t.dataset.delSlot] || []; const [x] = l.splice(+t.dataset.delI, 1); if (x?.url) URL.revokeObjectURL(x.url); saveDraftSoon(); render(); return; }
       if (t.dataset.rowAdd) { const k = t.dataset.rowAdd; st.data[k] = [...(st.data[k] || [{}]), {}]; saveDraftSoon(); render(); return; }
       if (t.dataset.rowDel) {
         const k = t.dataset.rowDel, i = +t.dataset.i;
@@ -890,6 +1004,14 @@
         try { const r = await api('POST', `/cases/${st.detail.case.id}/confirm-purge`); if (!r.ok) throw new Error(r.error); st.msg = `已刪除 ${r.deleted_files} 個檔`; st.msgKind = 'ok'; st.detail = null; await loadCases(); }
         catch (err) { alert(String(err.message || err)); }
       }
+    });
+    root.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      if (e.target.closest('.af-x, [data-del-slot]')) return;
+      const prev = e.target.closest('[data-preview-url]');
+      if (!prev || e.target !== prev) return;
+      e.preventDefault();
+      openPreview(prev.getAttribute('data-preview-url'), prev.getAttribute('data-preview-name') || '', prev.getAttribute('data-preview-type') || '');
     });
     root.addEventListener('submit', (e) => { e.preventDefault(); if (!st.busy) submit(); });
     root.addEventListener('dragstart', (e) => {
