@@ -68,7 +68,7 @@
     try {
       const db = await idb();
       const files = {};
-      for (const [slot, list] of Object.entries(st.files)) files[slot] = list.map((f) => ({ name: f.name, type: f.type, size: f.size, blob: f.blob }));
+      for (const [slot, list] of Object.entries(st.files)) files[slot] = list.map((f) => ({ name: f.name, type: f.type, size: f.size, blob: f.blob, sourceFolder: f.sourceFolder || '', byFolder: !!f.byFolder }));
       await new Promise((ok, no) => { const tx = db.transaction('drafts', 'readwrite'); tx.objectStore('drafts').put({ data: st.data, files, at: Date.now() }, draftKey()); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
       const el = $('#af-draft-state'); if (el) el.textContent = '草稿已存在這台裝置 ' + new Date().toLocaleTimeString('zh-TW', { hour12: false });
     } catch { /* 無痕模式等情況存不了就算了 */ }
@@ -124,7 +124,12 @@
   function slotHtml(f) {
     const list = st.files[f.slot] || [];
     const prior = st.edit?.counts?.[f.slot] || 0;
-    const thumbs = list.map((x, i) => `<span class="af-thumb">${x.type.startsWith('image/') && x.type !== 'image/heic' ? `<img src="${x.url}" alt="">` : `<b>${esc((x.name.split('.').pop() || '').toUpperCase())}</b>`}<button type="button" class="af-x" data-del-slot="${esc(f.slot)}" data-del-i="${i}" aria-label="移除">×</button></span>`).join('');
+    const thumbs = list.map((x, i) => {
+      const img = x.type.startsWith('image/') && x.type !== 'image/heic' ? `<img src="${x.url}" alt="">` : `<b>${esc((x.name.split('.').pop() || '').toUpperCase())}</b>`;
+      const src = x.sourceFolder ? `<small class="af-src" title="${esc(x.sourceFolder)}">資料夾：${esc(x.sourceFolder)}</small>` : '';
+      const badge = x.byFolder ? '<span class="af-folder-badge">依資料夾分類</span>' : '';
+      return `<span class="af-thumb-wrap"><span class="af-thumb">${img}<button type="button" class="af-x" data-del-slot="${esc(f.slot)}" data-del-i="${i}" aria-label="移除">×</button></span>${src}${badge}</span>`;
+    }).join('');
     const done = list.length + prior > 0;
     const aiSlot = !!st.aiFlags['file:' + f.slot];
     return `<div class="af-slot${done ? ' is-done' : ''}${aiSlot ? ' is-ai' : ''}" data-key="file:${esc(f.slot)}" data-drop-slot="${esc(f.slot)}">
@@ -203,9 +208,26 @@
     setIfEmpty('heater_type', fields.heater_type);
     setIfEmpty('heater_location', fields.heater_location);
   }
-  function pickSlot(docType) {
+  function pickPreferred(preferred) {
+    const available = new Set(R.fileSlots(st.data).map((f) => f.slot));
+    for (const slot of preferred || []) {
+      if (!available.has(slot)) continue;
+      const def = defOf(slot);
+      if (canPut(slot, !!def.multi)) return slot;
+    }
+    return '';
+  }
+  function slotFromFolder(info) {
+    return info && info.byFolder ? pickPreferred(info.preferredSlots) : '';
+  }
+  function pickSlot(docType, role) {
     if (!docType || docType === 'unknown') return '';
     const slots = new Set(R.fileSlots(st.data).map((f) => f.slot));
+    if (role && (docType === 'id_front' || docType === 'id_back' || docType === 'passbook' || docType === 'id')) {
+      const info = { role, doc: docType === 'id' ? '' : docType };
+      const found = pickPreferred(R.preferredSlotsFor(info));
+      if (found) return found;
+    }
     if (slots.has(docType)) return docType;
     if (docType === 'id_front' && slots.has('landlord_id_front') && !(st.files.landlord_id_front || []).length) return 'landlord_id_front';
     if (docType === 'id_back' && slots.has('landlord_id_back') && !(st.files.landlord_id_back || []).length) return 'landlord_id_back';
@@ -241,9 +263,12 @@
       if (fields.address) bits.push('地址 ' + esc(fields.address));
       if (fields.deed_date) bits.push('謄本日期 ' + esc(fields.deed_date));
       if (fields.heater_type) bits.push('熱水器 ' + esc(fields.heater_type) + (fields.heater_location ? '／' + esc(fields.heater_location) : ''));
+      const src = x.sourceFolder ? `<div class="af-src" title="${esc(x.sourceFolder)}">資料夾：${esc(x.sourceFolder)}</div>` : '';
+      const badge = x.byFolder ? '<span class="af-folder-badge">依資料夾分類</span>' : '';
       return `<div class="af-ai-card" draggable="true" data-loose-i="${i}">
         ${x.type.startsWith('image/') ? `<img src="${x.url}" alt="">` : '<b>檔案</b>'}
-        <div class="af-ai-name">${esc(x.name)}</div>
+        <div class="af-ai-name">${esc(x.name)}${badge}</div>
+        ${src}
         <select data-loose-assign="${i}">${opts.map((o) => `<option value="${esc(o.slot)}"${o.slot === (x.suggest || '') ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select>
         ${bits.length ? `<div class="af-ai-fields">${bits.join('<br>')}</div>` : (x.suggest ? '' : '<div class="af-ai-fields">無法判斷，請改選欄位</div>')}
         <button type="button" class="af-link" data-loose-del="${i}">不使用這張</button>
@@ -251,14 +276,32 @@
     }).join('');
     return `<div class="af-ai-board">${cards}</div>`;
   }
+  function canPickFolder() {
+    if (typeof navigator === 'undefined') return false;
+    const ua = navigator.userAgent || '';
+    if (/iP(hone|ad|od)/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return false;
+    const el = document.createElement('input');
+    el.type = 'file';
+    return 'webkitdirectory' in el || 'directory' in el;
+  }
   function bulkHtml() {
     const n = st.aiTotal, d = st.aiDone;
-    const status = st.aiBusy ? `正在辨識 ${d}/${n}…（不會把照片送到 Cloudflare 以外）` : (n ? `已處理 ${d}/${n} 張。分類錯請改選或拖到下方欄位。` : '');
+    const pct = n ? Math.round(100 * d / n) : 0;
+    const status = st.aiBusy
+      ? `正在處理 ${d}/${n}…（資料夾名稱會優先分類；AI 辨識時不會把照片送到 Cloudflare 以外）`
+      : (n ? `已處理 ${d}/${n} 個檔。分類錯請改選或拖到下方欄位。` : '');
+    const folderBtn = canPickFolder()
+      ? `<label class="af-bulk-add af-bulk-add--folder"><input type="file" data-bulk="folder" webkitdirectory directory multiple ${st.aiBusy ? 'disabled' : ''}>📁 選取資料夾</label>`
+      : `<p class="af-ios-hint">此裝置不支援選取資料夾，請用「選取照片」，或改用電腦上傳整個資料夾。</p>`;
     return `<section class="af-bulk" id="af-bulk">
       <h3>一次上傳所有照片</h3>
-      <p class="af-bulk-help">一次選多張照片，系統會用 Cloudflare 的影像模型判斷類型（身分證、存摺、權狀／謄本、樓梯間、熱水器等），並嘗試從證件讀出姓名、身分證字號、地址。標示「AI 帶入，請確認」的項目，送出前必須確認。原本的逐欄上傳仍可使用。無法判斷的會放在下面「未分類」。</p>
-      <label class="af-bulk-add"><input type="file" data-bulk="1" accept="image/*" multiple ${st.aiBusy ? 'disabled' : ''}>＋ 選取照片</label>
+      <p class="af-bulk-help">可直接選整個資料夾，資料夾名稱會優先用來分類（例如「房東／身分證」「樓梯間」），並標示「依資料夾分類」。也可一次選多張照片，或把資料夾拖到這裡。對不到資料夾名稱的，會再用影像模型判斷類型（身分證、存摺、權狀／謄本、樓梯間、熱水器等），並嘗試從證件讀出姓名、身分證字號、地址。標示「AI 帶入，請確認」的項目，送出前必須確認。原本的逐欄上傳仍可使用。無法判斷的會放在下面「未分類」。</p>
+      <div class="af-bulk-actions">
+        <label class="af-bulk-add"><input type="file" data-bulk="photos" accept="image/*,application/pdf" multiple ${st.aiBusy ? 'disabled' : ''}>＋ 選取照片</label>
+        ${folderBtn}
+      </div>
       <div class="af-bulk-status">${esc(status)}</div>
+      ${st.aiBusy && n ? `<div class="af-bulk-bar" aria-hidden="true"><i style="width:${pct}%"></i></div>` : ''}
       ${looseHtml()}
     </section>`;
   }
@@ -290,51 +333,151 @@
     if (!res.ok) throw new Error(j.error || `辨識失敗（HTTP ${res.status}）`);
     return j;
   }
-  async function placeFile(file, slot, fields, fromAi) {
+  async function placeFile(file, slot, fields, fromAi, meta) {
     const def = defOf(slot);
     if (slot && canPut(slot, !!def.multi)) {
-      await addFiles(slot, [file], !!def.multi);
+      const payload = file && file.blob ? file : Object.assign(file, {
+        sourceFolder: (meta && meta.sourceFolder) || file.sourceFolder || '',
+        byFolder: !!(meta && meta.byFolder) || !!file.byFolder
+      });
+      await addFiles(slot, [payload], !!def.multi);
       if (fromAi) markAi('file:' + slot, true);
       applyAiFields(fields);
       return true;
     }
     return false;
   }
+  function pushLoose(file, extra) {
+    const type = file.type || R.mimeOf(file) || 'application/octet-stream';
+    st.loose.push(Object.assign({
+      name: file.name, type, size: file.size, blob: file,
+      url: URL.createObjectURL(file),
+      suggest: '', fields: {}, confidence: 0,
+      sourceFolder: '', byFolder: false
+    }, extra || {}));
+  }
+  function normalizeIncoming(fileList) {
+    const out = [];
+    for (const item of fileList || []) {
+      const file = item && (item.file || item.blob || item);
+      if (!file) continue;
+      const relativePath = item.relativePath || file.webkitRelativePath || file.name || '';
+      if (R.skipUploadPath(relativePath) || R.skipUploadPath(file.name)) continue;
+      if (!R.isAllowedUploadFile(file)) continue;
+      out.push({ file, relativePath });
+    }
+    return out;
+  }
+  function updateBulkStatus(extra) {
+    const n = st.aiTotal, d = st.aiDone;
+    const m = $('#af-root .af-bulk-status');
+    if (m) m.textContent = `正在處理 ${d}/${n}…${extra ? '（' + extra + '）' : '（資料夾名稱會優先分類；AI 辨識時不會把照片送到 Cloudflare 以外）'}`;
+    const bar = $('#af-root .af-bulk-bar > i');
+    if (bar && n) bar.style.width = (100 * d / n) + '%';
+  }
+  async function mapPool(items, limit, fn) {
+    const ret = new Array(items.length);
+    let i = 0;
+    const n = Math.min(limit, items.length);
+    async function worker() {
+      while (i < items.length) {
+        const cur = i++;
+        ret[cur] = await fn(items[cur], cur);
+      }
+    }
+    await Promise.all(Array.from({ length: n }, worker));
+    return ret;
+  }
+  const AI_CONCURRENCY = 3;
+  let placeLock = Promise.resolve();
+  function withPlace(fn) {
+    const run = placeLock.then(fn, fn);
+    placeLock = run.then(() => {}, () => {});
+    return run;
+  }
   async function runBulk(fileList) {
-    const incoming = [...fileList].filter((f) => /^image\//.test(f.type));
-    if (!incoming.length) { st.msg = '請選擇照片（PDF 請用原來的逐欄上傳）'; st.msgKind = 'err'; render(); return; }
-    if (!token()) { st.msg = '請先登入工具箱'; st.msgKind = 'err'; render(); return; }
+    const incoming = normalizeIncoming(fileList);
+    if (!incoming.length) { st.msg = '沒有可上傳的圖片或 PDF（會略過隱藏檔與系統檔）'; st.msgKind = 'err'; render(); return; }
     st.aiBusy = true; st.aiAllConfirmed = false;
     st.aiTotal += incoming.length; render();
-    for (const raw of incoming) {
-      let file = raw;
-      try { file = await compress(raw); } catch { file = raw; }
+    let folderHits = 0;
+    const needAi = [];
+    for (const item of incoming) {
+      let file = item.file;
+      try { file = await compress(item.file); } catch { file = item.file; }
       if (file.size > R.MAX_FILE_BYTES) {
-        st.msg = `「${file.name}」超過 4MB`; st.msgKind = 'err';
-        st.aiDone += 1; render(); continue;
+        st.msg = `「${file.name}」超過 4MB（照片會自動壓縮；PDF 請分頁或降解析度）`; st.msgKind = 'err';
+        st.aiDone += 1; updateBulkStatus(); continue;
       }
-      let result = { ok: false };
-      try { result = await classifyOne(file); }
-      catch (err) { result = { ok: false, error: String(err.message || err) }; }
-      const type = result.doc_type || 'unknown';
-      const slot = pickSlot(type);
-      const fields = result.fields || {};
-      const put = result.ok && slot && await placeFile(file, slot, fields, true);
-      if (!put) {
-        st.loose.push({
-          name: file.name, type: file.type || 'image/jpeg', size: file.size, blob: file,
-          url: URL.createObjectURL(file),
-          suggest: slot || (type !== 'unknown' && type !== 'id_front' && type !== 'id_back' ? type : ''),
-          fields, confidence: result.confidence || 0
+      const info = R.classifyFolderPath(item.relativePath || file.name);
+      const folderSlot = slotFromFolder(info);
+      const meta = { sourceFolder: info.sourceFolder || R.sourceFolderOf(item.relativePath), byFolder: !!info.byFolder };
+      const isPdf = (R.mimeOf(file) === 'application/pdf') || /\.pdf$/i.test(file.name || '');
+      const wantsFields = meta.byFolder && R.folderDocNeedsAiFields(info.doc) && !isPdf;
+      if (meta.byFolder && folderSlot) {
+        if (wantsFields && token()) {
+          needAi.push({ file, slot: folderSlot, meta, role: info.role, mode: 'fields' });
+        } else {
+          await placeFile(file, folderSlot, null, false, meta);
+          folderHits += 1;
+          st.aiDone += 1;
+          updateBulkStatus(folderHits ? `${folderHits} 個已依資料夾分類` : '');
+        }
+        continue;
+      }
+      if (isPdf || !token()) {
+        pushLoose(file, { sourceFolder: meta.sourceFolder, byFolder: false, suggest: folderSlot || '' });
+        st.aiDone += 1;
+        updateBulkStatus();
+        continue;
+      }
+      needAi.push({ file, meta, role: info.role, mode: 'classify' });
+    }
+    if (needAi.length && !token()) {
+      for (const x of needAi) {
+        if (x.mode === 'fields' && x.slot) {
+          await placeFile(x.file, x.slot, null, false, x.meta);
+          folderHits += 1;
+        } else {
+          pushLoose(x.file, { sourceFolder: x.meta.sourceFolder, byFolder: false });
+        }
+        st.aiDone += 1;
+      }
+    } else if (needAi.length) {
+      await mapPool(needAi, AI_CONCURRENCY, async (x) => {
+        let result = { ok: false };
+        try { result = await classifyOne(x.file); }
+        catch (err) { result = { ok: false, error: String(err.message || err) }; }
+        await withPlace(async () => {
+          if (x.mode === 'fields') {
+            const put = await placeFile(x.file, x.slot, result.fields || {}, false, x.meta);
+            if (put) folderHits += 1;
+            else pushLoose(x.file, { sourceFolder: x.meta.sourceFolder, byFolder: true, suggest: x.slot, fields: result.fields || {} });
+          } else {
+            const type = result.doc_type || 'unknown';
+            const slot = pickSlot(type, x.role);
+            const fields = result.fields || {};
+            const put = result.ok && slot && await placeFile(x.file, slot, fields, true, x.meta);
+            if (!put) {
+              pushLoose(x.file, {
+                sourceFolder: x.meta.sourceFolder,
+                byFolder: false,
+                suggest: slot || (type !== 'unknown' && type !== 'id_front' && type !== 'id_back' ? type : ''),
+                fields, confidence: result.confidence || 0
+              });
+              applyAiFields(fields);
+            }
+          }
+          st.aiDone += 1;
+          updateBulkStatus(folderHits ? `${folderHits} 個已依資料夾分類` : '');
         });
-        applyAiFields(fields);
-      }
-      st.aiDone += 1;
-      const m = $('#af-root .af-bulk-status');
-      if (m) m.textContent = `正在辨識 ${st.aiDone}/${st.aiTotal}…（不會把照片送到 Cloudflare 以外）`;
+      });
     }
     st.aiBusy = false;
-    st.msg = st.loose.length ? `有 ${st.loose.length} 張尚未入欄，請改選或拖到正確欄位` : '照片已依類型放入欄位，請確認標示「AI 帶入」的項目';
+    const loginHint = !token() && st.loose.length ? '未登入時無法用 AI 判斷對不到資料夾的檔，請登入後再傳一次，或手動改選欄位。' : '';
+    st.msg = st.loose.length
+      ? `有 ${st.loose.length} 個檔尚未入欄，請改選或拖到正確欄位。${loginHint}`
+      : (folderHits ? `已依資料夾分類 ${folderHits} 個檔，請確認欄位與照片` : '照片已依類型放入欄位，請確認標示「AI 帶入」的項目');
     st.msgKind = st.loose.length ? 'err' : 'ok';
     saveDraftSoon();
     render();
@@ -442,11 +585,14 @@
   async function addFiles(slot, fileList, multi) {
     const list = multi ? (st.files[slot] || []) : [];
     for (const f0 of fileList) {
-      const f = await compress(f0);
-      const type = f.type || (/\.heic$/i.test(f.name) ? 'image/heic' : '');
+      const raw = f0 && (f0.blob || f0.file || f0);
+      const sourceFolder = (f0 && f0.sourceFolder) || R.sourceFolderOf((f0 && f0.webkitRelativePath) || (raw && raw.webkitRelativePath) || '') || '';
+      const byFolder = !!(f0 && f0.byFolder);
+      const f = await compress(raw);
+      const type = R.mimeOf(f) || f.type || (/\.heic$/i.test(f.name) ? 'image/heic' : '');
       if (!R.ALLOWED_MIME.includes(type)) { st.msg = `「${f.name}」格式不支援，只收照片或 PDF`; st.msgKind = 'err'; continue; }
       if (f.size > R.MAX_FILE_BYTES) { st.msg = `「${f.name}」超過 4MB（照片會自動壓縮；PDF 請分頁或降解析度）`; st.msgKind = 'err'; continue; }
-      list.push({ name: f.name, type, size: f.size, blob: f, url: URL.createObjectURL(f) });
+      list.push({ name: f.name, type, size: f.size, blob: f, url: URL.createObjectURL(f), sourceFolder, byFolder });
     }
     if (!multi && st.files[slot]) st.files[slot].forEach((x) => URL.revokeObjectURL(x.url));
     st.files[slot] = list.slice(0, R.MAX_FILES_PER_SLOT);
@@ -521,6 +667,46 @@
   async function openDetail(id) {
     try { st.detail = await api('GET', `/cases/${id}`); } catch (e) { st.msg = String(e.message || e); st.msgKind = 'err'; }
     render();
+  }
+
+  function readAllEntries(dirEntry) {
+    const reader = dirEntry.createReader();
+    return new Promise((resolve, reject) => {
+      const all = [];
+      const pump = () => {
+        reader.readEntries((batch) => {
+          if (!batch.length) return resolve(all);
+          all.push(...batch);
+          pump();
+        }, reject);
+      };
+      pump();
+    });
+  }
+  function readEntryTree(entry, prefix) {
+    const rel = prefix ? prefix + '/' + entry.name : entry.name;
+    if (entry.isFile) {
+      return new Promise((ok, no) => {
+        entry.file((file) => ok([{ file, relativePath: rel }]), no);
+      });
+    }
+    if (!entry.isDirectory) return Promise.resolve([]);
+    return readAllEntries(entry).then((entries) =>
+      Promise.all(entries.map((e) => readEntryTree(e, rel))).then((groups) => groups.flat())
+    );
+  }
+  async function ingestDropped(dt) {
+    const items = dt && dt.items ? [...dt.items] : [];
+    const fromEntries = [];
+    let usedEntries = false;
+    for (const it of items) {
+      const entry = it.webkitGetAsEntry ? it.webkitGetAsEntry() : (it.getAsEntry && it.getAsEntry());
+      if (!entry) continue;
+      usedEntries = true;
+      fromEntries.push(...(await readEntryTree(entry, '')));
+    }
+    if (usedEntries) return fromEntries;
+    return [...(dt && dt.files ? dt.files : [])].map((file) => ({ file, relativePath: file.webkitRelativePath || file.name }));
   }
 
   function bind(root) {
@@ -616,22 +802,40 @@
     });
     root.addEventListener('dragover', (e) => {
       const slot = e.target.closest && e.target.closest('[data-drop-slot]');
-      if (!slot) return;
-      e.preventDefault();
-      slot.classList.add('is-drop');
+      if (slot) {
+        e.preventDefault();
+        slot.classList.add('is-drop');
+        return;
+      }
+      const bulk = e.target.closest && e.target.closest('#af-bulk');
+      if (bulk && e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files')) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+        bulk.classList.add('is-drop');
+      }
     });
     root.addEventListener('dragleave', (e) => {
       const slot = e.target.closest && e.target.closest('[data-drop-slot]');
       if (slot) slot.classList.remove('is-drop');
+      const bulk = e.target.closest && e.target.closest('#af-bulk');
+      if (bulk) bulk.classList.remove('is-drop');
     });
     root.addEventListener('drop', (e) => {
       const slotEl = e.target.closest && e.target.closest('[data-drop-slot]');
-      if (!slotEl) return;
+      if (slotEl) {
+        e.preventDefault();
+        slotEl.classList.remove('is-drop');
+        const i = e.dataTransfer.getData('text/plain');
+        if (i === '') return;
+        assignLoose(+i, slotEl.getAttribute('data-drop-slot'));
+        return;
+      }
+      const bulk = e.target.closest && e.target.closest('#af-bulk');
+      if (!bulk) return;
       e.preventDefault();
-      slotEl.classList.remove('is-drop');
-      const i = e.dataTransfer.getData('text/plain');
-      if (i === '') return;
-      assignLoose(+i, slotEl.getAttribute('data-drop-slot'));
+      bulk.classList.remove('is-drop');
+      if (st.aiBusy) return;
+      ingestDropped(e.dataTransfer).then((items) => { if (items.length) runBulk(items); });
     });
   }
 
@@ -651,4 +855,7 @@
     }
   };
   window.__autoFilingState = st; // 測試用（只在測試版載入）
+  window.__autoFilingTest = {
+    canPickFolder, ingest: (list) => runBulk(list), classifyPath: (p) => R.classifyFolderPath(p)
+  };
 })();

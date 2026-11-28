@@ -282,6 +282,208 @@
   function maskId(v) { const s = String(v || ''); return s.length >= 6 ? s.slice(0, 3) + '****' + s.slice(-3) : (s ? '***' : ''); }
   function maskPhone(v) { const s = String(v || '').replace(/\D/g, ''); return s.length >= 7 ? s.slice(0, 4) + '***' + s.slice(-3) : (s ? '***' : ''); }
 
-  const api = { SECTIONS, validate, fileSlots, sanitize, idOk, phoneOk, addYears, ALLOWED_MIME, MAX_FILE_BYTES, MAX_FILES_PER_SLOT, STATUS_LABEL, maskId, maskPhone };
+  /** 略過隱藏檔、系統檔與 __MACOSX */
+  const SKIP_UPLOAD_NAMES = new Set(['thumbs.db', '.ds_store', 'desktop.ini', 'ehthumbs.db']);
+  function skipUploadPath(pathOrName) {
+    const parts = String(pathOrName || '').split(/[/\\]+/).filter(Boolean);
+    if (!parts.length) return true;
+    if (parts.some((p) => p === '__MACOSX' || p.startsWith('.'))) return true;
+    const name = parts[parts.length - 1];
+    return !name || SKIP_UPLOAD_NAMES.has(name.toLowerCase());
+  }
+  function mimeOf(file) {
+    const type = (file && file.type) || '';
+    if (ALLOWED_MIME.includes(type)) return type;
+    const name = (file && file.name) || '';
+    if (/\.pdf$/i.test(name)) return 'application/pdf';
+    if (/\.jpe?g$/i.test(name)) return 'image/jpeg';
+    if (/\.png$/i.test(name)) return 'image/png';
+    if (/\.webp$/i.test(name)) return 'image/webp';
+    if (/\.heic$/i.test(name)) return 'image/heic';
+    if (/\.heif$/i.test(name)) return 'image/heif';
+    return type;
+  }
+  function isAllowedUploadFile(file) {
+    return ALLOWED_MIME.includes(mimeOf(file));
+  }
+  function sourceFolderOf(relativePath) {
+    const parts = String(relativePath || '').split(/[/\\]+/).filter(Boolean);
+    return parts.length > 1 ? parts.slice(0, -1).join('/') : '';
+  }
+  function normFolder(s) {
+    return String(s || '').toLowerCase().replace(/[．.\s_\-–—()（）【】\[\]{}「」『』、，,/／]/g, '');
+  }
+
+  /**
+   * 資料夾名稱對照表（易於擴充）：在 keys 加關鍵字即可。
+   * 比對時會去掉空白與標點，資料夾名稱包含關鍵字即命中，較長的優先。
+   * - roles：把身分證、存摺等歸到對應角色
+   * - sections：分頁名稱，單獨出現時不夠當成具體欄位，交給 AI
+   * - docs：文件或照片類型
+   */
+  const FOLDER_CLASSIFY = {
+    roles: [
+      { keys: ['房東', '出租人', 'landlord', '2房東'], role: 'landlord' },
+      { keys: ['房客', '承租人', '租客', 'tenant', '5房客'], role: 'tenant' },
+      { keys: ['共有人'], role: 'coowner' },
+      { keys: ['共住人', '同住人', '實際入住'], role: 'cohabitant' },
+      { keys: ['保證人'], role: 'guarantor' },
+      { keys: ['代理人'], role: 'agent' }
+    ],
+    sections: [
+      { keys: ['案件基本資訊', '1案件基本資訊', '基本資訊'], section: 'basic' },
+      { keys: ['2房東', '房東'], section: 'landlord' },
+      { keys: ['3物件', '物件'], section: 'property' },
+      { keys: ['4安全檢核', '安全檢核', '安全檢查', '安檢'], section: 'safety' },
+      { keys: ['5房客', '房客'], section: 'tenant' },
+      { keys: ['6契約內容', '契約內容', '契約', '合約', '租約'], section: 'contract' }
+    ],
+    docs: [
+      { keys: ['身分證正面', '身份證正面', '證件正面', 'id正面'], doc: 'id_front' },
+      { keys: ['身分證反面', '身份證反面', '證件反面', 'id反面'], doc: 'id_back' },
+      { keys: ['身分證', '身份證', '證件'], doc: 'id' },
+      { keys: ['存摺封面', '存摺', '銀行存摺', '帳戶封面', 'passbook'], doc: 'passbook' },
+      { keys: ['戶籍謄本', '戶口名簿', '戶籍', '名簿'], doc: 'household' },
+      { keys: ['建物謄本', '土地謄本', '權狀', '所有權狀', '謄本', 'deed'], doc: 'deed' },
+      { keys: ['房屋稅單', '房屋稅', '稅單'], doc: 'house_tax' },
+      { keys: ['大門前方', '大門淨空', '前方淨空', '淨空照'], doc: 'photo_door_front' },
+      { keys: ['出入口', '入口照'], doc: 'photo_entrance' },
+      { keys: ['樓梯間', '樓梯'], doc: 'photo_stairs' },
+      { keys: ['滅火器'], doc: 'photo_extinguisher' },
+      { keys: ['偵煙器銀標', '銀標近照', '偵煙器近', '偵煙近照'], doc: 'photo_smoke_near' },
+      { keys: ['偵煙器遠', '偵煙遠照'], doc: 'photo_smoke_far' },
+      { keys: ['偵煙器', '偵煙'], doc: 'photo_smoke' },
+      { keys: ['熱水器'], doc: 'photo_heater' },
+      { keys: ['衛浴', '浴室', '廁所'], doc: 'photo_bath' },
+      { keys: ['300億', '補貼畫面', '租屋補貼', '補貼'], doc: 'tenant_subsidy' },
+      { keys: ['其他照片', '其他'], doc: 'photo_other' }
+    ],
+    fileHints: [
+      { keys: ['身分證正面', '身份證正面', '證件正面'], doc: 'id_front' },
+      { keys: ['身分證反面', '身份證反面', '證件反面'], doc: 'id_back' },
+      { keys: ['正面', 'front'], doc: 'id_front' },
+      { keys: ['反面', 'back'], doc: 'id_back' }
+    ]
+  };
+
+  function bestKeyHit(rows, text, field) {
+    const n = normFolder(text);
+    if (!n) return null;
+    let best = null, bestLen = 0;
+    for (const row of rows) {
+      for (const k of row.keys) {
+        const nk = normFolder(k);
+        if (nk && n.includes(nk) && nk.length > bestLen) {
+          best = row;
+          bestLen = nk.length;
+        }
+      }
+    }
+    return best;
+  }
+  function bathIndex(s) {
+    const m = String(s || '').match(/(?:衛浴|浴室|廁所|bath)\s*[_-]?\s*(\d+)/i);
+    return m ? Math.max(1, Math.min(10, +m[1])) : 0;
+  }
+  function folderDocNeedsAiFields(doc) {
+    return /^(id|id_front|id_back|deed|photo_heater|household)$/.test(doc || '');
+  }
+
+  /**
+   * 依相對路徑（webkitRelativePath）判斷角色與類型。
+   * 資料夾名稱優先；若只有角色資料夾，再看檔名是否含類型關鍵字。
+   */
+  function classifyFolderPath(relativePath) {
+    const raw = String(relativePath || '').replace(/\\/g, '/');
+    const parts = raw.split('/').filter(Boolean);
+    const fileName = parts.length ? parts[parts.length - 1] : '';
+    const folders = parts.slice(0, -1);
+    const sourceFolder = folders.join('/');
+    let role = '', section = '', doc = '', bath = 0, matched = [];
+    const remember = (kind, row, from) => {
+      if (!row) return;
+      matched.push({ kind, from, keys: row.keys });
+    };
+    for (const folder of folders) {
+      const r = bestKeyHit(FOLDER_CLASSIFY.roles, folder);
+      if (r) { role = r.role; remember('role', r, folder); }
+      const s = bestKeyHit(FOLDER_CLASSIFY.sections, folder);
+      if (s) { section = s.section; remember('section', s, folder); }
+      const d = bestKeyHit(FOLDER_CLASSIFY.docs, folder);
+      if (d) { doc = d.doc; remember('doc', d, folder); }
+      const b = bathIndex(folder);
+      if (b) bath = b;
+    }
+    if (!role && (section === 'landlord' || section === 'tenant')) role = section;
+    const base = fileName.replace(/\.[^.]+$/, '');
+    if (!doc) {
+      const d = bestKeyHit(FOLDER_CLASSIFY.docs, base);
+      if (d) { doc = d.doc; remember('doc-file', d, base); }
+    }
+    if (doc === 'id' || (role && (doc === 'id' || !doc))) {
+      const h = bestKeyHit(FOLDER_CLASSIFY.fileHints, base);
+      if (h && (doc === 'id' || doc === '' || doc === h.doc)) {
+        doc = h.doc;
+        remember('hint-file', h, base);
+      }
+    }
+    const b2 = bathIndex(base);
+    if (b2) bath = b2;
+    const preferredSlots = preferredSlotsFor({ role, doc, section, bath });
+    const byFolder = preferredSlots.length > 0;
+    return { role, doc, section, bath, sourceFolder, fileName, preferredSlots, byFolder, matched };
+  }
+
+  function preferredSlotsFor(info) {
+    const role = info.role || '';
+    const doc = info.doc || '';
+    const bath = info.bath || 0;
+    if (!doc) return [];
+    const idSide = (side) => {
+      const key = 'id_' + side;
+      if (role === 'tenant') return ['tenant_' + key];
+      if (role === 'coowner') return ['coowners.0.' + key];
+      if (role === 'cohabitant') return ['cohabitants.0.' + key];
+      if (role === 'guarantor') return ['guarantors.0.' + key];
+      if (role === 'agent') return ['agents.0.' + key];
+      if (role === 'landlord') return ['landlord_' + key];
+      return ['landlord_' + key, 'tenant_' + key];
+    };
+    if (doc === 'id_front') return idSide('front');
+    if (doc === 'id_back') return idSide('back');
+    if (doc === 'id') return [];
+    if (doc === 'passbook') {
+      if (role === 'tenant') return ['tenant_passbook'];
+      if (role === 'landlord') return ['landlord_passbook'];
+      return ['landlord_passbook', 'tenant_passbook'];
+    }
+    if (doc === 'household') return ['tenant_household'];
+    if (doc === 'tenant_subsidy') return ['tenant_subsidy'];
+    if (doc === 'deed') return ['deed'];
+    if (doc === 'house_tax') return ['house_tax'];
+    if (doc === 'photo_door_front') return ['photo_door_front'];
+    if (doc === 'photo_entrance') return ['photo_entrance'];
+    if (doc === 'photo_stairs') return ['photo_stairs'];
+    if (doc === 'photo_extinguisher') return ['photo_extinguisher'];
+    if (doc === 'photo_smoke_near') return ['photo_smoke_near'];
+    if (doc === 'photo_smoke_far') return ['photo_smoke_far'];
+    if (doc === 'photo_smoke') return [];
+    if (doc === 'photo_heater') return ['photo_heater'];
+    if (doc === 'photo_bath') {
+      if (bath) return ['photo_bath_' + bath];
+      const out = [];
+      for (let i = 1; i <= 10; i++) out.push('photo_bath_' + i);
+      return out;
+    }
+    if (doc === 'photo_other') return ['photo_other'];
+    return [];
+  }
+
+  const api = {
+    SECTIONS, validate, fileSlots, sanitize, idOk, phoneOk, addYears,
+    ALLOWED_MIME, MAX_FILE_BYTES, MAX_FILES_PER_SLOT, STATUS_LABEL, maskId, maskPhone,
+    FOLDER_CLASSIFY, skipUploadPath, mimeOf, isAllowedUploadFile, sourceFolderOf,
+    classifyFolderPath, folderDocNeedsAiFields, preferredSlotsFor
+  };
   root.AutoFilingRules = api;
 })(typeof window !== 'undefined' ? window : globalThis);
