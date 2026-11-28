@@ -4659,6 +4659,7 @@
 <script src="./js/supabase-config.js"></script>
 <link rel="stylesheet" href="./css/admin-points.css?v=20261127-guildflicker">
 <link rel="stylesheet" href="./css/spot-audit-log.css?v=20261126-spotday">
+<link rel="stylesheet" href="./css/auto-filing.css?v=20261123-afai1">
 <link rel="stylesheet" href="./css/admin-zone.css?v=20261123-exam3">
 <link rel="stylesheet" href="./css/ai-tingting.css?v=20261125-prod3x">
 <link rel="stylesheet" href="./css/newbie-ui.css?v=20261016-2">
@@ -9618,6 +9619,14 @@
 
                 <p class="bz-sec">常用工具</p>
                 <div class="bz-tools bz-tools--utils" role="navigation" aria-label="業務常用工具">
+                    <button type="button" id="auto-filing-entry-btn" class="hidden bz-card bz-card--sm" onclick="showPage('business-auto-filing')">
+                        <span class="bz-ico" aria-hidden="true">📥</span>
+                        <span class="bz-copy">
+                            <span class="bz-name">自動建檔收件（測試版）</span>
+                            <span class="bz-hint">一次上傳一件案子的全部資料，做件小幫手到公司系統建檔</span>
+                        </span>
+                        <span class="bz-go" aria-hidden="true">進入 →</span>
+                    </button>
                     <button type="button" class="bz-card bz-card--sm" onclick="showPage('rent')">
                         <span class="bz-ico" aria-hidden="true">📈</span>
                         <span class="bz-copy">
@@ -10172,6 +10181,14 @@
                 </div>
                 <p class="text-xs font-semibold text-amber-800 leading-relaxed">⚠️ 試算結果僅供參考，實際賠償金額仍以雙方協議、契約約定及維修／購置單據為準。</p>
             </section>
+        </div>
+
+        <!-- 業務專區：自動建檔收件（測試版） -->
+        <div id="page-business-auto-filing" class="hidden mx-auto space-y-4">
+            <button type="button" onclick="showPage('business')" class="mb-2 btn btn-sm tone-slate-soft">← 返回業務專區</button>
+            <div class="af-wrap"><h2>📥 自動建檔收件 <small style="font-size:.8rem;color:#b45309">測試版</small></h2>
+                <p class="af-sub">業務一次上傳一件案子的全部資料，做件小幫手再到公司系統建檔。證件只存在有權限控管的私有空間，建檔確認後刪除。</p>
+                <div id="af-root"></div></div>
         </div>
 
         <!-- 業務專區：領款收據套印 -->
@@ -14818,6 +14835,8 @@
         <script src="./js/growth-compass.js?v=20261124-nosim"></script>
         <script src="./js/spot-audit-log.js?v=20261126-spotday"></script>
         <script src="./js/admin-points.js?v=20261127-guildflicker"></script>
+        <script src="./js/auto-filing-rules.js?v=20261123-af1"></script>
+        <script src="./js/auto-filing.js?v=20261123-afai1"></script>
         <script src="./js/spot-notice.js?v=20261013-1"></script>
         <script src="./js/photo-guide-data.js"></script>
         <script src="./js/photo-guide-preview.js"></script>
@@ -16730,6 +16749,7 @@
             'business-guide-exam': 'page-business-guide-exam',
             'business-handover': 'page-business-handover',
             'business-system-change': 'page-business-system-change',
+            'business-auto-filing': 'page-business-auto-filing',
             'business-bonus': 'page-business-bonus',
             'business-coverage': 'page-business-coverage',
             'business-toolbox': 'page-business-toolbox',
@@ -16804,7 +16824,7 @@
             'page-tenant-criteria', 'page-tenant-eligibility', 'page-tenant-kinship',
             'page-newbie-business', 'page-newbie-rentmgr',
             'page-newbie-roadmap', 'page-newbie-glossary', 'page-newbie-screening', 'page-newbie-quest', 'page-newbie-subsidy', 'page-newbie-transcript',
-            'page-business', 'page-business-land-value-tax',
+            'page-business', 'page-business-auto-filing', 'page-business-land-value-tax',
             'page-business-income-standards', 'page-business-notary-fee', 'page-business-591-listing', 'page-business-deposit-refund',
             'page-business-bao-deposit-refund', 'page-business-forms', 'page-business-receipt-print', 'page-business-guide-exam', 'page-business-bonus', 'page-business-coverage', 'page-business-toolbox', 'page-biz-mgr-report', 'page-business-handover', 'page-business-system-change', 'page-termination',
             'page-rentmanager', 'page-rentmanager-links', 'page-rentmanager-guide-exam', 'page-rentmanager-crossarea-bonus', 'page-rentmanager-perf', 'page-rentmanager-line-endorse',
@@ -16884,6 +16904,8 @@
             const on = isSf591PreviewHost();
             const btn = document.getElementById('sf591-entry-btn');
             if (btn) btn.classList.toggle('hidden', !on);
+            const afBtn = document.getElementById('auto-filing-entry-btn');
+            if (afBtn) afBtn.classList.toggle('hidden', !on);
             const biz = document.getElementById('sf591-biz-desc');
             if (biz && on) {
                 biz.textContent =
@@ -16953,6 +16975,9 @@
         }
 
         function showPage(pageName, opts = {}) {
+            if (pageName === 'business-auto-filing' && !isSf591PreviewHost()) {
+                pageName = 'business';
+            }
             if (pageName === 'business-591-listing' && !isSf591PreviewHost()) {
                 pageName = 'business';
             }
@@ -17059,6 +17084,7 @@
             }
             if (pageName === 'administration' && typeof window.adminPointsCardTop === 'function') window.adminPointsCardTop();
             if (pageName === 'admin-points' && typeof window.adminPointsInit === 'function') window.adminPointsInit();
+            if (pageName === 'business-auto-filing' && typeof window.autoFilingInit === 'function') window.autoFilingInit();
             if (pageName === 'administration' && typeof window.petitionBadge === 'function') window.petitionBadge();
             if (pageName === 'petition' && typeof window.petitionInit === 'function') window.petitionInit();
             if (pageName === 'rentmanager') {
