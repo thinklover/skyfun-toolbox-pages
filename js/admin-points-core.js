@@ -442,10 +442,15 @@
    * 條件全部符合才認點，每件固定 1 點、同一合約 id 只算一次、記在實登人員名下：
    * 1) 實登人員有值 2) 實登日有值 3) realPriceRegistered 為真（已實價登錄）
    * 4) 剩餘天數「已完成」（系統前端：realPriceRegistered 為真即已完成）
-   * 5) 實登日落在業績月 start～end 6) 合約狀態＝已生效
+   * 5) 實登日落在業績月 start～end
+   * 6) 2026-11-28 起「實登完就算」：不再要求合約已生效，複審中／複審通過／待產編／已生效／解約中等都認點；
+   *    只排除無效合約（LVR_VOID_STATUS：已停用、作廢、取消、已刪除）。合約 id 不變，狀態再變（待產編→已生效）不會重複算；
+   *    之後若變成已停用，下次重算該點會自動消失。產編點仍照審核紀錄「待產編→已生效」另算，與實登點互不影響。
    * 7) 同地址的包租＋轉租兩張合約只算 1 點，給轉租那張的實登人（2026-11-25）
    * 回傳格式與 lvrBackfillRows 相同，可直接丟進 compute 的 lvrBackfill。
    */
+  /** 無效合約不認實登點（其餘狀態一律認；媒合管理查詢已限 minApplyStatus 5） */
+  const LVR_VOID_STATUS = /已停用|作廢|取消|已刪除/;
   function lvrCreditsFromContracts(contracts, range, opts) {
     const list = Array.isArray(contracts?.data) ? contracts.data : Array.isArray(contracts) ? contracts : [];
     const start = String(range?.start || '');
@@ -470,7 +475,7 @@
       const status = String(c.applyStatus || c.displayStatus || c.applyStatusText || '').trim();
       if (!id || seen.has(id)) continue;
       if (!auditor || !iso || !registered) continue;
-      if (status !== '已生效') continue;
+      if (LVR_VOID_STATUS.test(status)) continue;
       if ((start && iso < start) || (end && iso > end)) continue;
       seen.add(id);
       out.push({
