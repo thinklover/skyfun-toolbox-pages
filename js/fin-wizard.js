@@ -1,5 +1,5 @@
 /**
- * 財會專區・金流回報表單：分步精靈（只換畫面呈現，不改欄位、檢核、送出格式與 RPC）
+ * 財會專區・金流回報表單：分步精靈（只換畫面呈現；分類卡總覽為精簡矮卡，不改欄位、檢核、送出格式與 RPC）
  * 點分類卡進去後，一次只顯示目前這一步：
  *   1 基本資料 → 2 要辦的項目（卡片點選）→ 3… 依項目出現的欄位／附件（每個區塊一步）→ 最後 備註與確認送出
  * 每步按「下一步」只檢查該步看得到的必填欄位；最終送出仍走 fin-report.js 原本的檢核。
@@ -410,10 +410,28 @@
     st.raf = requestAnimationFrame(() => { st.raf = 0; render(); });
   }
 
+  function enhanceCatKeys() {
+    document.querySelectorAll('#page-finance .fin-issue-head').forEach((head) => {
+      head.setAttribute('tabindex', '0');
+      const input = head.querySelector('input[name="fin-issue"]');
+      if (input) input.setAttribute('tabindex', '-1');
+    });
+  }
+
   function bind() {
     const pg = page();
     if (!pg || st.bound) return;
     st.bound = true;
+    enhanceCatKeys();
+    pg.addEventListener('keydown', (e) => {
+      const head = e.target && e.target.closest && e.target.closest('.fin-issue-head');
+      if (!head || !pg.contains(head)) return;
+      if (e.target !== head && e.target.name !== 'fin-issue') return;
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        head.click();
+      }
+    });
     pg.addEventListener('click', (e) => {
       const t = e.target;
       if (t.closest('.fin-wiz-next')) { e.preventDefault(); next(); return; }
@@ -459,6 +477,7 @@
 
   function init() {
     bind();
+    enhanceCatKeys();
     render();
   }
 
