@@ -44,6 +44,8 @@
     .cal td.text-only .note { position: static; white-space: normal; background: none; color: #4338ca; font-weight: 800; }
     .btn-danger { background: #fff1f2; color: #be123c; border: 1px solid #fecdd3; }
     .btn-danger:hover { background: #ffe4e6; }
+    .ro-banner { border: 1px solid #fde68a; background: #fffbeb; color: #92400e; border-radius: 0.6rem; padding: 0.5rem 0.8rem; font-size: 0.85rem; font-weight: 700; }
+    .rw-badge { border: 1px solid #bbf7d0; background: #f0fdf4; color: #166534; border-radius: 999px; padding: 0.15rem 0.7rem; font-size: 0.78rem; font-weight: 700; }
   </style>
 </head>
 <body class="p-4 md:p-6 max-w-[96rem] mx-auto space-y-4">
@@ -78,6 +80,7 @@
       <button type="button" id="btn-refresh" class="btn">重新整理</button>
       <button type="button" id="btn-all" class="btn btn-main">⬇ 全部人員匯出 Excel</button>
     </div>
+    <p id="perm-note" class="ro-banner hidden" role="status"></p>
     <div class="grid grid-cols-2 md:grid-cols-5 gap-2" id="stats"></div>
     <p id="msg" class="text-sm text-slate-400"></p>
     <div class="overflow-x-auto">
@@ -122,6 +125,57 @@
       let holidayNames = {};
 
       const $ = (id) => document.getElementById(id);
+
+      /* ---- 編輯權限：只有這三人可編輯（移除、以及日後任何寫入），其他人只能檢視 ---- */
+      const AUTH_KEY = 'skyfun-toolbox-auth-supabase-v1';
+      const EDITOR_NAMES = ['黃怡婷', '簡為倢', '邱奕棋'];
+      function normName(v) {
+        return String(v == null ? '' : v).normalize('NFKC').replace(/[\s\u3000\u200b-\u200d\ufeff]/g, '').toLowerCase();
+      }
+      const EDITORS = new Set(EDITOR_NAMES.map(normName));
+      let canEdit = false;
+      let toolboxToken = '';
+      let whoName = '';
+      function storedAuth() {
+        try { return JSON.parse(localStorage.getItem(AUTH_KEY) || 'null') || {}; } catch { return {}; }
+      }
+      function userNameOf(u) { return String((u && (u.name || u.username)) || ''); }
+      async function resolveIdentity() {
+        const a = storedAuth();
+        toolboxToken = String(a.supabaseToken || a.token || '');
+        whoName = userNameOf(a.supabaseUser || a.user);
+        // 以伺服器為準：用 toolbox_me 向資料庫確認登入者姓名（localStorage 可被改）
+        if (toolboxToken) {
+          try {
+            const c = window.SKYFUN_SUPABASE || {};
+            const url = String(c.url || '').trim().replace(/\/$/, '');
+            const key = String(c.anonKey || '').trim();
+            const res = await fetch(url + '/rest/v1/rpc/toolbox_me', {
+              method: 'POST',
+              headers: { Authorization: 'Bearer ' + key, apikey: key, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ p_token: toolboxToken })
+            });
+            const d = await res.json();
+            whoName = d && d.ok && d.user ? userNameOf(d.user) : '';
+          } catch { whoName = ''; }
+        } else { whoName = ''; }
+        canEdit = !!whoName && EDITORS.has(normName(whoName));
+        renderPerm();
+      }
+      function renderPerm() {
+        const n = $('perm-note');
+        if (!n) return;
+        n.classList.remove('hidden');
+        if (canEdit) {
+          n.className = 'rw-badge';
+          n.textContent = '✏️ 可編輯（' + whoName + '）';
+        } else {
+          n.className = 'ro-banner';
+          n.textContent = '🔒 唯讀：你目前只能檢視，可預覽與匯出 Excel；移除等編輯功能只開放給黃怡婷、簡為倢、邱奕棋。' +
+            (whoName ? '（目前登入：' + whoName + '）' : '（未偵測到工具箱登入，請先登入工具箱）');
+        }
+        if (typeof renderRows === 'function' && entries) { try { renderRows(); } catch { /* 尚未載入 */ } }
+      }
       function esc(s) {
         return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       }
@@ -295,7 +349,7 @@
             '<td>' + fmt(p.last) + '</td>' +
             '<td class="text-right space-x-1 whitespace-nowrap"><button type="button" class="btn" data-view="' + esc(p.userId) + '">' + (open ? '收起' : '預覽') + '</button>' +
             '<button type="button" class="btn btn-main" data-xlsx="' + esc(p.userId) + '">⬇ Excel</button>' +
-            '<button type="button" class="btn btn-danger" data-del="' + esc(p.userId) + '" data-del-label="' + esc((p.userName || '') + '／' + (p.username || '')) + '">移除</button></td></tr>' +
+            (canEdit ? '<button type="button" class="btn btn-danger" data-del="' + esc(p.userId) + '" data-del-label="' + esc((p.userName || '') + '／' + (p.username || '')) + '">移除</button>' : '') + '</td></tr>' +
             (open ? '<tr><td colspan="8" class="detail">' + calendarHtml(p) + '</td></tr>' : '');
         }).join('') || '<tr><td colspan="8" class="muted">這四個月還沒有人上傳打卡紀錄</td></tr>';
       }
@@ -323,12 +377,13 @@
 
       async function deleteUser(userId, label) {
         if (busy) return;
+        if (!canEdit) { $('msg').textContent = '唯讀：你沒有編輯權限，無法移除。'; return; }
         const tip = '確定要將「' + label + '」從財補移除？\n會清除其打卡、簽呈與財補考試紀錄（無法復原），工具箱登入帳號仍保留。';
         if (!window.confirm(tip)) return;
         busy = true;
         $('msg').textContent = '移除中…';
         try {
-          const res = await call({ action: 'admin_delete_user', secret, userId });
+          const res = await call({ action: 'admin_delete_user', secret, userId, token: toolboxToken });
           if (openUser === userId) openUser = null;
           entries = entries.filter((e) => e.userId !== userId);
           petitions = petitions.filter((p) => p.userId !== userId);
@@ -401,7 +456,7 @@
           return;
         }
         const d = e.target.closest('[data-del]');
-        if (d) deleteUser(d.dataset.del, d.dataset.delLabel || d.dataset.del);
+        if (d && canEdit) deleteUser(d.dataset.del, d.dataset.delLabel || d.dataset.del);
       });
       $('btn-all').addEventListener('click', () => {
         const list = people();
@@ -432,6 +487,7 @@
       $('btn-login').addEventListener('click', login);
       $('admin-secret').addEventListener('keydown', (e) => { if (e.key === 'Enter') login(); });
 
+      resolveIdentity();
       const saved = sessionStorage.getItem(SECRET_KEY);
       if (saved) { $('admin-secret').value = saved; login(); }
     })();
