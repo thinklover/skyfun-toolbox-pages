@@ -139,6 +139,8 @@
       leader,
       source: String(raw.source || raw.來源 || '抽查小幫手').trim(),
       spotKey: String(raw.spotKey || '').trim(),
+      passed: raw.passed ?? raw.passCount ?? raw.passN ?? raw.pass_count ?? raw.passedCount ?? raw['通過數'] ?? raw.stats?.passed,
+      total: raw.total ?? raw.totalItems ?? raw.itemCount ?? raw.totalN ?? raw.total_items ?? raw['總數'] ?? raw['檢查點總數'] ?? raw.stats?.total,
       items,
       overall,
       notify: null
@@ -291,6 +293,49 @@
   const itemReviewer = (it, r) => String(it['該環節審件人'] || it.reviewer || r.reviewer || '').trim();
   const uniq = (a) => [...new Set(a.filter(Boolean))];
 
+
+  function asNum(v) {
+    if (v == null || v === '') return null;
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
+  }
+  /** 單筆通過／總數：items 裡有 pass 就直接數（舊格式）；沒有 pass 就改看紀錄上的 passed／total 等欄位（新格式只寫不通過與待確認時）。 */
+  function recCounts(r) {
+    const items = Array.isArray(r.items) ? r.items : [];
+    let pass = 0;
+    let fail = 0;
+    let pending = 0;
+    items.forEach((it) => {
+      const k = it.result === 'pass' || it.result === 'fail' || it.result === 'pending' ? it.result : normResult(it.result ?? it['結果']) || 'pending';
+      if (k === 'pass') pass++;
+      else if (k === 'fail') fail++;
+      else pending++;
+    });
+    const stats = r.stats && typeof r.stats === 'object' ? r.stats : {};
+    const declaredPass = asNum(
+      r.passed ?? r.passCount ?? r.passN ?? r.pass_count ?? r.passedCount ?? r.passed_count ?? r['通過數'] ?? r['通過項'] ?? stats.passed ?? stats.passCount ?? stats.pass
+    );
+    const declaredTotal = asNum(
+      r.total ?? r.totalItems ?? r.itemCount ?? r.totalN ?? r.total_items ?? r.item_total ?? r.itemTotal ?? r['總數'] ?? r['檢查點總數'] ?? r['檢查點數'] ?? stats.total ?? stats.totalItems ?? stats.count
+    );
+    if (pass === 0 && (declaredPass != null || declaredTotal != null)) {
+      if (declaredPass != null && declaredTotal != null) {
+        return { pass: declaredPass, fail, pending, total: Math.max(declaredTotal, declaredPass + fail + pending), from: 'fields' };
+      }
+      if (declaredTotal != null) {
+        return { pass: Math.max(0, declaredTotal - fail - pending), fail, pending, total: declaredTotal, from: 'fields' };
+      }
+      return { pass: declaredPass, fail, pending, total: declaredPass + fail + pending, from: 'fields' };
+    }
+    return { pass, fail, pending, total: items.length, from: 'items' };
+  }
+  function visibleItems(r) {
+    return (Array.isArray(r.items) ? r.items : []).filter((it) => {
+      const k = it.result === 'pass' || it.result === 'fail' || it.result === 'pending' ? it.result : normResult(it.result ?? it['結果']) || 'pending';
+      return k !== 'pass';
+    });
+  }
+
   /**
    * 同一個案號合成一列（只改顯示，每一筆原始紀錄與 ext_id 都不變）。
    * 同一環節若有多筆，只取最新一筆算整體／通過數／錯處；較舊的仍在展開明細裡。
@@ -324,11 +369,13 @@
       };
       stages.forEach((r) => {
         addRev(r.reviewer, r.caseType);
+        const c = recCounts(r);
+        passN += c.pass;
+        totalN += c.total;
+        pendingN += c.pending;
         r.items.forEach((it) => {
-          totalN++;
-          if (it.result === 'pass') passN++;
-          else if (it.result === 'pending') pendingN++;
-          else if (it.result === 'fail') {
+          const k = it.result === 'pass' || it.result === 'fail' || it.result === 'pending' ? it.result : normResult(it.result ?? it['結果']) || 'pending';
+          if (k === 'fail') {
             const stage = itemStage(it, r);
             const who = itemReviewer(it, r);
             fails.push({ stage, no: String(it.no || ''), content: String(it.content || ''), reason: String(it.reason || ''), reviewer: who });
@@ -490,17 +537,20 @@
   }
 
   function recordDetailHtml(r) {
-    const rows = r.items
-      .map(
-        (x) => `<tr class="sal-item sal-item--${x.result}">
+    const shown = visibleItems(r);
+    const rows = shown.length
+      ? shown
+          .map(
+            (x) => `<tr class="sal-item sal-item--${x.result}">
           <td class="sal-no">${esc(x.no)}</td>
           <td class="sal-wrap">${esc(x.content)}</td>
           <td>${badge(x.result)}</td>
           <td class="sal-wrap">${esc(x.reason) || '<span class="sal-dim">—</span>'}</td>
           <td class="sal-wrap">${esc(x.rule) || '<span class="sal-dim">—</span>'}</td>
         </tr>`
-      )
-      .join('');
+          )
+          .join('')
+      : `<tr><td colspan="5" class="sal-dim">沒有不通過或待確認的檢查點</td></tr>`;
     const n = r.notify;
     const notify = n
       ? `<div class="sal-notify">
@@ -561,12 +611,12 @@
         </div>`;
     const blocks = g.records
       .map((r) => {
-        const n = (k) => r.items.filter((x) => x.result === k).length;
+        const c = recCounts(r);
         const revs = uniq([r.reviewer, ...r.items.map((x) => String(x['該環節審件人'] || '').trim())]);
         return `<div class="sal-stage-block">
           <div class="sal-stage-head"><span class="apt-spot-node">${esc(r.caseType)}</span> ${badge(r.overall)}
             <span class="sal-stage-rev">審件人：<b>${esc(revs.join('、')) || '—'}</b></span>
-            <span class="sal-stage-count">檢查點：通過 ${n('pass')}／不通過 ${n('fail')}／待確認 ${n('pending')}（共 ${r.items.length}）</span>
+            <span class="sal-stage-count">通過 ${c.pass} 項</span>
             <small>${esc(fmtTime(r.checkedAt))}${latestIds.has(r.id) ? '' : '・較舊一筆，不計入整體'}</small></div>
           ${recordDetailHtml(r)}
         </div>`;
