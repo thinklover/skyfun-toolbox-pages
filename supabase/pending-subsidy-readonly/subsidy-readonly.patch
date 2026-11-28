@@ -1,0 +1,33 @@
+--- supabase/pending-subsidy-readonly/index.ts.orig	2026-11-28 23:15:21.094575432 +0800
++++ supabase/pending-subsidy-readonly/index.ts	2026-11-28 23:15:21.102575385 +0800
+@@ -54,6 +54,22 @@
+   return data === true;
+ }
+ 
++/** 編輯權限：只有這三人（全形半形、空白容錯）；以登入 token 向資料庫查姓名 */
++const EDITOR_NAMES = ["黃怡婷", "簡為倢", "邱奕棋"];
++const normName = (v: unknown) =>
++  String(v ?? "").normalize("NFKC").replace(/[\s\u3000\u200b-\u200d\ufeff]/g, "").toLowerCase();
++const EDITORS = new Set(EDITOR_NAMES.map(normName));
++
++async function canEdit(token: string) {
++  const uid = await userId(token);
++  if (!uid) return false;
++  const { data, error } = await sb.from("toolbox_accounts").select("name, username, status").eq("id", uid).maybeSingle();
++  if (error) throw new Error(error.message);
++  if (!data || (data as { status?: string }).status !== "active") return false;
++  const d = data as { name?: string; username?: string };
++  return EDITORS.has(normName(d.name || d.username));
++}
++
+ type Row = {
+   id: number;
+   user_id: string;
+@@ -267,6 +283,7 @@
+ /** 後台從財補移除：只清打卡／簽呈／考試紀錄與檔案，不刪工具箱帳號 */
+ async function handleAdminDeleteUser(body: Record<string, string>) {
+   if (!(await isAdmin(String(body.secret || "")))) return fail("後台密碼錯誤");
++  if (!(await canEdit(String(body.token || "")))) return fail("唯讀權限：只有黃怡婷、簡為倢、邱奕棋可以移除");
+   const uid = String(body.userId || "").trim();
+   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(uid)) {
+     return fail("帳號編號錯誤");
