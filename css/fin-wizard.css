@@ -12,34 +12,51 @@
 }
 #page-finance .fin-wiz-back-cat:hover { background: #f1f5f9; }
 #page-finance .fin-wiz-count { font-size: 0.8rem; font-weight: 700; color: #64748b; }
+#page-finance .fin-wiz-tip { margin: 0; font-size: 0.82rem; font-weight: 700; color: #475569; }
+/* 上方固定的編號步驟卡（位置固定，手機可橫向捲動） */
 #page-finance .fin-wiz-progress {
-  list-style: none; margin: 0; padding: 0; display: flex; gap: 0.3rem; overflow-x: auto;
-  scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  list-style: none; margin: 0; padding: 1.1rem 0.1rem 0.5rem; display: flex; gap: 1.3rem; align-items: stretch;
+  overflow-x: auto; scrollbar-width: thin; -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity;
 }
-#page-finance .fin-wiz-progress::-webkit-scrollbar { display: none; }
-#page-finance .fin-wiz-progress li { flex: 1 0 auto; min-width: 4.6rem; position: relative; }
-#page-finance .fin-wiz-progress button {
-  width: 100%; display: flex; flex-direction: column; align-items: center; gap: 0.2rem;
-  border: 0; background: transparent; padding: 0.15rem 0.1rem; cursor: pointer; color: #94a3b8;
+#page-finance .fin-wiz-progress > li { flex: 1 1 0; min-width: 9rem; position: relative; display: flex; scroll-snap-align: center; }
+#page-finance .fin-wiz-progress > li:not(:last-child)::after {
+  content: '›'; position: absolute; right: -1.3rem; top: 50%; width: 1.3rem; transform: translateY(-50%);
+  text-align: center; font-size: 1.5rem; font-weight: 800; color: #94a3b8; pointer-events: none;
 }
-#page-finance .fin-wiz-progress button:disabled { cursor: default; }
-#page-finance .fin-wiz-progress li::before {
-  content: ''; position: absolute; top: 0.9rem; left: -50%; right: 50%; height: 2px; background: #e2e8f0; z-index: 0;
+#page-finance .fin-wiz-progress > li.is-done:not(:last-child)::after { color: var(--hero-accent, #0f766e); }
+#page-finance .fin-wiz-card {
+  position: relative; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 0.3rem; text-align: center;
+  border: 2px solid #e2e8f0; background: #fff; border-radius: 1rem; padding: 1.35rem 0.7rem 0.7rem; cursor: pointer; color: #0f172a;
+  font: inherit; transition: border-color .15s, box-shadow .15s, opacity .15s;
 }
-#page-finance .fin-wiz-progress li:first-child::before { display: none; }
-#page-finance .fin-wiz-progress li.is-done::before,
-#page-finance .fin-wiz-progress li.is-cur::before { background: var(--hero-accent, #0f766e); }
+#page-finance .fin-wiz-card:disabled { cursor: default; opacity: 0.62; }
+#page-finance .fin-wiz-progress > li.is-done .fin-wiz-card { border-color: color-mix(in srgb, var(--hero-accent, #0f766e) 55%, #fff); }
+#page-finance .fin-wiz-progress > li.is-done .fin-wiz-card:hover { box-shadow: 0 8px 18px -12px rgba(15, 23, 42, 0.5); }
+#page-finance .fin-wiz-progress > li.is-cur .fin-wiz-card {
+  border-color: var(--hero-accent, #0f766e); background: color-mix(in srgb, var(--hero-accent, #0f766e) 6%, #fff);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--hero-accent, #0f766e) 22%, transparent);
+}
 #page-finance .fin-wiz-dot {
-  position: relative; z-index: 1; width: 1.8rem; height: 1.8rem; border-radius: 999px;
-  display: inline-flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 800;
-  background: #f1f5f9; color: #64748b; border: 2px solid #e2e8f0;
+  position: absolute; top: -0.8rem; left: 50%; transform: translateX(-50%); width: 1.9rem; height: 1.9rem; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 0.88rem; font-weight: 800;
+  background: #f1f5f9; color: #64748b; border: 2px solid #cbd5e1;
 }
-#page-finance .fin-wiz-progress li.is-done .fin-wiz-dot { background: var(--hero-accent, #0f766e); color: #fff; border-color: transparent; }
-#page-finance .fin-wiz-progress li.is-cur .fin-wiz-dot { background: #fff; color: var(--hero-accent, #0f766e); border-color: var(--hero-accent, #0f766e); }
-#page-finance .fin-wiz-step-name { font-size: 0.72rem; font-weight: 700; white-space: nowrap; max-width: 7rem; overflow: hidden; text-overflow: ellipsis; }
-#page-finance .fin-wiz-progress li.is-cur .fin-wiz-step-name,
-#page-finance .fin-wiz-progress li.is-done .fin-wiz-step-name { color: #0f172a; }
-#page-finance .fin-wiz-title { margin: 0.2rem 0 0; font-size: 1.05rem; font-weight: 800; color: #0f172a; }
+#page-finance .fin-wiz-progress > li.is-done .fin-wiz-dot { background: var(--hero-accent, #0f766e); color: #fff; border-color: transparent; }
+#page-finance .fin-wiz-progress > li.is-cur .fin-wiz-dot { background: #fff; color: var(--hero-accent, #0f766e); border-color: var(--hero-accent, #0f766e); }
+#page-finance .fin-wiz-stage { font-size: 0.78rem; font-weight: 800; color: #ea580c; }
+#page-finance .fin-wiz-step-name { font-size: 0.98rem; font-weight: 900; color: #0f172a; line-height: 1.3; }
+#page-finance .fin-wiz-icon { font-size: 2rem; line-height: 1.2; margin: 0.1rem 0; }
+#page-finance .fin-wiz-points { list-style: none; margin: 0 0 0.3rem; padding: 0; display: grid; gap: 0.15rem; font-size: 0.78rem; color: #475569; width: 100%; }
+#page-finance .fin-wiz-points li::before { content: '・'; color: #94a3b8; }
+#page-finance .fin-wiz-key {
+  width: 100%; margin-top: auto; display: grid; gap: 0.1rem; text-align: left; font-size: 0.78rem;
+  background: #e0f2fe; border: 1px solid #bae6fd; border-radius: 0.6rem; padding: 0.4rem 0.55rem; color: #0c4a6e;
+}
+#page-finance .fin-wiz-key em { font-style: normal; font-size: 0.72rem; font-weight: 700; color: #0369a1; }
+#page-finance .fin-wiz-key b { font-weight: 900; }
+#page-finance .fin-wiz-foot { padding-top: 0.35rem; font-size: 0.76rem; font-weight: 800; color: #94a3b8; }
+#page-finance .fin-wiz-progress > li.is-done .fin-wiz-foot, #page-finance .fin-wiz-progress > li.is-cur .fin-wiz-foot { color: var(--hero-accent, #0f766e); }
+#page-finance .fin-wiz-title { margin: 0.4rem 0 0; font-size: 1.05rem; font-weight: 800; color: #0f172a; }
 
 /* 要辦的項目：大卡片點選 */
 #page-finance .fin-issue-body > .hr-field:has(input[name="fin-pkg-item"], input[name="fin-pay-item"], input[name="fin-collect-item"], input[name="fin-gen-item"], input[name="fin-biz-item"]) > .hr-label { display: none; }
@@ -81,8 +98,8 @@
 #page-finance .fin-wiz-nav.is-final .fin-wiz-btns .fin-wiz-prev:only-child { margin-right: auto; }
 @media (max-width: 720px) {
   #page-finance .fin-wiz-btns .btn { flex: 1 1 0; }
-  #page-finance .fin-wiz-progress li { min-width: 3.6rem; }
-  #page-finance .fin-wiz-step-name { font-size: 0.66rem; max-width: 4.6rem; }
+  #page-finance .fin-wiz-progress { gap: 1.2rem; margin-right: -0.2rem; }
+  #page-finance .fin-wiz-progress > li { flex: 0 0 11.5rem; min-width: 11.5rem; }
   #page-finance .hr-field:has(input[name="fin-pkg-item"], input[name="fin-pay-item"], input[name="fin-collect-item"], input[name="fin-gen-item"], input[name="fin-biz-item"]) > .hr-radios { grid-template-columns: 1fr; }
 }
 #page-finance .fin-issue-stack.fin-wiz-active .fin-footer-block .hr-actions { display: none !important; }

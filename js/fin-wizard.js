@@ -87,6 +87,7 @@
       top.innerHTML =
         '<div class="fin-wiz-toprow"><button type="button" class="fin-wiz-back-cat">← 換類別</button>' +
         '<span class="fin-wiz-count" aria-live="polite"></span></div>' +
+        '<p class="fin-wiz-tip">點上方步驟卡可回到已完成的步驟（步驟卡位置固定，下面只顯示目前這一步）</p>' +
         '<ol class="fin-wiz-progress" aria-label="填寫進度"></ol>' +
         '<h3 class="fin-wiz-title"></h3>';
       body.insertBefore(top, body.firstChild);
@@ -229,6 +230,60 @@
     return true;
   }
 
+  /** 步驟卡內容：階段標題、圖示、三個要點、「重點」框 */
+  function stepMeta(step) {
+    const labels = [];
+    let reqN = 0;
+    step.els.forEach((root) => {
+      root.querySelectorAll('label, .hr-label, .hr-panel-title, .fin-lease-caption').forEach((l) => {
+        if (l.closest('.fin-wiz-ui') || !isShownDeep(l, root)) return;
+        const t = cleanText(l.textContent);
+        if (!t || t.length > 24 || /^選租期/.test(t) || labels.indexOf(t) >= 0) return;
+        if (l.closest('.hr-radio, .hr-check, .hr-radios label') && !l.classList.contains('hr-label')) return;
+        labels.push(t);
+      });
+      reqN += Array.from(root.querySelectorAll('label.hr-req, .hr-label.hr-req')).filter((l) => isShownDeep(l, root)).length;
+    });
+    const cut = (t) => (t.length > 13 ? t.slice(0, 12) + '…' : t);
+    const pick = (fallback) => {
+      const out = labels.slice(0, 3).map(cut);
+      fallback.forEach((f) => { if (out.length < 3 && out.indexOf(f) < 0) out.push(f); });
+      return out.slice(0, 3);
+    };
+    if (step.key === 'basic') {
+      return { stage: '先填基本資料', icon: '🏠', points: pick(['地址與公司資料', '房東、房客', '日期與金額']),
+        key1: reqN ? '必填 ' + reqN + ' 項' : '這一步沒有必填', key2: '填完才能進下一步' };
+    }
+    if (step.key === 'items') {
+      return { stage: '選擇要辦的項目', icon: '🗂️', points: ['用卡片點選項目', '選了才會出現欄位', '選錯可回來改'],
+        key1: '先選好項目', key2: '後面欄位依項目出現' };
+    }
+    if (step.final) {
+      return { stage: '確認並送出', icon: '✅', points: ['核對填寫摘要', '備註（選填）', '按確認送出'],
+        key1: '送出才會建立回報', key2: '要改就點前面的卡' };
+    }
+    const upload = /上傳|附件|檢核表|契約/.test(step.title + labels.join(''));
+    return { stage: upload ? '上傳附件' : '填寫項目欄位', icon: upload ? '📎' : '🧾', points: pick(['依項目填寫', '附件備妥再上傳', '填完按下一步']),
+      key1: reqN ? '必填 ' + reqN + ' 項' : '此步全部選填', key2: upload ? '附件要先備妥' : '填完按下一步' };
+  }
+
+  function cardsHtml() {
+    return st.steps.map((s, i) => {
+      const m = stepMeta(s);
+      const cls = i < st.idx ? 'is-done' : i === st.idx ? 'is-cur' : 'is-todo';
+      const foot = i < st.idx ? '✓ 已完成・點擊回到此步' : i === st.idx ? '▶ 目前這一步' : '尚未到';
+      return '<li class="' + cls + '"' + (i === st.idx ? ' aria-current="step"' : '') + '>' +
+        '<button type="button" class="fin-wiz-card" data-fin-wiz-go="' + i + '"' + (i > st.idx ? ' disabled' : '') + '>' +
+        '<span class="fin-wiz-dot">' + (i < st.idx ? '✓' : i + 1) + '</span>' +
+        '<span class="fin-wiz-stage">' + esc(m.stage) + '</span>' +
+        '<span class="fin-wiz-step-name">' + esc(s.title) + '</span>' +
+        '<span class="fin-wiz-icon" aria-hidden="true">' + m.icon + '</span>' +
+        '<ul class="fin-wiz-points">' + m.points.map((p) => '<li>' + esc(p) + '</li>').join('') + '</ul>' +
+        '<span class="fin-wiz-key"><em>重點</em><b>' + esc(m.key1) + '</b><b>' + esc(m.key2) + '</b></span>' +
+        '<span class="fin-wiz-foot">' + foot + '</span></button></li>';
+    }).join('');
+  }
+
   function render() {
     const pg = page();
     if (!pg) return;
@@ -260,10 +315,18 @@
       });
       // 進度
       ui.top.querySelector('.fin-wiz-count').textContent = '第 ' + (st.idx + 1) + ' / ' + st.steps.length + ' 步';
-      ui.top.querySelector('.fin-wiz-progress').innerHTML = st.steps.map((s, i) =>
-        '<li class="' + (i < st.idx ? 'is-done' : i === st.idx ? 'is-cur' : '') + '"' + (i === st.idx ? ' aria-current="step"' : '') + '>' +
-        '<button type="button" data-fin-wiz-go="' + i + '"' + (i > st.idx ? ' disabled' : '') + '><span class="fin-wiz-dot">' + (i < st.idx ? '✓' : i + 1) + '</span>' +
-        '<span class="fin-wiz-step-name">' + esc(s.title) + '</span></button></li>').join('');
+      const prog = ui.top.querySelector('.fin-wiz-progress');
+      const oldLeft = prog.scrollLeft;
+      const idxChanged = prog.getAttribute('data-idx') !== String(st.idx) || prog.getAttribute('data-n') !== String(st.steps.length);
+      prog.innerHTML = cardsHtml();
+      prog.setAttribute('data-idx', String(st.idx));
+      prog.setAttribute('data-n', String(st.steps.length));
+      prog.scrollLeft = oldLeft;
+      if (idxChanged) {
+        // 手機：把目前這張卡捲到可視範圍中間（只動橫向，不動頁面）
+        const curLi = prog.children[st.idx];
+        if (curLi && prog.scrollWidth > prog.clientWidth) prog.scrollLeft = Math.max(0, curLi.offsetLeft - (prog.clientWidth - curLi.offsetWidth) / 2);
+      }
       ui.top.querySelector('.fin-wiz-title').textContent = (st.idx + 1) + '. ' + (cur ? cur.title : '');
       const isFinal = !!(cur && cur.final);
       ui.summary.hidden = !isFinal;
