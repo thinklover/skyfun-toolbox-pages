@@ -272,12 +272,98 @@
     return { ok: errors.length === 0, saved, errors };
   }
 
-  function leaderRecords() {
-    const list = [...loadLocal(), ...(st.demo || [])];
-    return list
-      .filter((r) => !st.leader || r.leader === st.leader)
-      .sort((a, b) => String(b.checkedAt || b.caseDate).localeCompare(String(a.checkedAt || a.caseDate)));
+  function poolRecords() {
+    return [...loadLocal(), ...(st.demo || [])].sort((a, b) =>
+      String(b.checkedAt || b.caseDate).localeCompare(String(a.checkedAt || a.caseDate))
+    );
   }
+
+  const stageIdx = (t) => {
+    const i = CASE_TYPES.indexOf(t);
+    return i < 0 ? 99 : i;
+  };
+  /** 檢查點所屬環節：優先用檢查點自己標的「環節」（合約預審紀錄裡會夾物審、房客的檢查點），沒有就用該筆紀錄的案件類別 */
+  function itemStage(it, r) {
+    const raw = String(it['環節'] || it.stage || '').trim();
+    const t = NODE_TO_TYPE[raw] || raw;
+    return CASE_TYPES.includes(t) ? t : r.caseType;
+  }
+  const itemReviewer = (it, r) => String(it['該環節審件人'] || it.reviewer || r.reviewer || '').trim();
+  const uniq = (a) => [...new Set(a.filter(Boolean))];
+
+  /**
+   * 同一個案號合成一列（只改顯示，每一筆原始紀錄與 ext_id 都不變）。
+   * 同一環節若有多筆，只取最新一筆算整體／通過數／錯處；較舊的仍在展開明細裡。
+   */
+  function buildGroups(recs) {
+    const by = new Map();
+    recs.forEach((r) => {
+      const k = r.caseNo || r.id;
+      if (!by.has(k)) by.set(k, []);
+      by.get(k).push(r);
+    });
+    const out = [];
+    by.forEach((list, caseNo) => {
+      const sorted = list.slice().sort((a, b) => stageIdx(a.caseType) - stageIdx(b.caseType) || String(b.checkedAt || b.caseDate).localeCompare(String(a.checkedAt || a.caseDate)));
+      const latestBy = new Map();
+      sorted.forEach((r) => {
+        if (!latestBy.has(r.caseType)) latestBy.set(r.caseType, r);
+      });
+      const stages = [...latestBy.values()];
+      const times = list.map((r) => r.checkedAt || '').filter(Boolean).sort();
+      const latestRec = list.slice().sort((a, b) => String(b.checkedAt || b.caseDate).localeCompare(String(a.checkedAt || a.caseDate)))[0];
+      const fails = [];
+      let pendingN = 0;
+      let passN = 0;
+      let totalN = 0;
+      const rev = new Map();
+      const addRev = (name, stage) => {
+        if (!name) return;
+        if (!rev.has(name)) rev.set(name, []);
+        if (!rev.get(name).includes(stage)) rev.get(name).push(stage);
+      };
+      stages.forEach((r) => {
+        addRev(r.reviewer, r.caseType);
+        r.items.forEach((it) => {
+          totalN++;
+          if (it.result === 'pass') passN++;
+          else if (it.result === 'pending') pendingN++;
+          else if (it.result === 'fail') {
+            const stage = itemStage(it, r);
+            const who = itemReviewer(it, r);
+            fails.push({ stage, no: String(it.no || ''), content: String(it.content || ''), reason: String(it.reason || ''), reviewer: who });
+          }
+          if (it['該環節審件人']) addRev(String(it['該環節審件人']).trim(), r.caseType);
+        });
+      });
+      out.push({
+        key: caseNo,
+        caseNo,
+        records: sorted,
+        stages,
+        checkedAt: times.length ? times[times.length - 1] : '',
+        caseDate: latestRec?.caseDate || '',
+        address: (list.find((r) => r.address) || {}).address || '',
+        types: stages.map((r) => r.caseType),
+        overall: overallOf(stages.map((r) => ({ result: r.overall }))),
+        fails,
+        failStages: [...new Set(fails.map((f) => f.stage))].sort((a, b) => stageIdx(a) - stageIdx(b)),
+        pendingN,
+        passN,
+        totalN,
+        reviewers: [...rev.entries()].map(([name, st2]) => ({ name, stages: st2.slice().sort((a, b) => stageIdx(a) - stageIdx(b)) })),
+        leaders: uniq(list.map((r) => r.leader)),
+        checkers: uniq(list.map((r) => r.checker)),
+        todo: list.filter((r) => r.notify?.status === 'todo').length,
+        sent: list.filter((r) => r.notify?.status === 'sent').length,
+        demo: list.every((r) => r.demo),
+        test: list.some((r) => r.test),
+        sources: uniq(list.map((r) => r.source))
+      });
+    });
+    return out.sort((a, b) => String(b.checkedAt || b.caseDate).localeCompare(String(a.checkedAt || a.caseDate)));
+  }
+  const leaderOk = (g) => !st.leader || g.records.some((r) => r.leader === st.leader);
 
   function inDate(r) {
     const d = recYmd(r);
@@ -293,21 +379,22 @@
     return d === currentDay();
   }
 
-  function allRecords() {
-    return leaderRecords().filter(inDate);
+  function allGroups() {
+    return buildGroups(poolRecords().filter(inDate)).filter(leaderOk);
   }
 
-  function dateCaption(n) {
-    if (st.dateMode === 'all') return `目前顯示：近 ${RANGE_DAYS} 天全部　共 ${n} 件`;
+  function dateCaption(n, m) {
+    const cnt = `共 ${n} 案（${m} 筆環節紀錄）`;
+    if (st.dateMode === 'all') return `目前顯示：近 ${RANGE_DAYS} 天全部　${cnt}`;
     if (st.dateMode === 'range') {
       const a = st.rangeStart || st.rangeEnd;
       const b = st.rangeEnd || st.rangeStart;
-      if (!a) return `目前顯示：請選擇區間　共 ${n} 件`;
+      if (!a) return `目前顯示：請選擇區間　${cnt}`;
       const start = a <= b ? a : b;
       const end = a <= b ? b : a;
-      return `目前顯示：${labelYmd(start)} ～ ${labelYmd(end)}　共 ${n} 件`;
+      return `目前顯示：${labelYmd(start)} ～ ${labelYmd(end)}　${cnt}`;
     }
-    return `目前顯示：${labelYmd(currentDay())}　共 ${n} 件`;
+    return `目前顯示：${labelYmd(currentDay())}　${cnt}`;
   }
 
   function dailyRows() {
@@ -318,15 +405,23 @@
     days.forEach((d) => {
       by[d] = { day: d, total: 0, pass: 0, fail: 0, pending: 0, todo: 0 };
     });
-    leaderRecords().forEach((r) => {
+    const perDay = {};
+    poolRecords().forEach((r) => {
       const d = recYmd(r);
+      if (!by[d]) return;
+      (perDay[d] = perDay[d] || []).push(r);
+    });
+    Object.keys(perDay).forEach((d) => {
       const o = by[d];
-      if (!o) return;
-      o.total++;
-      if (r.overall === 'pass') o.pass++;
-      else if (r.overall === 'fail') o.fail++;
-      else o.pending++;
-      if (r.notify?.status === 'todo') o.todo++;
+      buildGroups(perDay[d])
+        .filter(leaderOk)
+        .forEach((g) => {
+          o.total++;
+          if (g.overall === 'pass') o.pass++;
+          else if (g.overall === 'fail') o.fail++;
+          else o.pending++;
+          if (g.todo > 0) o.todo++;
+        });
     });
     return days.map((d) => by[d]);
   }
@@ -386,7 +481,7 @@
       })
       .join('');
     return `<div class="sal-daily">
-        <div class="sal-daily-head">每日進度（近 ${DAY_SPAN} 天・台北時間）<small>點某一天可看當天列表；數字已套用小組長篩選</small></div>
+        <div class="sal-daily-head">每日進度（近 ${DAY_SPAN} 天・台北時間）<small>點某一天可看當天列表；一個案號算一件，數字已套用小組長篩選</small></div>
         <div class="apt-table-wrap"><table class="apt-table sal-daily-table">
           <thead><tr><th>日期</th><th class="num">件數</th><th class="num">通過</th><th class="num">不通過</th><th class="num">待確認</th><th class="num">待通知</th><th class="num">通過率</th><th>進度</th></tr></thead>
           <tbody>${body}</tbody>
@@ -394,7 +489,7 @@
       </div>`;
   }
 
-  function detailHtml(r) {
+  function recordDetailHtml(r) {
     const rows = r.items
       .map(
         (x) => `<tr class="sal-item sal-item--${x.result}">
@@ -439,6 +534,47 @@
       </div>`;
   }
 
+  const clip = (t, n) => {
+    const x = String(t || '').replace(/\s+/g, ' ').trim();
+    return x.length > n ? `${x.slice(0, n)}…` : x;
+  };
+  const typesHtml = (g) => g.types.map((t) => `<span class="apt-spot-node sal-stage">${esc(t)}</span>`).join(' ');
+  function errorsHtml(g) {
+    const parts = g.fails.map(
+      (f) => `<div class="sal-err" title="${esc(`${f.stage}｜${f.no} ${f.content}｜${f.reviewer}\n原因：${f.reason}`)}"><span class="sal-err-stage">${esc(f.stage)}</span>｜${esc(f.no)} ${esc(clip(f.content, 28))}｜${esc(f.reviewer) || '—'}</div>`
+    );
+    if (g.pendingN) parts.push(`<div class="sal-pend">⏳ 待確認 ${g.pendingN} 項</div>`);
+    return parts.length ? parts.join('') : '<span class="sal-dim">—</span>';
+  }
+
+  /** 一個案號展開：各環節明細（＝原本每一筆的內容），通知與標示已通知仍按各筆 ext_id */
+  function groupDetailHtml(g) {
+    const latestIds = new Set(g.stages.map((r) => r.id));
+    const meta = `<div class="sal-meta">
+          <span><small>最新抽查時間</small>${esc(fmtTime(g.checkedAt)) || '（舊紀錄未記時間）'}</span>
+          <span><small>案號</small>${esc(g.caseNo) || '—'}</span>
+          <span><small>地址</small>${esc(g.address) || '—'}</span>
+          <span><small>環節</small>${typesHtml(g)}</span>
+          <span><small>小組長</small>${esc(g.leaders.join('、')) || '—'}</span>
+          <span><small>整體</small>${badge(g.overall)}</span>
+          <span><small>檢查點通過</small>${g.passN}／${g.totalN}</span>
+        </div>`;
+    const blocks = g.records
+      .map((r) => {
+        const n = (k) => r.items.filter((x) => x.result === k).length;
+        const revs = uniq([r.reviewer, ...r.items.map((x) => String(x['該環節審件人'] || '').trim())]);
+        return `<div class="sal-stage-block">
+          <div class="sal-stage-head"><span class="apt-spot-node">${esc(r.caseType)}</span> ${badge(r.overall)}
+            <span class="sal-stage-rev">審件人：<b>${esc(revs.join('、')) || '—'}</b></span>
+            <span class="sal-stage-count">檢查點：通過 ${n('pass')}／不通過 ${n('fail')}／待確認 ${n('pending')}（共 ${r.items.length}）</span>
+            <small>${esc(fmtTime(r.checkedAt))}${latestIds.has(r.id) ? '' : '・較舊一筆，不計入整體'}</small></div>
+          ${recordDetailHtml(r)}
+        </div>`;
+      })
+      .join('');
+    return `<div class="sal-group-detail">${meta}${blocks}</div>`;
+  }
+
   function importHtml() {
     if (!st.importOpen) return '';
     return `<div class="sal-import">
@@ -464,33 +600,36 @@
     const leaderSel = `<label class="sal-leader">小組長 <select data-sal-leader>${['', ...leaders]
       .map((l) => `<option value="${esc(l)}"${l === st.leader ? ' selected' : ''}>${l ? esc(l) : '全部'}</option>`)
       .join('')}</select></label>`;
-    const all = allRecords();
-    const list = st.filter === 'all' ? all : st.filter === 'todo' ? all.filter((r) => r.notify?.status === 'todo') : all.filter((r) => r.overall === st.filter);
+    const all = allGroups();
+    const list = st.filter === 'all' ? all : st.filter === 'todo' ? all.filter((g) => g.todo > 0) : all.filter((g) => g.overall === st.filter);
     const cnt = (f) => all.filter(f).length;
     const tabs = [
       ['all', `全部 ${all.length}`],
-      ['fail', `不通過 ${cnt((r) => r.overall === 'fail')}`],
-      ['pending', `待確認 ${cnt((r) => r.overall === 'pending')}`],
-      ['todo', `待通知 ${cnt((r) => r.notify?.status === 'todo')}`]
+      ['fail', `不通過 ${cnt((g) => g.overall === 'fail')}`],
+      ['pending', `待確認 ${cnt((g) => g.overall === 'pending')}`],
+      ['todo', `待通知 ${cnt((g) => g.todo > 0)}`]
     ]
       .map(([k, t]) => `<button type="button" class="apt-sub-tab${st.filter === k ? ' is-active' : ''}" data-sal-filter="${k}">${t}</button>`)
       .join('');
     const rows = list
-      .map((r) => {
-        const passN = r.items.filter((x) => x.result === 'pass').length;
-        const open = st.open === r.id;
-        return `<tr class="sal-row${open ? ' is-open' : ''}" data-sal-open="${esc(r.id)}" tabindex="0">
-            <td>${esc(fmtTime(r.checkedAt)) || `<span class="sal-dim">${esc(r.caseDate)}</span>`}</td>
-            <td><b>${esc(r.caseNo) || '—'}</b></td>
-            <td class="sal-addr">${esc(r.address) || '<span class="sal-dim">—</span>'}</td>
-            <td><span class="apt-spot-node">${esc(r.caseType)}</span></td>
-            <td>${esc(r.reviewer)}</td>
-            <td>${esc(r.checker) || '—'}</td>
-            <td class="num">${passN}／${r.items.length}</td>
-            <td>${badge(r.overall)}</td>
-            <td>${r.notify ? `<span class="sal-tag ${r.notify.status === 'sent' ? 'is-sent' : 'is-todo'}">${r.notify.status === 'sent' ? '已通知' : '待通知'}</span>` : '<span class="sal-dim">—</span>'}</td>
-            <td><span class="sal-src${r.demo || r.test ? ' is-demo' : ''}">${r.demo ? '示範資料' : r.test ? `測試（可刪）· ${esc(r.source)}` : esc(r.source)}</span></td>
-          </tr>${open ? `<tr class="sal-detail-row"><td colspan="10">${detailHtml(r)}</td></tr>` : ''}`;
+      .map((g) => {
+        const open = st.open === g.key;
+        const srcText = g.demo ? '示範資料' : g.test ? `測試（可刪）· ${g.sources.join('、')}` : g.sources.join('、');
+        const notifyCell = g.todo || g.sent
+          ? `${g.todo ? `<span class="sal-tag is-todo">待通知${g.todo > 1 ? ` ${g.todo}` : ''}</span>` : ''}${g.sent ? ` <span class="sal-tag is-sent">已通知${g.sent > 1 ? ` ${g.sent}` : ''}</span>` : ''}`
+          : '<span class="sal-dim">—</span>';
+        return `<tr class="sal-row${open ? ' is-open' : ''}" data-sal-open="${esc(g.key)}" tabindex="0">
+            <td>${esc(fmtTime(g.checkedAt)) || `<span class="sal-dim">${esc(g.caseDate)}</span>`}</td>
+            <td><b>${esc(g.caseNo) || '—'}</b></td>
+            <td class="sal-addr">${esc(g.address) || '<span class="sal-dim">—</span>'}</td>
+            <td class="sal-types">${g.failStages.length ? g.failStages.map((t) => `<span class="apt-spot-node sal-stage is-fail">${esc(t)}</span>`).join(' ') : '<span class="sal-dim">—</span>'}</td>
+            <td>${esc(g.checkers.join('、')) || '—'}</td>
+            <td class="num">${g.passN}／${g.totalN}</td>
+            <td>${badge(g.overall)}</td>
+            <td class="sal-errs">${errorsHtml(g)}</td>
+            <td>${notifyCell}</td>
+            <td><span class="sal-src${g.demo || g.test ? ' is-demo' : ''}">${esc(srcText)}</span></td>
+          </tr>${open ? `<tr class="sal-detail-row"><td colspan="10">${groupDetailHtml(g)}</td></tr>` : ''}`;
       })
       .join('');
     const empty =
@@ -507,15 +646,15 @@
         ${st.msg ? `<p class="sal-msg is-${st.msgTone}">${esc(st.msg)}</p>` : ''}
         ${dateBarHtml()}
         ${dailyHtml()}
-        <p class="sal-date-caption">${esc(dateCaption(all.length))}</p>
+        <p class="sal-date-caption">${esc(dateCaption(all.length, all.reduce((n, g) => n + g.records.length, 0)))}</p>
         <div class="sal-bar"><div class="sal-bar-l"><div class="apt-sub-tabs">${tabs}</div>${leaderSel}</div>
           <div class="sal-bar-l">${TEST_SITE ? `<label class="sal-leader"><input type="checkbox" data-sal-demo${st.showDemo ? ' checked' : ''} /> 顯示示範資料</label>` : ''}<button type="button" class="apt-btn-lite" data-sal-reload>重新讀取</button><button type="button" class="apt-btn" data-sal-import-toggle>匯入 JSON（抽查小幫手）</button></div></div>
         ${importHtml()}
         <div class="apt-table-wrap"><table class="apt-table sal-table">
-          <thead><tr><th>抽查時間</th><th>案號</th><th>地址</th><th>案件類別</th><th>審件人</th><th>抽查人</th><th class="num">檢查點通過</th><th>整體</th><th>通知</th><th>來源</th></tr></thead>
+          <thead><tr><th>最新抽查時間</th><th>案號</th><th>地址</th><th>錯誤節點</th><th>抽查人</th><th class="num">檢查點通過</th><th>整體</th><th>錯處（環節｜檢查點｜審件人）</th><th>通知</th><th>來源</th></tr></thead>
           <tbody>${rows || `<tr><td colspan="10" class="apt-empty">${empty}</td></tr>`}</tbody>
         </table></div>
-        <p class="apt-sub-note">點任一列看檢查點明細；不通過會列出待通知對象（該組小組長、審件人本人）與通知草稿。列表與上方數字依所選日期、小組長一起篩選。</p>
+        <p class="apt-sub-note">一個案號一列，整體取各環節最嚴重的結果（任一環節不通過＝不通過；沒有不通過但有待確認＝待確認）；點任一列展開各環節檢查點明細。不通過的環節會列出待通知對象（該組小組長、審件人本人）與通知草稿，「標示為已通知」按各環節那一筆分別記錄。列表與上方數字依所選日期、小組長一起篩選。</p>
       </section>`;
   }
 
