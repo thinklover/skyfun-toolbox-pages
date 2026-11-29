@@ -4481,7 +4481,7 @@
             #page-business, #page-business-forms, #page-business-receipt-print, #page-business-591-listing, #page-business-notary-fee,
             #page-business-deposit-refund, #page-business-bao-deposit-refund, #page-business-income-standards,
             #page-business-guide-exam, #page-business-land-value-tax,
-            #page-rentmanager-guide-exam, #page-rentmanager-links, #page-rentmanager-crossarea-bonus, #page-rentmanager-line-endorse
+            #page-rentmanager-guide-exam, #page-rentmanager-links, #page-rentmanager-crossarea-bonus, #page-rentmanager-line-endorse, #page-rentmanager-followup
         ) h2 {
             font-family: var(--font-display);
             letter-spacing: 0.02em;
@@ -4493,7 +4493,7 @@
             #page-business, #page-business-forms, #page-business-receipt-print, #page-business-591-listing, #page-business-notary-fee,
             #page-business-deposit-refund, #page-business-bao-deposit-refund, #page-business-income-standards,
             #page-business-guide-exam, #page-business-land-value-tax,
-            #page-rentmanager-guide-exam, #page-rentmanager-links, #page-rentmanager-crossarea-bonus, #page-rentmanager-line-endorse
+            #page-rentmanager-guide-exam, #page-rentmanager-links, #page-rentmanager-crossarea-bonus, #page-rentmanager-line-endorse, #page-rentmanager-followup
         ) > div.rounded-\[2rem\],
         .app-panel :is(
             #page-landlord, #page-announcement, #page-manager-bonus, #page-landlord-house-tax,
@@ -4501,7 +4501,7 @@
             #page-business, #page-business-forms, #page-business-receipt-print, #page-business-591-listing, #page-business-notary-fee,
             #page-business-deposit-refund, #page-business-bao-deposit-refund, #page-business-income-standards,
             #page-business-guide-exam, #page-business-land-value-tax,
-            #page-rentmanager-guide-exam, #page-rentmanager-links, #page-rentmanager-crossarea-bonus, #page-rentmanager-line-endorse
+            #page-rentmanager-guide-exam, #page-rentmanager-links, #page-rentmanager-crossarea-bonus, #page-rentmanager-line-endorse, #page-rentmanager-followup
         ) > .bg-gradient-to-br.rounded-\[2rem\] {
             border: 1px solid var(--line);
             box-shadow: var(--shadow-card);
@@ -4660,7 +4660,8 @@
 <link rel="stylesheet" href="./css/admin-points.css?v=20261129-errnode1">
 <link rel="stylesheet" href="./css/spot-audit-log.css?v=20261129-spotgroup4">
 <link rel="stylesheet" href="./css/auto-filing.css?v=20261129-dedup1">
-<link rel="stylesheet" href="./css/admin-zone.css?v=20261129-meet1130">
+<link rel="stylesheet" href="./css/admin-zone.css?v=20261129-bind1">
+        <link rel="stylesheet" href="./css/rentmgr-followup.css?v=20261129-bind1">
 <link rel="stylesheet" href="./css/ai-tingting.css?v=20261125-prod3x">
 <link rel="stylesheet" href="./css/newbie-ui.css?v=20261016-2">
 <link rel="stylesheet" href="./css/growth-compass.css?v=20261011-8">
@@ -12310,6 +12311,24 @@
                     <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
                 </button>
             </div>
+            <div class="adz-quick adz-quick--2up">
+                <button type="button" class="apt-entry adz-hero rdz-hero--bind" onclick="showPage('rentmanager-repair-bind')">
+                    <span class="apt-entry-icon" aria-hidden="true">🔧</span>
+                    <span class="apt-entry-text">
+                        <strong>修繕系統綁定率</strong>
+                        <small>各租管師已綁定／未綁定，以及尚未綁定名單</small>
+                    </span>
+                    <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+                </button>
+                <button type="button" class="apt-entry adz-hero rdz-hero--visit" onclick="showPage('rentmanager-home-visit')">
+                    <span class="apt-entry-icon" aria-hidden="true">🏠</span>
+                    <span class="apt-entry-text">
+                        <strong>家訪時間</strong>
+                        <small>預計家訪行程，以及尚未排定的案件</small>
+                    </span>
+                    <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+                </button>
+            </div>
 
             <div class="adz-folds adz-folds--two">
                     <details class="admin-tools-card admin-tools-card--compact af-fold" id="rentmgr-flow-zone">
@@ -13520,6 +13539,25 @@
                     <div id="rmp-foot-links"></div>
                     <p class="rmp-foot-note">原始 Google 表僅供對照；本頁數字之後改由系統爬資料，目前顯示「無資料」。</p>
                 </footer>
+            </div>
+        </div>
+
+        <!-- 租管師專區：修繕系統綁定率／家訪時間 -->
+        <div id="page-rentmanager-followup" class="hidden max-w-6xl mx-auto space-y-5">
+            <button type="button" onclick="showPage('rentmanager')" class="mb-2 btn btn-sm tone-slate-soft">
+                ← 返回租管師專區
+            </button>
+            <div class="rmf-shell">
+                <header class="rmf-head" data-tab="bind">
+                    <p class="rmf-kicker">租管師專區</p>
+                    <h2 class="rmf-title" id="rmf-title">修繕系統綁定率</h2>
+                    <p class="rmf-sub" id="rmf-sub">追蹤名單的修繕系統綁定與預計家訪時間。</p>
+                </header>
+                <nav class="rmf-nav" role="tablist" aria-label="綁定率與家訪">
+                    <button type="button" class="rmf-nav-btn is-active" role="tab" aria-selected="true" data-rmf-tab="bind">修繕系統綁定率</button>
+                    <button type="button" class="rmf-nav-btn" role="tab" aria-selected="false" data-rmf-tab="visit">家訪時間</button>
+                </nav>
+                <div class="rmf-body" id="rmf-root" aria-live="polite"></div>
             </div>
         </div>
 
@@ -14814,6 +14852,8 @@
         <script src="./js/rentmgr-perf-data.js?v=20261028-abn-auth"></script>
         <script src="./js/rentmgr-org.js?v=20261026-org-v5"></script>
         <script src="./js/rentmgr-perf.js?v=20261028-abn-auth"></script>
+        <script src="./js/rentmgr-followup-data.js?v=20261129-bind1"></script>
+        <script src="./js/rentmgr-followup.js?v=20261129-bind1"></script>
         <script src="./js/newbie-tools.js?v=20261016-3"></script>
         <script src="./js/admin-qa.js?v=20261013-5"></script>
         <script src="./js/ai-tingting.js?v=20261125-prod3x"></script>
@@ -16689,6 +16729,8 @@
             { external: 'https://forms.gle/V34gXUqmG9KzYSBA8', title: '領款收據處長照會登記表', category: '表單連結 · 業務', keywords: '領款收據 處長 照會 登記表 星鴻 星華' },
             { external: 'https://docs.google.com/spreadsheets/d/1COcpC8UMpiyKOV6Ccgae6xZDSWoqQluJM6ADdwnvfN0/edit?usp=sharing', title: '領款收據處長照會登記表後台', category: '表單連結 · 業務', keywords: '領款收據 處長 照會 登記表 後台' },
             { page: 'rentmanager-perf', title: '租管師績效中心', category: '租管師專區', keywords: '績效中心 kpi 續約 催收 組織人力 各地區 各地區KPI 週報 月報 週月報 租管績效 領先續約 續轉包 不續約 異常轉業 招租中 包租催收 30天 請法務 法務 呆帳' },
+            { page: 'rentmanager-repair-bind', title: '修繕系統綁定率', category: '租管師專區', keywords: '修繕 綁定率 修繕系統 官方LINE 未綁定 租管師 追蹤名單 轉語音' },
+            { page: 'rentmanager-home-visit', title: '家訪時間', category: '租管師專區', keywords: '家訪 預計家訪 家訪時間 行程 尚未排定 租管師' },
             { page: 'rentmanager', title: 'LINE 照會', category: '租管師專區', keywords: 'LINE 照會 領款收據 送件 主管照會 照會群 一般流程' },
             { page: 'rentmanager', rentmgrItem: 1, title: '續約後客服接手群組服務', category: '租管師專區', keywords: '續約 客服 群組 line 官方line' },
             { page: 'rentmanager', rentmgrItem: 2, title: '信任租不通過條件', category: '租管師專區', keywords: '信任租 徵信 黑名單 監理站罰單 拒往 聯徵 東吳評等 包租' },
@@ -16737,7 +16779,7 @@
             { external: 'https://www.etax.nat.gov.tw/etwmain/etw113w1/address/query', title: '營登查詢系統', category: '外部連結', keywords: '營登 營業登記' },
         ];
         </script>
-        <script src="./js/home-search.js?v=20261119-ait-rentmgr"></script>
+        <script src="./js/home-search.js?v=20261129-bind1"></script>
         <script>
         const PAGE_ROUTE_MAP = {
             landlord: 'page-landlord',
@@ -16771,6 +16813,8 @@
             'rentmanager-crossarea-bonus': 'page-rentmanager-crossarea-bonus',
             'rentmanager-perf': 'page-rentmanager-perf',
             'rentmanager-line-endorse': 'page-rentmanager-line-endorse',
+            'rentmanager-repair-bind': 'page-rentmanager-followup',
+            'rentmanager-home-visit': 'page-rentmanager-followup',
             announcement: 'page-business-bonus',
             'manager-bonus': 'page-manager-bonus',
             administration: 'page-administration',
@@ -16837,7 +16881,7 @@
             'page-business', 'page-business-auto-filing', 'page-business-land-value-tax',
             'page-business-income-standards', 'page-business-notary-fee', 'page-business-591-listing', 'page-business-deposit-refund',
             'page-business-bao-deposit-refund', 'page-business-forms', 'page-business-receipt-print', 'page-business-guide-exam', 'page-business-bonus', 'page-business-coverage', 'page-business-toolbox', 'page-biz-mgr-report', 'page-business-handover', 'page-business-system-change', 'page-termination',
-            'page-rentmanager', 'page-rentmanager-links', 'page-rentmanager-guide-exam', 'page-rentmanager-crossarea-bonus', 'page-rentmanager-perf', 'page-rentmanager-line-endorse',
+            'page-rentmanager', 'page-rentmanager-links', 'page-rentmanager-guide-exam', 'page-rentmanager-crossarea-bonus', 'page-rentmanager-perf', 'page-rentmanager-line-endorse', 'page-rentmanager-followup',
             'page-announcement', 'page-manager-bonus', 'page-administration', 'page-hr', 'page-hr-report', 'page-hr-onboard', 'page-hr-resign', 'page-finance', 'page-gm-office', 'page-meeting-scoreboard', 'page-biz-supervisor', 'page-admin-qa', 'page-ai-tingting', 'page-admin-points', 'page-petition', 'page-newbie', 'page-calculator', 'page-rent',
             'page-practice-timeline', 'page-collection-case', 'page-mediation-flow', 'page-equip-dep', 'page-practice-templates', 'page-practice-contacts', 'page-lal-generator', 'page-care-visit-notice'
         ];
@@ -16965,7 +17009,9 @@
             'rentmanager-guide-exam': true,
             'rentmanager-crossarea-bonus': true,
             'rentmanager-perf': true,
-            'rentmanager-line-endorse': true
+            'rentmanager-line-endorse': true,
+            'rentmanager-repair-bind': true,
+            'rentmanager-home-visit': true
         };
 
         /** 把網址同步成 ?page=<代號>（首頁則移除），不新增瀏覽紀錄；深連結待處理時不覆寫 */
@@ -17103,6 +17149,9 @@
             }
             if (pageName === 'rentmanager-perf' && window.RentmgrPerf && typeof window.RentmgrPerf.onShow === 'function') {
                 window.RentmgrPerf.onShow();
+            }
+            if ((pageName === 'rentmanager-repair-bind' || pageName === 'rentmanager-home-visit') && window.RentmgrFollowup && typeof window.RentmgrFollowup.onShow === 'function') {
+                window.RentmgrFollowup.onShow(pageName);
             }
             if (pageName === 'business-guide-exam' && window.BizGuideExam && typeof window.BizGuideExam.mount === 'function') {
                 window.BizGuideExam.mount();
