@@ -70,7 +70,7 @@
 
   let extInstalled = false;
   let extVersion = '';
-  const EXT_MIN_VERSION = '1.2.4'; // 1.2.4：號／樓依後綴定位並讀回驗證，面板以實際值打勾
+  const EXT_MIN_VERSION = '1.2.5'; // 1.2.5：591 第二步缺 kind 時不再落到「辦公-公寓」；1.2.4：號／樓依後綴定位並讀回驗證，面板以實際值打勾
   function verLt(a, b) {
     const pa = String(a || '0').split('.').map(Number), pb = String(b).split('.').map(Number);
     for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
