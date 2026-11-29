@@ -1602,6 +1602,29 @@
     try { return window.skyfunAuth?.getUser?.() || {}; } catch (_) { return {}; }
   }
 
+  const FIN_HANDLE_NAMES = ['簡為倢', '黃怡婷', '邱奕棋'];
+
+  function normPersonName(s) {
+    return String(s || '').replace(/\s+/g, '').trim();
+  }
+
+  function sessionPersonName() {
+    const u = sessionUser();
+    return normPersonName(u.name || u.displayName || u.fullName || '');
+  }
+
+  function sessionTeam() {
+    const u = sessionUser();
+    return String(u.team || u.department || u.dept || u.unit || '').replace(/\s+/g, '').trim();
+  }
+
+  /** 一鍵下載與處理中／通過／退件：工具箱帳號部門為「財務部」，或名單內三人 */
+  function canFinanceHandle() {
+    const name = sessionPersonName();
+    if (name && FIN_HANDLE_NAMES.some((n) => normPersonName(n) === name)) return true;
+    return sessionTeam() === '財務部';
+  }
+
   function sbClient() {
     const c = window.SKYFUN_SUPABASE || {};
     if (!window.supabase || !c.url || !(c.anonKey || c.anon_key)) return null;
@@ -1740,7 +1763,9 @@
       item: String(
         p.pkgItem || p.payItem || p.collectItem || p.suppItem || p.genItem || p.officeItem || ''
       ).trim(),
-      userName: String(r.userName || r.fullName || '').trim()
+      userName: String(r.userName || r.fullName || '').trim(),
+      fullName: String(r.fullName || r.userName || '').trim(),
+      office: String(r.office || '').trim()
     };
   }
 
@@ -1797,10 +1822,36 @@
       cmp.comparedBy ? ('操作人：' + cmp.comparedBy) : '',
       cmp.systemDataPendingFix ? '標記：系統資料待更正' : ''
     ].filter(Boolean).join('｜');
-    return '<div class="fin-cmp-dual">' +
-      '<div class="fin-case-files-title">公司系統比對</div>' +
+    const summary = companyCompareSummary(cmp);
+    const sumCls = /不符|待更正/.test(summary) ? ' is-bad' : '';
+    return '<details class="fin-cmp-dual">' +
+      '<summary class="fin-cmp-toggle">' +
+      '<span class="fin-case-files-title">公司系統比對</span>' +
+      '<span class="fin-cmp-summary' + sumCls + '">' + esc(summary) + '</span>' +
+      '<span class="fin-cmp-caret"></span>' +
+      '</summary>' +
       (meta ? '<p class="fin-cmp-dual-meta">' + esc(meta) + '</p>' : '') +
-      rows + '</div>';
+      rows + '</details>';
+  }
+
+  function companyCompareSummary(cmp) {
+    const fields = (cmp && cmp.fields && typeof cmp.fields === 'object') ? cmp.fields : {};
+    const keys = Object.keys(fields);
+    const total = keys.length;
+    if (!total) return '無比對欄位';
+    let ok = 0, bad = 0, fix = 0;
+    keys.forEach((key) => {
+      const f = fields[key] || {};
+      if (f.override) fix += 1;
+      else if (f.ok) ok += 1;
+      else bad += 1;
+    });
+    if (bad === 0 && fix === 0) return '全部相符 ' + ok + '/' + total;
+    const parts = [];
+    if (bad) parts.push('不符 ' + bad);
+    if (fix) parts.push('系統待更正 ' + fix);
+    if (ok) parts.push('相符 ' + ok);
+    return parts.join('／') + '（共 ' + total + ' 項）';
   }
 
   function renderCasePayloadHtml(r) {
@@ -1946,8 +1997,201 @@
     }).join('') + '</div>';
   }
 
+
+  function safeZipPart(s, fallback, max) {
+    let t = String(s == null ? '' : s)
+      .replace(/[\\/:*?"<>|]+/g, '_')
+      .replace(/[\u0000-\u001f\u007f]/g, '')
+      .replace(/\s+/g, '')
+      .replace(/_+/g, '_')
+      .replace(/^[_.]+|[_.]+$/g, '');
+    if (max && t.length > max) t = t.slice(0, max);
+    return t || fallback || '未填';
+  }
+
+  function ymdTaipei(iso) {
+    const d = iso ? new Date(iso) : new Date();
+    if (Number.isNaN(d.getTime())) return '00000000';
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit'
+    }).format(d);
+    return parts.replace(/-/g, '');
+  }
+
+  function financeCaseCategory(r) {
+    const p = (r && r.payload) || {};
+    return p.pkgItem || p.payItem || p.collectItem || p.suppItem || p.genItem || p.officeItem || issueShort(r && r.issueType);
+  }
+
+  function csvEscape(s) {
+    const v = String(s == null ? '' : s);
+    if (/[",\r\n]/.test(v)) return '"' + v.replace(/"/g, '""') + '"';
+    return v;
+  }
+
+  function financeStatusText(st) {
+    const p = progressOf({ status: st });
+    return p && p.text ? p.text : '待處理';
+  }
+
+  function buildFinanceSummaryCsv(r) {
+    const rows = [['欄位', '內容']];
+    rows.push(['案件編號', r.id]);
+    rows.push(['申請人', r.fullName || r.userName || '']);
+    rows.push(['處所', r.office || '']);
+    rows.push(['申請類別', issueShort(r.issueType)]);
+    rows.push(['申請細項', financeCaseCategory(r)]);
+    rows.push(['申請時間', r.createdAt ? (fmtMineWhen(r.createdAt) || String(r.createdAt)) : '']);
+    rows.push(['狀態', financeStatusText(r.status)]);
+    if (r.rejectReason) rows.push(['退件原因', r.rejectReason]);
+    finPayloadEntries(r.payload).forEach((e) => rows.push([e.label, e.value]));
+    const files = Array.isArray(r.files) ? r.files : [];
+    if (!files.length) rows.push(['附件', '（無）']);
+    files.forEach((f, i) => rows.push(['附件' + (i + 1), f.name || '']));
+    return '\uFEFF' + rows.map((row) => row.map(csvEscape).join(',')).join('\r\n');
+  }
+
+  function fileKindLabel(f) {
+    const name = String((f && f.name) || '');
+    const pipe = name.indexOf('｜');
+    if (pipe > 0) return name.slice(0, pipe).trim() || '附件';
+    if (f && f.label) return String(f.label);
+    if (f && f.kind && f.kind !== 'file' && f.kind !== 'application/octet-stream') return String(f.kind);
+    return '附件';
+  }
+
+  function fileOrigName(f) {
+    const name = String((f && f.name) || 'file');
+    const pipe = name.indexOf('｜');
+    const orig = pipe >= 0 ? name.slice(pipe + 1) : name;
+    return orig || 'file';
+  }
+
+  function extOfName(name, blob) {
+    const m = String(name || '').match(/(\.[A-Za-z0-9]{1,8})$/);
+    if (m) return m[1].toLowerCase();
+    const typ = (blob && blob.type) || '';
+    const map = {
+      'application/pdf': '.pdf',
+      'image/jpeg': '.jpg',
+      'image/png': '.png',
+      'image/gif': '.gif',
+      'image/webp': '.webp',
+      'application/zip': '.zip',
+      'text/csv': '.csv',
+      'text/plain': '.txt',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx',
+      'application/vnd.ms-excel': '.xls',
+      'application/msword': '.doc',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx'
+    };
+    return map[typ] || '';
+  }
+
+  function uniqueZipName(used, base, ext) {
+    let n = 1;
+    let name = base + '_' + String(n).padStart(2, '0') + (ext || '');
+    while (used.has(name.toLowerCase())) {
+      n += 1;
+      name = base + '_' + String(n).padStart(2, '0') + (ext || '');
+    }
+    used.add(name.toLowerCase());
+    return name;
+  }
+
+  async function fetchFinanceFileBlob(f) {
+    const path = f && f.path;
+    if (path && sbClient) {
+      try {
+        const sb = sbClient();
+        if (sb) {
+          const { data, error } = await sb.storage.from('fin-report').download(path);
+          if (!error && data) return data;
+        }
+      } catch (ex) { /* fallback to public URL */ }
+    }
+    const url = f && f.url;
+    if (!url) throw new Error('沒有檔案網址');
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return await res.blob();
+  }
+
+  function triggerBlobDownload(blob, filename) {
+    const a = document.createElement('a');
+    const href = URL.createObjectURL(blob);
+    a.href = href;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 4000);
+  }
+
+  function ensureJsZip() {
+    if (window.JSZip) return Promise.resolve(window.JSZip);
+    return new Promise((resolve, reject) => {
+      const existed = document.querySelector('script[data-fin-jszip]');
+      if (existed) {
+        existed.addEventListener('load', () => resolve(window.JSZip));
+        existed.addEventListener('error', () => reject(new Error('壓縮元件載入失敗')));
+        return;
+      }
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js';
+      s.async = true;
+      s.setAttribute('data-fin-jszip', '1');
+      s.onload = () => resolve(window.JSZip);
+      s.onerror = () => reject(new Error('壓縮元件載入失敗，請稍後再試'));
+      document.head.appendChild(s);
+    });
+  }
+
+  async function zipFinanceCase(r, btn) {
+    const prev = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = '打包中…'; }
+    try {
+      await ensureJsZip();
+      if (!window.JSZip) throw new Error('壓縮元件尚未載入');
+      const p = (r && r.payload) || {};
+      const addr = safeZipPart(p.address, '未填地址', 40);
+      const tenant = safeZipPart(p.tenant || p.newTenant, '未填房客', 16);
+      const cat = safeZipPart(financeCaseCategory(r), '金流申請', 24);
+      const zipName = addr + '_' + tenant + '_' + cat + '_' + ymdTaipei(r.createdAt) + '.zip';
+      const prefix = addr + '_' + tenant;
+      const zip = new window.JSZip();
+      const used = new Set();
+      zip.file(uniqueZipName(used, prefix + '_案件摘要', '.csv'), buildFinanceSummaryCsv(r));
+      const files = Array.isArray(r.files) ? r.files : [];
+      const failed = [];
+      for (let i = 0; i < files.length; i++) {
+        const f = files[i];
+        const kind = safeZipPart(fileKindLabel(f), '附件', 24);
+        try {
+          const blob = await fetchFinanceFileBlob(f);
+          const ext = extOfName(fileOrigName(f), blob);
+          zip.file(uniqueZipName(used, prefix + '_' + kind, ext), blob);
+        } catch (ex) {
+          failed.push((f && f.name ? f.name : ('附件' + (i + 1))) + '：' + (ex && ex.message ? ex.message : '下載失敗'));
+        }
+      }
+      if (failed.length) {
+        zip.file(uniqueZipName(used, prefix + '_下載失敗清單', '.txt'), failed.join('\n'));
+      }
+      const out = await zip.generateAsync({ type: 'blob' });
+      triggerBlobDownload(out, zipName);
+      setMsg(failed.length
+        ? ('已下載 ' + zipName + '（' + failed.length + ' 個附件失敗，詳見壓縮檔內清單）')
+        : ('已下載 ' + zipName), failed.length ? 'warn' : 'ok');
+    } catch (ex) {
+      setMsg(ex.message || String(ex), 'err');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = prev || '一鍵下載'; }
+    }
+  }
+
   function canActOn(r) {
-    if (!state.mineAll) return false;
+    if (!state.mineAll || !canFinanceHandle()) return false;
     const st = String(r.status || 'submitted');
     return st === 'submitted' || st === 'resubmitted' || st === 'processing';
   }
@@ -2012,6 +2256,9 @@
         : '';
       const detailBtn = '<button type="button" class="fin-act-btn is-detail' + (open ? ' is-on' : '') + '" data-fin-act="toggle-detail" data-fin-id="' + esc(r.id) + '">' +
         (open ? '收合明細' : '案件明細') + '</button>';
+      const zipBtn = canFinanceHandle()
+        ? '<button type="button" class="fin-act-btn is-zip" data-fin-act="zip" data-fin-id="' + esc(r.id) + '">一鍵下載</button>'
+        : '';
       const detailPanel = open
         ? '<div class="fin-case-detail" data-fin-case-detail="' + esc(r.id) + '">' + renderCasePayloadHtml(r) + '</div>'
         : '';
@@ -2020,7 +2267,7 @@
         '<span class="fin-mine-st ' + p.cls + '">' + esc(p.text) + '</span></div>' +
         '<div class="fin-detail-title">' + esc(heading) + ' ' + fixBadge + '</div>' +
         who + type + reason + rejectNote +
-        '<div class="fin-act-bar fin-act-bar--top">' + detailBtn + '</div>' +
+        '<div class="fin-act-bar fin-act-bar--top">' + detailBtn + zipBtn + '</div>' +
         detailPanel +
         renderCaseActions(r) +
         '</article>';
@@ -2329,7 +2576,17 @@
         renderDetail();
         return;
       }
-      if (!state.mineAll) return;
+      if (act === 'zip') {
+        if (!canFinanceHandle()) {
+          setMsg('沒有一鍵下載權限', 'err');
+          return;
+        }
+        const row = (state.mine || []).find((x) => String(x.id) === String(id));
+        if (!row) return;
+        void zipFinanceCase(row, actBtn);
+        return;
+      }
+      if (!state.mineAll || !canFinanceHandle()) return;
       if (act === 'reject-toggle' || act === 'approve-toggle') {
         const rejectBox = document.querySelector('[data-fin-reject-box="' + id + '"]');
         const approveBox = document.querySelector('[data-fin-approve-box="' + id + '"]');

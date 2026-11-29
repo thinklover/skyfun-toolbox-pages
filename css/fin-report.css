@@ -1669,3 +1669,37 @@ body.fin-check-open { overflow: hidden; }
   cursor: not-allowed;
 }
 #page-finance input[name="fin-receivable"]:disabled { cursor: not-allowed; }
+
+
+#page-finance .fin-act-btn.is-zip {
+  border-color: #34d399;
+  background: #ecfdf5;
+  color: #047857;
+}
+#page-finance .fin-act-btn.is-zip:disabled { opacity: 0.7; cursor: wait; }
+#page-finance .fin-cmp-dual > summary.fin-cmp-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+  cursor: pointer;
+  list-style: none;
+  font: inherit;
+  color: inherit;
+}
+#page-finance .fin-cmp-dual > summary.fin-cmp-toggle::-webkit-details-marker { display: none; }
+#page-finance .fin-cmp-dual > summary.fin-cmp-toggle .fin-case-files-title { margin: 0; }
+#page-finance .fin-cmp-summary {
+  margin-left: auto;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #047857;
+}
+#page-finance .fin-cmp-summary.is-bad { color: #b91c1c; }
+#page-finance .fin-cmp-caret {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #64748b;
+}
+#page-finance .fin-cmp-caret::after { content: "展開"; }
+#page-finance .fin-cmp-dual[open] > summary .fin-cmp-caret::after { content: "收合"; }
