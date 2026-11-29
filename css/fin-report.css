@@ -1703,3 +1703,75 @@ body.fin-check-open { overflow: hidden; }
 }
 #page-finance .fin-cmp-caret::after { content: "展開"; }
 #page-finance .fin-cmp-dual[open] > summary .fin-cmp-caret::after { content: "收合"; }
+
+
+#page-finance .fin-addr-guide {
+  margin: 0.6rem 0 0;
+  padding: 0.85rem 0.95rem 0.9rem;
+  border: 1px solid #6ee7b7;
+  background: linear-gradient(180deg, #ecfdf5 0%, #f0fdf9 100%);
+  border-radius: 0.95rem;
+  box-shadow: 0 1px 0 rgba(4, 120, 87, 0.06);
+}
+#page-finance .fin-addr-guide[hidden] { display: none !important; }
+#page-finance .fin-addr-guide-title {
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+  font-weight: 900;
+  color: #065f46;
+  letter-spacing: 0.01em;
+  line-height: 1.35;
+}
+#page-finance .fin-addr-guide-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.38rem;
+}
+#page-finance .fin-addr-guide-list li {
+  display: grid;
+  grid-template-columns: 1.55rem minmax(0, 1fr);
+  gap: 0.35rem;
+  align-items: start;
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: #134e4a;
+  line-height: 1.5;
+}
+#page-finance .fin-addr-guide-num {
+  font-size: 1.02rem;
+  font-weight: 900;
+  color: #047857;
+  line-height: 1.45;
+}
+#page-finance .fin-lookup-status {
+  margin: 0.5rem 0 0;
+  font-size: 0.88rem;
+  font-weight: 800;
+  line-height: 1.45;
+  color: #334155;
+}
+#page-finance .fin-lookup-status:empty { display: none; }
+#page-finance .fin-lookup-status.is-ok {
+  color: #047857;
+  background: #ecfdf5;
+  border: 1px solid #6ee7b7;
+  border-radius: 0.7rem;
+  padding: 0.5rem 0.75rem;
+}
+#page-finance .fin-lookup-status.is-err {
+  color: #b91c1c;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 0.7rem;
+  padding: 0.5rem 0.75rem;
+}
+#page-finance .fin-lookup-status.is-wait {
+  color: #1e3a5f;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 0.7rem;
+  padding: 0.5rem 0.75rem;
+}

@@ -455,11 +455,40 @@
     )[0];
   }
 
-  function setLookupStatus(msg, isErr) {
+  function setLookupStatus(msg, isErr, kind) {
     const el = $('fin-addr-lookup-status');
     if (!el) return;
     el.textContent = msg || '';
-    el.style.color = isErr ? '#b91c1c' : '';
+    el.style.color = '';
+    let cls = 'fin-lookup-status';
+    if (msg) {
+      if (isErr) cls += ' is-err';
+      else if (kind === 'ok') cls += ' is-ok';
+      else cls += ' is-wait';
+    }
+    el.className = cls;
+  }
+
+  const AUTO_FILL_IDS = [
+    'fin-landlord', 'fin-tenant',
+    'fin-bao-lease-start', 'fin-bao-lease-end',
+    'fin-zhuan-lease-start', 'fin-zhuan-lease-end',
+    'fin-cmp-rent', 'fin-cmp-deposit', 'fin-cmp-mgmt', 'fin-cmp-case-type'
+  ];
+
+  function countFilledAutoFields() {
+    return AUTO_FILL_IDS.filter((id) => String(val(id) || '').trim() !== '').length;
+  }
+
+  function setAutofillOkStatus(opts) {
+    const n = countFilledAutoFields();
+    const bits = ['已自動帶入 ' + n + ' 項，請確認'];
+    if (opts && opts.leaseCount > 1) bits.push('找到 ' + opts.leaseCount + ' 筆租期，可再改選');
+    const missing = [];
+    if (!val('fin-cmp-deposit')) missing.push('押金');
+    if (!val('fin-cmp-case-type')) missing.push('案件類型');
+    if (missing.length) bits.push('尚未帶到：' + missing.join('、') + '，請人工補齊');
+    setLookupStatus(bits.join('。'), false, 'ok');
   }
 
   function setOriginLookupStatus(msg, isErr) {
@@ -1433,9 +1462,7 @@
     const sel = $('fin-lease-pick');
     if (sel) sel.value = picked.id;
     applyLeaseOption(picked);
-    setLookupStatus(options.length === 1
-      ? '已自動帶入租期與房東、房客、金額等資料，接著補齊押金與案件類型…'
-      : ('找到 ' + options.length + ' 筆租期，已帶入目前／最新一筆，可再改選。接著補齊押金與案件類型…'));
+    setLookupStatus('已自動帶入 ' + countFilledAutoFields() + ' 項，請確認。正在補齊其餘資料…', false, 'ok');
     try {
       await enrichLeaseFromCompany(picked);
     } catch (ex) {
@@ -1446,13 +1473,7 @@
     }
     applyLeaseOption(picked);
     renderLeasePick(options, picked.id);
-    const missing = [];
-    if (!val('fin-cmp-deposit')) missing.push('押金');
-    if (!val('fin-cmp-case-type')) missing.push('案件類型');
-    setLookupStatus(
-      (options.length === 1 ? '已自動帶入租期與房東、房客、租金、押金、管理費與案件類型' : '已帶入目前／最新租期與相關資料，可再改選其他租期')
-      + (missing.length ? '。尚未帶到：' + missing.join('、') + '，請人工補齊或再核對。' : '')
-    );
+    setAutofillOkStatus({ leaseCount: options.length });
     await runCompanyCompare();
   }
 
@@ -3076,6 +3097,7 @@
     const officeBlock = $('fin-office-block');
     const addrBlock = $('fin-address-block');
     const addrHint = $('fin-addr-hint');
+    const addrGuide = $('fin-addr-guide');
     const addrBtn = $('fin-addr-lookup');
     const addrInput = $('fin-address');
     const pickWrap = $('fin-addr-pick-wrap');
@@ -3083,13 +3105,13 @@
     const names = $('fin-party-names');
     if (officeBlock) officeBlock.hidden = !!isOffice;
     if (addrBlock) addrBlock.hidden = !!hideAddr;
+    if (addrGuide) addrGuide.hidden = !!hideLookup;
     if (addrHint) {
-      addrHint.hidden = !!hideLookup;
       if (isGen) {
         addrHint.hidden = false;
         addrHint.textContent = '一般宅請直接手填物件地址與房東／房客姓名；送出前請在最下方檢核表逐項確認。';
-      } else if (!hideLookup) {
-        addrHint.textContent = '註記：可先輸入路名查出相符地址再查；查到後請選租期，會自動帶入房東、房客、租期、押租金、管理費與案件類型。送出前請在最下方檢核表逐項確認。';
+      } else {
+        addrHint.hidden = true;
       }
     }
     if (addrBtn) addrBtn.hidden = !!hideLookup;
@@ -3097,6 +3119,22 @@
       addrInput.placeholder = isGen
         ? '請手填物件地址'
         : '輸入地址後按查公司資料';
+    }
+    const autoPh = '按「查公司資料」後自動帶入';
+    if (!hideLookup) {
+      ['fin-landlord', 'fin-tenant', 'fin-cmp-rent', 'fin-cmp-mgmt', 'fin-cmp-deposit'].forEach((id) => {
+        const el = $(id);
+        if (el) el.placeholder = autoPh;
+      });
+      const caseType = $('fin-cmp-case-type');
+      if (caseType && caseType.options[0] && !caseType.options[0].value) {
+        caseType.options[0].textContent = autoPh;
+      }
+    } else if (isGen) {
+      ['fin-landlord', 'fin-tenant'].forEach((id) => {
+        const el = $(id);
+        if (el) el.placeholder = '請手填姓名';
+      });
     }
     if (hideLookup) {
       if (pickWrap) {
@@ -3886,7 +3924,7 @@
               await enrichLeaseFromCompany(opt);
               applyLeaseOption(opt);
               renderLeasePick(state.leaseOptions, opt.id);
-              setLookupStatus('已帶入所選租期的房東、房客、租期、押金、管理費與案件類型');
+              setAutofillOkStatus({ leaseCount: (state.leaseOptions || []).length });
               await runCompanyCompare();
             } catch (ex) {
               setLookupStatus(ex.message || String(ex), true);
