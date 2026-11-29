@@ -10431,7 +10431,7 @@
                             <li>打開右上角「開發人員模式」→「載入未封裝項目」→ 選剛解壓的資料夾。</li>
                         </ol>
                         <div class="flex flex-wrap gap-2">
-                            <a id="sf591-ext-download" href="./extensions/sf591-fill.zip?v=1.2.5" download="sf591-fill-1.2.5.zip" class="btn tone-purple">下載擴充 zip</a>
+                            <a id="sf591-ext-download" href="./extensions/sf591-fill.zip?v=1.2.6" download="sf591-fill-1.2.6.zip" class="btn tone-purple">下載擴充 zip</a>
                             <a href="./extensions/sf591-fill/README.md" target="_blank" rel="noopener" class="btn tone-slate-mid">安裝說明（繁中）</a>
                             <button type="button" id="sf591-ext-reload-zip" class="btn tone-emerald">裝好了，重新整理</button>
                         </div>
@@ -10491,10 +10491,10 @@
                                     <option value="studio">雅房</option>
                                 </select>
                             </label>
-                            <label class="block">房屋型態 *
+                            <label class="block">房屋型態 * <span id="sf591-shape-hint" class="font-normal text-slate-500 text-xs">填總樓層後自動帶（5 樓以下＝公寓、6 樓以上＝電梯大樓），可改</span>
                                 <select name="buildingType" class="sf591-in w-full mt-1" required>
-                                    <option value="elevator">電梯大樓</option>
                                     <option value="apartment">公寓</option>
+                                    <option value="elevator">電梯大樓</option>
                                     <option value="townhouse">透天厝</option>
                                     <option value="villa">別墅</option>
                                 </select>
@@ -10604,7 +10604,7 @@
                             <label class="block">產權登記 *
                                 <select name="ownership" class="sf591-in w-full mt-1" required>
                                     <option value="">請選擇</option>
-                                    <option value="已辦產">已辦產</option>
+                                    <option value="已辦產" selected>已辦產</option>
                                     <option value="未辦產">未辦產</option>
                                 </select>
                             </label>
@@ -10696,7 +10696,7 @@
                             <h3 class="font-bold text-purple-950 text-base">8 · 服務費／委託書</h3>
                             <label class="block">服務費 *
                                 <select name="serviceFee" class="sf591-in w-full mt-1" required>
-                                    <option value="收取服務費">收取服務費</option><option value="不須服務費">不須服務費</option>
+                                    <option value="不須服務費" selected>不須服務費</option><option value="收取服務費">收取服務費</option>
                                 </select>
                             </label>
                             <label class="block">收取方式
@@ -10706,7 +10706,7 @@
                             </label>
                             <label class="block">委託書 *
                                 <select name="authorization" class="sf591-in w-full mt-1" required>
-                                    <option value="有簽訂">有簽訂</option><option value="有簽訂專任約">有簽訂專任約</option>
+                                    <option value="有簽訂" selected>有簽訂</option><option value="有簽訂專任約">有簽訂專任約</option>
                                 </select>
                             </label>
                         </section>
@@ -10847,7 +10847,7 @@
                     </div>
                 </div>
             </div>
-            <script src="./js/sf591-listing.js?v=20261129-ext125"></script>
+            <script src="./js/sf591-listing.js?v=20261129-ext126"></script>
         </div>
 
         <!-- 業務專區：公證費試算（公證法第119條欄位，依公證費用標準表） -->

@@ -70,7 +70,7 @@
 
   let extInstalled = false;
   let extVersion = '';
-  const EXT_MIN_VERSION = '1.2.5'; // 1.2.5：591 第二步缺 kind 時不再落到「辦公-公寓」；1.2.4：號／樓依後綴定位並讀回驗證，面板以實際值打勾
+  const EXT_MIN_VERSION = '1.2.6'; // 1.2.6：產權登記／委託書／服務費依工具箱、預設名片對上架人或其他聯繫人、照片自動上傳、出租樓層新版欄位；1.2.5：591 第二步缺 kind 時不再落到「辦公-公寓」；1.2.4：號／樓依後綴定位並讀回驗證，面板以實際值打勾
   function verLt(a, b) {
     const pa = String(a || '0').split('.').map(Number), pb = String(b).split('.').map(Number);
     for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
@@ -606,6 +606,31 @@
     updatePhotoUi();
   });
 
+  // 房屋型態：依總樓層自動帶預設（5 樓以下＝公寓、6 樓以上＝電梯大樓）；業務自己改過就不再覆蓋
+  (function shapeAutoGuess() {
+    const bt = form.elements.namedItem('buildingType');
+    const tf = form.elements.namedItem('totalFloors');
+    if (!bt || !tf) return;
+    let userSet = false;
+    bt.addEventListener('change', (e) => {
+      if (e.isTrusted) userSet = true;
+    });
+    const guess = () => {
+      if (userSet) return;
+      const n = Number(tf.value);
+      if (!Number.isFinite(n) || n <= 0) return;
+      const v = n <= 5 ? 'apartment' : 'elevator';
+      if (bt.value === 'townhouse' || bt.value === 'villa') return;
+      if (bt.value !== v) {
+        bt.value = v;
+        bt.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    };
+    tf.addEventListener('input', guess);
+    tf.addEventListener('change', guess);
+    window.__sf591ShapeGuess = guess;
+  })();
+
   function selectedText(name) {
     const n = form.elements.namedItem(name);
     if (!n) return '';
@@ -802,6 +827,7 @@
     set('number', parsed.number);
     set('floor', parsed.floor || '');
     if (parsed.totalFloors) set('totalFloors', parsed.totalFloors);
+    if (parsed.totalFloors && window.__sf591ShapeGuess) window.__sf591ShapeGuess();
     const hint = el('sf591-addr-hint');
     if (hint) {
       if (!parsed.region || !parsed.section || !parsed.street || !parsed.number) {
