@@ -1,8 +1,8 @@
--- 誠實險編輯權限加上邱奕棋（待核准，尚未套用）
+-- 誠實險編輯權限加上邱奕棋（已套用 2026-11-30 01:12 UTC+8，為倢核准，請勿重跑）
 -- 影響：正式與測試共用的 Supabase（xpbownhiedurytlyqszu）。只改既有 RPC 的權限判斷，不改表、不改資料。
 -- 用途：除了營業處經理／儲備處經理／儲備營業處經理，姓名或帳號為「邱奕棋」的人也可以改
 --       預計離職日／預計加保日，以及名單後台的加入、拿掉、復原。
--- 為倢指定：邱奕棋要可以改。請核准後再套用，不要重跑未核准的檔。
+-- 為倢指定：邱奕棋要可以改。已核准並套用。
 
 create or replace function public.biz_coverage_plan_save(p_token text, p_data jsonb)
 returns json
