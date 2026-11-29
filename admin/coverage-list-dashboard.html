@@ -28,7 +28,7 @@
       <h1>誠實險名單後台</h1>
       <a class="back" href="../index.html?page=business-coverage">← 回誠實險</a>
     </div>
-    <p class="lead">把人加入或拿掉「已投保」「連續兩個月未產件又未保」「代管 10 件以上未保」。每筆要填原因，之後可以復原，紀錄會留下來。只有處長（營業處經理／儲備處經理）可以改。</p>
+    <p class="lead">把人加入或拿掉「已投保」「連續兩個月未產件又未保」「代管 10 件以上未保」。每筆要填原因，之後可以復原，紀錄會留下來。處長（營業處經理／儲備處經理）及邱奕棋可以改。</p>
   </header>
   <p id="banner" class="card p-3 text-sm text-slate-600">正在確認登入…</p>
   <section id="main" class="hidden space-y-4">
@@ -81,7 +81,7 @@
   (function () {
     const KIND = { insured: '已投保誠實險', idle: '連續兩個月未產件又未保', busy: '代管 10 件以上未保' };
     const AUTH_KEY = 'skyfun-toolbox-auth-supabase-v1';
-    const state = { token: '', rows: [], ready: false, canEdit: false, error: '', title: '', name: '' };
+    const state = { token: '', rows: [], ready: false, canEdit: false, error: '', title: '', name: '', username: '' };
     let client = null;
 
     function sb() {
@@ -105,11 +105,13 @@
       return data;
     }
     function viewer() {
-      return { name: state.name, title: state.title };
+      return { name: state.name, username: state.username || '', title: state.title };
     }
     function canEdit() {
-      const t = viewer().title;
-      return t === '營業處經理' || t === '儲備處經理' || t === '儲備營業處經理';
+      const v = viewer();
+      const t = v.title;
+      if (t === '營業處經理' || t === '儲備處經理' || t === '儲備營業處經理') return true;
+      return v.name === '邱奕棋' || v.username === '邱奕棋';
     }
     async function loadMe() {
       const tok = token();
@@ -117,6 +119,7 @@
       const data = await rpc('toolbox_me', { p_token: tok });
       if (!data?.ok || !data.user) return false;
       state.name = String(data.user.name || data.user.username || '').trim();
+      state.username = String(data.user.username || data.user.account || '').trim();
       state.title = String(data.user.jobTitle || data.user.job_title || '').trim();
       return true;
     }
@@ -170,7 +173,7 @@
         state.rows = data.rows || [];
         banner(state.canEdit
           ? '已登入，可以新增調整或復原。'
-          : '已登入，目前職稱只能看，不能改（需營業處經理／儲備處經理）。');
+          : '已登入，目前職稱只能看，不能改（需營業處經理／儲備處經理，或邱奕棋）。');
         document.getElementById('main').classList.remove('hidden');
         renderRows();
       } catch (err) {
@@ -214,7 +217,7 @@
       ev.preventDefault();
       const msg = document.getElementById('form-msg');
       if (!state.ready) { msg.textContent = '資料庫尚未開通，還不能儲存。'; return; }
-      if (!state.canEdit) { msg.textContent = '只有處長可以改名單。'; return; }
+      if (!state.canEdit) { msg.textContent = '只有處長及邱奕棋可以改名單。'; return; }
       const fd = new FormData(ev.target);
       try {
         const data = await rpc('biz_coverage_override_save', {

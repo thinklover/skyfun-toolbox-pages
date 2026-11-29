@@ -130,6 +130,7 @@
     const user = window.skyfunAuth?.getUser?.() || {};
     return {
       name: String(user.name || '').trim(),
+      username: String(user.username || user.account || '').trim(),
       team: String(user.team || '').trim(),
       title: String(user.jobTitle || user.job_title || '').trim()
     };
@@ -142,6 +143,13 @@
   function canCheck() {
     const title = viewer().title;
     return title === '營業處經理' || title === '儲備處經理' || title === '儲備營業處經理';
+  }
+
+  /** 名單後台與預計離職／加保日：處長，以及為倢指定的邱奕棋（依姓名或帳號）。電訪仍只用 canCheck。 */
+  function canEditLists() {
+    if (canCheck()) return true;
+    const me = viewer();
+    return me.name === '邱奕棋' || me.username === '邱奕棋';
   }
 
   function isCapMessage(msg) {
@@ -410,7 +418,7 @@
 
   function planFields(person) {
     const plan = state.plans.get(norm(person.name)) || {};
-    const can = canCheck() && state.plansReady;
+    const can = canEditLists() && state.plansReady;
     return `<span class="cv-plan-inline">
       ${planChip(person, 'leaveDate', '離職', plan.leaveDate || '', can)}
       ${planChip(person, 'insureDate', '加保', plan.insureDate || '', can)}
@@ -967,9 +975,18 @@
     });
     const idleSkippedNew = [];
     const idleSkippedNamed = [];
+    const idleSkippedMatch = [];
+    const hasNewMatch = (person) => {
+      const neu = newMatchCount(person.name);
+      return neu != null && neu >= 1;
+    };
     let idle = sortIdleRows(
       rows.filter((row) => {
         if (!isBizOrRent(row.person) || row.m1 !== 0 || row.m2 !== 0) return false;
+        if (hasNewMatch(row.person)) {
+          idleSkippedMatch.push(row.person.name);
+          return false;
+        }
         const idleOv = overrideAction('idle', row.person.name);
         if (idleOv === 'remove') {
           idleSkippedNamed.push(row.person.name);
@@ -992,6 +1009,10 @@
     });
     const byName = new Map(rows.map((row) => [norm(row.person.name), row]));
     scopedPeople().filter((person) => !person.insured && overrideAction('idle', person.name) === 'add').forEach((person) => {
+      if (hasNewMatch(person)) {
+        if (!idleSkippedMatch.includes(person.name)) idleSkippedMatch.push(person.name);
+        return;
+      }
       if (!idle.some((row) => norm(row.person.name) === norm(person.name))) {
         const hit = byName.get(norm(person.name)) || { person, m1: 0, m2: 0, total: 0 };
         idle.push(hit);
@@ -1017,9 +1038,9 @@
     return `${prodNote}<div class="cv-flags${flagsMod}">
       <section class="cv-flag${openIdle && !openBusy ? ' cv-flag--call-open' : ''}">
         <h3>連續兩個月未產件又未保<small>${idle.length}</small></h3>
-        <p>${esc(label)}產件都是 0（認列產件，不是新媒合），而且沒有投保。只列到職已滿兩個月的業務、租管師（新人不列入）。人名下的「新案」另算 115/11/1 起新媒合。預計離職／加保日期在名字列最右邊，處長可改。</p>
-        <p class="cv-note"><a href="./admin/coverage-list-dashboard.html">名單後台</a>：加入或拿掉某人，並留下原因；之後可復原。</p>
-        ${idleSkippedNew.length || idleSkippedNamed.length ? `<p class="cv-note">已排除：${esc([idleSkippedNamed.length ? `指定拿掉 ${idleSkippedNamed.join('、')}` : '', idleSkippedNew.length ? `未滿兩個月 ${idleSkippedNew.join('、')}` : ''].filter(Boolean).join('；'))}</p>` : ''}
+        <p>${esc(label)}認列產件都是 0，而且 115/11/1 起沒有新媒合（新案），而且沒有投保。只列到職已滿兩個月的業務、租管師（新人不列入）。預計離職／加保日期在名字列最右邊，處長及邱奕棋可以改。</p>
+        <p class="cv-note"><a href="./admin/coverage-list-dashboard.html">名單後台</a>：加入或拿掉某人，並留下原因；之後可復原。處長及邱奕棋可以改。</p>
+        ${idleSkippedNew.length || idleSkippedNamed.length || idleSkippedMatch.length ? `<p class="cv-note">已排除：${esc([idleSkippedNamed.length ? `指定拿掉 ${idleSkippedNamed.join('、')}` : '', idleSkippedMatch.length ? `有新案 ${idleSkippedMatch.join('、')}` : '', idleSkippedNew.length ? `未滿兩個月 ${idleSkippedNew.join('、')}` : ''].filter(Boolean).join('；'))}</p>` : ''}
         ${state.hireError ? `<p class="cv-note">到職日：${esc(state.hireError)}。有到職日的人才依兩個月規則排除。</p>` : ''}
         <p class="cv-note">第一排序：營業處北→南；第二排序：代管件數（可切換多／少）。</p>
         ${idle.length ? sortToggleHtml('idle', state.idleSortDir, '代管件數') : ''}
@@ -1595,7 +1616,7 @@
   async function onChange(event) {
     const planInput = event.target.closest('[data-cv-plan]');
     if (planInput) {
-      if (!state.plansReady || !canCheck()) return;
+      if (!state.plansReady || !canEditLists()) return;
       const name = planInput.getAttribute('data-cv-plan-name') || '';
       const key = norm(name);
       if (!key) return;
