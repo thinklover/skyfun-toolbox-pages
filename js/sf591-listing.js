@@ -70,7 +70,7 @@
 
   let extInstalled = false;
   let extVersion = '';
-  const EXT_MIN_VERSION = '1.2.6'; // 1.2.6：產權登記／委託書／服務費依工具箱、預設名片對上架人或其他聯繫人、照片自動上傳、出租樓層新版欄位；1.2.5：591 第二步缺 kind 時不再落到「辦公-公寓」；1.2.4：號／樓依後綴定位並讀回驗證，面板以實際值打勾
+  const EXT_MIN_VERSION = '1.2.7'; // 1.2.7：文字框穩定填入（修出租樓層顯示必填）；1.2.6：產權登記／委託書／服務費依工具箱、預設名片對上架人或其他聯繫人、照片自動上傳、出租樓層新版欄位；1.2.5：591 第二步缺 kind 時不再落到「辦公-公寓」；1.2.4：號／樓依後綴定位並讀回驗證，面板以實際值打勾
   function verLt(a, b) {
     const pa = String(a || '0').split('.').map(Number), pb = String(b).split('.').map(Number);
     for (let i = 0; i < Math.max(pa.length, pb.length); i++) {

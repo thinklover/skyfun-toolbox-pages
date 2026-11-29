@@ -27,6 +27,12 @@
     .detail { background: #f8fafc; border-top: 2px solid #6366f1; }
     .flt label { display: block; font-size: 0.72rem; color: #64748b; margin-bottom: 0.2rem; font-weight: 700; }
     .flt select, .flt input { width: 100%; font-size: 0.85rem; }
+    .del-btn { border: 1px solid #fca5a5; color: #b91c1c; background: #fff; border-radius: 0.45rem; padding: 0.15rem 0.55rem; font-size: 0.78rem; font-weight: 800; white-space: nowrap; }
+    .del-btn:hover { background: #fef2f2; }
+    #del-modal { position: fixed; inset: 0; background: rgba(15,23,42,.55); display: flex; align-items: center; justify-content: center; z-index: 50; }
+    #del-modal.hidden { display: none; }
+    #del-modal .box { background: #fff; border-radius: 0.9rem; max-width: 36rem; width: calc(100% - 2rem); padding: 1.1rem 1.2rem; box-shadow: 0 20px 50px rgba(0,0,0,.3); }
+    #del-modal ul { max-height: 16rem; overflow: auto; }
   </style>
 </head>
 <body class="p-4 md:p-6 max-w-[96rem] mx-auto space-y-4">
@@ -97,12 +103,16 @@
   <section class="card p-4 hidden space-y-3" id="main-panel">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h2 class="section-h">上架明細</h2>
-      <p class="text-sm text-slate-400" id="count">—</p>
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" id="btn-del-selected" class="del-btn hidden">刪除已勾選（<span id="sel-n">0</span>）</button>
+        <p class="text-sm text-slate-400" id="count">—</p>
+      </div>
     </div>
     <div class="overflow-x-auto">
       <table>
         <thead>
           <tr>
+            <th class="nw"><input type="checkbox" id="chk-all" title="全選目前篩選結果" /></th>
             <th>開始時間</th>
             <th>業務</th>
             <th>處別</th>
@@ -111,12 +121,26 @@
             <th>租金</th>
             <th>狀態</th>
             <th>591 編號</th>
+            <th></th>
           </tr>
         </thead>
         <tbody id="rows"></tbody>
       </table>
     </div>
   </section>
+
+  <div id="del-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="del-title">
+    <div class="box space-y-3">
+      <h3 id="del-title" class="text-lg font-black text-rose-700">確定刪除上架紀錄？</h3>
+      <p class="text-sm text-slate-600">以下紀錄會從後台刪除，<b>無法復原</b>（不影響 591 上的廣告）：</p>
+      <ul id="del-list" class="text-sm text-slate-800 space-y-1 border border-slate-200 rounded-lg p-2 bg-slate-50"></ul>
+      <p id="del-msg" class="text-sm text-rose-700"></p>
+      <div class="flex justify-end gap-2">
+        <button type="button" id="del-cancel" class="btn btn-ghost">取消</button>
+        <button type="button" id="del-ok" class="btn" style="background:#dc2626;color:#fff;border-color:#dc2626">確定刪除</button>
+      </div>
+    </div>
+  </div>
 
   <script>
     (function () {
@@ -135,6 +159,8 @@
       let items = [];
       let counts = {};
       let openId = null;
+      const selected = new Set();
+      let pendingDel = [];
 
       const $ = (id) => document.getElementById(id);
 
@@ -233,7 +259,7 @@
         $('count').textContent = '篩選結果 ' + items.length + ' 筆／本次載入 ' + allItems.length + ' 筆';
         if (!allItems.length) {
           $('rows').innerHTML =
-            '<tr><td colspan="8" class="text-center py-6">' +
+            '<tr><td colspan="10" class="text-center py-6">' +
             '<p class="text-base font-bold text-slate-700">目前還沒有上架紀錄</p>' +
             '<p class="text-sm text-slate-500 mt-1">業務用 591 本機上架完成後，紀錄會出現在這裡</p>' +
             '</td></tr>';
@@ -241,6 +267,7 @@
         }
         $('rows').innerHTML = items.map((it) =>
           '<tr class="row' + (openId === it.id ? ' is-open' : '') + '" data-id="' + it.id + '">' +
+          '<td class="nw"><input type="checkbox" class="row-chk" data-id="' + it.id + '"' + (selected.has(it.id) ? ' checked' : '') + ' /></td>' +
           '<td class="nw">' + fmt(it.startedAt || it.createdAt) + '</td>' +
           '<td>' + esc(it.userName || it.posterName || '—') + '<div class="muted text-xs">' + esc(it.username || '') + '</div></td>' +
           '<td class="nw">' + esc(it.team || '—') + '</td>' +
@@ -250,9 +277,11 @@
           '<td class="nw">' + badge(it.status) + '</td>' +
           '<td class="nw">' + (it.listingUrl
             ? '<a class="text-teal-300 underline" href="' + esc(it.listingUrl) + '" target="_blank" rel="noopener">' + esc(it.listingId || '連結') + '</a>'
-            : esc(it.listingId || '—')) + '</td></tr>' +
-          (openId === it.id ? '<tr><td colspan="8" class="detail" data-detail="' + it.id + '">' + detailHtml(it) + '</td></tr>' : '')
-        ).join('') || '<tr><td colspan="8" class="muted">沒有符合條件的資料</td></tr>';
+            : esc(it.listingId || '—')) + '</td>' +
+          '<td class="nw"><button type="button" class="del-btn" data-del="' + it.id + '">刪除</button></td></tr>' +
+          (openId === it.id ? '<tr><td colspan="10" class="detail" data-detail="' + it.id + '">' + detailHtml(it) + '</td></tr>' : '')
+        ).join('') || '<tr><td colspan="10" class="muted">沒有符合條件的資料</td></tr>';
+        syncSelUi();
       }
 
       async function loadList() {
@@ -315,7 +344,81 @@
         URL.revokeObjectURL(a.href);
       }
 
+      function syncSelUi() {
+        const visible = new Set(items.map((x) => x.id));
+        [...selected].forEach((id) => { if (!visible.has(id) && !allItems.some((x) => x.id === id)) selected.delete(id); });
+        const n = selected.size;
+        $('sel-n').textContent = n;
+        $('btn-del-selected').classList.toggle('hidden', n === 0);
+        const all = $('chk-all');
+        const shownSel = items.filter((x) => selected.has(x.id)).length;
+        all.checked = items.length > 0 && shownSel === items.length;
+        all.indeterminate = shownSel > 0 && shownSel < items.length;
+      }
+      function openDelete(ids) {
+        pendingDel = ids.map((id) => allItems.find((x) => x.id === id)).filter(Boolean);
+        if (!pendingDel.length) return;
+        $('del-title').textContent = pendingDel.length > 1 ? '確定刪除這 ' + pendingDel.length + ' 筆上架紀錄？' : '確定刪除這筆上架紀錄？';
+        $('del-list').innerHTML = pendingDel.map((it) =>
+          '<li>・' + esc(fmt(it.startedAt || it.createdAt)) + '｜' + esc(it.userName || it.posterName || '—') + '｜<b>' + esc(it.address || '（無地址）') + '</b>' +
+          (it.listingId ? '｜591 ' + esc(it.listingId) : '') + '</li>'
+        ).join('');
+        $('del-msg').textContent = '';
+        $('del-ok').disabled = false;
+        $('del-modal').classList.remove('hidden');
+      }
+      function closeDelete() {
+        $('del-modal').classList.add('hidden');
+        pendingDel = [];
+      }
+      async function doDelete() {
+        const ids = pendingDel.map((x) => x.id);
+        if (!ids.length) return;
+        $('del-ok').disabled = true;
+        $('del-msg').textContent = '刪除中…';
+        try {
+          const { data, error } = await sb().rpc('sf591_listing_admin_delete', { p_secret: secret, p_ids: ids });
+          if (error) {
+            const m = String(error.message || '');
+            if (/could not find|does not exist|schema cache|PGRST202/i.test(m + ' ' + (error.code || ''))) {
+              throw new Error('後端尚未開通刪除功能（需管理者核准後才會啟用），這次沒有刪除任何資料。');
+            }
+            throw new Error(m || 'Supabase 錯誤');
+          }
+          if (!data?.ok) throw new Error(data?.error || '刪除失敗');
+          ids.forEach((id) => selected.delete(id));
+          if (ids.includes(openId)) openId = null;
+          closeDelete();
+          await loadList();
+          $('msg').textContent = '已刪除 ' + (data.deleted ?? ids.length) + ' 筆';
+        } catch (e) {
+          $('del-msg').textContent = e.message;
+          $('del-ok').disabled = false;
+        }
+      }
+      $('del-cancel').addEventListener('click', closeDelete);
+      $('del-ok').addEventListener('click', doDelete);
+      $('del-modal').addEventListener('click', (e) => { if (e.target.id === 'del-modal') closeDelete(); });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('del-modal').classList.contains('hidden')) closeDelete(); });
+      $('btn-del-selected').addEventListener('click', () => openDelete([...selected]));
+      $('chk-all').addEventListener('change', (e) => {
+        items.forEach((x) => { if (e.target.checked) selected.add(x.id); else selected.delete(x.id); });
+        renderRows();
+      });
+
       $('rows').addEventListener('click', (e) => {
+        const chk = e.target.closest('input.row-chk');
+        if (chk) {
+          const id = Number(chk.dataset.id);
+          if (chk.checked) selected.add(id); else selected.delete(id);
+          syncSelUi();
+          return;
+        }
+        const del = e.target.closest('button[data-del]');
+        if (del) {
+          openDelete([Number(del.dataset.del)]);
+          return;
+        }
         const btn = e.target.closest('button[data-act]');
         if (btn) {
           saveNote(btn.dataset.act === 'review');
