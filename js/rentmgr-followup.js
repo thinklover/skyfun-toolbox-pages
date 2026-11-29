@@ -1,8 +1,9 @@
-/* 租管師專區：修繕系統綁定率 */
+/* 租管師專區：修繕系統綁定率（名單可在網頁修改） */
 (function (global) {
     'use strict';
 
     var REGION_ORDER = { '北區': 1, '中區': 2, '南區': 3 };
+    var FLAG_RANK = { blank: 0, no: 1, yes: 2 };
 
     var state = {
         category: '',
@@ -10,11 +11,23 @@
         list: 'unbound',
         q: '',
         sortKey: '',
-        sortDir: 'asc'
+        sortDir: 'asc',
+        edits: {},
+        drafts: {},
+        canEdit: false,
+        loadError: '',
+        loaded: false,
+        saving: {}
     };
 
     function data() {
         return global.RentmgrFollowupData || { items: [], counts: {}, note: '', updatedAt: '' };
+    }
+
+    function auth() { return global.skyfunAuth; }
+    function token() {
+        try { return (auth() && auth().getToken && auth().getToken()) || ''; }
+        catch (e) { return ''; }
     }
 
     function esc(s) {
@@ -25,18 +38,62 @@
             .replace(/"/g, '&quot;');
     }
 
+    function norm(s) {
+        return String(s == null ? '' : s).trim().replace(/\s+/g, ' ');
+    }
+
+    function rowKey(it) {
+        return [norm(it.address), norm(it.name), norm(it.category)].join('|');
+    }
+
     function roleLabel(role) {
         if (role === '東') return '房東';
         if (role === '客') return '房客';
         return role || '—';
     }
 
+    function flagVal(v) {
+        return v === 'yes' || v === 'no' ? v : 'blank';
+    }
+
+    function mergedItem(raw) {
+        var it = Object.assign({}, raw);
+        var key = rowKey(it);
+        var e = state.edits[key];
+        if (e) {
+            it.repair = flagVal(e.repair);
+            it.officialLine = flagVal(e.officialLine);
+            it.renewStatus = e.renewStatus == null ? '' : e.renewStatus;
+            it.reviewStatus = e.reviewStatus == null ? '' : e.reviewStatus;
+            it.serviceNote = e.serviceNote == null ? '' : e.serviceNote;
+            it.renewNote = e.renewNote == null ? '' : e.renewNote;
+            it.updatedByName = e.updatedByName || '';
+            it.updatedAt = e.updatedAt || '';
+            it.hasEdit = true;
+        }
+        var d = state.drafts[key];
+        if (d) {
+            if (d.repair != null) it.repair = flagVal(d.repair);
+            if (d.officialLine != null) it.officialLine = flagVal(d.officialLine);
+            if (d.renewStatus != null) it.renewStatus = d.renewStatus;
+            if (d.reviewStatus != null) it.reviewStatus = d.reviewStatus;
+            if (d.serviceNote != null) it.serviceNote = d.serviceNote;
+            if (d.renewNote != null) it.renewNote = d.renewNote;
+            it.dirty = true;
+        }
+        it._key = key;
+        return it;
+    }
+
+    function allItems() {
+        return (data().items || []).map(mergedItem);
+    }
+
     function itemsFiltered() {
-        var all = data().items || [];
         var cat = state.category;
         var owner = state.owner;
         var q = String(state.q || '').trim().toLowerCase();
-        return all.filter(function (it) {
+        return allItems().filter(function (it) {
             if (cat && it.category !== cat) return false;
             if (owner && it.owner !== owner) return false;
             if (!q) return true;
@@ -72,7 +129,7 @@
 
     function uniqueOwners(list) {
         var map = {};
-        (list || data().items || []).forEach(function (it) {
+        (list || allItems()).forEach(function (it) {
             if (!it.owner || map[it.owner]) return;
             map[it.owner] = { owner: it.owner, region: it.region || '', ownerName: it.ownerName || it.owner };
         });
@@ -92,6 +149,15 @@
         return Object.keys(set);
     }
 
+    function uniqueField(list, field) {
+        var set = {};
+        (list || []).forEach(function (it) {
+            var v = String(it[field] || '').trim();
+            if (v) set[v] = true;
+        });
+        return Object.keys(set).sort(function (a, b) { return a.localeCompare(b, 'zh-Hant'); });
+    }
+
     function bindList(list) {
         if (state.list === 'bound') return list.filter(function (it) { return it.repair === 'yes'; });
         if (state.list === 'all') return list;
@@ -99,8 +165,9 @@
     }
 
     function renderFilters() {
-        var cats = uniqueCategories(data().items || []);
-        var owners = uniqueOwners(data().items);
+        var base = allItems();
+        var cats = uniqueCategories(base);
+        var owners = uniqueOwners(base);
         var catOpts = ['<option value="">全部類別</option>'].concat(cats.map(function (c) {
             return '<option value="' + esc(c) + '"' + (state.category === c ? ' selected' : '') + '>' + esc(c) + '</option>';
         })).join('');
@@ -145,7 +212,6 @@
         return html;
     }
 
-
     function leaseDateKey(term) {
         var s = String(term == null ? '' : term).trim();
         if (!s) return [99999999, 99999999];
@@ -170,6 +236,8 @@
         if (key === 'leaseTerm') return leaseDateKey(it.leaseTerm);
         if (key === 'renew') return [String(it.renewStatus || ''), String(it.reviewStatus || '')];
         if (key === 'note') return [String(it.serviceNote || ''), String(it.renewNote || '')];
+        if (key === 'officialLine') return FLAG_RANK[flagVal(it.officialLine)] || 0;
+        if (key === 'repair') return FLAG_RANK[flagVal(it.repair)] || 0;
         if (key === 'name') return String(it.name || '');
         if (key === 'owner') return String(it.owner || '');
         if (key === 'address') return String(it.address || '');
@@ -194,9 +262,7 @@
         var key = state.sortKey;
         var dir = state.sortDir === 'desc' ? -1 : 1;
         return list.slice().sort(function (a, b) {
-            var av = sortValue(a, key);
-            var bv = sortValue(b, key);
-            var c = cmpVal(av, bv);
+            var c = cmpVal(sortValue(a, key), sortValue(b, key));
             if (c) return c * dir;
             return cmpVal(a.address, b.address) || cmpVal(a.name, b.name);
         });
@@ -211,40 +277,99 @@
             label + '<span class="rmf-sort-mark" aria-hidden="true">' + mark + '</span></th>';
     }
 
+    function flagSelect(field, value, label) {
+        var v = flagVal(value);
+        var opts = [['blank', '未填'], ['yes', '是'], ['no', '否']];
+        var dis = state.canEdit ? '' : ' disabled';
+        return '<select class="rmf-flag" data-f="' + field + '" aria-label="' + esc(label) + '"' + dis + '>' +
+            opts.map(function (o) {
+                return '<option value="' + o[0] + '"' + (v === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+            }).join('') +
+            '</select>';
+    }
+
+    function formatWhen(iso) {
+        if (!iso) return '';
+        var d = new Date(iso);
+        if (isNaN(d.getTime())) return '';
+        try {
+            return new Intl.DateTimeFormat('sv-SE', {
+                timeZone: 'Asia/Taipei',
+                year: 'numeric', month: '2-digit', day: '2-digit',
+                hour: '2-digit', minute: '2-digit', hour12: false
+            }).format(d).replace('T', ' ');
+        } catch (e) {
+            return '';
+        }
+    }
+
+    function statusOptions(field) {
+        return uniqueField(allItems(), field).map(function (v) {
+            return '<option value="' + esc(v) + '">';
+        }).join('');
+    }
+
     function renderRows(list) {
         if (!list.length) {
             return '<div class="rmf-empty">沒有符合篩選的案件。</div>';
         }
+        var renewList = statusOptions('renewStatus');
+        var reviewList = statusOptions('reviewStatus');
         var rows = list.map(function (it) {
             var catClass = it.category === '轉語音' ? 'rmf-pill--cat' : 'rmf-pill--cat2';
-            var note = [it.serviceNote, it.renewNote].filter(Boolean).join('\n');
+            var key = it._key;
+            var saving = !!state.saving[key];
+            var meta = it.updatedByName
+                ? ('最後修改：' + it.updatedByName + (it.updatedAt ? '　' + formatWhen(it.updatedAt) : ''))
+                : '';
+            var dis = state.canEdit ? '' : ' disabled';
             return (
-                '<tr>' +
+                '<tr class="' + (it.dirty ? 'is-dirty' : '') + '" data-key="' + esc(key) +
+                    '" data-address="' + esc(it.address || '') +
+                    '" data-name="' + esc(it.name || '') +
+                    '" data-category="' + esc(it.category || '') + '">' +
                     '<td>' + esc(it.owner || '—') + '</td>' +
                     '<td><div class="rmf-addr">' + esc(it.address || '—') + '</div></td>' +
                     '<td>' + esc(it.name || '—') +
                         ' <span class="rmf-pill rmf-pill--role">' + esc(roleLabel(it.role)) + '</span></td>' +
                     '<td><span class="rmf-pill ' + catClass + '">' + esc(it.category || '—') + '</span></td>' +
-                    '<td>' + esc(it.renewStatus || '—') +
-                        (it.reviewStatus ? '<div class="rmf-note">' + esc(it.reviewStatus) + '</div>' : '') +
+                    '<td>' + flagSelect('officialLine', it.officialLine, '是否已加入官方帳號') + '</td>' +
+                    '<td>' + flagSelect('repair', it.repair, '是否已綁定修繕系統') + '</td>' +
+                    '<td>' +
+                        '<input class="rmf-text" data-f="renewStatus" list="rmf-renew-list" value="' + esc(it.renewStatus || '') + '" placeholder="續約狀態"' + dis + ' aria-label="最新續約狀態" />' +
+                        '<input class="rmf-text" data-f="reviewStatus" list="rmf-review-list" value="' + esc(it.reviewStatus || '') + '" placeholder="審核狀態"' + dis + ' aria-label="最新審核狀態" />' +
                     '</td>' +
                     '<td>' + esc(it.leaseTerm || '—') + '</td>' +
-                    '<td class="rmf-note">' + esc(note || '—') +
-                        (it.caseHandler ? '<div>接案：' + esc(it.caseHandler) + '</div>' : '') +
+                    '<td>' +
+                        '<textarea class="rmf-area" data-f="serviceNote" rows="2" placeholder="客服備註"' + dis + ' aria-label="客服備註">' + esc(it.serviceNote || '') + '</textarea>' +
+                        '<textarea class="rmf-area" data-f="renewNote" rows="2" placeholder="續約管理的備註"' + dis + ' aria-label="續約管理的備註">' + esc(it.renewNote || '') + '</textarea>' +
+                        (it.caseHandler ? '<div class="rmf-note">接案：' + esc(it.caseHandler) + '</div>' : '') +
+                    '</td>' +
+                    '<td class="rmf-actions">' +
+                        (state.canEdit
+                            ? '<button type="button" class="rmf-save" data-rmf-save' + (saving ? ' disabled' : '') + '>' + (saving ? '儲存中…' : '儲存') + '</button>'
+                            : '<span class="rmf-note">僅供查看</span>') +
+                        '<div class="rmf-meta" data-rmf-meta>' + esc(meta) + '</div>' +
+                        '<div class="rmf-msg" data-rmf-msg></div>' +
                     '</td>' +
                 '</tr>'
             );
         }).join('');
         return (
-            '<div class="rmf-table-wrap"><table class="rmf-table">' +
+            '<datalist id="rmf-renew-list">' + renewList + '</datalist>' +
+            '<datalist id="rmf-review-list">' + reviewList + '</datalist>' +
+            '<div class="rmf-table-wrap"><table class="rmf-table rmf-table--edit">' +
                 '<thead><tr>' +
                     sortTh('owner', '負責人') +
                     sortTh('address', '租賃地址') +
                     sortTh('name', '姓名') +
                     sortTh('category', '類別') +
+                    sortTh('officialLine', '是否已加入官方帳號') +
+                    sortTh('repair', '是否已綁定修繕系統') +
                     sortTh('renew', '續約／審核') +
                     sortTh('leaseTerm', '租期') +
                     sortTh('note', '備註') +
+                    '<th>儲存</th>' +
                 '</tr></thead>' +
                 '<tbody>' + rows + '</tbody>' +
             '</table></div>'
@@ -265,9 +390,11 @@
             return '<button type="button" class="rmf-owner' + on + '" style="width:auto;padding:0.35rem 0.7rem" data-rmf-list="' + b.id + '">' + esc(b.label) + '</button>';
         }).join('');
 
-        var emptyHint = '';
-        if (r.yes === 0 && r.total > 0 && !state.q && !state.owner && !state.category) {
-            emptyHint = '<p class="rmf-legend">目前這份名單 ' + r.total + ' 件都還沒填「是否已加入修繕系統」，所以綁定率先算 0%。之後把 Excel 填好交給我們更新即可。</p>';
+        var hint = '';
+        if (state.loadError) {
+            hint = '<p class="rmf-legend rmf-legend--warn">' + esc(state.loadError) + '。目前先顯示名單底稿，改動可能無法存檔。</p>';
+        } else if (state.canEdit) {
+            hint = '<p class="rmf-legend">可直接改「是否已加入官方帳號」「是否已綁定修繕系統」（是／否／未填），以及續約／審核與備註，按該列「儲存」。未填的修繕綁定計入尚未綁定。改完會記錄是誰、什麼時候改的。</p>';
         }
 
         root.innerHTML =
@@ -282,19 +409,19 @@
                     '</div>' +
                 '</div>' +
                 '<div class="rmf-stat rmf-stat--mute">' +
-                    '<div class="rmf-stat-label">官方 LINE 加入率</div>' +
+                    '<div class="rmf-stat-label">官方帳號加入率</div>' +
                     '<div class="rmf-stat-value">' + line.pct + '%</div>' +
                     '<div class="rmf-stat-foot">已加入 ' + line.yes + '／共 ' + line.total + ' 件' +
                         (line.blank ? '（未填 ' + line.blank + '）' : '') +
                     '</div>' +
                 '</div>' +
                 '<div class="rmf-stat rmf-stat--warn">' +
-                    '<div class="rmf-stat-label">尚未綁定</div>' +
+                    '<div class="rmf-stat-label">尚未綁定修繕系統</div>' +
                     '<div class="rmf-stat-value">' + (r.total - r.yes) + '</div>' +
                     '<div class="rmf-stat-foot">未填 ' + r.blank + (r.no ? '、否 ' + r.no : '') + (r.other ? '、其他 ' + r.other : '') + '</div>' +
                 '</div>' +
             '</div>' +
-            emptyHint +
+            hint +
             renderOwnerCards(list) +
             '<div class="rmf-filters" style="margin-top:0.2rem">' + listBtns + '</div>' +
             '<h3 class="rmf-section-title">' +
@@ -303,6 +430,21 @@
             '</h3>' +
             renderRows(sortItems(shown));
         bindEvents(root);
+    }
+
+    function readRowFields(tr) {
+        function val(f) {
+            var el = tr.querySelector('[data-f="' + f + '"]');
+            return el ? el.value : '';
+        }
+        return {
+            officialLine: flagVal(val('officialLine')),
+            repair: flagVal(val('repair')),
+            renewStatus: val('renewStatus'),
+            reviewStatus: val('reviewStatus'),
+            serviceNote: val('serviceNote'),
+            renewNote: val('renewNote')
+        };
     }
 
     function bindEvents(root) {
@@ -344,13 +486,75 @@
                 }
             });
         });
+        root.querySelectorAll('tbody tr[data-key]').forEach(function (tr) {
+            function stash() {
+                var key = tr.getAttribute('data-key');
+                if (!key) return;
+                state.drafts[key] = readRowFields(tr);
+                tr.classList.add('is-dirty');
+            }
+            tr.querySelectorAll('[data-f]').forEach(function (el) {
+                el.addEventListener('input', stash);
+                el.addEventListener('change', stash);
+            });
+            var btn = tr.querySelector('[data-rmf-save]');
+            if (btn) btn.addEventListener('click', function () { saveRow(tr); });
+        });
+    }
+
+    function saveRow(tr) {
+        var key = tr.getAttribute('data-key');
+        if (!key || !state.canEdit || state.saving[key]) return;
+        var fields = readRowFields(tr);
+        var msg = tr.querySelector('[data-rmf-msg]');
+        var meta = tr.querySelector('[data-rmf-meta]');
+        var btn = tr.querySelector('[data-rmf-save]');
+        state.saving[key] = true;
+        if (btn) { btn.disabled = true; btn.textContent = '儲存中…'; }
+        if (msg) { msg.textContent = ''; msg.className = 'rmf-msg'; }
+        var a = auth();
+        if (!a || typeof a.rpc !== 'function') {
+            state.saving[key] = false;
+            if (btn) { btn.disabled = false; btn.textContent = '儲存'; }
+            if (msg) { msg.textContent = '登入狀態異常，請重新整理後再試'; msg.className = 'rmf-msg is-err'; }
+            return;
+        }
+        Promise.resolve(a.rpc('rentmgr_repair_edit_save', {
+            p_token: token(),
+            p_address: tr.getAttribute('data-address') || '',
+            p_name: tr.getAttribute('data-name') || '',
+            p_category: tr.getAttribute('data-category') || '',
+            p_data: fields
+        })).then(function (res) {
+            state.saving[key] = false;
+            if (!res || !res.ok) {
+                if (btn) { btn.disabled = false; btn.textContent = '儲存'; }
+                if (msg) { msg.textContent = (res && res.error) || '儲存失敗'; msg.className = 'rmf-msg is-err'; }
+                return;
+            }
+            state.edits[key] = res.item || fields;
+            delete state.drafts[key];
+            if (btn) { btn.disabled = false; btn.textContent = '儲存'; }
+            if (msg) { msg.textContent = '已儲存'; msg.className = 'rmf-msg is-ok'; }
+            if (meta && res.item) {
+                meta.textContent = '最後修改：' + (res.item.updatedByName || '') +
+                    (res.item.updatedAt ? '　' + formatWhen(res.item.updatedAt) : '');
+            }
+            tr.classList.remove('is-dirty');
+            paint();
+        }).catch(function (err) {
+            state.saving[key] = false;
+            if (btn) { btn.disabled = false; btn.textContent = '儲存'; }
+            if (msg) { msg.textContent = (err && err.message) || '儲存失敗'; msg.className = 'rmf-msg is-err'; }
+        });
     }
 
     function syncHead() {
         var sub = document.getElementById('rmf-sub');
         var all = data();
         var updated = all.updatedAt ? '資料日期：' + all.updatedAt.replace(/-/g, '/') + '。' : '';
-        if (sub) sub.textContent = (all.note || '本表為追蹤名單，不是全部在管物件。空白的「是否已加入修繕系統」視為尚未綁定。') + (updated ? ' ' + updated : '');
+        var note = all.note || '本表為追蹤名單，不是全部在管物件。空白的「是否已綁定修繕系統」視為尚未綁定。';
+        if (sub) sub.textContent = note + (updated ? ' ' + updated : '');
     }
 
     function paint(opts) {
@@ -368,8 +572,40 @@
         }
     }
 
+    function loadEdits() {
+        var a = auth();
+        if (!a || typeof a.rpc !== 'function' || !token()) {
+            state.canEdit = false;
+            state.loadError = '請先登入後再修改名單';
+            state.loaded = true;
+            paint();
+            return Promise.resolve();
+        }
+        return Promise.resolve(a.rpc('rentmgr_repair_edit_list', { p_token: token() })).then(function (res) {
+            if (res && res.ok) {
+                state.canEdit = true;
+                state.loadError = '';
+                state.edits = {};
+                (res.items || []).forEach(function (e) {
+                    if (e && e.rowKey) state.edits[e.rowKey] = e;
+                });
+            } else {
+                state.canEdit = false;
+                state.loadError = (res && res.error) || '無法載入已存的修改';
+            }
+            state.loaded = true;
+            paint();
+        }).catch(function (err) {
+            state.canEdit = false;
+            state.loadError = (err && err.message) || '無法載入已存的修改';
+            state.loaded = true;
+            paint();
+        });
+    }
+
     function onShow() {
         paint();
+        loadEdits();
     }
 
     global.RentmgrFollowup = { onShow: onShow, paint: paint };
