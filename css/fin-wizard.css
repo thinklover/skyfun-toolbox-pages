@@ -93,7 +93,9 @@
 #page-finance .fin-wiz-msg:empty { display: none; }
 #page-finance .fin-wiz-btns { display: flex; gap: 0.6rem; justify-content: space-between; }
 #page-finance .fin-wiz-btns .btn { min-height: 2.75rem; padding: 0 1.2rem; font-weight: 800; }
-#page-finance .fin-wiz-btns .fin-wiz-next { margin-left: auto; }
+#page-finance .fin-wiz-btns .fin-wiz-draft { margin-left: auto; border: 1px solid #059669; background: #ecfdf5; color: #047857; }
+#page-finance .fin-wiz-btns .fin-wiz-draft:hover { background: #d1fae5; }
+#page-finance .fin-wiz-btns .fin-wiz-next { margin-left: 0; }
 #page-finance .fin-wiz-btns [hidden] { display: none !important; }
 #page-finance .fin-wiz-nav.is-final .fin-wiz-btns .fin-wiz-prev:only-child { margin-right: auto; }
 @media (max-width: 720px) {

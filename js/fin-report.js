@@ -1735,6 +1735,7 @@
   }
 
   function clearFields(root) {
+    if (state.restoring) return;
     if (!root) return;
     root.querySelectorAll('input[type="radio"], input[type="checkbox"]').forEach((el) => {
       if (el.name === 'fin-receivable') return; // 入應收已在檢核表選定，關閉區塊時不可清掉
@@ -2967,6 +2968,7 @@
       }
       const wasOpen = el.classList.contains('is-open');
       el.classList.toggle('is-open', !!ok);
+      if (state.restoring) return;
       if (wasOpen && !ok && (rule === 'pkg-intake' || rule === 'pkg-deposit' || rule === 'pkg-docs' || rule === 'docs-sign-pick' || rule === 'deposit-topup' || rule === 'topup-yes' || rule === 'receivable-other' || rule === 'pkg-contract')) {
         clearFields(el);
         if (rule === 'topup-yes') {
@@ -3054,7 +3056,7 @@
     ensureLlDocUploads();
     const activeSet = activeLlDocSet();
     if (state._llDocSet !== activeSet) {
-      clearLlDocFiles(activeSet);
+      if (!state.restoring) clearLlDocFiles(activeSet);
       state._llDocSet = activeSet;
     }
     const addrLab = $('fin-address-label');
@@ -3881,22 +3883,10 @@
       const line = res.line || {};
       if (line.error) setMsg('已送出，但 LINE 未送出：' + line.error + '（請至財務回報後台查看）', 'warn');
       else setMsg('已送出，並已通知財務部（' + (line.recipients || 0) + ' 人）', 'ok');
-      $('fin-form')?.reset();
-      Object.keys(state.files).forEach((k) => { state.files[k] = []; });
-      resetRoommates();
-      clearAddrPick();
-      clearLeasePick();
-      state.companySnapshot = null;
-      resetCompanyCompare();
-      state.arChoice = '';
-      state.receivable = [];
-      resetInlineAcks();
-      setLookupStatus('');
-      renderFiles();
-      fillOffice();
+      await clearFinDraft();
+      resetFinanceForm();
       state.mineLoaded = false;
       await loadMine();
-      syncPanels();
     } catch (ex) {
       setMsg(ex.message || String(ex), 'err');
     } finally {
@@ -3912,7 +3902,11 @@
     page.dataset.finBound = '1';
     fillOffice();
     ensureLlDocUploads();
+    page.addEventListener('input', (e) => {
+      if (e.target && e.target.closest && e.target.closest('#fin-form')) scheduleFinDraftSave();
+    });
     page.addEventListener('change', (e) => {
+      if (e.target && e.target.closest && e.target.closest('#fin-form')) scheduleFinDraftSave();
       if (e.target.matches('input[name="fin-issue"]')) return;
       if (e.target.id === 'fin-lease-pick') {
         const opt = state.leaseOptions.find((o) => o.id === e.target.value);
@@ -4153,6 +4147,388 @@
     syncPanels();
   }
 
+
+  function resetFinanceForm() {
+    $('fin-form')?.reset();
+    Object.keys(state.files).forEach((k) => { state.files[k] = []; });
+    resetRoommates();
+    clearAddrPick();
+    clearLeasePick();
+    state.companySnapshot = null;
+    state.suppOrigin = null;
+    state.suppCandidates = [];
+    resetCompanyCompare();
+    state.arChoice = '';
+    state.receivable = [];
+    resetInlineAcks();
+    setLookupStatus('');
+    renderFiles();
+    fillOffice();
+    syncPanels();
+    try { window.FinWizard && window.FinWizard.render && window.FinWizard.render(); } catch (_) {}
+  }
+
+  const FIN_DRAFT_DB = 'skyfun-fin-report';
+  const FIN_DRAFT_STORE = 'drafts';
+  const FIN_DRAFT_LS = 'skyfun-fin-report-draft:v1:';
+
+  function finDraftUserKey() {
+    const u = sessionUser();
+    return String(u.id || u.username || u.name || '').trim() || 'guest';
+  }
+
+  function finDraftStoreKey() {
+    return 'draft:' + finDraftUserKey();
+  }
+
+  function finDraftLsKey() {
+    return FIN_DRAFT_LS + finDraftUserKey();
+  }
+
+  function finDraftIdb() {
+    return new Promise((ok, no) => {
+      const r = indexedDB.open(FIN_DRAFT_DB, 1);
+      r.onupgradeneeded = () => {
+        if (!r.result.objectStoreNames.contains(FIN_DRAFT_STORE)) r.result.createObjectStore(FIN_DRAFT_STORE);
+      };
+      r.onsuccess = () => ok(r.result);
+      r.onerror = () => no(r.error);
+    });
+  }
+
+  function setDraftStatus(msg, kind) {
+    document.querySelectorAll('#page-finance .fin-draft-status').forEach((el) => {
+      el.textContent = msg || '';
+      el.className = 'fin-draft-status' + (msg && kind ? ' is-' + kind : '');
+    });
+  }
+
+  function readDraftFields() {
+    const form = $('fin-form');
+    const ids = {};
+    const radios = {};
+    const checks = {};
+    if (!form) return { ids, radios, checks };
+    form.querySelectorAll('input, select, textarea').forEach((el) => {
+      if (el.type === 'file') return;
+      if (el.type === 'radio') {
+        if (el.name && el.checked) radios[el.name] = el.value;
+        return;
+      }
+      if (el.type === 'checkbox') {
+        if (!el.name) {
+          if (el.id) ids[el.id] = !!el.checked;
+          return;
+        }
+        if (!checks[el.name]) checks[el.name] = [];
+        if (el.checked) checks[el.name].push(el.value);
+        return;
+      }
+      const k = el.id || el.name;
+      if (k) ids[k] = el.value;
+    });
+    return { ids, radios, checks };
+  }
+
+  function applyDraftFields(fields) {
+    if (!fields) return;
+    Object.entries(fields.radios || {}).forEach(([name, value]) => {
+      const el = document.querySelector('#page-finance input[type="radio"][name="' + CSS.escape(name) + '"][value="' + CSS.escape(String(value)) + '"]');
+      if (el) el.checked = true;
+    });
+    Object.entries(fields.ids || {}).forEach(([id, value]) => {
+      const el = $(id);
+      if (!el) return;
+      if (el.type === 'checkbox') el.checked = !!value;
+      else if (el.type !== 'radio' && el.type !== 'file') el.value = value == null ? '' : String(value);
+    });
+    Object.entries(fields.checks || {}).forEach(([name, values]) => {
+      const set = new Set(values || []);
+      document.querySelectorAll('#page-finance input[type="checkbox"][name="' + CSS.escape(name) + '"]').forEach((el) => {
+        el.checked = set.has(el.value);
+      });
+    });
+  }
+
+  function draftHasContent(payload) {
+    if (!payload) return false;
+    const files = payload.files || {};
+    if (Object.keys(files).some((k) => Array.isArray(files[k]) && files[k].length)) return true;
+    const fields = payload.fields || {};
+    const skip = { 'fin-full-name': 1, 'fin-office': 1, 'fin-office-other': 1 };
+    const ids = fields.ids || {};
+    if (Object.entries(ids).some(([k, v]) => !skip[k] && String(v || '').trim())) return true;
+    const radios = fields.radios || {};
+    if (Object.keys(radios).length) return true;
+    const st = payload.state || {};
+    if (st.arChoice || (st.receivable && st.receivable.length)) return true;
+    if (st.inlineAck && Object.values(st.inlineAck).some(Boolean)) return true;
+    return false;
+  }
+
+  function serializeDraftFiles() {
+    const out = {};
+    Object.keys(state.files).forEach((k) => {
+      out[k] = (state.files[k] || []).map((f) => {
+        const blob = f instanceof Blob ? f : (f && f.blob);
+        if (!blob) return null;
+        return {
+          name: f.name || 'file',
+          type: f.type || blob.type || '',
+          size: f.size || blob.size || 0,
+          lastModified: f.lastModified || Date.now(),
+          blob: blob
+        };
+      }).filter(Boolean);
+    });
+    return out;
+  }
+
+  function restoreDraftFiles(files) {
+    Object.keys(state.files).forEach((k) => { state.files[k] = []; });
+    Object.entries(files || {}).forEach(([k, arr]) => {
+      state.files[k] = (arr || []).map((f) => {
+        const blob = f && f.blob;
+        if (!(blob instanceof Blob)) return null;
+        try {
+          return new File([blob], f.name || 'file', { type: f.type || blob.type || '', lastModified: f.lastModified || Date.now() });
+        } catch (_) {
+          blob.name = f.name || 'file';
+          return blob;
+        }
+      }).filter(Boolean);
+    });
+  }
+
+  function wizardDraftPos() {
+    try {
+      const wz = window.FinWizard && window.FinWizard._state;
+      if (!wz) return { issue: checked('fin-issue') || '', idx: 0, stepKey: '' };
+      const step = (wz.steps || [])[wz.idx] || {};
+      return { issue: wz.issue || checked('fin-issue') || '', idx: wz.idx || 0, stepKey: step.key || step.title || '' };
+    } catch (_) {
+      return { issue: checked('fin-issue') || '', idx: 0, stepKey: '' };
+    }
+  }
+
+  function buildDraftPayload(includeFiles) {
+    const wiz = wizardDraftPos();
+    const payload = {
+      v: 1,
+      savedAt: Date.now(),
+      fields: readDraftFields(),
+      state: {
+        inlineAck: Object.assign({}, state.inlineAck),
+        arChoice: state.arChoice || '',
+        receivable: Array.isArray(state.receivable) ? state.receivable.slice() : [],
+        roommateCount: state.roommateCount || 1,
+        leasePick: val('fin-lease-pick'),
+        leaseOptions: state.leaseOptions || [],
+        companySnapshot: state.companySnapshot || null,
+        companyCompare: state.companyCompare || null,
+        suppOrigin: state.suppOrigin || null,
+        suppCandidates: state.suppCandidates || [],
+        addrOptions: state.addrOptions || [],
+        selectedAddrIdx: state.selectedAddrIdx
+      },
+      wizard: wiz,
+      filesKept: !!includeFiles
+    };
+    if (includeFiles) payload.files = serializeDraftFiles();
+    return payload;
+  }
+
+  async function writeFinDraft(payload) {
+    const key = finDraftStoreKey();
+    try {
+      const db = await finDraftIdb();
+      await new Promise((ok, no) => {
+        const tx = db.transaction(FIN_DRAFT_STORE, 'readwrite');
+        tx.objectStore(FIN_DRAFT_STORE).put(payload, key);
+        tx.oncomplete = ok;
+        tx.onerror = () => no(tx.error);
+      });
+      try { localStorage.removeItem(finDraftLsKey()); } catch (_) {}
+      return { ok: true, filesKept: !!payload.filesKept };
+    } catch (ex) {
+      const lite = Object.assign({}, payload, { files: undefined, filesKept: false, fileNote: '附件需重新上傳' });
+      try {
+        localStorage.setItem(finDraftLsKey(), JSON.stringify(lite));
+        return { ok: true, filesKept: false, fallback: true };
+      } catch (e2) {
+        throw new Error('暫存失敗：此裝置空間不足或瀏覽器不允許本機儲存');
+      }
+    }
+  }
+
+  async function readFinDraft() {
+    const key = finDraftStoreKey();
+    try {
+      const db = await finDraftIdb();
+      const d = await new Promise((ok) => {
+        const r = db.transaction(FIN_DRAFT_STORE).objectStore(FIN_DRAFT_STORE).get(key);
+        r.onsuccess = () => ok(r.result || null);
+        r.onerror = () => ok(null);
+      });
+      if (d) return d;
+    } catch (_) { /* fallback */ }
+    try {
+      const raw = localStorage.getItem(finDraftLsKey());
+      if (!raw) return null;
+      return JSON.parse(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function clearFinDraft() {
+    try {
+      const db = await finDraftIdb();
+      db.transaction(FIN_DRAFT_STORE, 'readwrite').objectStore(FIN_DRAFT_STORE).delete(finDraftStoreKey());
+    } catch (_) { /* ignore */ }
+    try { localStorage.removeItem(finDraftLsKey()); } catch (_) {}
+    setDraftStatus('');
+  }
+
+  async function saveFinDraft(opts) {
+    if (state.restoring || state.draftPromptOpen) return { ok: false, skipped: true };
+    const includeFiles = !opts || opts.includeFiles !== false;
+    const payload = buildDraftPayload(includeFiles);
+    if (!draftHasContent(payload) && !(opts && opts.force)) {
+      if (opts && opts.fromButton) setDraftStatus('請先填寫內容再暫存', 'err');
+      return { ok: false, empty: true };
+    }
+    const res = await writeFinDraft(payload);
+    const t = new Date(payload.savedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+    let msg = '已暫存 ' + t;
+    if (!res.filesKept) msg += '（附件需重新上傳）';
+    setDraftStatus(msg, 'ok');
+    if (opts && opts.fromButton) setMsg(msg, res.filesKept ? 'ok' : 'warn');
+    return res;
+  }
+
+  function scheduleFinDraftSave() {
+    if (state.restoring || state.draftPromptOpen) return;
+    clearTimeout(state.draftTimer);
+    state.draftTimer = setTimeout(() => { void saveFinDraft({ includeFiles: true }); }, 1000);
+  }
+
+  function fmtDraftWhen(ts) {
+    const d = new Date(ts);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+  }
+
+  function ensureDraftModal() {
+    let el = $('fin-draft-modal');
+    if (el) return el;
+    el = document.createElement('div');
+    el.id = 'fin-draft-modal';
+    el.className = 'fin-draft-modal';
+    el.hidden = true;
+    el.innerHTML = '<div class="fin-draft-dialog" role="dialog" aria-modal="true" aria-labelledby="fin-draft-title">' +
+      '<p class="fin-draft-title" id="fin-draft-title">有暫存資料，要繼續填嗎？</p>' +
+      '<p class="fin-draft-meta" id="fin-draft-meta"></p>' +
+      '<div class="fin-draft-actions">' +
+      '<button type="button" class="btn tone-teal" data-fin-draft="resume">繼續</button>' +
+      '<button type="button" class="btn tone-slate-soft" data-fin-draft="reset">重新填</button>' +
+      '</div></div>';
+    const page = $('page-finance');
+    (page || document.body).appendChild(el);
+    el.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-fin-draft]');
+      if (!btn) return;
+      const act = btn.getAttribute('data-fin-draft');
+      if (act === 'resume') void resumeFinDraft();
+      else if (act === 'reset') void discardFinDraft();
+    });
+    return el;
+  }
+
+  function closeDraftModal() {
+    const el = $('fin-draft-modal');
+    if (el) el.hidden = true;
+    state.draftPromptOpen = false;
+  }
+
+  async function applyFinDraft(payload) {
+    if (!payload) return;
+    state.restoring = true;
+    try {
+      const st = payload.state || {};
+      state.inlineAck = Object.assign({ lease: false, deposit: false, managementFee: false, mgmtInAr: false }, st.inlineAck || {});
+      state.arChoice = st.arChoice || '';
+      state.receivable = Array.isArray(st.receivable) ? st.receivable.slice() : [];
+      state.roommateCount = st.roommateCount || 1;
+      state.companySnapshot = st.companySnapshot || null;
+      state.companyCompare = st.companyCompare || null;
+      state.suppOrigin = st.suppOrigin || null;
+      state.suppCandidates = st.suppCandidates || [];
+      state.addrOptions = st.addrOptions || [];
+      state.selectedAddrIdx = st.selectedAddrIdx;
+      if (payload.filesKept) restoreDraftFiles(payload.files);
+      else Object.keys(state.files).forEach((k) => { state.files[k] = []; });
+
+      applyDraftFields(payload.fields);
+      syncPanels();
+      if (state.roommateCount > 1) renderRoommateRows();
+      applyDraftFields(payload.fields);
+      if (st.leaseOptions && st.leaseOptions.length) renderLeasePick(st.leaseOptions, st.leasePick || '');
+      applyReceivableUi();
+      renderInlineCheck();
+      renderFiles();
+      if (state.companyCompare) setCmpStatus('已還原上次比對結果，欄位仍可再改', false);
+      try {
+        if (window.FinWizard) {
+          if (typeof window.FinWizard.init === 'function') window.FinWizard.init();
+          if (typeof window.FinWizard.render === 'function') window.FinWizard.render();
+          const idx = Number((payload.wizard && payload.wizard.idx) || 0);
+          if (typeof window.FinWizard.go === 'function') window.FinWizard.go(idx);
+        }
+      } catch (_) {}
+    } finally {
+      state.restoring = false;
+    }
+  }
+
+  async function resumeFinDraft() {
+    closeDraftModal();
+    const payload = state.pendingDraft;
+    state.pendingDraft = null;
+    if (!payload) return;
+    await applyFinDraft(payload);
+    const t = fmtDraftWhen(payload.savedAt);
+    const extra = payload.filesKept ? '' : '（附件需重新上傳）';
+    setDraftStatus((t ? ('已還原暫存 ' + t) : '已還原暫存') + extra, 'ok');
+    setMsg((t ? ('已帶回 ' + t + ' 的暫存') : '已還原暫存') + extra, payload.filesKept ? 'ok' : 'warn');
+  }
+
+  async function discardFinDraft() {
+    closeDraftModal();
+    state.pendingDraft = null;
+    await clearFinDraft();
+    resetFinanceForm();
+    setDraftStatus('已清除暫存，可重新填寫', 'ok');
+  }
+
+  async function offerFinDraft() {
+    if (state.draftPrompted === finDraftStoreKey()) return;
+    const payload = await readFinDraft();
+    if (!draftHasContent(payload)) return;
+    state.draftPrompted = finDraftStoreKey();
+    state.pendingDraft = payload;
+    state.draftPromptOpen = true;
+    const el = ensureDraftModal();
+    const meta = $('fin-draft-meta');
+    const when = fmtDraftWhen(payload.savedAt);
+    const bits = [];
+    if (when) bits.push('暫存時間：' + when);
+    if (!payload.filesKept) bits.push('此筆暫存不含附件，繼續後請重新上傳檔案。');
+    if (meta) meta.textContent = bits.join(' ');
+    el.hidden = false;
+    try { el.querySelector('[data-fin-draft="resume"]')?.focus(); } catch (_) {}
+  }
+
   window.FinReport = {
     assertInlineCheck() { return inlineCheckMissing(); },
     assertInlineCheckNext() { return inlineCheckNextMessage(); },
@@ -4162,17 +4538,20 @@
     },
     syncInlineCheck() { renderInlineCheck(); },
     syncReceivable() { applyReceivableUi(); },
+    saveDraft() { return saveFinDraft({ fromButton: true, includeFiles: true }); },
     onShow() {
       bind();
       bindDash();
       fillOffice();
       syncPanels();
+      ensureDraftModal();
       if (!state.mineLoaded && !state.mineLoading) {
         state.mineLoading = true;
         loadMine().finally(() => { state.mineLoading = false; });
       } else {
         renderDash();
       }
+      setTimeout(() => { void offerFinDraft(); }, 50);
     }
   };
 })();

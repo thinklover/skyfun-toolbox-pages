@@ -105,9 +105,29 @@
       nav.className = 'fin-wiz-ui fin-wiz-nav';
       nav.innerHTML =
         '<p class="fin-wiz-msg" role="alert" aria-live="assertive"></p>' +
+        '<p class="fin-draft-status" aria-live="polite"></p>' +
         '<div class="fin-wiz-btns"><button type="button" class="btn tone-slate-soft fin-wiz-prev">← 上一步</button>' +
+        '<button type="button" class="btn tone-slate-mid fin-wiz-draft">暫存</button>' +
         '<button type="button" class="btn tone-teal fin-wiz-next">下一步 →</button>' +
         '<button type="button" class="btn tone-teal fin-wiz-submit" hidden>確認送出</button></div>';
+    }
+    if (!nav.querySelector('.fin-wiz-draft')) {
+      const btns = nav.querySelector('.fin-wiz-btns');
+      if (btns) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn tone-slate-mid fin-wiz-draft';
+        b.textContent = '暫存';
+        const nextBtn = btns.querySelector('.fin-wiz-next');
+        btns.insertBefore(b, nextBtn || btns.firstChild);
+      }
+    }
+    if (!nav.querySelector('.fin-draft-status')) {
+      const p = document.createElement('p');
+      p.className = 'fin-draft-status';
+      p.setAttribute('aria-live', 'polite');
+      const btns = nav.querySelector('.fin-wiz-btns');
+      nav.insertBefore(p, btns || null);
     }
     const footer = $('fin-footer-block');
     // 摘要放在備註區前面；導覽列放最後
@@ -459,6 +479,12 @@
     });
     pg.addEventListener('click', (e) => {
       const t = e.target;
+      if (t.closest('.fin-wiz-draft')) {
+        e.preventDefault();
+        const FR = window.FinReport;
+        if (FR && typeof FR.saveDraft === 'function') void FR.saveDraft();
+        return;
+      }
       if (t.closest('.fin-wiz-next')) { e.preventDefault(); next(); return; }
       if (t.closest('.fin-wiz-submit')) {
         e.preventDefault();
