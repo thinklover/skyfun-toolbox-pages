@@ -1,4 +1,4 @@
-# 591 上架紀錄後台「刪除」— 待核准（未套用）
+# 591 上架紀錄後台「刪除」— 已套用（2026-11-29 22:37 UTC+8，為倢核准）
 
 - 紀錄存放：Supabase `public.sf591_listing_logs`（正式與測試站共用同一個專案），後台頁 `admin/sf591-listing-dashboard.html` 用 RPC `sf591_listing_admin_list`／`sf591_listing_admin_note`（後台密碼）。
 - 前端（測試站）已加：每列「刪除」、勾選批次刪除、確認視窗列出時間／業務／地址／591 編號。
