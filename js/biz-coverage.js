@@ -1198,22 +1198,40 @@
       }
     }
   }
+  function applySheetInsured(rows, error) {
+    state.sheetInsured = rows || [];
+    if (error) state.sheetInsuredError = error;
+    else state.sheetInsuredError = '';
+    state.people = joinPeople((state.people || []).map((p) => ({
+      name: p.name, office: p.office, title: p.title, kind: p.kind, lane: p.lane
+    })), state.insured, state.users);
+  }
+
+  function seedSheetInsuredFromPage() {
+    const bag = window.SKYFUN_COVERAGE_SHEET_INSURED;
+    if (bag && Array.isArray(bag.insured) && bag.insured.length) {
+      applySheetInsured(bag.insured, '');
+      return true;
+    }
+    return false;
+  }
+
   async function loadSheetInsured(t) {
     const tokenNow = t || token();
-    if (!tokenNow || !state.loaded) return;
+    seedSheetInsuredFromPage();
+    if (!tokenNow || !state.loaded) {
+      render();
+      return;
+    }
     try {
       const res = await fetch('/api/coverage-insured-sheet', {
         headers: { 'X-Skyfun-Session': tokenNow }
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) throw new Error(data.error || '投保試算表讀不到');
-      state.sheetInsured = data.insured || [];
-      state.sheetInsuredError = data.sheetError || '';
-      state.people = joinPeople(state.people.map((p) => ({
-        name: p.name, office: p.office, title: p.title, kind: p.kind, lane: p.lane
-      })), state.insured, state.users);
+      applySheetInsured(data.insured || [], data.sheetError || '');
     } catch (err) {
-      state.sheetInsuredError = err.message || '投保試算表讀不到';
+      if (!state.sheetInsured.length) state.sheetInsuredError = err.message || '投保試算表讀不到';
     }
     render();
   }
