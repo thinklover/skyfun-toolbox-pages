@@ -384,6 +384,19 @@
       try { miss.el.focus({ preventScroll: false }); } catch (_) {}
       return;
     }
+    const FR = window.FinReport;
+    const checkEl = $('fin-inline-check');
+    const onThisStep = !!(checkEl && cur.els && cur.els.some((el) => el === checkEl || (el && el.contains && el.contains(checkEl))));
+    if (onThisStep && FR && FR.isInlineCheckVisible && FR.isInlineCheckVisible()) {
+      const msg = (FR.assertInlineCheckNext && FR.assertInlineCheckNext()) || (FR.assertInlineCheck && FR.assertInlineCheck()) || '';
+      if (msg) {
+        setMsg(msg);
+        const box = $('fin-inline-check-msg');
+        if (box) { box.textContent = msg; box.classList.remove('is-ok'); }
+        try { checkEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (_) {}
+        return;
+      }
+    }
     go(st.idx + 1);
   }
 

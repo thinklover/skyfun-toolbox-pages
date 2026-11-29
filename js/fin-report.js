@@ -1091,21 +1091,34 @@
     };
   }
 
+  function shouldShowInlineCheck() {
+    const issue = checked('fin-issue');
+    if (!needsCompanyCompare(issue)) return false;
+    if (state.companySnapshot || state.companyCompare) return true;
+    if (issue === ISSUE_GEN) return true;
+    return !!(val('fin-landlord') || val('fin-tenant') || val('fin-cmp-rent') || val('fin-cmp-deposit') || val('fin-cmp-mgmt'));
+  }
+
   function inlineCheckMissing() {
-    if (!needsCompanyCompare(checked('fin-issue'))) return '';
+    if (!shouldShowInlineCheck()) return '';
     const a = state.inlineAck || {};
-    if (!a.lease) return '請在最下方檢核表確認「租期是否與系統相符」';
-    if (!a.deposit) return '請在最下方檢核表確認「押租金是否與系統相符」';
-    if (!a.managementFee) return '請在最下方檢核表確認「管理費是否與系統相符」';
-    if (!a.mgmtInAr) return '請在最下方檢核表選擇「管理費是否入公司應收帳款」為是或否';
+    if (!a.lease) return '請先在本頁最下方檢核表確認「租期是否與系統相符」';
+    if (!a.deposit) return '請先在本頁最下方檢核表確認「押租金是否與系統相符」';
+    if (!a.managementFee) return '請先在本頁最下方檢核表確認「管理費是否與系統相符」';
+    if (!a.mgmtInAr) return '請先在本頁最下方檢核表選擇「管理費是否入公司應收帳款」為是或否';
     return '';
+  }
+
+  function inlineCheckNextMessage() {
+    const m = inlineCheckMissing();
+    if (!m) return '';
+    return m + '。四項都確認後才能按下一步。';
   }
 
   function renderInlineCheck() {
     const root = $('fin-inline-check');
     if (!root) return;
-    const issue = checked('fin-issue');
-    if (!needsCompanyCompare(issue)) {
+    if (!shouldShowInlineCheck()) {
       root.hidden = true;
       root.innerHTML = '';
       return;
@@ -1120,8 +1133,8 @@
       { key: 'managementFee', label: '管理費是否與系統相符', hint: hints.managementFee }
     ];
     root.innerHTML =
-      '<h3 class="fin-inline-check-title">送出前檢核表</h3>' +
-      '<p class="fin-inline-check-lead">請逐項對照公司系統後點擊打勾確認。四項都確認後才可送出。</p>' +
+      '<h3 class="fin-inline-check-title">檢核表</h3>' +
+      '<p class="fin-inline-check-lead">請逐項對照公司系統後點擊打勾確認。四項都確認後才能按下一步。</p>' +
       '<div class="fin-ack-list">' +
       rows.map((r) => {
         const on = !!ack[r.key];
@@ -3773,6 +3786,11 @@
 
   window.FinReport = {
     assertInlineCheck() { return inlineCheckMissing(); },
+    assertInlineCheckNext() { return inlineCheckNextMessage(); },
+    isInlineCheckVisible() {
+      const el = $('fin-inline-check');
+      return !!(el && !el.hidden);
+    },
     syncInlineCheck() { renderInlineCheck(); },
     onShow() {
       bind();

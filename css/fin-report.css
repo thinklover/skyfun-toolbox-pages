@@ -1546,7 +1546,7 @@ body.fin-check-open { overflow: hidden; }
 
 /* 金流申請：表單最下方內嵌檢核表（取代送出彈窗） */
 #page-finance .fin-inline-check {
-  margin: 0.85rem 0 0.35rem;
+  margin: 1rem 0 0.85rem;
   display: grid;
   gap: 0.55rem;
 }
