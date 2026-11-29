@@ -7669,7 +7669,7 @@
             ${lvrAuditRankTable('營業處／處經理', '什麼處｜處經理是誰', byOfficeMgr, ranked.length)}
             ${lvrAuditRankTable('業務人員排行', '姓名｜營業處', bySales, ranked.length)}
             ${lvrAuditRankTable('審核人員排行', '誰錯｜營業處', byAuditor, auditorTotal)}
-            ${lvrAuditRankTable('錯誤節點排行', '物審／房客審／預審／複審', byNode, nodeTotal)}
+            ${lvrAuditRankTable('錯誤節點排行', '物審／房客審／預審／複審／應入公司帳／領款收據', byNode, nodeTotal)}
           </div>
         </details>
       </section>
@@ -7819,7 +7819,7 @@
             ${lvrAuditRankTable('營業處／處經理', '什麼處｜處經理是誰', byOfficeMgr, ranked.length)}
             ${lvrAuditRankTable('業務人員排行', '姓名｜營業處', bySales, ranked.length)}
             ${lvrAuditRankTable('審核人員排行', '誰錯｜營業處', byAuditor, auditorTotal)}
-            ${lvrAuditRankTable('錯誤節點排行', '物審／房客審／預審／複審', byNode, nodeTotal)}
+            ${lvrAuditRankTable('錯誤節點排行', '物審／房客審／預審／複審／應入公司帳／領款收據', byNode, nodeTotal)}
           </div>
         </details>
       </div>`;
@@ -7886,7 +7886,7 @@
     paintLvrDeck();
   }
 
-  const LVR_AUDIT_NODES = ['物審', '房客審', '預審', '複審'];
+  const LVR_AUDIT_NODES = ['物審', '房客審', '預審', '複審', '應入公司帳', '領款收據'];
   const LVR_REWARD_PER_CASE = 300;
   /** 獎懲辦法公布日；這天以前簽約的只不計入處長停權 */
   const LVR_RULE_START = '2026-10-28';

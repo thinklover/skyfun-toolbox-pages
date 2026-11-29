@@ -160,7 +160,7 @@ begin
   loop
     v_node := left(trim(coalesce(v_item->>'node', '')), 20);
     v_person := left(trim(coalesce(v_item->>'person', '')), 40);
-    if v_node not in ('預審', '物審', '房客審', '複審') then
+    if v_node not in ('預審', '物審', '房客審', '複審', '應入公司帳', '領款收據') then
       continue;
     end if;
     if v_person = '' then
@@ -249,7 +249,7 @@ begin
 
   v_faults := public.admin_lvr_audit_normalize_faults(coalesce(d->'nodeFaults', '[]'::jsonb));
   if jsonb_array_length(v_faults) < 1 then
-    if left(trim(coalesce(d->>'auditNode', '')), 20) in ('預審', '物審', '房客審', '複審')
+    if left(trim(coalesce(d->>'auditNode', '')), 20) in ('預審', '物審', '房客審', '複審', '應入公司帳', '領款收據')
        and left(trim(coalesce(d->>'reviewerName', d->>'faultPerson', '')), 40) <> '' then
       v_faults := jsonb_build_array(jsonb_build_object(
         'node', left(trim(d->>'auditNode'), 20),
@@ -382,7 +382,7 @@ begin
 
   v_faults := public.admin_lvr_audit_normalize_faults(coalesce(d->'nodeFaults', '[]'::jsonb));
   if jsonb_array_length(v_faults) < 1 then
-    if left(trim(coalesce(d->>'auditNode', '')), 20) in ('預審', '物審', '房客審', '複審')
+    if left(trim(coalesce(d->>'auditNode', '')), 20) in ('預審', '物審', '房客審', '複審', '應入公司帳', '領款收據')
        and left(trim(coalesce(d->>'reviewerName', '')), 40) <> '' then
       v_faults := jsonb_build_array(jsonb_build_object(
         'node', left(trim(d->>'auditNode'), 20),
