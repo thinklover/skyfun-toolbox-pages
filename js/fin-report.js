@@ -198,7 +198,9 @@
     search: '',
     dashBound: false,
     cardDashBound: false,
-    inlineAck: { lease: false, deposit: false, managementFee: false, mgmtInAr: false }
+    inlineAck: { lease: false, deposit: false, managementFee: false, mgmtInAr: false },
+    arChoice: '',
+    receivable: []
   };
 
   const FIN_PAYLOAD_LABELS = {
@@ -990,15 +992,19 @@
     return parts[0];
   }
 
+  const REC_NONE = '沒有費用要入應收';
+  const REC_FEES = ['管理費', '網路費', '其他'];
+
   function receivableBoxes() {
     return Array.from(document.querySelectorAll('#page-finance input[name="fin-receivable"]'));
   }
 
   function receivableHasMgmt() {
-    return receivableBoxes().some((x) => x.value === '管理費' && x.checked);
+    return (state.receivable || []).includes('管理費') || receivableBoxes().some((x) => x.value === '管理費' && x.checked);
   }
 
   function collectMgmtInCompany() {
+    if (state.arChoice === '是' || state.arChoice === '否') return state.arChoice;
     return receivableHasMgmt() ? '是' : '否';
   }
 
@@ -1013,23 +1019,58 @@
     return '';
   }
 
+  function receivableLocked() {
+    return !!(state.inlineAck && state.inlineAck.mgmtInAr);
+  }
+
+  function normalizeReceivableList(list) {
+    const set = new Set(Array.isArray(list) ? list : []);
+    if (state.arChoice === '是') {
+      set.add('管理費');
+      set.delete(REC_NONE);
+    } else if (state.arChoice === '否') {
+      set.delete('管理費');
+    }
+    const hasFee = REC_FEES.some((v) => set.has(v));
+    if (hasFee) set.delete(REC_NONE);
+    else set.add(REC_NONE);
+    return REC_FEES.filter((v) => set.has(v)).concat(set.has(REC_NONE) ? [REC_NONE] : []);
+  }
+
+  /** 把檢核表／先前勾選寫回入應收欄，並在已確認時鎖定管理費 */
+  function applyReceivableUi() {
+    const selected = normalizeReceivableList(state.receivable && state.receivable.length ? state.receivable : receivableBoxes().filter((x) => x.checked).map((x) => x.value));
+    state.receivable = selected;
+    const hasFee = REC_FEES.some((v) => selected.includes(v));
+    const locked = receivableLocked();
+    receivableBoxes().forEach((box) => {
+      const on = selected.includes(box.value);
+      if (box.checked !== on) box.checked = on;
+      if (box.value === '管理費' && locked) box.disabled = true;
+      else if (box.value === REC_NONE && hasFee) box.disabled = true;
+      else box.disabled = false;
+    });
+    const hint = $('fin-receivable-lock-hint');
+    if (hint) hint.hidden = !locked;
+  }
+
   /** 沒有費用要入應收 與 管理費／網路費／其他 互斥 */
   function enforceReceivableExclusive(changed) {
     const boxes = receivableBoxes();
     if (!boxes.length) return;
-    const none = boxes.find((x) => x.value === '沒有費用要入應收');
-    const fees = boxes.filter((x) => x.value !== '沒有費用要入應收');
-    if (changed && changed.value === '沒有費用要入應收' && changed.checked) {
+    const none = boxes.find((x) => x.value === REC_NONE);
+    const fees = boxes.filter((x) => x.value !== REC_NONE);
+    if (changed && changed.value === REC_NONE && changed.checked) {
       fees.forEach((x) => { x.checked = false; });
       return;
     }
-    if (changed && changed.value !== '沒有費用要入應收' && changed.checked) {
+    if (changed && changed.value !== REC_NONE && changed.checked) {
       if (none) none.checked = false;
       return;
     }
     const anyFee = fees.some((x) => x.checked);
     if (none && none.checked && anyFee) none.checked = false;
-    if (none && !anyFee && !none.checked && changed && changed.value !== '沒有費用要入應收' && !changed.checked) {
+    if (none && !anyFee && !none.checked && changed && changed.value !== REC_NONE && !changed.checked) {
       none.checked = true;
     }
   }
@@ -1037,24 +1078,35 @@
   function setReceivableMgmt(raw) {
     const yn = parseYesNo(raw);
     if (!yn) return;
-    const boxes = receivableBoxes();
-    const mgmt = boxes.find((x) => x.value === '管理費');
-    const none = boxes.find((x) => x.value === '沒有費用要入應收');
+    state.arChoice = yn;
+    const cur = new Set(state.receivable || []);
     if (yn === '是') {
-      if (mgmt) mgmt.checked = true;
-      if (none) none.checked = false;
-      enforceReceivableExclusive(mgmt || { value: '管理費', checked: true });
+      cur.add('管理費');
+      cur.delete(REC_NONE);
     } else {
-      if (mgmt) mgmt.checked = false;
-      const anyFee = boxes.some((x) => x.value !== '沒有費用要入應收' && x.checked);
-      if (none && !anyFee) none.checked = true;
-      enforceReceivableExclusive(mgmt || { value: '管理費', checked: false });
+      cur.delete('管理費');
+      if (!REC_FEES.some((v) => cur.has(v))) cur.add(REC_NONE);
     }
+    state.receivable = [...cur];
+    applyReceivableUi();
     syncPanels();
   }
 
   function setMgmtInCompany(raw) {
     setReceivableMgmt(raw);
+  }
+
+  function receivableInconsistency(payload) {
+    const rec = Array.isArray(payload && payload.receivable)
+      ? payload.receivable.slice()
+      : receivableBoxes().filter((x) => x.checked).map((x) => x.value);
+    const fees = rec.filter((v) => v !== REC_NONE);
+    const hasNone = rec.includes(REC_NONE);
+    const ar = (payload && payload.mgmtInCompany) || state.arChoice || '';
+    if (hasNone && fees.length) return '「沒有費用要入應收」不能與其他入應收費用同時勾選';
+    if (ar === '是' && !rec.includes('管理費')) return '檢核表已選管理費要入應收，但入應收費用未勾選管理費。請回到檢核表確認，或重新整理後再送出';
+    if (ar === '否' && rec.includes('管理費')) return '檢核表已選管理費不入應收，但入應收費用仍勾選管理費。請回到檢核表更改';
+    return '';
   }
 
   function resetInlineAcks() {
@@ -1171,9 +1223,24 @@
   }
 
   function onReceivableChange(el) {
+    if (el && receivableLocked() && el.value === '管理費') {
+      applyReceivableUi();
+      return;
+    }
     enforceReceivableExclusive(el);
+    if (receivableLocked() && state.arChoice === '是') {
+      const mgmt = receivableBoxes().find((x) => x.value === '管理費');
+      const none = receivableBoxes().find((x) => x.value === REC_NONE);
+      if (mgmt) mgmt.checked = true;
+      if (none) none.checked = false;
+    }
+    if (receivableLocked() && state.arChoice === '否') {
+      const mgmt = receivableBoxes().find((x) => x.value === '管理費');
+      if (mgmt) mgmt.checked = false;
+    }
+    state.receivable = receivableBoxes().filter((x) => x.checked).map((x) => x.value);
+    applyReceivableUi();
     renderInlineCheck();
-    syncPanels();
   }
 
 
@@ -1626,6 +1693,7 @@
   function clearFields(root) {
     if (!root) return;
     root.querySelectorAll('input[type="radio"], input[type="checkbox"]').forEach((el) => {
+      if (el.name === 'fin-receivable') return; // 入應收已在檢核表選定，關閉區塊時不可清掉
       if (el.checked) el.checked = false;
     });
     root.querySelectorAll('input:not([type="radio"]):not([type="checkbox"]):not([type="file"]), select, textarea').forEach((el) => {
@@ -2430,6 +2498,7 @@
     const docsPath = checked('fin-pkg-docs-path');
     const pkgDocs = resolvePkgDocs();
     const hasRoommate = checked('fin-has-roommate');
+    applyReceivableUi();
     const receivableChecked = Array.from(document.querySelectorAll('#page-finance input[name="fin-receivable"]:checked')).map((x) => x.value);
     const showIntake = issue === ISSUE_PKG && PKG_INTAKE.includes(pkgItem);
     const showContract = issue === ISSUE_PKG && PKG_CONTRACT.includes(pkgItem);
@@ -2733,6 +2802,7 @@
     placeSharedPropertyFields();
     placeExpandedBlocks();
     syncOther();
+    applyReceivableUi();
     renderInlineCheck();
   }
 
@@ -3220,6 +3290,8 @@
       if (PKG_INTAKE.includes(payload.pkgItem) && (!Array.isArray(payload.receivable) || !payload.receivable.length)) {
         return '請選入應收費用';
       }
+      const recBad = receivableInconsistency(payload);
+      if (recBad) return recBad;
       if (Array.isArray(payload.receivable) && payload.receivable.includes('其他')) {
         if (!payload.receivableOther) return '請填其他費用說明';
         if (payload.receivableOtherAmount === '' || payload.receivableOtherAmount == null) return '請填其他費用金額';
@@ -3521,6 +3593,8 @@
       clearLeasePick();
       state.companySnapshot = null;
       resetCompanyCompare();
+      state.arChoice = '';
+      state.receivable = [];
       resetInlineAcks();
       setLookupStatus('');
       renderFiles();
@@ -3584,7 +3658,7 @@
         return;
       }
       if (e.target.matches('input[name="fin-receivable"]')) {
-        enforceReceivableExclusive(e.target);
+        onReceivableChange(e.target);
       }
       if (e.target.matches('[data-fin-cmp-input]')) {
         resetCompanyCompare('欄位已變更，送出時會再核對公司系統');
@@ -3792,6 +3866,7 @@
       return !!(el && !el.hidden);
     },
     syncInlineCheck() { renderInlineCheck(); },
+    syncReceivable() { applyReceivableUi(); },
     onShow() {
       bind();
       bindDash();

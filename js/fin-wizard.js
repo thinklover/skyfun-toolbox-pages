@@ -347,6 +347,9 @@
         const anyChecked = cur.els.some((el) => el.querySelector('input[type="radio"]:checked'));
         next.textContent = anyChecked ? '下一步 →' : '選好項目後按下一步 →';
       } else next.textContent = '下一步 →';
+      if (window.FinReport && typeof window.FinReport.syncReceivable === 'function') {
+        window.FinReport.syncReceivable();
+      }
     } finally {
       if (st.obs) st.obs.takeRecords();
       st.applying = false;
@@ -406,6 +409,15 @@
     const msg = cleanText(msgEl && msgEl.textContent);
     if (!msg || !/err|error/.test(msgEl.className + ' ' + (msgEl.dataset.kind || '')) && !/^請|不可|不符|失敗/.test(msg)) return;
     render();
+    if (/入應收/.test(msg)) {
+      for (let i = 0; i < st.steps.length; i++) {
+        const s = st.steps[i];
+        if (s.final) continue;
+        const hit = s.els.some((root) => Array.from(root.querySelectorAll('label, .hr-label, .hr-panel-title'))
+          .some((l) => /入應收/.test(cleanText(l.textContent))));
+        if (hit) { go(i); setMsg(msg); return; }
+      }
+    }
     const key = msg.replace(/^請(填寫?|選擇?|上傳|先)?/, '').replace(/（.*?）|\(.*?\)/g, '').trim();
     if (!key) return;
     for (let i = 0; i < st.steps.length; i++) {
