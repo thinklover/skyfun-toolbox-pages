@@ -28,7 +28,6 @@
         { page: 'rentmanager-guide-exam', title: '執行要點考試', category: '租管師專區', keywords: '執行要點 考試 題庫 補考 成績 196題 全部' },
         { page: 'rentmanager-perf', title: '租管師績效中心', category: '租管師專區', keywords: 'kpi 各地區 週報' },
         { page: 'rentmanager-repair-bind', title: '修繕系統綁定率', category: '租管師專區', keywords: '修繕 綁定率 修繕系統 未綁定' },
-        { page: 'rentmanager-home-visit', title: '家訪時間', category: '租管師專區', keywords: '家訪 預計家訪 家訪時間' },
         { page: 'care-visit-notice', title: '家訪單產生器', category: '催收解約專區', keywords: '家訪 關懷' },
         { file: './admin/rentmgr-report-dashboard.html', title: '租賃管理部月報', category: '管理工具', keywords: '月報 ppt' },
         { external: 'https://forms.gle/ZFwBJa2ps6TK2RCv5', title: '跨區派案回報表單', category: '表單連結 · 業務', keywords: '跨區 派案' },

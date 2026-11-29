@@ -1,16 +1,14 @@
-/* 租管師專區：修繕系統綁定率／家訪時間 */
+/* 租管師專區：修繕系統綁定率 */
 (function (global) {
     'use strict';
 
     var REGION_ORDER = { '北區': 1, '中區': 2, '南區': 3 };
 
     var state = {
-        tab: 'bind',
         category: '',
         owner: '',
         list: 'unbound',
-        q: '',
-        visitView: 'scheduled'
+        q: ''
     };
 
     function data() {
@@ -92,33 +90,15 @@
         return Object.keys(set);
     }
 
-    function dateLabel(isoOrYmd) {
-        if (!isoOrYmd) return '';
-        var s = String(isoOrYmd);
-        var ymd = s.slice(0, 10);
-        var p = ymd.split('-');
-        if (p.length !== 3) return s;
-        var y = Number(p[0]);
-        var roc = y >= 1911 ? (y - 1911) : y;
-        return roc + '/' + p[1] + '/' + p[2];
-    }
-
-    function weekday(iso) {
-        if (!iso) return '';
-        var dt = new Date(String(iso).slice(0, 10) + 'T00:00:00');
-        if (isNaN(dt.getTime())) return '';
-        return '日一二三四五六'.charAt(dt.getDay());
-    }
-
     function bindList(list) {
         if (state.list === 'bound') return list.filter(function (it) { return it.repair === 'yes'; });
         if (state.list === 'all') return list;
         return list.filter(function (it) { return it.repair !== 'yes'; });
     }
 
-    function renderFilters(scopeOwners, scopeItems) {
+    function renderFilters() {
         var cats = uniqueCategories(data().items || []);
-        var owners = uniqueOwners(scopeOwners);
+        var owners = uniqueOwners(data().items);
         var catOpts = ['<option value="">全部類別</option>'].concat(cats.map(function (c) {
             return '<option value="' + esc(c) + '"' + (state.category === c ? ' selected' : '') + '>' + esc(c) + '</option>';
         })).join('');
@@ -170,9 +150,6 @@
         var rows = list.map(function (it) {
             var catClass = it.category === '轉語音' ? 'rmf-pill--cat' : 'rmf-pill--cat2';
             var note = [it.serviceNote, it.renewNote].filter(Boolean).join('\n');
-            var visit = it.visitLabel
-                ? (it.visitSort ? dateLabel(it.visitSort) + (it.visitLabel.length > 10 && it.visitLabel.indexOf(' ') >= 0 ? it.visitLabel.slice(10) : '') : it.visitLabel)
-                : '尚未排定';
             return (
                 '<tr>' +
                     '<td>' + esc(it.owner || '—') + '</td>' +
@@ -184,7 +161,6 @@
                         (it.reviewStatus ? '<div class="rmf-note">' + esc(it.reviewStatus) + '</div>' : '') +
                     '</td>' +
                     '<td>' + esc(it.leaseTerm || '—') + '</td>' +
-                    '<td>' + esc(it.visitLabel ? visit : '尚未排定') + '</td>' +
                     '<td class="rmf-note">' + esc(note || '—') +
                         (it.caseHandler ? '<div>接案：' + esc(it.caseHandler) + '</div>' : '') +
                     '</td>' +
@@ -195,7 +171,7 @@
             '<div class="rmf-table-wrap"><table class="rmf-table">' +
                 '<thead><tr>' +
                     '<th>負責人</th><th>租賃地址</th><th>姓名</th><th>類別</th>' +
-                    '<th>續約／審核</th><th>租期</th><th>家訪時間</th><th>備註</th>' +
+                    '<th>續約／審核</th><th>租期</th><th>備註</th>' +
                 '</tr></thead>' +
                 '<tbody>' + rows + '</tbody>' +
             '</table></div>'
@@ -203,7 +179,6 @@
     }
 
     function renderBind(root) {
-        var all = data();
         var list = itemsFiltered();
         var r = rateOf(list, 'repair');
         var line = rateOf(list, 'officialLine');
@@ -223,7 +198,7 @@
         }
 
         root.innerHTML =
-            renderFilters(data().items, list) +
+            renderFilters() +
             '<div class="rmf-stats">' +
                 '<div class="rmf-stat">' +
                     '<div class="rmf-stat-label">修繕系統綁定率</div>' +
@@ -257,100 +232,6 @@
         bindEvents(root);
     }
 
-    function visitGroups(list) {
-        var scheduled = list.filter(function (it) { return !!it.visitLabel; });
-        scheduled.sort(function (a, b) {
-            var as = a.visitSort || '9999';
-            var bs = b.visitSort || '9999';
-            if (as !== bs) return as < bs ? -1 : 1;
-            return String(a.address || '').localeCompare(String(b.address || ''), 'zh-Hant');
-        });
-        var groups = [];
-        var map = {};
-        scheduled.forEach(function (it) {
-            var key = it.visitSort ? String(it.visitSort).slice(0, 10) : '未指定日期';
-            if (!map[key]) {
-                map[key] = { key: key, items: [] };
-                groups.push(map[key]);
-            }
-            map[key].items.push(it);
-        });
-        return { scheduled: scheduled, groups: groups, unscheduled: list.filter(function (it) { return !it.visitLabel; }) };
-    }
-
-    function renderVisit(root) {
-        var list = itemsFiltered();
-        var pack = visitGroups(list);
-        var shown = state.visitView === 'unscheduled' ? pack.unscheduled : pack.scheduled;
-        var emptyAll = pack.scheduled.length === 0 && !state.q && !state.owner && !state.category;
-
-        var listBtns = [
-            { id: 'scheduled', label: '已排定（' + pack.scheduled.length + '）' },
-            { id: 'unscheduled', label: '尚未排定（' + pack.unscheduled.length + '）' }
-        ].map(function (b) {
-            var on = state.visitView === b.id ? ' is-active' : '';
-            return '<button type="button" class="rmf-owner' + on + '" style="width:auto;padding:0.35rem 0.7rem" data-rmf-visit="' + b.id + '">' + esc(b.label) + '</button>';
-        }).join('');
-
-        var mid = '';
-        if (state.visitView === 'scheduled' && pack.groups.length) {
-            mid = '<div class="rmf-visit-groups">' + pack.groups.map(function (g) {
-                var title = g.key === '未指定日期'
-                    ? '日期未標明'
-                    : (dateLabel(g.key) + (weekday(g.key) ? '（' + weekday(g.key) + '）' : ''));
-                var items = g.items.map(function (it) {
-                    var timeBit = '';
-                    if (it.visitSort && it.visitSort.slice(11, 16) && it.visitSort.slice(11, 16) !== '00:00') {
-                        timeBit = it.visitSort.slice(11, 16);
-                    } else if (it.visitLabel && it.visitLabel.length > 10) {
-                        timeBit = it.visitLabel.slice(11);
-                    }
-                    return (
-                        '<div class="rmf-visit-item">' +
-                            (timeBit ? '<div class="rmf-visit-when">' + esc(timeBit) + '</div>' : '') +
-                            '<div class="rmf-addr">' + esc(it.address || '—') + '</div>' +
-                            '<div class="rmf-note">' + esc(it.owner || '') + ' ／ ' + esc(it.name || '—') +
-                                '（' + esc(roleLabel(it.role)) + '）' +
-                                (it.category ? '　' + esc(it.category) : '') +
-                            '</div>' +
-                        '</div>'
-                    );
-                }).join('');
-                return '<section class="rmf-visit-day"><h4>' + esc(title) + '　' + g.items.length + ' 件</h4>' + items + '</section>';
-            }).join('') + '</div>';
-        } else if (state.visitView === 'scheduled' && !pack.scheduled.length) {
-            mid = emptyAll
-                ? '<div class="rmf-empty">這份名單 <strong>' + list.length + ' 件都還沒填預計家訪時間</strong>。<br>把 Excel「預計家訪時間」欄填好後交給我們更新，這裡就會依日期列出行程。可點「尚未排定」查看案件。</div>'
-                : '<div class="rmf-empty">目前沒有已排定的家訪。</div>';
-        } else {
-            mid = renderRows(shown);
-        }
-
-        root.innerHTML =
-            renderFilters(data().items, list) +
-            '<div class="rmf-stats">' +
-                '<div class="rmf-stat rmf-stat--warn">' +
-                    '<div class="rmf-stat-label">已排定家訪</div>' +
-                    '<div class="rmf-stat-value">' + pack.scheduled.length + '</div>' +
-                    '<div class="rmf-stat-foot">依「預計家訪時間」有填的案件計算</div>' +
-                '</div>' +
-                '<div class="rmf-stat rmf-stat--mute">' +
-                    '<div class="rmf-stat-label">尚未排定</div>' +
-                    '<div class="rmf-stat-value">' + pack.unscheduled.length + '</div>' +
-                    '<div class="rmf-stat-foot">共 ' + list.length + ' 件追蹤名單</div>' +
-                '</div>' +
-                '<div class="rmf-stat">' +
-                    '<div class="rmf-stat-label">排定率</div>' +
-                    '<div class="rmf-stat-value">' + (list.length ? Math.round(pack.scheduled.length * 100 / list.length) : 0) + '%</div>' +
-                    '<div class="rmf-stat-foot">已排定／目前篩選件數</div>' +
-                '</div>' +
-            '</div>' +
-            '<div class="rmf-filters">' + listBtns + '</div>' +
-            mid;
-
-        bindEvents(root);
-    }
-
     function bindEvents(root) {
         var cat = root.querySelector('[data-rmf="category"]');
         var owner = root.querySelector('[data-rmf="owner"]');
@@ -375,36 +256,20 @@
                 paint();
             });
         });
-        root.querySelectorAll('[data-rmf-visit]').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-                state.visitView = btn.getAttribute('data-rmf-visit') || 'scheduled';
-                paint();
-            });
-        });
     }
 
-    function syncTabs() {
-        var head = document.querySelector('#page-rentmanager-followup .rmf-head');
-        if (head) head.setAttribute('data-tab', state.tab);
-        var title = document.getElementById('rmf-title');
+    function syncHead() {
         var sub = document.getElementById('rmf-sub');
         var all = data();
         var updated = all.updatedAt ? '資料日期：' + all.updatedAt.replace(/-/g, '/') + '。' : '';
-        if (title) title.textContent = state.tab === 'visit' ? '家訪時間' : '修繕系統綁定率';
-        if (sub) sub.textContent = (all.note || '') + (updated ? ' ' + updated : '');
-        document.querySelectorAll('#page-rentmanager-followup [data-rmf-tab]').forEach(function (btn) {
-            var on = btn.getAttribute('data-rmf-tab') === state.tab;
-            btn.classList.toggle('is-active', on);
-            btn.setAttribute('aria-selected', on ? 'true' : 'false');
-        });
+        if (sub) sub.textContent = (all.note || '本表為追蹤名單，不是全部在管物件。空白的「是否已加入修繕系統」視為尚未綁定。') + (updated ? ' ' + updated : '');
     }
 
     function paint(opts) {
         var root = document.getElementById('rmf-root');
         if (!root) return;
-        syncTabs();
-        if (state.tab === 'visit') renderVisit(root);
-        else renderBind(root);
+        syncHead();
+        renderBind(root);
         if (opts && opts.focusSearch) {
             var box = root.querySelector('[data-rmf="q"]');
             if (box) {
@@ -415,29 +280,9 @@
         }
     }
 
-    function onShow(pageName) {
-        if (pageName === 'rentmanager-home-visit') {
-            state.tab = 'visit';
-            if (!state.visitView) state.visitView = 'scheduled';
-        } else {
-            state.tab = 'bind';
-        }
+    function onShow() {
         paint();
     }
-
-    function onReady() {
-        document.querySelectorAll('#page-rentmanager-followup [data-rmf-tab]').forEach(function (btn) {
-            btn.addEventListener('click', function () {
-                var tab = btn.getAttribute('data-rmf-tab');
-                var page = tab === 'visit' ? 'rentmanager-home-visit' : 'rentmanager-repair-bind';
-                if (typeof global.showPage === 'function') global.showPage(page);
-                else onShow(page);
-            });
-        });
-    }
-
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', onReady);
-    else onReady();
 
     global.RentmgrFollowup = { onShow: onShow, paint: paint };
 })(window);
