@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>誠實險名單手動調整後台 — 星鴻工具箱</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../js/supabase-config.js"></script>
+  <link rel="stylesheet" href="../css/admin-shell.css?v=20261013-1" />
+  <style>
+    table { font-size: 0.82rem; width: 100%; border-collapse: collapse; }
+    th, td { padding: 0.5rem 0.45rem; vertical-align: top; border-bottom: 1px solid #e2e8f0; text-align: left; }
+    .badge { font-size: 0.72rem; padding: 0.1rem 0.45rem; border-radius: 0.35rem; font-weight: 800; white-space: nowrap; }
+    .b-add { background: #d1fae5; color: #065f46; }
+    .b-remove { background: #fee2e2; color: #991b1b; }
+    .b-undone { background: #e2e8f0; color: #475569; }
+    .kind { font-weight: 800; color: #9a3412; }
+    form.row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: end; }
+    form.row label { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.8rem; font-weight: 700; color: #334155; }
+    form.row input, form.row select { border: 1px solid #cbd5e1; border-radius: 0.5rem; padding: 0.35rem 0.5rem; min-width: 8rem; }
+    form.row input[name="reason"] { min-width: 16rem; }
+  </style>
+</head>
+<body class="p-4 md:p-6 max-w-6xl mx-auto space-y-4">
+  <header>
+    <div class="topbar">
+      <h1>誠實險名單手動調整後台</h1>
+      <a class="back" href="../index.html?page=business-coverage">← 回誠實險</a>
+    </div>
+    <p class="lead">把人加入或拿掉「已投保」「連續兩個月未產件又未保」「代管 10 件以上未保」。每筆要填原因，之後可以復原，紀錄會留下來。只有處長（營業處經理／儲備處經理）可以改。</p>
+  </header>
+  <p id="banner" class="card p-3 text-sm text-slate-600">正在確認登入…</p>
+  <section id="main" class="hidden space-y-4">
+    <div class="card p-4 space-y-3">
+      <h2 class="text-base font-extrabold">新增調整</h2>
+      <form class="row" id="add-form">
+        <label>名單
+          <select name="listKind" required>
+            <option value="insured">已投保誠實險</option>
+            <option value="idle">連續兩個月未產件又未保</option>
+            <option value="busy">代管 10 件以上未保</option>
+          </select>
+        </label>
+        <label>姓名 <input name="name" required maxlength="20" placeholder="例如 謝旻樺" /></label>
+        <label>動作
+          <select name="action" required>
+            <option value="remove">拿掉</option>
+            <option value="add">加入</option>
+          </select>
+        </label>
+        <label>原因 <input name="reason" required maxlength="200" placeholder="必填" /></label>
+        <button type="submit" class="btn btn-main">儲存</button>
+      </form>
+      <p id="form-msg" class="text-sm min-h-[1.25rem]"></p>
+    </div>
+    <div class="card p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <label class="text-sm font-bold text-slate-600"><input type="checkbox" id="show-undone" /> 顯示已復原的紀錄</label>
+        <button type="button" id="btn-refresh" class="btn btn-ghost">重新整理</button>
+      </div>
+      <div class="overflow-auto border border-slate-200 rounded-xl bg-white">
+        <table>
+          <thead>
+            <tr>
+              <th>時間</th>
+              <th>名單</th>
+              <th>姓名</th>
+              <th>動作</th>
+              <th>原因</th>
+              <th>修改人</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+  <script>
+  (function () {
+    const KIND = { insured: '已投保誠實險', idle: '連續兩個月未產件又未保', busy: '代管 10 件以上未保' };
+    const AUTH_KEY = 'skyfun-toolbox-auth-supabase-v1';
+    const state = { token: '', rows: [], ready: false, canEdit: false, error: '', title: '', name: '' };
+    let client = null;
+
+    function sb() {
+      if (!client) {
+        const c = window.SKYFUN_SUPABASE || {};
+        client = window.supabase.createClient(String(c.url || '').trim(), String(c.anonKey || '').trim());
+      }
+      return client;
+    }
+    function token() {
+      if (state.token) return state.token;
+      try {
+        const s = JSON.parse(localStorage.getItem(AUTH_KEY) || 'null');
+        state.token = (s && (s.supabaseToken || s.token)) || '';
+      } catch (e) { state.token = ''; }
+      return state.token;
+    }
+    async function rpc(name, args) {
+      const { data, error } = await sb().rpc(name, args);
+      if (error) throw new Error(error.message || String(error));
+      return data;
+    }
+    function viewer() {
+      return { name: state.name, title: state.title };
+    }
+    function canEdit() {
+      const t = viewer().title;
+      return t === '營業處經理' || t === '儲備處經理' || t === '儲備營業處經理';
+    }
+    async function loadMe() {
+      const tok = token();
+      if (!tok) return false;
+      const data = await rpc('toolbox_me', { p_token: tok });
+      if (!data?.ok || !data.user) return false;
+      state.name = String(data.user.name || data.user.username || '').trim();
+      state.title = String(data.user.jobTitle || data.user.job_title || '').trim();
+      return true;
+    }
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+    function when(iso) {
+      if (!iso) return '—';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return '—';
+      const p = (n) => String(n).padStart(2, '0');
+      return (d.getFullYear() - 1911) + '/' + p(d.getMonth() + 1) + '/' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+    }
+    function banner(text, cls) {
+      const el = document.getElementById('banner');
+      el.className = 'card p-3 text-sm ' + (cls || 'text-slate-600');
+      el.textContent = text;
+    }
+
+    async function load() {
+      const t = token();
+      if (!t) {
+        banner('請先登入工具箱，再打開這個後台。');
+        document.getElementById('main').classList.add('hidden');
+        return;
+      }
+      try {
+        if (!await loadMe()) {
+          banner('登入已失效，請回工具箱重新登入。');
+          document.getElementById('main').classList.add('hidden');
+          return;
+        }
+        state.canEdit = canEdit();
+        const include = document.getElementById('show-undone').checked;
+        const data = await rpc('biz_coverage_override_list', {
+          p_token: t,
+          p_include_undone: include
+        });
+        if (!data?.ok) {
+          const msg = String(data?.error || '');
+          if (/does not exist|不存在|找不到|schema cache|function|42883/i.test(msg) || !data) {
+            state.ready = false;
+            banner('名單調整後台的資料庫還沒開通，等核准套用後才能儲存。現在只能預覽畫面。', 'text-amber-800');
+            document.getElementById('main').classList.remove('hidden');
+            document.getElementById('rows').innerHTML = '<tr><td colspan="7">尚無紀錄（資料庫未開通）</td></tr>';
+            return;
+          }
+          throw new Error(data.error || '讀不到');
+        }
+        state.ready = true;
+        state.rows = data.rows || [];
+        banner(state.canEdit
+          ? '已登入，可以新增調整或復原。'
+          : '已登入，目前職稱只能看，不能改（需營業處經理／儲備處經理）。');
+        document.getElementById('main').classList.remove('hidden');
+        renderRows();
+      } catch (err) {
+        const msg = String(err.message || err);
+        if (/does not exist|不存在|找不到|schema cache|function|42883/i.test(msg)) {
+          state.ready = false;
+          banner('名單調整後台的資料庫還沒開通，等核准套用後才能儲存。', 'text-amber-800');
+          document.getElementById('main').classList.remove('hidden');
+          document.getElementById('rows').innerHTML = '<tr><td colspan="7">尚無紀錄（資料庫未開通）</td></tr>';
+          return;
+        }
+        banner(msg, 'err');
+      }
+    }
+
+    function renderRows() {
+      const tb = document.getElementById('rows');
+      if (!state.rows.length) {
+        tb.innerHTML = '<tr><td colspan="7">目前沒有調整紀錄。</td></tr>';
+        return;
+      }
+      tb.innerHTML = state.rows.map((r) => {
+        const active = r.active !== false && !r.undoneAt;
+        const act = r.action === 'add' ? '加入' : '拿掉';
+        const undoBtn = (active && state.canEdit && state.ready)
+          ? `<button type="button" class="btn btn-ghost" data-undo="${r.id}">復原</button>`
+          : (active ? '' : `<span class="badge b-undone">已復原${r.undoneBy ? '（' + esc(r.undoneBy) + '）' : ''}</span>`);
+        return `<tr>
+          <td>${esc(when(r.createdAt))}</td>
+          <td class="kind">${esc(KIND[r.listKind] || r.listKind)}</td>
+          <td><b>${esc(r.name)}</b></td>
+          <td><span class="badge ${r.action === 'add' ? 'b-add' : 'b-remove'}">${act}</span></td>
+          <td>${esc(r.reason || '')}</td>
+          <td>${esc(r.createdBy || '')}</td>
+          <td>${undoBtn}</td>
+        </tr>`;
+      }).join('');
+    }
+
+    document.getElementById('add-form').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const msg = document.getElementById('form-msg');
+      if (!state.ready) { msg.textContent = '資料庫尚未開通，還不能儲存。'; return; }
+      if (!state.canEdit) { msg.textContent = '只有處長可以改名單。'; return; }
+      const fd = new FormData(ev.target);
+      try {
+        const data = await rpc('biz_coverage_override_save', {
+          p_token: token(),
+          p_data: {
+            listKind: fd.get('listKind'),
+            name: fd.get('name'),
+            action: fd.get('action'),
+            reason: fd.get('reason')
+          }
+        });
+        if (!data?.ok) throw new Error(data?.error || '儲存失敗');
+        msg.textContent = '已儲存。';
+        ev.target.reset();
+        await load();
+      } catch (err) {
+        msg.textContent = err.message || String(err);
+      }
+    });
+
+    document.getElementById('rows').addEventListener('click', async (ev) => {
+      const btn = ev.target.closest('[data-undo]');
+      if (!btn) return;
+      const id = Number(btn.getAttribute('data-undo'));
+      if (!id || !confirm('確定復原這筆調整？名單會回到調整前的狀態。')) return;
+      try {
+        const data = await rpc('biz_coverage_override_undo', { p_token: token(), p_id: id });
+        if (!data?.ok) throw new Error(data?.error || '復原失敗');
+        await load();
+      } catch (err) {
+        document.getElementById('form-msg').textContent = err.message || String(err);
+      }
+    });
+    document.getElementById('btn-refresh').addEventListener('click', () => load());
+    document.getElementById('show-undone').addEventListener('change', () => load());
+    load();
+  })();
+  </script>
+</body>
+</html>

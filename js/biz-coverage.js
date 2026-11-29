@@ -65,6 +65,9 @@
     plans: new Map(),
     plansReady: false,
     plansError: '',
+    overrides: new Map(),
+    overridesReady: false,
+    overridesError: '',
     capBlocked: false,
     usedLocalRoster: false
   };
@@ -174,6 +177,30 @@
     const hire = new Date(`${iso}T00:00:00+08:00`);
     if (Number.isNaN(hire.getTime())) return { known: false, ok: true, hireDate: iso };
     return { known: true, ok: addMonths(hire, 2).getTime() <= todayTaipei().getTime(), hireDate: iso };
+  }
+
+  function overrideAction(listKind, name) {
+    const key = listKind + ':' + norm(name);
+    if (state.overridesReady) {
+      const row = state.overrides.get(key);
+      return row ? row.action : '';
+    }
+    if (listKind === 'idle' && IDLE_EXCLUDE_NAMES.has(norm(name))) return 'remove';
+    return '';
+  }
+
+  function sheetInsuredNames() {
+    const set = new Set();
+    const bags = [state.sheetInsured];
+    const snap = window.SKYFUN_COVERAGE_SHEET_INSURED;
+    if (snap && Array.isArray(snap.insured)) bags.push(snap.insured);
+    bags.forEach((list) => {
+      (list || []).forEach((row) => {
+        const name = norm(row && row.name ? row.name : row);
+        if (name) set.add(name);
+      });
+    });
+    return set;
   }
 
   function readLocalRoster() {
@@ -379,25 +406,30 @@
     </button>`;
   }
 
+  function planChip(person, field, label, value, can) {
+    const empty = !value;
+    return `<label class="cv-chip${empty ? ' is-empty' : ''}" title="${esc(empty ? '設定' + label : label)}">
+      <span>${esc(label)}</span>
+      <input type="date" data-cv-plan="${field}" data-cv-plan-name="${esc(person.name)}" value="${esc(value || '')}"${can ? '' : ' disabled'}>
+    </label>`;
+  }
+
   function planFields(person) {
     const plan = state.plans.get(norm(person.name)) || {};
     const can = canCheck() && state.plansReady;
-    const note = !state.plansReady
-      ? '<small class="cv-plan-note">存檔尚未開通，待資料庫核准後才能保存</small>'
-      : (can ? '' : '<small class="cv-plan-note">僅處長可改（營業處經理／儲備處經理）</small>');
-    const disabled = can ? '' : ' disabled';
-    return `<div class="cv-plan">
-      <label>預計離職日 <input type="date" data-cv-plan="leaveDate" data-cv-plan-name="${esc(person.name)}" value="${esc(plan.leaveDate || '')}"${disabled}></label>
-      <label>預計加保日 <input type="date" data-cv-plan="insureDate" data-cv-plan-name="${esc(person.name)}" value="${esc(plan.insureDate || '')}"${disabled}></label>
-      ${note}
-    </div>`;
+    return `<span class="cv-plan-inline">
+      ${planChip(person, 'leaveDate', '離職', plan.leaveDate || '', can)}
+      ${planChip(person, 'insureDate', '加保', plan.insureDate || '', can)}
+    </span>`;
   }
 
   function personBlock(person, extraBits, withPlan) {
     const open = norm(state.openPerson) === norm(person.name) && !person.insured;
     return `<div class="cv-person-block${open ? ' is-open' : ''}">
-      ${personHit(person, extraBits)}
-      ${withPlan ? planFields(person) : ''}
+      <div class="cv-person-head">
+        ${personHit(person, extraBits)}
+        ${withPlan ? planFields(person) : ''}
+      </div>
       ${open ? casePanel(person) : ''}
     </div>`;
   }
@@ -941,10 +973,11 @@
     });
     const idleSkippedNew = [];
     const idleSkippedNamed = [];
-    const idle = sortIdleRows(
+    let idle = sortIdleRows(
       rows.filter((row) => {
         if (!isBizOrRent(row.person) || row.m1 !== 0 || row.m2 !== 0) return false;
-        if (IDLE_EXCLUDE_NAMES.has(norm(row.person.name))) {
+        const idleOv = overrideAction('idle', row.person.name);
+        if (idleOv === 'remove') {
           idleSkippedNamed.push(row.person.name);
           return false;
         }
@@ -957,10 +990,26 @@
       }),
       state.idleSortDir
     );
-    const busy = sortBusyRows(
-      rows.filter((row) => row.total >= 10),
-      state.busySortDir
-    );
+    const busyBase = rows.filter((row) => {
+      const ov = overrideAction('busy', row.person.name);
+      if (ov === 'remove') return false;
+      if (ov === 'add') return true;
+      return row.total >= 10;
+    });
+    const byName = new Map(rows.map((row) => [norm(row.person.name), row]));
+    scopedPeople().filter((person) => !person.insured && overrideAction('idle', person.name) === 'add').forEach((person) => {
+      if (!idle.some((row) => norm(row.person.name) === norm(person.name))) {
+        const hit = byName.get(norm(person.name)) || { person, m1: 0, m2: 0, total: 0 };
+        idle.push(hit);
+      }
+    });
+    const busy = sortBusyRows(busyBase, state.busySortDir);
+    scopedPeople().filter((person) => overrideAction('busy', person.name) === 'add').forEach((person) => {
+      if (!busy.some((row) => norm(row.person.name) === norm(person.name))) {
+        const hit = byName.get(norm(person.name)) || { person, m1: 0, m2: 0, total: escrowTotal(person.name) || 0 };
+        busy.push(hit);
+      }
+    });
     const line = (row, extraBits) => personBlock(row.person, extraBits, true);
     const escrowNote = prod.cumulativeError
       ? `<p class="cv-note">代管：${esc(prod.cumulativeError)}。下列是目前已撈到的。</p>`
@@ -974,7 +1023,8 @@
     return `${prodNote}<div class="cv-flags${flagsMod}">
       <section class="cv-flag${openIdle && !openBusy ? ' cv-flag--call-open' : ''}">
         <h3>連續兩個月未產件又未保<small>${idle.length}</small></h3>
-        <p>${esc(label)}產件都是 0（認列產件，不是新媒合），而且沒有投保。只列到職已滿兩個月的業務、租管師（新人不列入）。人名下的「新案」另算 115/11/1 起新媒合。</p>
+        <p>${esc(label)}產件都是 0（認列產件，不是新媒合），而且沒有投保。只列到職已滿兩個月的業務、租管師（新人不列入）。人名下的「新案」另算 115/11/1 起新媒合。預計離職／加保日期在姓名後面，處長可改。</p>
+        <p class="cv-note"><a href="./admin/coverage-list-dashboard.html">手動調整名單後台</a>：加入或拿掉某人，並留下原因；之後可復原。</p>
         ${idleSkippedNew.length || idleSkippedNamed.length ? `<p class="cv-note">已排除：${esc([idleSkippedNamed.length ? `指定拿掉 ${idleSkippedNamed.join('、')}` : '', idleSkippedNew.length ? `未滿兩個月 ${idleSkippedNew.join('、')}` : ''].filter(Boolean).join('；'))}</p>` : ''}
         ${state.hireError ? `<p class="cv-note">到職日：${esc(state.hireError)}。有到職日的人才依兩個月規則排除。</p>` : ''}
         <p class="cv-note">第一排序：營業處北→南；第二排序：代管件數（可切換多／少）。</p>
@@ -1096,10 +1146,7 @@
 
   function joinPeople(hrPeople, insured, users) {
     const insuredNames = new Set((insured || []).map((row) => norm(row.name)));
-    (state.sheetInsured || []).forEach((row) => {
-      const name = norm(row.name || row);
-      if (name) insuredNames.add(name);
-    });
+    sheetInsuredNames().forEach((name) => insuredNames.add(name));
     const bound = new Map();
     users.forEach((user) => {
       const name = norm(user.name);
@@ -1112,7 +1159,12 @@
         office: person.office || '未分處',
         title: person.title || '',
         kind: person.kind || '未分類',
-        insured: insuredNames.has(name),
+        insured: (function () {
+          const ov = overrideAction('insured', person.name);
+          if (ov === 'add') return true;
+          if (ov === 'remove') return false;
+          return insuredNames.has(name);
+        })(),
         bound: bound.has(name),
         toolboxTeam: bound.get(name) || '',
         lane: person.lane || ''
@@ -1142,6 +1194,7 @@
       const roster = await rosterRes.json().catch(() => ({}));
       if (!rosterRes.ok || !roster.ok) throw new Error(roster.error || '人事對照讀不到');
       if (dashRes && !dashRes.ok) throw new Error(dashRes.error || '工具箱名單讀不到');
+      seedSheetInsuredFromPage();
       let body = roster;
       state.capBlocked = isCapMessage(roster.hrError) || isCapMessage(roster.production && roster.production.error);
       state.usedLocalRoster = false;
@@ -1191,6 +1244,7 @@
       void loadSheetInsured(t);
       void loadHireDates(t);
       void loadPlans(t);
+      void loadOverrides(t);
       if (!state.capBlocked) {
         void loadCases(t);
         void syncRateHistory(t);
@@ -1305,6 +1359,49 @@
     render();
   }
 
+  async function loadOverrides(t) {
+    const tokenNow = t || token();
+    if (!tokenNow || !window.skyfunAuth?.rpc) return;
+    try {
+      const data = await window.skyfunAuth.rpc('biz_coverage_override_list', {
+        p_token: tokenNow,
+        p_include_undone: false
+      });
+      if (!data?.ok) {
+        const msg = String(data?.error || '');
+        if (/does not exist|不存在|找不到|schema cache|function|42883/i.test(msg) || !data) {
+          state.overridesReady = false;
+          state.overridesError = '名單覆寫尚未開通';
+          render();
+          return;
+        }
+        throw new Error(data.error || '名單覆寫讀不到');
+      }
+      const map = new Map();
+      (data.rows || []).forEach((row) => {
+        if (!row || row.active === false || row.undoneAt) return;
+        const key = String(row.listKind || '') + ':' + norm(row.nameKey || row.name);
+        if (key.length > 2) map.set(key, { action: row.action, name: row.name, reason: row.reason });
+      });
+      state.overrides = map;
+      state.overridesReady = true;
+      state.overridesError = '';
+      state.people = joinPeople((state.people || []).map((p) => ({
+        name: p.name, office: p.office, title: p.title, kind: p.kind, lane: p.lane
+      })), state.insured, state.users);
+    } catch (err) {
+      const msg = String(err.message || err);
+      if (/does not exist|不存在|找不到|schema cache|function|42883/i.test(msg)) {
+        state.overridesReady = false;
+        state.overridesError = '名單覆寫尚未開通';
+      } else {
+        state.overridesReady = false;
+        state.overridesError = msg;
+      }
+    }
+    render();
+  }
+
   async function loadLicenses(t) {
     const tokenNow = t || token();
     if (!tokenNow || !state.loaded) return;
@@ -1410,7 +1507,7 @@
   }
 
   function onClick(event) {
-    if (event.target.closest('.cv-cases') || event.target.closest('.cv-plan')) return;
+    if (event.target.closest('.cv-cases') || event.target.closest('.cv-plan-inline')) return;
     const kind = event.target.closest('[data-cv-kind]');
     if (kind) {
       state.kind = kind.getAttribute('data-cv-kind') || 'all';
@@ -1508,7 +1605,7 @@
       const name = planInput.getAttribute('data-cv-plan-name') || '';
       const key = norm(name);
       if (!key) return;
-      const root = planInput.closest('.cv-plan') || planInput.parentElement;
+      const root = planInput.closest('.cv-plan-inline') || planInput.parentElement;
       const leaveEl = root && root.querySelector('[data-cv-plan="leaveDate"]');
       const insureEl = root && root.querySelector('[data-cv-plan="insureDate"]');
       const leaveDate = String(leaveEl && leaveEl.value || '').trim();
