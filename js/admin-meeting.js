@@ -5,6 +5,20 @@
 (function () {
     const MEETINGS = [
         {
+            id: '1151130',
+            course: 'meet1151130',
+            date: '115/11/30',
+            title: '行政週會',
+            slides: [
+                '封面｜週會佈達事項溝通',
+                '業管部宣達｜12月獎金核對時間點',
+                '領款收據使用時機｜表單版本 1151016 版',
+                '管理費何時要勾選「列入公司應收」',
+                '複審與實價登錄查錯獎懲辦法｜115/11/27 增補',
+                '新進秘書五週教育訓練｜第二週完成期限（12/03 前）'
+            ]
+        },
+        {
             id: '1151123',
             course: null,
             date: '115/11/23',
@@ -227,14 +241,14 @@
         const n = m.slides.length;
         const thumbs = m.slides
             .map((t, i) => `<button type="button" class="amt-thumb${i === view.slide ? ' is-on' : ''}" data-amt="go" data-i="${i}" title="${esc(t)}">
-                <i>${i + 1}</i><img src="${img(m, i)}" alt="" loading="lazy" decoding="async" />
+                <i>${i + 1}</i><img src="${img(m, i)}" alt="" loading="lazy" decoding="async" draggable="false" />
             </button>`)
             .join('');
         return `<div class="amt-deck">
             <div class="amt-rail" aria-label="投影片縮圖">${thumbs}</div>
             <div class="amt-stage" data-amt-stage>
                 <div class="amt-slide">
-                    <img src="${img(m, view.slide)}" alt="${esc(m.slides[view.slide])}" data-amt-img />
+                    <img src="${img(m, view.slide)}" alt="${esc(m.slides[view.slide])}" data-amt-img draggable="false" />
                     <button type="button" class="amt-hit amt-hit--prev" data-amt="prev" aria-label="上一張"></button>
                     <button type="button" class="amt-hit amt-hit--next" data-amt="next" aria-label="下一張"></button>
                 </div>
@@ -270,7 +284,7 @@
             body = `<div class="amt-exam" data-cx-root></div>${boardHtml(m.course)}`;
         } else {
             body = `${searchBarHtml()}${deckHtml(m)}<div class="amt-cta">
-                        <p class="amt-tip">用 ← → 方向鍵或點投影片左右兩側翻頁。${n ? '看完簡報後請完成線上小考，全部答對才算通過；成績會公開排在「公開成績」。' : '這份簡報沒有線上小考。'}</p>
+                        <p class="amt-tip">用 ← → 方向鍵或點投影片左右兩側翻頁。簡報僅供線上預覽，無法完全防止截圖。${n ? '看完簡報後請完成線上小考，全部答對才算通過；成績會公開排在「公開成績」。' : '這份簡報沒有線上小考。'}</p>
                         ${n ? `<div class="amt-cta-row"><button type="button" class="amt-cta-btn" data-amt="tab" data-tab="exam">📝 開始線上小考（${n} 題）→</button><button type="button" class="amt-cta-btn amt-cta-btn--soft" data-amt="tab" data-tab="board">🏆 看公開成績</button></div>` : ''}
                     </div>`;
         }
@@ -395,6 +409,12 @@
     function start() {
         const root = document.getElementById('admin-meeting-root');
         if (!root) return;
+        root.addEventListener('contextmenu', (e) => {
+            if (e.target.closest('.amt-slide, .amt-rail, .amt-thumb')) e.preventDefault();
+        });
+        root.addEventListener('dragstart', (e) => {
+            if (e.target.closest('img')) e.preventDefault();
+        });
         root.addEventListener('click', onClick);
         root.addEventListener('change', (e) => {
             if (e.target.matches('[data-amt="pick"]')) {
