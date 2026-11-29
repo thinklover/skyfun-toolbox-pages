@@ -1161,27 +1161,52 @@
 }
 
 
+:is(#page-business-coverage, #page-business-toolbox) .cv-person-block {
+  border-bottom: 1px solid #f6f1ea;
+}
+:is(#page-business-coverage, #page-business-toolbox) .cv-person-block.is-open {
+  border-bottom: 0;
+}
 :is(#page-business-coverage, #page-business-toolbox) .cv-person-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 2px 8px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.48rem 0.15rem;
 }
 :is(#page-business-coverage, #page-business-toolbox) .cv-person-head .cv-person-hit {
-  flex: 0 1 auto;
+  flex: 1 1 10rem;
+  width: auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border-bottom: 0;
+}
+:is(#page-business-coverage, #page-business-toolbox) .cv-person-block.is-open .cv-person-head {
+  background: #fff7e8;
+}
+:is(#page-business-coverage, #page-business-toolbox) .cv-person-head .cv-person-hit.is-on {
+  background: transparent;
 }
 :is(#page-business-coverage, #page-business-toolbox) .cv-plan-inline {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 4px;
+  margin-left: auto;
+  flex: 0 1 auto;
+  max-width: 100%;
 }
-:is(#page-business-coverage, #page-business-toolbox) .cv-chip {
+:is(#page-business-coverage, #page-business-toolbox) .cv-plan-inline .cv-chip {
   display: inline-flex;
   align-items: center;
   gap: 3px;
   margin: 0;
-  padding: 1px 6px 1px 6px;
+  padding: 1px 6px;
   border: 1px solid #cbd5e1;
   border-radius: 999px;
   background: #f8fafc;
@@ -1190,12 +1215,12 @@
   color: #334155;
   line-height: 1.2;
 }
-:is(#page-business-coverage, #page-business-toolbox) .cv-chip.is-empty {
+:is(#page-business-coverage, #page-business-toolbox) .cv-plan-inline .cv-chip.is-empty {
   border-style: dashed;
   color: #64748b;
   background: #fff;
 }
-:is(#page-business-coverage, #page-business-toolbox) .cv-chip input[type="date"] {
+:is(#page-business-coverage, #page-business-toolbox) .cv-plan-inline .cv-chip input[type="date"] {
   border: 0;
   background: transparent;
   padding: 0;
@@ -1204,6 +1229,6 @@
   font: inherit;
   color: inherit;
 }
-:is(#page-business-coverage, #page-business-toolbox) .cv-chip input[type="date"]:disabled {
+:is(#page-business-coverage, #page-business-toolbox) .cv-plan-inline .cv-chip input[type="date"]:disabled {
   opacity: 0.85;
 }

@@ -181,12 +181,8 @@
 
   function overrideAction(listKind, name) {
     const key = listKind + ':' + norm(name);
-    if (state.overridesReady) {
-      const row = state.overrides.get(key);
-      return row ? row.action : '';
-    }
-    if (listKind === 'idle' && IDLE_EXCLUDE_NAMES.has(norm(name))) return 'remove';
-    return '';
+    const row = state.overrides.get(key);
+    return row ? row.action : '';
   }
 
   function sheetInsuredNames() {
@@ -314,8 +310,6 @@
 
   /** 誠實險／工具箱綁定不列入 */
   const EXCLUDE_NAMES = new Set(['尤聖權', '張孟緹']);
-  /** 「連續兩個月未產件又未保」另外排除（為倢指定拿掉） */
-  const IDLE_EXCLUDE_NAMES = new Set(['謝旻樺']);
   const ROSTER_CACHE_KEY = 'cv-roster-cache-v1';
   const ROSTER_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 
@@ -1023,8 +1017,8 @@
     return `${prodNote}<div class="cv-flags${flagsMod}">
       <section class="cv-flag${openIdle && !openBusy ? ' cv-flag--call-open' : ''}">
         <h3>連續兩個月未產件又未保<small>${idle.length}</small></h3>
-        <p>${esc(label)}產件都是 0（認列產件，不是新媒合），而且沒有投保。只列到職已滿兩個月的業務、租管師（新人不列入）。人名下的「新案」另算 115/11/1 起新媒合。預計離職／加保日期在姓名後面，處長可改。</p>
-        <p class="cv-note"><a href="./admin/coverage-list-dashboard.html">手動調整名單後台</a>：加入或拿掉某人，並留下原因；之後可復原。</p>
+        <p>${esc(label)}產件都是 0（認列產件，不是新媒合），而且沒有投保。只列到職已滿兩個月的業務、租管師（新人不列入）。人名下的「新案」另算 115/11/1 起新媒合。預計離職／加保日期在名字列最右邊，處長可改。</p>
+        <p class="cv-note"><a href="./admin/coverage-list-dashboard.html">名單後台</a>：加入或拿掉某人，並留下原因；之後可復原。</p>
         ${idleSkippedNew.length || idleSkippedNamed.length ? `<p class="cv-note">已排除：${esc([idleSkippedNamed.length ? `指定拿掉 ${idleSkippedNamed.join('、')}` : '', idleSkippedNew.length ? `未滿兩個月 ${idleSkippedNew.join('、')}` : ''].filter(Boolean).join('；'))}</p>` : ''}
         ${state.hireError ? `<p class="cv-note">到職日：${esc(state.hireError)}。有到職日的人才依兩個月規則排除。</p>` : ''}
         <p class="cv-note">第一排序：營業處北→南；第二排序：代管件數（可切換多／少）。</p>
