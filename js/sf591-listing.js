@@ -49,17 +49,7 @@
   if (!form) return;
 
 
-  function ensureAmenityDefaults() {
-    const box = document.getElementById('sf591-amenity-checks');
-    if (!box) return;
-    const inputs = [...box.querySelectorAll('input[type="checkbox"]')];
-    if (inputs.length && !inputs.some((n) => n.checked)) {
-      inputs.forEach((n) => {
-        n.checked = true;
-      });
-    }
-  }
-  ensureAmenityDefaults();
+  // 設備預設不勾（20261129-equip0）：業務自己勾有的設備，不再自動全選
 
 
   const el = (id) => document.getElementById(id);
