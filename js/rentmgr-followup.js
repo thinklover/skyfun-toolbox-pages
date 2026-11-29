@@ -390,7 +390,7 @@
                         '<input class="rmf-text" data-f="renewStatus" list="rmf-renew-list" value="' + esc(it.renewStatus || '') + '" placeholder="續約狀態"' + dis + ' aria-label="最新續約狀態" />' +
                         '<input class="rmf-text" data-f="reviewStatus" list="rmf-review-list" value="' + esc(it.reviewStatus || '') + '" placeholder="審核狀態"' + dis + ' aria-label="最新審核狀態" />' +
                     '</td>' +
-                    '<td class="rmf-col-tight rmf-col-term">' + esc(it.leaseTerm || '—') + '</td>' +
+                    '<td class="rmf-col-tight rmf-col-term"><span class="rmf-term">' + esc(it.leaseTerm || '—') + '</span></td>' +
                     '<td class="rmf-col-visit">' +
                         '<input class="rmf-visit" type="datetime-local" data-f="visitAt" value="' + esc(visitVal) + '"' + pendingDis + pendingTitle + ' aria-label="家訪時間" />' +
                     '</td>' +
