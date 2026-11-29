@@ -207,6 +207,15 @@
       background: linear-gradient(135deg, #6366f1, #4f46e5); color: #fff; text-decoration: none; font-weight: 800;
     }
     .pvm-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 14px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+    .pvm-deck { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+    .pvm-slide-stage { flex: 1; min-height: 0; position: relative; display: flex; align-items: center; justify-content: center; background: #0f172a; }
+    .pvm-slide-stage img { width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; -webkit-touch-callout: none; }
+    .pvm-hit { position: absolute; top: 0; bottom: 0; width: 18%; border: 0; background: transparent; cursor: pointer; }
+    .pvm-hit--prev { left: 0; }
+    .pvm-hit--next { right: 0; }
+    .pvm-hit:hover:not(:disabled) { background: rgba(255,255,255,0.06); }
+    .pvm-hit:disabled { cursor: default; }
+    .pvm-deck-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 14px; background: #fff; font-size: 12px; color: var(--muted); border-top: 1px solid var(--border); }
     @media (max-width: 560px) {
       .pvm { padding: 0; }
       .pvm-box { height: 100%; border-radius: 0; }
@@ -221,7 +230,7 @@
       <a class="back" href="../../index.html">← 回首頁</a>
     </div>
     <h1>📂 業務周會檔案</h1>
-    <p class="sub">管理部週會簡報與相關表單，依日期整理。週會簡報僅供「👁 預覽」、不可下載；相關表單仍可下載。</p>
+    <p class="sub">管理部週會簡報與相關表單，依日期整理。週會簡報僅供「👁 預覽」、不可下載；無法完全防止截圖。相關表單仍可下載。</p>
     <p class="meta" id="meta">載入中…</p>
     <div class="search-wrap" id="search-wrap" hidden>
       <input type="search" id="search" class="search" placeholder="搜尋周會檔案，例：代管、獎金、預審、收據…" autocomplete="off" />
@@ -230,7 +239,7 @@
       <p class="search-tip" id="search-tip" hidden>點黃底議題右側「開啟這張」→ 直接跳到該頁簡報。也可按 Enter 開啟第一筆符合的議題。</p>
     </div>
     <div id="content"></div>
-    <p class="note">每週周會後請由管理員上傳最新 PDF 至本頁。若有缺檔或連結失效，請聯繫管理部。</p>
+    <p class="note">每週周會後請由管理員更新簡報。週會簡報僅供線上預覽、不可下載，無法完全防止截圖。若有缺檔或連結失效，請聯繫管理部。</p>
   </div>
   <div class="pvm" id="pvm" hidden role="dialog" aria-modal="true" aria-labelledby="pvm-title">
     <div class="pvm-box">
@@ -264,7 +273,7 @@
       function escAttr(s) { return esc(s); }
 
       function itemHaystack(it, secTitle) {
-        const href = it.file || '';
+        const href = it.file || it.slidesDir || '';
         const name = href.split('/').pop() || '';
         const related = Array.isArray(it.related)
           ? it.related.map(function (r) { return [r.title, r.subtitle, r.keywords, r.file].join(' '); }).join(' ')
@@ -329,6 +338,30 @@
         return Number(pages[index]) > 0;
       }
 
+      function itemSlidesDir(it) {
+        const dir = String((it && it.slidesDir) || '').replace(/\/+$/, '');
+        return dir || '';
+      }
+      function itemSlideCount(it) {
+        if (Number(it && it.slideCount) > 0) return Number(it.slideCount);
+        if (Array.isArray(it && it.slides) && it.slides.length) return it.slides.length;
+        return 0;
+      }
+      function itemPreviewHref(it) {
+        const dir = itemSlidesDir(it);
+        if (dir) return dir + '/01.jpg';
+        return (it && it.file) || '';
+      }
+      function deckDataAttrs(it, page, noDl) {
+        const href = itemPreviewHref(it) || '#';
+        const dir = itemSlidesDir(it);
+        const count = itemSlideCount(it);
+        let s = ' data-pv="' + escAttr(href) + '" data-title="' + escAttr(it.title || '') + '" data-date="' + escAttr(it.dateLabel || '') + '" data-page="' + page + '"';
+        if (dir && count) s += ' data-slides-dir="' + escAttr(dir) + '" data-slide-count="' + count + '"';
+        if (noDl) s += ' data-no-dl="1"';
+        return s;
+      }
+
       /** 週會簡報不可下載；相關表單仍可下載 */
       function isMeetingNoDownload(sec, it) {
         const sid = String((sec && sec.id) || '');
@@ -372,8 +405,8 @@
       function renderItem(it, sec, tokens) {
         const secTitle = (sec && sec.title) || '';
         const noDl = isMeetingNoDownload(sec, it);
-        const href = it.file || '#';
-        const name = (href.split('/').pop() || 'download.pdf');
+        const href = itemPreviewHref(it) || it.file || '#';
+        const name = (href.split('/').pop() || (it.title || 'download.pdf'));
         const title = highlightText(it.title || name, tokens);
         const lines = topicLines(it.subtitle);
         const related = Array.isArray(it.related) ? it.related : [];
@@ -412,7 +445,7 @@
               const goLabel = hit
                 ? (exact ? '開啟這張' : '開啟簡報')
                 : (exact ? '第 ' + page + ' 頁' : '預覽');
-              return '<button type="button" class="topic-jump' + (hit ? ' is-hit' : '') + '" data-pv="' + escAttr(href) + '" data-title="' + escAttr(it.title || name) + '" data-date="' + escAttr(it.dateLabel || '') + '" data-page="' + page + '"' + noDlAttr + (hit ? ' data-first-hit="1"' : '') + '>' +
+              return '<button type="button" class="topic-jump' + (hit ? ' is-hit' : '') + '"' + deckDataAttrs(it, page, noDl) + (hit ? ' data-first-hit="1"' : '') + '>' +
                 '<span class="topic-text">' + body + '</span>' +
                 '<span class="go">' + goLabel + ' ›</span></button>';
             }
@@ -436,7 +469,7 @@
           ? ''
           : '<a class="dl" href="' + escAttr(href) + '" download="' + escAttr(name) + '" target="_blank" rel="noopener">⬇ 下載</a>';
         const previewHtml = canPreview(href)
-          ? '<button type="button" class="pv" data-pv="' + escAttr(href) + '" data-title="' + escAttr(it.title || name) + '" data-date="' + escAttr(it.dateLabel || '') + '"' + noDlAttr + '>👁 預覽</button>'
+          ? '<button type="button" class="pv"' + deckDataAttrs(it, 1, noDl) + '>👁 預覽</button>'
           : (noDl ? '<span class="note-inline">僅線上預覽</span>' : '');
         return '<article class="item' + openClass + '" data-searchable="1">' +
           '<span class="date">' + esc(it.dateLabel || it.sortDate || '—') + '</span>' +
@@ -518,6 +551,7 @@
       const pvBody = document.getElementById('pvm-body');
       let pvList = [];
       let pvIdx = 0;
+      let pvPage = 1;
       let pvLastFocus = null;
       function encodePdfPath(href) {
         return String(href || '').split('#')[0].split('?')[0].split('/').map(function (seg) {
@@ -569,6 +603,26 @@
         // 先清空再載入，確保換頁有重讀
         pvBody.innerHTML = '';
         pvBody.oncontextmenu = noDl ? function (e) { e.preventDefault(); } : null;
+        const slidesDir = b.getAttribute('data-slides-dir') || '';
+        const slideCount = Math.max(0, Number(b.getAttribute('data-slide-count')) || 0);
+        if (slidesDir && slideCount) {
+          pvPage = Math.max(1, Math.min(slideCount, start));
+          const wrap = document.createElement('div');
+          wrap.className = 'pvm-deck';
+          const imgHref = encodePdfPath(slidesDir.replace(/\/+$/, '') + '/' + String(pvPage).padStart(2, '0') + '.jpg');
+          wrap.innerHTML = '<div class="pvm-slide-stage">'
+            + '<button type="button" class="pvm-hit pvm-hit--prev" data-pvm-slide="-1" aria-label="上一張"' + (pvPage <= 1 ? ' disabled' : '') + '></button>'
+            + '<img alt="' + escAttr(title || '') + '" draggable="false" src="' + escAttr(imgHref) + '">'
+            + '<button type="button" class="pvm-hit pvm-hit--next" data-pvm-slide="1" aria-label="下一張"' + (pvPage >= slideCount ? ' disabled' : '') + '></button>'
+            + '</div>'
+            + '<div class="pvm-deck-bar"><span>第 ' + pvPage + ' ／ ' + slideCount + ' 張</span><span>僅供線上預覽，無法完全防止截圖。</span></div>';
+          pvBody.appendChild(wrap);
+          document.getElementById('pvm-title').innerHTML = (date ? '<small>' + esc(date) + '</small>' : '') + esc(title) + '<small>第 ' + pvPage + ' 張</small>';
+          document.getElementById('pvm-prev').disabled = pvIdx === 0;
+          document.getElementById('pvm-next').disabled = pvIdx === pvList.length - 1;
+          document.getElementById('pvm-count').textContent = (pvIdx + 1) + '／' + pvList.length;
+          return;
+        }
         if (/\.pdf$/i.test(href.split('?')[0])) {
           // 手機／LINE 內建瀏覽器常無法在 iframe 顯示 PDF
           if (isMobilePreview()) {
@@ -655,14 +709,32 @@
         pvLastFocus?.focus();
       }
       document.getElementById('pvm-close').addEventListener('click', pvClose);
-      document.getElementById('pvm-prev').addEventListener('click', function () { pvShow(pvIdx - 1); });
-      document.getElementById('pvm-next').addEventListener('click', function () { pvShow(pvIdx + 1); });
-      pvm.addEventListener('click', function (e) { if (e.target === pvm) pvClose(); });
+      document.getElementById('pvm-prev').addEventListener('click', function () { pvShow(pvIdx - 1, 1); });
+      document.getElementById('pvm-next').addEventListener('click', function () { pvShow(pvIdx + 1, 1); });
+      pvm.addEventListener('click', function (e) {
+        const stepBtn = e.target.closest('[data-pvm-slide]');
+        if (stepBtn) {
+          const cur = pvList[pvIdx];
+          const count = Math.max(0, Number(cur && cur.getAttribute('data-slide-count')) || 0);
+          const next = pvPage + Number(stepBtn.getAttribute('data-pvm-slide') || 0);
+          if (count && next >= 1 && next <= count) pvShow(pvIdx, next);
+          return;
+        }
+        if (e.target === pvm) pvClose();
+      });
       document.addEventListener('keydown', function (e) {
         if (pvm.hidden) return;
-        if (e.key === 'Escape') pvClose();
-        else if (e.key === 'ArrowLeft' && pvIdx > 0) pvShow(pvIdx - 1);
-        else if (e.key === 'ArrowRight' && pvIdx < pvList.length - 1) pvShow(pvIdx + 1);
+        if (e.key === 'Escape') { pvClose(); return; }
+        const cur = pvList[pvIdx];
+        const count = Math.max(0, Number(cur && cur.getAttribute('data-slide-count')) || 0);
+        if (count && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+          e.preventDefault();
+          const next = pvPage + (e.key === 'ArrowLeft' ? -1 : 1);
+          if (next >= 1 && next <= count) pvShow(pvIdx, next);
+          return;
+        }
+        if (e.key === 'ArrowLeft' && pvIdx > 0) pvShow(pvIdx - 1, 1);
+        else if (e.key === 'ArrowRight' && pvIdx < pvList.length - 1) pvShow(pvIdx + 1, 1);
       });
 
       root.addEventListener('click', function (e) {

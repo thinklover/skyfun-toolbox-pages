@@ -1079,3 +1079,26 @@
 #page-rentmanager .adz-folds > .af-fold[open] { border-top: 4px solid var(--tone); }
 #page-rentmanager .adz-folds > .af-fold[open] > .af-summary { border-bottom: 1px solid var(--az-line); }
 #page-rentmanager .rentmgr-major-body.af-panel { padding: 0.25rem 0 0; border: 0; background: transparent; box-shadow: none; }
+
+/* 行政週會：測試站本機批改小考、投影片禁拖曳 */
+.amt-slide img, .amt-thumb img { -webkit-user-drag: none; }
+.amt-slide, .amt-rail { -webkit-touch-callout: none; }
+.amt-lex { padding: 0.4rem 0 1rem; }
+.amt-lex-title { margin: 0 0 0.6rem; font-size: 1.05rem; }
+.amt-lex-score { margin: 0 0 0.9rem; padding: 0.7rem 0.9rem; border-radius: 0.7rem; background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; font-weight: 700; }
+.amt-lex-score.is-pass { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
+.amt-lex-score p { margin: 0; }
+.amt-lex-score b { font-size: 1.25rem; }
+.amt-lex-q { margin: 0 0 0.85rem; padding: 0.75rem 0.9rem 0.65rem; border: 1px solid #e2e8f0; border-radius: 0.75rem; background: #fff; }
+.amt-lex-q legend { padding: 0 0.2rem; font-weight: 700; line-height: 1.5; }
+.amt-lex-q legend small { margin-left: 0.35rem; color: #64748b; font-weight: 600; }
+.amt-lex-q.is-ok { border-color: #86efac; background: #f0fdf4; }
+.amt-lex-q.is-bad { border-color: #fca5a5; background: #fef2f2; }
+.amt-lex-opt { display: flex; gap: 0.45rem; align-items: flex-start; margin: 0.35rem 0; padding: 0.35rem 0.4rem; border-radius: 0.45rem; cursor: pointer; }
+.amt-lex-opt input { margin-top: 0.2rem; }
+.amt-lex-opt.is-ok { background: #dcfce7; }
+.amt-lex-opt.is-bad { background: #fee2e2; }
+.amt-lex-flag { margin-left: 0.35rem; font-style: normal; font-size: 0.78rem; font-weight: 800; }
+.amt-lex-flag.is-ok { color: #047857; }
+.amt-lex-flag.is-bad { color: #b91c1c; }
+
