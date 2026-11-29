@@ -209,6 +209,12 @@
 }
 .rmf-table tr:last-child td { border-bottom: 0; }
 .rmf-table tbody tr:hover { background: #f8fafc; }
+.rmf-table th:nth-child(1), .rmf-table td:nth-child(1),
+.rmf-table th:nth-child(3), .rmf-table td:nth-child(3),
+.rmf-table th:nth-child(4), .rmf-table td:nth-child(4),
+.rmf-table th:nth-child(7), .rmf-table td:nth-child(7) {
+    white-space: nowrap;
+}
 .rmf-addr { font-weight: 700; color: #0f172a; }
 .rmf-note { color: #64748b; max-width: 22rem; white-space: pre-wrap; }
 .rmf-pill {

@@ -320,7 +320,7 @@
             }).join('') + '</div>';
         } else if (state.visitView === 'scheduled' && !pack.scheduled.length) {
             mid = emptyAll
-                ? '<div class="rmf-empty">這份名單 <strong>' + list.length + ' 件都還沒填預計家訪時間</strong>。<br>把 Excel「預計家訪時間」欄填好後交給我們更新，這裡就會依日期列出行程。下方可先看尚未排定的案件。</div>'
+                ? '<div class="rmf-empty">這份名單 <strong>' + list.length + ' 件都還沒填預計家訪時間</strong>。<br>把 Excel「預計家訪時間」欄填好後交給我們更新，這裡就會依日期列出行程。可點「尚未排定」查看案件。</div>'
                 : '<div class="rmf-empty">目前沒有已排定的家訪。</div>';
         } else {
             mid = renderRows(shown);
