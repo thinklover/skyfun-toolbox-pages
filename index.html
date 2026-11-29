@@ -6618,7 +6618,7 @@
                             <input id="fin-address" type="text" maxlength="120" placeholder="輸入地址後按查公司資料">
                             <button type="button" id="fin-addr-lookup" class="fin-addr-lookup-btn">查公司資料</button>
                             </div>
-                            <p class="hr-hint" id="fin-addr-hint">註記：可先輸入路名（例：文化一路）查出相符地址再選；選地址／租期後會自動帶入房東、房客、租期與金額。送出時會跳出檢核表逐項確認。</p>
+                            <p class="hr-hint" id="fin-addr-hint">註記：可先輸入路名（例：文化一路）查出相符地址再選；選地址後會自動帶入房東、房客、租期、押租金、管理費、管理費是否列入公司應收與案件類型。送出時會跳出檢核表逐項確認。</p>
                             <p id="fin-addr-lookup-status" class="hr-hint" aria-live="polite"></p>
                             </div>
                             <div class="fin-grid-2" id="fin-party-names">
@@ -6687,6 +6687,16 @@
                                 <option value="續約">續約</option>
                                 <option value="轉包">轉包</option>
                                 <option value="轉租">轉租</option>
+                                <option value="包租">包租</option>
+                                <option value="代管">代管</option>
+                              </select>
+                            </div>
+                            <div class="hr-field">
+                              <label class="hr-req" for="fin-cmp-mgmt-in-ar">管理費是否列入公司應收帳款</label>
+                              <select id="fin-cmp-mgmt-in-ar" data-fin-cmp-input="mgmtInCompany">
+                                <option value="">請選擇</option>
+                                <option value="是">是</option>
+                                <option value="否">否</option>
                               </select>
                             </div>
                             </div>
@@ -14825,8 +14835,8 @@
         <script src="./js/biz-bonus.js?v=20261126-wm1"></script>
         <script src="./js/biz-coverage.js?v=20261115-sheet"></script>
         <script src="./js/hr-report.js?v=20261107-hr12"></script>
-        <script src="./js/fin-company-compare.js?v=20261123-checkmodal2"></script>
-        <script src="./js/fin-report.js?v=20261127-approvenote"></script>
+        <script src="./js/fin-company-compare.js?v=20261129-finauto1"></script>
+        <script src="./js/fin-report.js?v=20261129-finauto1"></script>
         <script src="./js/fin-wizard.js?v=20261128-finwiz3"></script>
         <script src="./js/meeting-scoreboard.js?v=20261123-bonus-rank"></script>
         <script src="./js/course-exam-data.js?v=20261118-term-bonus"></script>

@@ -87,6 +87,12 @@
     return soft || null;
   }
 
+  function yesNo(v) {
+    if (v === true || v === 1 || v === '1' || v === '是' || v === 'Y' || v === 'y' || v === 'true') return '是';
+    if (v === false || v === 0 || v === '0' || v === '否' || v === 'N' || v === 'n' || v === 'false') return '否';
+    return '';
+  }
+
   /**
    * @param {object} user - 申請人輸入
    * @param {object} company - { landlords, tenants }
@@ -108,15 +114,16 @@
       zhuanLeaseEnd: tn?.leaseEnd || '',
       rent: (tn && tn.rent != null && tn.rent !== '' ? tn.rent : (ll?.rent ?? '')),
       managementFee: tn?.managementFee ?? ll?.managementFee ?? '',
-      deposit: tn?.deposit ?? tn?.depositAmount ?? ll?.deposit ?? ll?.depositAmount ?? '',
-      caseType: tn?.caseType || ll?.caseType || tn?.contratTypeName || ll?.contratTypeName || ''
+      deposit: tn?.deposit ?? tn?.depositAmount ?? tn?.totalDeposit ?? ll?.deposit ?? ll?.depositAmount ?? ll?.totalDeposit ?? '',
+      caseType: tn?.caseType || ll?.caseType || tn?.contratTypeName || ll?.contratTypeName || tn?.contratFromType || ll?.contratFromType || tn?.contractType || ll?.contractType || '',
+      mgmtInCompany: yesNo(tn?.mgmtInCompany ?? ll?.mgmtInCompany)
     };
     const kinds = {
       landlord: 'name', tenant: 'name',
       baoLeaseStart: 'date', baoLeaseEnd: 'date',
       zhuanLeaseStart: 'date', zhuanLeaseEnd: 'date',
       rent: 'money', managementFee: 'money', deposit: 'money',
-      caseType: 'name'
+      caseType: 'name', mgmtInCompany: 'name'
     };
     const fields = {};
     (keys || Object.keys(kinds)).forEach((key) => {
@@ -183,6 +190,7 @@
     normName,
     toIsoDate,
     normMoney,
+    yesNo,
     moneyEqual,
     nameEqual,
     dateEqual,

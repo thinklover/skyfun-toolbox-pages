@@ -203,6 +203,7 @@
   const FIN_PAYLOAD_LABELS = {
     address: '物件地址', landlord: '房東', tenant: '房客', note: '備註',
     rent: '租金', managementFee: '管理費', deposit: '押金金額', caseType: '案件類型',
+    mgmtInCompany: '管理費是否列入公司應收帳款',
     systemDataPendingFix: '系統資料待更正',
     pkgItem: '包租金流項目', baoLeaseStart: '包租開始日', baoLeaseEnd: '包租到期日',
     zhuanLeaseStart: '轉租開始日', zhuanLeaseEnd: '轉租到期日',
@@ -780,7 +781,7 @@
     return options;
   }
 
-  function renderLeasePick(options) {
+  function renderLeasePick(options, selectedId) {
     const wrap = $('fin-lease-pick-wrap');
     const sel = $('fin-lease-pick');
     if (!wrap || !sel) return;
@@ -792,17 +793,44 @@
       }
       return;
     }
+    const keep = selectedId || sel.value || '';
     sel.innerHTML = '<option value="">請選擇租期（選後自動帶入）</option>' + state.leaseOptions.map((o) =>
       '<option value="' + esc(o.id) + '">' + esc(o.label) + '</option>'
     ).join('');
+    if (keep && state.leaseOptions.some((o) => o.id === keep)) sel.value = keep;
     wrap.hidden = false;
+  }
+
+  function leaseStartIso(opt) {
+    return rocToIso(opt?.tenant?.leaseStart || opt?.landlord?.leaseStart || '');
+  }
+  function leaseEndIso(opt) {
+    return rocToIso(opt?.tenant?.leaseEnd || opt?.landlord?.leaseEnd || '');
+  }
+  /** 有進行中的租期就選它，否則選起租日最新的一筆 */
+  function pickDefaultLease(options) {
+    const list = Array.isArray(options) ? options : [];
+    if (!list.length) return null;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const t0 = today.getTime();
+    const current = list.filter((o) => {
+      const s = Date.parse(leaseStartIso(o));
+      const e = Date.parse(leaseEndIso(o));
+      if (Number.isFinite(s) && Number.isFinite(e)) return t0 >= s && t0 <= e;
+      if (Number.isFinite(s) && !Number.isFinite(e)) return t0 >= s;
+      return false;
+    });
+    const pool = (current.length ? current : list).slice();
+    pool.sort((a, b) => (Date.parse(leaseStartIso(b)) || 0) - (Date.parse(leaseStartIso(a)) || 0));
+    return pool[0] || list[0];
   }
 
   const CMP = () => window.FinCompanyCompare || null;
 
   function cmpKeysForIssue(issue) {
     if (issue === ISSUE_PKG) {
-      return ['landlord', 'tenant', 'baoLeaseStart', 'baoLeaseEnd', 'zhuanLeaseStart', 'zhuanLeaseEnd', 'rent', 'managementFee', 'deposit', 'caseType'];
+      return ['landlord', 'tenant', 'baoLeaseStart', 'baoLeaseEnd', 'zhuanLeaseStart', 'zhuanLeaseEnd', 'rent', 'managementFee', 'deposit', 'caseType', 'mgmtInCompany'];
     }
     return ['landlord', 'tenant'];
   }
@@ -822,7 +850,8 @@
       rent: val('fin-cmp-rent'),
       managementFee: val('fin-cmp-mgmt'),
       deposit: val('fin-cmp-deposit'),
-      caseType: val('fin-cmp-case-type')
+      caseType: val('fin-cmp-case-type'),
+      mgmtInCompany: val('fin-cmp-mgmt-in-ar')
     };
   }
 
@@ -972,18 +1001,52 @@
   function setCaseTypeFromCompany(raw) {
     const el = $('fin-cmp-case-type');
     if (!el) return;
-    const s = String(raw || '').trim();
-    if (!s) {
+    const mapped = mapCompanyCaseType(raw);
+    if (!mapped) {
       el.value = '';
       return;
     }
     const opts = Array.from(el.options).map((o) => o.value).filter(Boolean);
-    if (opts.includes(s)) {
-      el.value = s;
-      return;
+    if (!opts.includes(mapped)) {
+      const o = document.createElement('option');
+      o.value = mapped;
+      o.textContent = mapped;
+      el.appendChild(o);
     }
-    const soft = opts.find((o) => s.includes(o) || o.includes(s));
-    el.value = soft || '';
+    el.value = mapped;
+  }
+
+  function mapCompanyCaseType() {
+    const parts = Array.from(arguments).map((x) => String(x == null ? '' : x).trim()).filter(Boolean);
+    if (!parts.length) return '';
+    const aliases = [
+      ['轉包', /代管轉包|轉包租|轉包/],
+      ['續約', /續約/],
+      ['新媒合', /新媒合|新件/],
+      ['轉租', /轉租/],
+      ['代管', /代管/],
+      ['包租', /包租/]
+    ];
+    for (const s of parts) {
+      const hit = aliases.find((a) => a[1].test(s));
+      if (hit) return hit[0];
+    }
+    const n = Number(parts[0]);
+    if (n === 0) return '代管';
+    if (n === 1) return '包租';
+    if (n === 2) return '轉租';
+    return parts[0];
+  }
+
+  function setMgmtInCompany(raw) {
+    const el = $('fin-cmp-mgmt-in-ar');
+    if (!el) return;
+    const yn = (CMP()?.yesNo ? CMP().yesNo(raw) : '');
+    el.value = yn || '';
+  }
+
+  function isStopHttp(status) {
+    return status === 403 || status === 429 || status === 500;
   }
 
   function applyLeaseOption(opt) {
@@ -1016,14 +1079,109 @@
     const rentEl = $('fin-cmp-rent');
     const mgmtEl = $('fin-cmp-mgmt');
     const depEl = $('fin-cmp-deposit');
-    const rent = tn?.rent != null && tn.rent !== '' ? tn.rent : (ll?.rent ?? '');
-    const mgmt = tn?.managementFee ?? ll?.managementFee ?? '';
-    const dep = tn?.deposit ?? tn?.depositAmount ?? ll?.deposit ?? ll?.depositAmount ?? '';
+    const en = opt.enrichment || {};
+    const rent = en.rent != null && en.rent !== '' ? en.rent : (tn?.rent != null && tn.rent !== '' ? tn.rent : (ll?.rent ?? ''));
+    const mgmt = en.managementFee ?? tn?.managementFee ?? ll?.managementFee ?? '';
+    const dep = en.deposit ?? tn?.deposit ?? tn?.depositAmount ?? tn?.totalDeposit ?? ll?.deposit ?? ll?.depositAmount ?? ll?.totalDeposit ?? '';
     if (rentEl) rentEl.value = moneyText(rent);
     if (mgmtEl) mgmtEl.value = moneyText(mgmt);
     if (depEl) depEl.value = moneyText(dep);
-    setCaseTypeFromCompany(tn?.caseType || ll?.caseType || tn?.contratTypeName || ll?.contratTypeName || '');
+    setCaseTypeFromCompany(
+      en.caseType,
+      tn?.caseType, ll?.caseType,
+      tn?.contratTypeName, ll?.contratTypeName,
+      tn?.contratFromType, ll?.contratFromType,
+      tn?.contractType, ll?.contractType,
+      tn?.contratType, ll?.contratType
+    );
+    const mgmtFlag = en.mgmtInCompany != null ? en.mgmtInCompany : (tn?.mgmtInCompany ?? ll?.mgmtInCompany);
+    setMgmtInCompany(mgmtFlag);
     resetCompanyCompare();
+  }
+
+  function attachEnrichmentToSnap(snap, opt) {
+    const en = opt && opt.enrichment;
+    if (!snap || !en) return;
+    const apply = (row) => {
+      if (!row) return;
+      if (en.rent != null && en.rent !== '') row.rent = en.rent;
+      if (en.managementFee != null && en.managementFee !== '') row.managementFee = en.managementFee;
+      if (en.deposit != null && en.deposit !== '') {
+        row.deposit = en.deposit;
+        row.depositAmount = en.deposit;
+        row.totalDeposit = en.deposit;
+      }
+      if (en.caseType) {
+        row.caseType = en.caseType;
+        row.contratTypeName = en.caseType;
+        row.contractType = en.caseType;
+      }
+      if (en.mgmtInCompany != null) row.mgmtInCompany = en.mgmtInCompany;
+    };
+    const wantNo = String(opt.tenant?.matchNo || opt.landlord?.matchNo || '');
+    const wantName = String(opt.tenant?.name || opt.landlord?.name || '');
+    const hit = (row) => {
+      if (!row) return false;
+      if (wantNo && String(row.matchNo || row.id || '') === wantNo) return true;
+      if (wantName && String(row.name || '') === wantName) return true;
+      return false;
+    };
+    (snap.tenants || []).filter(hit).forEach(apply);
+    (snap.landlords || []).filter(hit).forEach(apply);
+    if (opt.tenant) apply(opt.tenant);
+    if (opt.landlord) apply(opt.landlord);
+  }
+
+  async function enrichLeaseFromCompany(opt) {
+    if (!opt || opt.enrichment) return opt;
+    const addr = val('fin-address');
+    const tn = opt.tenant;
+    const ll = opt.landlord;
+    if (!addr || (!tn && !ll)) return opt;
+    const q = new URLSearchParams();
+    q.set('address', addr);
+    if (tn?.name) q.set('tenantName', tn.name);
+    if (tn?.matchNo) q.set('matchNo', tn.matchNo);
+    if (tn?.leaseStart) q.set('leaseStart', tn.leaseStart);
+    if (!tn?.name && !tn?.matchNo) {
+      // 只有包租資料時改查房東
+      if (ll?.name) q.set('landlordName', ll.name);
+      if (ll?.matchNo) q.set('matchNo', ll.matchNo);
+      if (ll?.leaseStart) q.set('leaseStart', ll.leaseStart);
+    }
+    const path = (tn?.name || tn?.matchNo) ? '/termination/lookup' : '/termination/bao-lookup';
+    const r = await fetch(RPA_BASE + path + '?' + q.toString(), {
+      headers: rpaHeaders(),
+      cache: 'no-store'
+    });
+    if (isStopHttp(r.status)) {
+      const err = new Error('公司系統查詢中止（HTTP ' + r.status + '），已停止，未重試。請稍後再查或改人工填寫。');
+      err.stopHttp = r.status;
+      throw err;
+    }
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || data.ok === false || !data.record) return opt;
+    const rec = data.record;
+    const dep = rec.totalDeposit || rec.depositAmount || rec.deposit || (rec.remittanceSummary && rec.remittanceSummary.deposit) || '';
+    let mgmt = rec.mgmtFee;
+    if (mgmt == null || mgmt === '' || Number(mgmt) === 0) {
+      const lines = rec.ledgerAllLines || rec.ledgerLines || [];
+      const mgmtLine = lines.find((L) => /管理費/.test(String(L.type || L.feeType || '')));
+      if (mgmtLine) mgmt = Number(mgmtLine.receivable || mgmtLine.rent || 0) || '';
+    }
+    opt.enrichment = {
+      rent: rec.rent != null && rec.rent !== '' ? rec.rent : '',
+      managementFee: mgmt != null && mgmt !== '' ? mgmt : '',
+      deposit: dep,
+      depositMonths: rec.depositMonths || '',
+      mgmtInCompany: rec.mgmtInCompany,
+      caseType: mapCompanyCaseType(
+        rec.contratFromType, rec.caseType, rec.contratTypeName, rec.contractType, rec.contratType
+      ),
+      source: path
+    };
+    attachEnrichmentToSnap(state.companySnapshot, opt);
+    return opt;
   }
 
   async function fetchCompanySnapshot(address) {
@@ -1066,16 +1224,37 @@
       setLookupStatus('此地址查無有效租期，請改以人工填寫後按「重新核對系統」。', true);
       return;
     }
-    renderLeasePick(options);
-    if (options.length === 1) {
-      const sel = $('fin-lease-pick');
-      if (sel) sel.value = options[0].id;
-      applyLeaseOption(options[0]);
-      setLookupStatus('已自動帶入唯一租期與房東客等資料');
-      await runCompanyCompare();
+    const picked = pickDefaultLease(options);
+    renderLeasePick(options, picked && picked.id);
+    if (!picked) {
+      setLookupStatus(snap.rawMessage || ('找到 ' + options.length + ' 筆租期，請選擇後自動帶入'));
       return;
     }
-    setLookupStatus(snap.rawMessage || ('找到 ' + options.length + ' 筆租期，請選擇後自動帶入'));
+    const sel = $('fin-lease-pick');
+    if (sel) sel.value = picked.id;
+    applyLeaseOption(picked);
+    setLookupStatus(options.length === 1
+      ? '已自動帶入租期與房東、房客、金額等資料，接著補齊押金與案件類型…'
+      : ('找到 ' + options.length + ' 筆租期，已帶入目前／最新一筆，可再改選。接著補齊押金與案件類型…'));
+    try {
+      await enrichLeaseFromCompany(picked);
+    } catch (ex) {
+      applyLeaseOption(picked);
+      renderLeasePick(options, picked.id);
+      setLookupStatus(ex.message || String(ex), true);
+      if (ex && ex.stopHttp) return; // 403／429／500：停止，不重試、不再打公司系統
+    }
+    applyLeaseOption(picked);
+    renderLeasePick(options, picked.id);
+    const missing = [];
+    if (!val('fin-cmp-deposit')) missing.push('押金');
+    if (!val('fin-cmp-case-type')) missing.push('案件類型');
+    if (!val('fin-cmp-mgmt-in-ar')) missing.push('管理費是否列入應收');
+    setLookupStatus(
+      (options.length === 1 ? '已自動帶入租期與房東、房客、租金、押金、管理費與案件類型' : '已帶入目前／最新租期與相關資料，可再改選其他租期')
+      + (missing.length ? '。尚未帶到：' + missing.join('、') + '，請人工補齊或再核對。' : '')
+    );
+    await runCompanyCompare();
   }
 
   async function runCompanyCompare() {
@@ -1106,7 +1285,18 @@
       const snap = await fetchCompanySnapshot(address);
       state.companySnapshot = snap;
       const options = buildLeaseOptions(snap);
-      renderLeasePick(options);
+      const prevId = val('fin-lease-pick');
+      // 把稍早 lookup 補上的押金／管理費／案件類型併回快照，避免核對時變成「公司無資料」
+      const prevOpts = state.leaseOptions || [];
+      options.forEach((o) => {
+        const old = prevOpts.find((x) => x.id === o.id || (x.tenant && o.tenant && x.tenant.matchNo === o.tenant.matchNo));
+        if (old && old.enrichment) {
+          o.enrichment = old.enrichment;
+          attachEnrichmentToSnap(snap, o);
+        }
+      });
+      const keepId = prevId && options.some((o) => o.id === prevId) ? prevId : (pickDefaultLease(options) || {}).id;
+      renderLeasePick(options, keepId);
       const keys = cmpKeysForIssue(issue);
       const user = collectUserCmpFields();
       const result = cmp.compareFields(user, snap, keys);
@@ -2431,7 +2621,7 @@
         addrHint.hidden = false;
         addrHint.textContent = '一般宅請直接手填物件地址與房東／房客姓名；送出時會跳出檢核表逐項確認。';
       } else if (!hideLookup) {
-        addrHint.textContent = '註記：可先輸入路名查出相符地址再選；選地址／租期後會自動帶入。送出時會跳出檢核表逐項確認。';
+        addrHint.textContent = '註記：可先輸入路名查出相符地址再選；選地址後會自動帶入房東、房客、租期、押租金、管理費、管理費是否列入應收與案件類型。送出時會跳出檢核表逐項確認。';
       }
     }
     if (addrBtn) addrBtn.hidden = !!hideLookup;
@@ -2667,6 +2857,7 @@
       payload.managementFee = val('fin-cmp-mgmt');
       payload.deposit = val('fin-cmp-deposit');
       payload.caseType = val('fin-cmp-case-type');
+      payload.mgmtInCompany = val('fin-cmp-mgmt-in-ar');
       if (PKG_INTAKE.includes(payload.pkgItem)) {
         if ((DEPOSIT_BY_PKG[payload.pkgItem] || []).length) {
           payload.depositType = checked('fin-deposit-type');
@@ -3216,7 +3407,18 @@
         const opt = state.leaseOptions.find((o) => o.id === e.target.value);
         if (opt) {
           applyLeaseOption(opt);
-          void runCompanyCompare();
+          void (async () => {
+            try {
+              setLookupStatus('帶入該租期的押金與案件資料…');
+              await enrichLeaseFromCompany(opt);
+              applyLeaseOption(opt);
+              renderLeasePick(state.leaseOptions, opt.id);
+              setLookupStatus('已帶入所選租期的房東、房客、租期、押金、管理費與案件類型');
+              await runCompanyCompare();
+            } catch (ex) {
+              setLookupStatus(ex.message || String(ex), true);
+            }
+          })();
         } else {
           resetCompanyCompare('請選擇租期以自動帶入公司資料');
         }
