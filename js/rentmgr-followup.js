@@ -15,6 +15,7 @@
         edits: {},
         drafts: {},
         canEdit: false,
+        pendingColsReady: false,
         loadError: '',
         loaded: false,
         saving: {}
@@ -56,10 +57,50 @@
         return v === 'yes' || v === 'no' ? v : 'blank';
     }
 
+    function toDatetimeLocal(value) {
+        if (value == null || value === '') return '';
+        var s = String(value).trim();
+        if (!s) return '';
+        var m = s.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/);
+        if (m) return m[1] + 'T' + m[2];
+        var d = new Date(s);
+        if (!isNaN(d.getTime())) {
+            try {
+                return new Intl.DateTimeFormat('sv-SE', {
+                    timeZone: 'Asia/Taipei',
+                    year: 'numeric', month: '2-digit', day: '2-digit',
+                    hour: '2-digit', minute: '2-digit', hour12: false
+                }).format(d).replace(' ', 'T');
+            } catch (e) {}
+        }
+        var m2 = s.match(/(\d{2,4})\s*[./\-年]\s*(\d{1,2})\s*[./\-月]\s*(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?/);
+        if (!m2) return '';
+        var y = Number(m2[1]);
+        if (y < 1911) y += 1911;
+        function pad(n) { return String(n).padStart(2, '0'); }
+        return y + '-' + pad(Number(m2[2])) + '-' + pad(Number(m2[3])) + 'T' +
+            pad(m2[4] == null ? 0 : Number(m2[4])) + ':' + (m2[5] == null ? '00' : m2[5]);
+    }
+
+    function visitAtForSave(local) {
+        var s = String(local == null ? '' : local).trim();
+        if (!s) return '';
+        if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s)) return s.slice(0, 16) + ':00+08:00';
+        return s;
+    }
+
+    function visitSortKey(it) {
+        var s = toDatetimeLocal(it.visitAt || it.visitSort || it.visitLabel || '');
+        if (!s) return 999999999999;
+        var n = Number(s.replace(/\D/g, '').slice(0, 12));
+        return n || 999999999999;
+    }
+
     function mergedItem(raw) {
         var it = Object.assign({}, raw);
         var key = rowKey(it);
         var e = state.edits[key];
+        it.visitAt = toDatetimeLocal(it.visitAt || it.visitSort || it.visitLabel || '');
         if (e) {
             it.repair = flagVal(e.repair);
             it.officialLine = flagVal(e.officialLine);
@@ -67,6 +108,8 @@
             it.reviewStatus = e.reviewStatus == null ? '' : e.reviewStatus;
             it.serviceNote = e.serviceNote == null ? '' : e.serviceNote;
             it.renewNote = e.renewNote == null ? '' : e.renewNote;
+            if ('visitAt' in e) it.visitAt = toDatetimeLocal(e.visitAt);
+            if ('caseHandler' in e) it.caseHandler = e.caseHandler == null ? '' : e.caseHandler;
             it.updatedByName = e.updatedByName || '';
             it.updatedAt = e.updatedAt || '';
             it.hasEdit = true;
@@ -79,6 +122,8 @@
             if (d.reviewStatus != null) it.reviewStatus = d.reviewStatus;
             if (d.serviceNote != null) it.serviceNote = d.serviceNote;
             if (d.renewNote != null) it.renewNote = d.renewNote;
+            if (d.visitAt != null) it.visitAt = d.visitAt;
+            if (d.caseHandler != null) it.caseHandler = d.caseHandler;
             it.dirty = true;
         }
         it._key = key;
@@ -97,7 +142,7 @@
             if (cat && it.category !== cat) return false;
             if (owner && it.owner !== owner) return false;
             if (!q) return true;
-            var hay = [it.address, it.name, it.owner, it.ownerName, it.renewStatus, it.reviewStatus, it.serviceNote, it.renewNote, it.caseHandler, it.leaseTerm]
+            var hay = [it.address, it.name, it.owner, it.ownerName, it.renewStatus, it.reviewStatus, it.serviceNote, it.renewNote, it.caseHandler, it.leaseTerm, it.visitAt, it.visitLabel]
                 .map(function (x) { return x == null ? '' : String(x); })
                 .join(' ')
                 .toLowerCase();
@@ -238,6 +283,8 @@
         if (key === 'note') return [String(it.serviceNote || ''), String(it.renewNote || '')];
         if (key === 'officialLine') return FLAG_RANK[flagVal(it.officialLine)] || 0;
         if (key === 'repair') return FLAG_RANK[flagVal(it.repair)] || 0;
+        if (key === 'visitAt') return visitSortKey(it);
+        if (key === 'caseHandler') return String(it.caseHandler || '');
         if (key === 'name') return String(it.name || '');
         if (key === 'owner') return String(it.owner || '');
         if (key === 'address') return String(it.address || '');
@@ -268,11 +315,11 @@
         });
     }
 
-    function sortTh(key, label) {
+    function sortTh(key, label, colClass) {
         var on = state.sortKey === key;
         var aria = on ? (state.sortDir === 'asc' ? 'ascending' : 'descending') : 'none';
         var mark = on ? (state.sortDir === 'asc' ? '▲' : '▼') : '';
-        var cls = 'rmf-th-sort' + (on ? ' is-sorted is-' + state.sortDir : '');
+        var cls = 'rmf-th-sort' + (colClass ? ' ' + colClass : '') + (on ? ' is-sorted is-' + state.sortDir : '');
         return '<th class="' + cls + '" data-rmf-sort="' + key + '" role="columnheader" tabindex="0" aria-sort="' + aria + '" title="點擊排序' + label + '">' +
             label + '<span class="rmf-sort-mark" aria-hidden="true">' + mark + '</span></th>';
     }
@@ -315,6 +362,7 @@
         }
         var renewList = statusOptions('renewStatus');
         var reviewList = statusOptions('reviewStatus');
+        var handlerList = statusOptions('caseHandler');
         var rows = list.map(function (it) {
             var catClass = it.category === '轉語音' ? 'rmf-pill--cat' : 'rmf-pill--cat2';
             var key = it._key;
@@ -323,27 +371,35 @@
                 ? ('最後修改：' + it.updatedByName + (it.updatedAt ? '　' + formatWhen(it.updatedAt) : ''))
                 : '';
             var dis = state.canEdit ? '' : ' disabled';
+            var pendingDis = (state.canEdit && state.pendingColsReady) ? '' : ' disabled';
+            var pendingTitle = state.pendingColsReady ? '' : ' title="待資料庫加欄位核准後才能修改並存檔"';
+            var visitVal = toDatetimeLocal(it.visitAt || '');
             return (
                 '<tr class="' + (it.dirty ? 'is-dirty' : '') + '" data-key="' + esc(key) +
                     '" data-address="' + esc(it.address || '') +
                     '" data-name="' + esc(it.name || '') +
                     '" data-category="' + esc(it.category || '') + '">' +
-                    '<td>' + esc(it.owner || '—') + '</td>' +
-                    '<td><div class="rmf-addr">' + esc(it.address || '—') + '</div></td>' +
-                    '<td>' + esc(it.name || '—') +
+                    '<td class="rmf-col-tight">' + esc(it.owner || '—') + '</td>' +
+                    '<td class="rmf-col-addr"><div class="rmf-addr">' + esc(it.address || '—') + '</div></td>' +
+                    '<td class="rmf-col-tight">' + esc(it.name || '—') +
                         ' <span class="rmf-pill rmf-pill--role">' + esc(roleLabel(it.role)) + '</span></td>' +
-                    '<td><span class="rmf-pill ' + catClass + '">' + esc(it.category || '—') + '</span></td>' +
-                    '<td>' + flagSelect('officialLine', it.officialLine, '是否已加入官方帳號') + '</td>' +
-                    '<td>' + flagSelect('repair', it.repair, '是否已綁定修繕系統') + '</td>' +
-                    '<td>' +
+                    '<td class="rmf-col-tight"><span class="rmf-pill ' + catClass + '">' + esc(it.category || '—') + '</span></td>' +
+                    '<td class="rmf-col-flag">' + flagSelect('officialLine', it.officialLine, '是否已加入官方帳號') + '</td>' +
+                    '<td class="rmf-col-flag">' + flagSelect('repair', it.repair, '是否已綁定修繕系統') + '</td>' +
+                    '<td class="rmf-col-renew">' +
                         '<input class="rmf-text" data-f="renewStatus" list="rmf-renew-list" value="' + esc(it.renewStatus || '') + '" placeholder="續約狀態"' + dis + ' aria-label="最新續約狀態" />' +
                         '<input class="rmf-text" data-f="reviewStatus" list="rmf-review-list" value="' + esc(it.reviewStatus || '') + '" placeholder="審核狀態"' + dis + ' aria-label="最新審核狀態" />' +
                     '</td>' +
-                    '<td>' + esc(it.leaseTerm || '—') + '</td>' +
-                    '<td>' +
+                    '<td class="rmf-col-tight rmf-col-term">' + esc(it.leaseTerm || '—') + '</td>' +
+                    '<td class="rmf-col-visit">' +
+                        '<input class="rmf-visit" type="datetime-local" data-f="visitAt" value="' + esc(visitVal) + '"' + pendingDis + pendingTitle + ' aria-label="家訪時間" />' +
+                    '</td>' +
+                    '<td class="rmf-col-handler">' +
+                        '<input class="rmf-handler" data-f="caseHandler" list="rmf-handler-list" value="' + esc(it.caseHandler || '') + '" placeholder="接案人員"' + pendingDis + pendingTitle + ' aria-label="接案" />' +
+                    '</td>' +
+                    '<td class="rmf-col-note">' +
                         '<textarea class="rmf-area" data-f="serviceNote" rows="2" placeholder="客服備註"' + dis + ' aria-label="客服備註">' + esc(it.serviceNote || '') + '</textarea>' +
                         '<textarea class="rmf-area" data-f="renewNote" rows="2" placeholder="續約管理的備註"' + dis + ' aria-label="續約管理的備註">' + esc(it.renewNote || '') + '</textarea>' +
-                        (it.caseHandler ? '<div class="rmf-note">接案：' + esc(it.caseHandler) + '</div>' : '') +
                     '</td>' +
                     '<td class="rmf-actions">' +
                         (state.canEdit
@@ -358,18 +414,21 @@
         return (
             '<datalist id="rmf-renew-list">' + renewList + '</datalist>' +
             '<datalist id="rmf-review-list">' + reviewList + '</datalist>' +
+            '<datalist id="rmf-handler-list">' + handlerList + '</datalist>' +
             '<div class="rmf-table-wrap"><table class="rmf-table rmf-table--edit">' +
                 '<thead><tr>' +
-                    sortTh('owner', '負責人') +
-                    sortTh('address', '租賃地址') +
-                    sortTh('name', '姓名') +
-                    sortTh('category', '類別') +
-                    sortTh('officialLine', '是否已加入官方帳號') +
-                    sortTh('repair', '是否已綁定修繕系統') +
-                    sortTh('renew', '續約／審核') +
-                    sortTh('leaseTerm', '租期') +
-                    sortTh('note', '備註') +
-                    '<th>儲存</th>' +
+                    sortTh('owner', '負責人', 'rmf-col-tight') +
+                    sortTh('address', '租賃地址', 'rmf-col-addr') +
+                    sortTh('name', '姓名', 'rmf-col-tight') +
+                    sortTh('category', '類別', 'rmf-col-tight') +
+                    sortTh('officialLine', '是否已加入官方帳號', 'rmf-col-flag') +
+                    sortTh('repair', '是否已綁定修繕系統', 'rmf-col-flag') +
+                    sortTh('renew', '續約／審核', 'rmf-col-renew') +
+                    sortTh('leaseTerm', '租期', 'rmf-col-tight rmf-col-term') +
+                    sortTh('visitAt', '家訪時間', 'rmf-col-visit') +
+                    sortTh('caseHandler', '接案', 'rmf-col-handler') +
+                    sortTh('note', '備註', 'rmf-col-note') +
+                    '<th class="rmf-actions">儲存</th>' +
                 '</tr></thead>' +
                 '<tbody>' + rows + '</tbody>' +
             '</table></div>'
@@ -393,8 +452,10 @@
         var hint = '';
         if (state.loadError) {
             hint = '<p class="rmf-legend rmf-legend--warn">' + esc(state.loadError) + '。目前先顯示名單底稿，改動可能無法存檔。</p>';
+        } else if (state.canEdit && !state.pendingColsReady) {
+            hint = '<p class="rmf-legend">可直接改「是否已加入官方帳號」「是否已綁定修繕系統」（是／否／未填），以及續約／審核與備註，按該列「儲存」。家訪時間與接案已加回本表，待資料庫加欄位核准後才能一起存檔。未填的修繕綁定計入尚未綁定。改完會記錄是誰、什麼時候改的。</p>';
         } else if (state.canEdit) {
-            hint = '<p class="rmf-legend">可直接改「是否已加入官方帳號」「是否已綁定修繕系統」（是／否／未填），以及續約／審核與備註，按該列「儲存」。未填的修繕綁定計入尚未綁定。改完會記錄是誰、什麼時候改的。</p>';
+            hint = '<p class="rmf-legend">可直接改「是否已加入官方帳號」「是否已綁定修繕系統」（是／否／未填），以及續約／審核、家訪時間、接案與備註，按該列「儲存」。未填的修繕綁定計入尚未綁定。改完會記錄是誰、什麼時候改的。</p>';
         }
 
         root.innerHTML =
@@ -443,7 +504,9 @@
             renewStatus: val('renewStatus'),
             reviewStatus: val('reviewStatus'),
             serviceNote: val('serviceNote'),
-            renewNote: val('renewNote')
+            renewNote: val('renewNote'),
+            visitAt: val('visitAt'),
+            caseHandler: val('caseHandler')
         };
     }
 
@@ -519,12 +582,13 @@
             if (msg) { msg.textContent = '登入狀態異常，請重新整理後再試'; msg.className = 'rmf-msg is-err'; }
             return;
         }
+        var payload = Object.assign({}, fields, { visitAt: visitAtForSave(fields.visitAt) });
         Promise.resolve(a.rpc('rentmgr_repair_edit_save', {
             p_token: token(),
             p_address: tr.getAttribute('data-address') || '',
             p_name: tr.getAttribute('data-name') || '',
             p_category: tr.getAttribute('data-category') || '',
-            p_data: fields
+            p_data: payload
         })).then(function (res) {
             state.saving[key] = false;
             if (!res || !res.ok) {
@@ -532,7 +596,8 @@
                 if (msg) { msg.textContent = (res && res.error) || '儲存失敗'; msg.className = 'rmf-msg is-err'; }
                 return;
             }
-            state.edits[key] = res.item || fields;
+            if (res.visitCol) state.pendingColsReady = true;
+            state.edits[key] = res.item || payload;
             delete state.drafts[key];
             if (btn) { btn.disabled = false; btn.textContent = '儲存'; }
             if (msg) { msg.textContent = '已儲存'; msg.className = 'rmf-msg is-ok'; }
@@ -584,6 +649,7 @@
         return Promise.resolve(a.rpc('rentmgr_repair_edit_list', { p_token: token() })).then(function (res) {
             if (res && res.ok) {
                 state.canEdit = true;
+                state.pendingColsReady = !!res.visitCol;
                 state.loadError = '';
                 state.edits = {};
                 (res.items || []).forEach(function (e) {
