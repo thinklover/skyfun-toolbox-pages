@@ -7,7 +7,6 @@
         {
             id: '1151130',
             course: 'meet1151130',
-            examLocal: true,
             date: '115/11/30',
             title: '行政週會',
             slides: [
