@@ -197,13 +197,14 @@
     openDetailId: '',
     search: '',
     dashBound: false,
-    cardDashBound: false
+    cardDashBound: false,
+    inlineAck: { lease: false, deposit: false, managementFee: false, mgmtInAr: false }
   };
 
   const FIN_PAYLOAD_LABELS = {
     address: '物件地址', landlord: '房東', tenant: '房客', note: '備註',
     rent: '租金', managementFee: '管理費', deposit: '押金金額', caseType: '案件類型',
-    mgmtInCompany: '管理費是否列入公司應收帳款',
+    mgmtInCompany: '管理費是否入公司應收帳款',
     systemDataPendingFix: '系統資料待更正',
     pkgItem: '包租金流項目', baoLeaseStart: '包租開始日', baoLeaseEnd: '包租到期日',
     zhuanLeaseStart: '轉租開始日', zhuanLeaseEnd: '轉租到期日',
@@ -658,62 +659,17 @@
     const wrap = $('fin-lease-pick-wrap');
     const sel = $('fin-lease-pick');
     if (wrap) wrap.hidden = true;
-    if (sel) sel.innerHTML = '<option value="">請先選擇地址（查不到可略過，改人工填）</option>';
+    if (sel) sel.innerHTML = '<option value="">請先查公司資料（查不到可略過，改人工填）</option>';
   }
 
   function renderAddrPick(addresses) {
-    const wrap = $('fin-addr-pick-wrap');
-    const panel = $('fin-addr-pick-panel');
-    if (!wrap || !panel) return;
     state.addrOptions = Array.isArray(addresses) ? addresses : [];
     state.selectedAddrIdx = -1;
-    if (!state.addrOptions.length) {
-      wrap.hidden = true;
-      panel.innerHTML = '';
-      setAddrPickOpen(false);
-      return;
-    }
-    const groups = new Map();
-    state.addrOptions.forEach((a, i) => {
-      const city = cityOfAddress(a.address);
-      if (!groups.has(city)) groups.set(city, []);
-      groups.get(city).push({ row: a, idx: i });
-    });
-    const cities = [...groups.keys()].sort((a, b) => {
-      const ia = CITY_ORDER.indexOf(a);
-      const ib = CITY_ORDER.indexOf(b);
-      if (ia < 0 && ib < 0) return a.localeCompare(b, 'zh-Hant');
-      if (ia < 0) return 1;
-      if (ib < 0) return -1;
-      return ia - ib;
-    });
-    panel.innerHTML = cities.map((city) => {
-      const items = groups.get(city) || [];
-      return (
-        '<section class="fin-addr-city">' +
-        '<h4 class="fin-addr-city-head">' + esc(city) + '（' + items.length + '）</h4>' +
-        '<div class="fin-addr-city-list">' +
-        items.map(({ row, idx }) => {
-          const count = row.count > 1
-            ? (' <span class="fin-addr-pick-count">（' + row.count + ' 筆）</span>')
-            : '';
-          return (
-            '<button type="button" class="fin-addr-pick-item" data-fin-addr-idx="' + idx + '">' +
-            esc(row.address) + count +
-            '</button>'
-          );
-        }).join('') +
-        '</div></section>'
-      );
-    }).join('');
-    if (hideCompanyAddrFields()) {
-      wrap.hidden = true;
-      setAddrPickOpen(false);
-      return;
-    }
-    wrap.hidden = false;
-    setAddrPickLabel('請選擇地址（共 ' + state.addrOptions.length + ' 筆，已分縣市）');
-    setAddrPickOpen(true);
+    const wrap = $('fin-addr-pick-wrap');
+    const panel = $('fin-addr-pick-panel');
+    if (wrap) wrap.hidden = true;
+    if (panel) panel.innerHTML = '';
+    setAddrPickOpen(false);
   }
 
   function selectAddrOption(idx) {
@@ -851,7 +807,7 @@
       managementFee: val('fin-cmp-mgmt'),
       deposit: val('fin-cmp-deposit'),
       caseType: val('fin-cmp-case-type'),
-      mgmtInCompany: val('fin-cmp-mgmt-in-ar')
+      mgmtInCompany: collectMgmtInCompany()
     };
   }
 
@@ -967,15 +923,11 @@
         reason: '「' + label + '」與公司系統不符，請修正後再送出'
       };
     }
-    const acks = requireAcks ? readModalAcks() : {};
     if (requireAcks) {
-      const issue = checked('fin-issue');
-      for (const key of checklistKeysForIssue(issue)) {
-        if (!acks[key]) {
-          return { ok: false, reason: '請勾選檢核表：確認「' + cmpFieldLabel(key) + '」無誤' };
-        }
-      }
+      const missing = inlineCheckMissing();
+      if (missing) return { ok: false, reason: missing };
     }
+    const acks = requireAcks ? Object.assign({}, state.inlineAck) : {};
     return {
       ok: true,
       fullyMatched: true,
@@ -1038,12 +990,179 @@
     return parts[0];
   }
 
-  function setMgmtInCompany(raw) {
-    const el = $('fin-cmp-mgmt-in-ar');
-    if (!el) return;
-    const yn = (CMP()?.yesNo ? CMP().yesNo(raw) : '');
-    el.value = yn || '';
+  function receivableBoxes() {
+    return Array.from(document.querySelectorAll('#page-finance input[name="fin-receivable"]'));
   }
+
+  function receivableHasMgmt() {
+    return receivableBoxes().some((x) => x.value === '管理費' && x.checked);
+  }
+
+  function collectMgmtInCompany() {
+    return receivableHasMgmt() ? '是' : '否';
+  }
+
+  function parseYesNo(raw) {
+    if (raw == null || raw === '') return '';
+    if (CMP()?.yesNo) {
+      const yn = CMP().yesNo(raw);
+      if (yn === '是' || yn === '否') return yn;
+    }
+    if (raw === true || raw === '是' || raw === 1 || raw === '1') return '是';
+    if (raw === false || raw === '否' || raw === 0 || raw === '0') return '否';
+    return '';
+  }
+
+  /** 沒有費用要入應收 與 管理費／網路費／其他 互斥 */
+  function enforceReceivableExclusive(changed) {
+    const boxes = receivableBoxes();
+    if (!boxes.length) return;
+    const none = boxes.find((x) => x.value === '沒有費用要入應收');
+    const fees = boxes.filter((x) => x.value !== '沒有費用要入應收');
+    if (changed && changed.value === '沒有費用要入應收' && changed.checked) {
+      fees.forEach((x) => { x.checked = false; });
+      return;
+    }
+    if (changed && changed.value !== '沒有費用要入應收' && changed.checked) {
+      if (none) none.checked = false;
+      return;
+    }
+    const anyFee = fees.some((x) => x.checked);
+    if (none && none.checked && anyFee) none.checked = false;
+    if (none && !anyFee && !none.checked && changed && changed.value !== '沒有費用要入應收' && !changed.checked) {
+      none.checked = true;
+    }
+  }
+
+  function setReceivableMgmt(raw) {
+    const yn = parseYesNo(raw);
+    if (!yn) return;
+    const boxes = receivableBoxes();
+    const mgmt = boxes.find((x) => x.value === '管理費');
+    const none = boxes.find((x) => x.value === '沒有費用要入應收');
+    if (yn === '是') {
+      if (mgmt) mgmt.checked = true;
+      if (none) none.checked = false;
+      enforceReceivableExclusive(mgmt || { value: '管理費', checked: true });
+    } else {
+      if (mgmt) mgmt.checked = false;
+      const anyFee = boxes.some((x) => x.value !== '沒有費用要入應收' && x.checked);
+      if (none && !anyFee) none.checked = true;
+      enforceReceivableExclusive(mgmt || { value: '管理費', checked: false });
+    }
+    syncPanels();
+  }
+
+  function setMgmtInCompany(raw) {
+    setReceivableMgmt(raw);
+  }
+
+  function resetInlineAcks() {
+    state.inlineAck = { lease: false, deposit: false, managementFee: false, mgmtInAr: false };
+    renderInlineCheck();
+  }
+
+  function companyHintParts() {
+    const cmp = state.companyCompare;
+    const cv = (cmp && cmp.companyValues) || {};
+    const opt = (state.leaseOptions || []).find((o) => o.id === val('fin-lease-pick')) || null;
+    const en = (opt && opt.enrichment) || {};
+    const tn = opt && opt.tenant;
+    const ll = opt && opt.landlord;
+    function money(v) {
+      if (v == null || v === '') return '';
+      const n = Number(String(v).replace(/,/g, ''));
+      return Number.isFinite(n) ? String(n) : String(v).trim();
+    }
+    const start = tn?.leaseStart || ll?.leaseStart || cv.zhuanLeaseStart || cv.baoLeaseStart || '';
+    const end = tn?.leaseEnd || ll?.leaseEnd || cv.zhuanLeaseEnd || cv.baoLeaseEnd || '';
+    const dates = (start && end) ? (start + '～' + end) : (start || end || '');
+    const dep = money(en.deposit != null && en.deposit !== '' ? en.deposit : (cv.deposit != null ? cv.deposit : (tn?.totalDeposit ?? tn?.deposit ?? ll?.totalDeposit ?? ll?.deposit)));
+    const mgmt = money(en.managementFee != null && en.managementFee !== '' ? en.managementFee : (cv.managementFee != null ? cv.managementFee : (tn?.managementFee ?? ll?.managementFee)));
+    const arRaw = en.mgmtInCompany != null ? en.mgmtInCompany : (cv.mgmtInCompany != null ? cv.mgmtInCompany : (tn?.mgmtInCompany ?? ll?.mgmtInCompany));
+    const ar = parseYesNo(arRaw);
+    return {
+      lease: dates ? ('系統：' + dates) : '尚未查到公司租期，請自行確認',
+      deposit: dep !== '' ? ('系統：' + dep) : '尚未查到公司押金，請自行確認',
+      managementFee: mgmt !== '' ? ('系統：' + mgmt) : '尚未查到公司管理費，請自行確認',
+      mgmtInAr: ar
+        ? ('系統：' + ar + (ar === '是' ? '（已自動勾選入應收的管理費，請再按是或否確認）' : '（已自動取消管理費，請再按是或否確認）'))
+        : '尚未查到系統資料，請自行選擇是或否'
+    };
+  }
+
+  function inlineCheckMissing() {
+    if (!needsCompanyCompare(checked('fin-issue'))) return '';
+    const a = state.inlineAck || {};
+    if (!a.lease) return '請在最下方檢核表確認「租期是否與系統相符」';
+    if (!a.deposit) return '請在最下方檢核表確認「押租金是否與系統相符」';
+    if (!a.managementFee) return '請在最下方檢核表確認「管理費是否與系統相符」';
+    if (!a.mgmtInAr) return '請在最下方檢核表選擇「管理費是否入公司應收帳款」為是或否';
+    return '';
+  }
+
+  function renderInlineCheck() {
+    const root = $('fin-inline-check');
+    if (!root) return;
+    const issue = checked('fin-issue');
+    if (!needsCompanyCompare(issue)) {
+      root.hidden = true;
+      root.innerHTML = '';
+      return;
+    }
+    root.hidden = false;
+    const ack = state.inlineAck || (state.inlineAck = { lease: false, deposit: false, managementFee: false, mgmtInAr: false });
+    const hints = companyHintParts();
+    const yn = collectMgmtInCompany();
+    const rows = [
+      { key: 'lease', label: '租期是否與系統相符', hint: hints.lease },
+      { key: 'deposit', label: '押租金是否與系統相符', hint: hints.deposit },
+      { key: 'managementFee', label: '管理費是否與系統相符', hint: hints.managementFee }
+    ];
+    root.innerHTML =
+      '<h3 class="fin-inline-check-title">送出前檢核表</h3>' +
+      '<p class="fin-inline-check-lead">請逐項對照公司系統後點擊打勾確認。四項都確認後才可送出。</p>' +
+      '<div class="fin-ack-list">' +
+      rows.map((r) => {
+        const on = !!ack[r.key];
+        return '<label class="fin-ack-row' + (on ? ' is-on' : '') + '" data-fin-ack="' + r.key + '">' +
+          '<input type="checkbox"' + (on ? ' checked' : '') + '>' +
+          '<span class="fin-ack-copy"><strong>' + r.label + '</strong>' +
+          (r.hint ? '<small class="fin-ack-hint">' + esc(r.hint) + '</small>' : '') +
+          '</span><span class="fin-ack-flag">' + (on ? '● 已確認' : '● 待確認') + '</span></label>';
+      }).join('') +
+      '<div class="fin-ack-row' + (ack.mgmtInAr ? ' is-on' : '') + '" data-fin-ack="mgmtInAr">' +
+      '<span class="fin-ack-copy"><strong>管理費是否入公司應收帳款</strong>' +
+      (hints.mgmtInAr ? '<small class="fin-ack-hint">' + esc(hints.mgmtInAr) + '</small>' : '') +
+      '<span class="fin-ack-yn">' +
+      '<button type="button" data-fin-ack-yn="是"' + (ack.mgmtInAr && yn === '是' ? ' class="is-on"' : '') + '>是</button>' +
+      '<button type="button" data-fin-ack-yn="否"' + (ack.mgmtInAr && yn === '否' ? ' class="is-on"' : '') + '>否</button>' +
+      '</span></span>' +
+      '<span class="fin-ack-flag">' + (ack.mgmtInAr ? '● 已確認' : '● 待確認') + '</span></div>' +
+      '</div><p class="fin-inline-check-msg" id="fin-inline-check-msg"></p>';
+  }
+
+  function maybeResetAckFromField(el) {
+    if (!el || !state.inlineAck) return;
+    const id = el.id || '';
+    const name = el.name || '';
+    let changed = false;
+    if (id === 'fin-bao-lease-start' || id === 'fin-bao-lease-end' || id === 'fin-zhuan-lease-start' || id === 'fin-zhuan-lease-end' || id === 'fin-lease-pick') {
+      state.inlineAck.lease = false;
+      changed = true;
+    }
+    if (id === 'fin-cmp-deposit') { state.inlineAck.deposit = false; changed = true; }
+    if (id === 'fin-cmp-mgmt') { state.inlineAck.managementFee = false; changed = true; }
+    if (name === 'fin-receivable') changed = true;
+    if (changed) renderInlineCheck();
+  }
+
+  function onReceivableChange(el) {
+    enforceReceivableExclusive(el);
+    renderInlineCheck();
+    syncPanels();
+  }
+
 
   function isStopHttp(status) {
     return status === 403 || status === 429 || status === 500;
@@ -1097,6 +1216,7 @@
     const mgmtFlag = en.mgmtInCompany != null ? en.mgmtInCompany : (tn?.mgmtInCompany ?? ll?.mgmtInCompany);
     setMgmtInCompany(mgmtFlag);
     resetCompanyCompare();
+    resetInlineAcks();
   }
 
   function attachEnrichmentToSnap(snap, opt) {
@@ -1249,7 +1369,6 @@
     const missing = [];
     if (!val('fin-cmp-deposit')) missing.push('押金');
     if (!val('fin-cmp-case-type')) missing.push('案件類型');
-    if (!val('fin-cmp-mgmt-in-ar')) missing.push('管理費是否列入應收');
     setLookupStatus(
       (options.length === 1 ? '已自動帶入租期與房東、房客、租金、押金、管理費與案件類型' : '已帶入目前／最新租期與相關資料，可再改選其他租期')
       + (missing.length ? '。尚未帶到：' + missing.join('、') + '，請人工補齊或再核對。' : '')
@@ -1321,7 +1440,8 @@
       if (!Object.keys(result.fields).length) {
         setCmpStatus('沒有可核對欄位', true);
       } else if (sum.fullyMatched) {
-        setCmpStatus('已帶入並與公司系統相符；送出時會跳出檢核表');
+        setCmpStatus('已帶入並與公司系統相符；請至最下方檢核表逐項確認');
+        renderInlineCheck();
       } else {
         const bad = Object.values(result.fields).find((f) => f && !f.ok);
         setCmpStatus(
@@ -1374,9 +1494,16 @@
         return;
       }
       renderAddrPick(addresses);
-      setLookupStatus(data.message || ('找到 ' + addresses.length + ' 筆地址，請向下展開選擇'));
+      const typed = String(address || '').replace(/\s+/g, '');
+      const exactIdx = addresses.findIndex((a) => String(a.address || '').replace(/\s+/g, '') === typed);
       if (addresses.length === 1) {
+        setLookupStatus('找到 1 筆地址，已帶入並載入租期');
         selectAddrOption(0);
+      } else if (exactIdx >= 0) {
+        setLookupStatus('已對到完整地址，載入租期中…');
+        selectAddrOption(exactIdx);
+      } else {
+        setLookupStatus('找到 ' + addresses.length + ' 筆地址，請把物件地址打完整後再查。', true);
       }
     } catch (ex) {
       clearAddrPick();
@@ -2593,6 +2720,7 @@
     placeSharedPropertyFields();
     placeExpandedBlocks();
     syncOther();
+    renderInlineCheck();
   }
 
   function hideCompanyAddrFields() {
@@ -2619,9 +2747,9 @@
       addrHint.hidden = !!hideLookup;
       if (isGen) {
         addrHint.hidden = false;
-        addrHint.textContent = '一般宅請直接手填物件地址與房東／房客姓名；送出時會跳出檢核表逐項確認。';
+        addrHint.textContent = '一般宅請直接手填物件地址與房東／房客姓名；送出前請在最下方檢核表逐項確認。';
       } else if (!hideLookup) {
-        addrHint.textContent = '註記：可先輸入路名查出相符地址再選；選地址後會自動帶入房東、房客、租期、押租金、管理費、管理費是否列入應收與案件類型。送出時會跳出檢核表逐項確認。';
+        addrHint.textContent = '註記：可先輸入路名查出相符地址再查；查到後請選租期，會自動帶入房東、房客、租期、押租金、管理費與案件類型。送出前請在最下方檢核表逐項確認。';
       }
     }
     if (addrBtn) addrBtn.hidden = !!hideLookup;
@@ -2857,7 +2985,7 @@
       payload.managementFee = val('fin-cmp-mgmt');
       payload.deposit = val('fin-cmp-deposit');
       payload.caseType = val('fin-cmp-case-type');
-      payload.mgmtInCompany = val('fin-cmp-mgmt-in-ar');
+      payload.mgmtInCompany = collectMgmtInCompany();
       if (PKG_INTAKE.includes(payload.pkgItem)) {
         if ((DEPOSIT_BY_PKG[payload.pkgItem] || []).length) {
           payload.depositType = checked('fin-deposit-type');
@@ -3380,6 +3508,7 @@
       clearLeasePick();
       state.companySnapshot = null;
       resetCompanyCompare();
+      resetInlineAcks();
       setLookupStatus('');
       renderFiles();
       fillOffice();
@@ -3430,15 +3559,30 @@
         state.companySnapshot = null;
         setLookupStatus('');
         resetCompanyCompare('地址已變更，請重新查公司資料');
+        resetInlineAcks();
+      }
+      if (e.target.matches('#fin-inline-check input[type="checkbox"]')) {
+        const row = e.target.closest('[data-fin-ack]');
+        const key = row && row.getAttribute('data-fin-ack');
+        if (key && key !== 'mgmtInAr') {
+          state.inlineAck[key] = !!e.target.checked;
+          renderInlineCheck();
+        }
+        return;
+      }
+      if (e.target.matches('input[name="fin-receivable"]')) {
+        enforceReceivableExclusive(e.target);
       }
       if (e.target.matches('[data-fin-cmp-input]')) {
         resetCompanyCompare('欄位已變更，送出時會再核對公司系統');
+        maybeResetAckFromField(e.target);
       }
       if (e.target.matches('[data-fin-check-ack]')) {
         syncCheckConfirmEnabled();
         return;
       }
       if (e.target.matches('input[type="radio"], #fin-office, input[type="checkbox"]')) {
+        maybeResetAckFromField(e.target);
         syncPanels();
         syncSubmitEnabled();
       }
@@ -3446,6 +3590,7 @@
     page.addEventListener('input', (e) => {
       if (e.target.matches('[data-fin-cmp-input]')) {
         resetCompanyCompare('欄位已變更，送出時會再核對公司系統');
+        maybeResetAckFromField(e.target);
       }
     });
     $('fin-addr-lookup')?.addEventListener('click', () => { void lookupCompanyByAddress(); });
@@ -3467,6 +3612,15 @@
       }
     });
     page.addEventListener('click', (e) => {
+      const ynBtn = e.target.closest('#fin-inline-check [data-fin-ack-yn]');
+      if (ynBtn && page.contains(ynBtn)) {
+        e.preventDefault();
+        const yn = ynBtn.getAttribute('data-fin-ack-yn');
+        state.inlineAck.mgmtInAr = true;
+        setReceivableMgmt(yn);
+        renderInlineCheck();
+        return;
+      }
       const toggle = e.target.closest('#fin-addr-pick-toggle');
       if (toggle && page.contains(toggle)) {
         const open = toggle.getAttribute('aria-expanded') === 'true';
@@ -3581,10 +3735,18 @@
         if (btn) { btn.disabled = true; btn.textContent = '核對中…'; }
         try {
           await runCompanyCompare();
-          const gate = evaluateCompareGate(false);
+          const gate = evaluateCompareGate(true);
           if (!gate.ok) {
             setMsg(gate.reason || '欄位與公司系統不符，請修正後再送出', 'err');
+            const miss = $('fin-inline-check-msg');
+            if (miss) { miss.textContent = gate.reason || ''; miss.classList.remove('is-ok'); }
+            $('fin-inline-check')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
             return;
+          }
+          ctx.payload.companyCompare = buildCompanyComparePayload(gate);
+          ctx.payload.systemDataPendingFix = false;
+          if (ctx.payload.companyCompare) {
+            ctx.payload.companyCompare.reverifiedAt = new Date().toISOString();
           }
         } catch (ex) {
           setMsg(ex.message || String(ex), 'err');
@@ -3593,7 +3755,13 @@
           if (btn) btn.textContent = '送出';
           syncSubmitEnabled();
         }
-        openCheckModal(ctx);
+        await doActualSubmit(ctx);
+        return;
+      }
+      const onlyCheck = inlineCheckMissing();
+      if (onlyCheck) {
+        setMsg(onlyCheck, 'err');
+        $('fin-inline-check')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         return;
       }
       await doActualSubmit(ctx);
@@ -3604,6 +3772,8 @@
   }
 
   window.FinReport = {
+    assertInlineCheck() { return inlineCheckMissing(); },
+    syncInlineCheck() { renderInlineCheck(); },
     onShow() {
       bind();
       bindDash();

@@ -4,8 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>財務部問題回報後台 — 星鴻工具箱</title>
+  <!-- v=20261129-finauto2 一鍵打包下載 -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <script src="../js/supabase-config.js"></script>
   <link rel="stylesheet" href="../css/admin-shell.css?v=20261013-1" />
   <style>
@@ -48,6 +50,8 @@
     }
     .act-row button[data-fin-status="processing"] { border-color: #3b82f6; color: #1d4ed8; }
     .act-row button[data-fin-status="closed"] { border-color: #64748b; color: #334155; }
+    .act-row button[data-fin-zip] { border-color: #059669; color: #047857; background: #ecfdf5; }
+    .act-row button[data-fin-zip]:hover { background: #d1fae5; }
     .act-row button:hover { background: #f8fafc; }
     .act-row button:disabled { opacity: 0.6; cursor: wait; }
     .reject-box { margin-top: 0.15rem; display: grid; gap: 0.35rem; max-width: 16rem; }
@@ -244,6 +248,7 @@
         note: '備註',
         rent: '租金',
         managementFee: '管理費',
+        mgmtInCompany: '管理費是否入公司應收帳款',
         deposit: '押金金額',
         caseType: '案件類型',
         systemDataPendingFix: '系統資料待更正',
@@ -379,7 +384,7 @@
         bizRefundNote: '退款備註'
       };
       const PAYLOAD_ORDER = [
-        'address', 'landlord', 'tenant', 'rent', 'managementFee', 'deposit', 'caseType', 'systemDataPendingFix',
+        'address', 'landlord', 'tenant', 'rent', 'managementFee', 'mgmtInCompany', 'deposit', 'caseType', 'systemDataPendingFix',
         'pkgItem', 'payItem', 'collectItem', 'suppItem', 'genItem',
         'officeItem', 'venue', 'depositType', 'pkgDocs', 'receivable', 'receivableOther',
         'baoLeaseStart', 'baoLeaseEnd', 'zhuanLeaseStart', 'zhuanLeaseEnd', 'leaseStart', 'leaseEnd',
@@ -465,6 +470,159 @@
           '<div class="body-row"><div class="body-k">' + esc(r.label) + '</div><div class="body-v">' + esc(r.value) + '</div></div>'
         ).join('') + '</div>' + companyCompareHtml(p && p.companyCompare);
       }
+      function safePart(s, fallback, max) {
+        let t = String(s == null ? '' : s)
+          .replace(/[\\/:*?"<>|]+/g, '_')
+          .replace(/[\u0000-\u001f\u007f]/g, '')
+          .replace(/\s+/g, '')
+          .replace(/_+/g, '_')
+          .replace(/^[_.]+|[_.]+$/g, '');
+        if (max && t.length > max) t = t.slice(0, max);
+        return t || fallback || '未填';
+      }
+      function ymdTaipei(iso) {
+        const d = iso ? new Date(iso) : new Date();
+        if (Number.isNaN(d.getTime())) return '00000000';
+        const parts = new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit'
+        }).format(d);
+        return parts.replace(/-/g, '');
+      }
+      function applyCategoryOf(r) {
+        const p = r && r.payload || {};
+        return p.pkgItem || p.payItem || p.collectItem || p.suppItem || p.genItem || p.officeItem || typeLabelOf(r && r.issueType);
+      }
+      function csvEscape(s) {
+        const v = String(s == null ? '' : s);
+        if (/[",\r\n]/.test(v)) return '"' + v.replace(/"/g, '""') + '"';
+        return v;
+      }
+      function statusText(st) {
+        const s = String(st || 'submitted');
+        if (s === 'rejected') return '已退件';
+        if (s === 'resubmitted') return '已補件';
+        if (s === 'processing') return '處理中';
+        if (s === 'closed') return '已結案';
+        return '待處理';
+      }
+      function buildSummaryCsv(r) {
+        const rows = [['欄位', '內容']];
+        rows.push(['案件編號', r.id]);
+        rows.push(['申請人', r.fullName || r.userName || '']);
+        rows.push(['處所', r.office || '']);
+        rows.push(['申請類別', typeLabelOf(r.issueType)]);
+        rows.push(['申請細項', applyCategoryOf(r)]);
+        rows.push(['申請時間', fmt(r.createdAt)]);
+        rows.push(['狀態', statusText(r.status)]);
+        if (r.rejectReason) rows.push(['退件原因', r.rejectReason]);
+        payloadEntries(r.payload).forEach((e) => rows.push([e.label, e.value]));
+        const files = Array.isArray(r.files) ? r.files : [];
+        if (!files.length) rows.push(['附件', '（無）']);
+        files.forEach((f, i) => rows.push(['附件' + (i + 1), f.name || '']));
+        return '\uFEFF' + rows.map((row) => row.map(csvEscape).join(',')).join('\r\n');
+      }
+      function fileKindLabel(f) {
+        const name = String((f && f.name) || '');
+        const pipe = name.indexOf('｜');
+        if (pipe > 0) return name.slice(0, pipe).trim() || '附件';
+        if (f && f.label) return String(f.label);
+        if (f && f.kind && f.kind !== 'file' && f.kind !== 'application/octet-stream') return String(f.kind);
+        return '附件';
+      }
+      function fileOrigName(f) {
+        const name = String((f && f.name) || 'file');
+        const pipe = name.indexOf('｜');
+        const orig = pipe >= 0 ? name.slice(pipe + 1) : name;
+        return orig || 'file';
+      }
+      function extOf(name, blob) {
+        const m = String(name || '').match(/(\.[A-Za-z0-9]{1,8})$/);
+        if (m) return m[1].toLowerCase();
+        const typ = (blob && blob.type) || '';
+        const map = {
+          'application/pdf': '.pdf',
+          'image/jpeg': '.jpg',
+          'image/png': '.png',
+          'image/gif': '.gif',
+          'image/webp': '.webp',
+          'application/zip': '.zip',
+          'text/csv': '.csv',
+          'text/plain': '.txt',
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx',
+          'application/vnd.ms-excel': '.xls',
+          'application/msword': '.doc',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx'
+        };
+        return map[typ] || '';
+      }
+      function uniqueName(used, base, ext) {
+        let n = 1;
+        let name = base + '_' + String(n).padStart(2, '0') + (ext || '');
+        while (used.has(name.toLowerCase())) {
+          n += 1;
+          name = base + '_' + String(n).padStart(2, '0') + (ext || '');
+        }
+        used.add(name.toLowerCase());
+        return name;
+      }
+      async function fetchFileBlob(f) {
+        const path = f && f.path;
+        if (path) {
+          try {
+            const { data, error } = await sb().storage.from('fin-report').download(path);
+            if (!error && data) return data;
+          } catch (ex) { /* fallback to public URL */ }
+        }
+        const url = f && f.url;
+        if (!url) throw new Error('沒有檔案網址');
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return await res.blob();
+      }
+      function triggerDownload(blob, filename) {
+        const a = document.createElement('a');
+        const href = URL.createObjectURL(blob);
+        a.href = href;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(href), 4000);
+      }
+      async function zipCase(r, btn) {
+        if (!window.JSZip) throw new Error('壓縮元件尚未載入，請重新整理頁面');
+        const p = (r && r.payload) || {};
+        const addr = safePart(p.address, '未填地址', 40);
+        const tenant = safePart(p.tenant || p.newTenant, '未填房客', 16);
+        const cat = safePart(applyCategoryOf(r), '金流申請', 24);
+        const zipName = addr + '_' + tenant + '_' + cat + '_' + ymdTaipei(r.createdAt) + '.zip';
+        const prefix = addr + '_' + tenant;
+        const zip = new JSZip();
+        const used = new Set();
+        zip.file(uniqueName(used, prefix + '_案件摘要', '.csv'), buildSummaryCsv(r));
+        const files = Array.isArray(r.files) ? r.files : [];
+        const failed = [];
+        for (let i = 0; i < files.length; i++) {
+          const f = files[i];
+          const kind = safePart(fileKindLabel(f), '附件', 24);
+          try {
+            const blob = await fetchFileBlob(f);
+            const ext = extOf(fileOrigName(f), blob);
+            zip.file(uniqueName(used, prefix + '_' + kind, ext), blob);
+          } catch (ex) {
+            failed.push((f && f.name ? f.name : ('附件' + (i + 1))) + '：' + (ex && ex.message ? ex.message : '下載失敗'));
+          }
+        }
+        if (failed.length) {
+          zip.file(uniqueName(used, prefix + '_下載失敗清單', '.txt'), failed.join('\n'));
+        }
+        const out = await zip.generateAsync({ type: 'blob' });
+        triggerDownload(out, zipName);
+        return { zipName, failed: failed.length, fileCount: files.length };
+      }
+      function zipBtnHtml(r) {
+        return '<div class="act-row" style="margin-top:0.35rem"><button type="button" data-fin-zip="' + esc(r.id) + '">一鍵下載全部資料</button></div>';
+      }
       function filesHtml(files) {
         const list = Array.isArray(files) ? files : [];
         if (!list.length) return '—';
@@ -503,15 +661,18 @@
         const delBtn = '<div class="act-row" style="margin-top:0.35rem"><button type="button" data-fin-delete="' + esc(r.id) + '">刪除案件</button></div>';
         if (st === 'rejected') {
           html += '<p class="reject-reason"><b>退件原因</b><br>' + esc(r.rejectReason || '—') + '</p>';
+          html += zipBtnHtml(r);
           html += delBtn;
           return html;
         }
         if (st === 'closed') {
           html += '<p class="muted" style="margin:0.25rem 0 0">結案時間：' + esc(fmt(r.handledAt)) + '</p>';
+          html += zipBtnHtml(r);
           html += delBtn;
           return html;
         }
         html += '<div class="act-box"><div class="act-row">';
+        html += '<button type="button" data-fin-zip="' + esc(r.id) + '">一鍵下載全部資料</button>';
         if (st === 'submitted' || st === 'resubmitted') {
           html += '<button type="button" data-fin-status="processing" data-fin-id="' + esc(r.id) + '">開始處理</button>';
         }
@@ -719,6 +880,27 @@
         render();
       });
       document.getElementById('rows').addEventListener('click', async (e) => {
+        const zipBtn = e.target.closest('[data-fin-zip]');
+        if (zipBtn) {
+          const id = zipBtn.getAttribute('data-fin-zip');
+          const row = allRows.find((x) => String(x.id) === String(id));
+          if (!row) return;
+          const prev = zipBtn.textContent;
+          zipBtn.disabled = true;
+          zipBtn.textContent = '打包中…';
+          try {
+            const result = await zipCase(row, zipBtn);
+            document.getElementById('msg').textContent = result.failed
+              ? ('已下載 ' + result.zipName + '（' + result.failed + ' 個附件失敗，詳見壓縮檔內清單）')
+              : ('已下載 ' + result.zipName);
+          } catch (err) {
+            document.getElementById('msg').textContent = err.message || String(err);
+          } finally {
+            zipBtn.disabled = false;
+            zipBtn.textContent = prev || '一鍵下載全部資料';
+          }
+          return;
+        }
         const delBtn = e.target.closest('[data-fin-delete]');
         if (delBtn) {
           const id = delBtn.getAttribute('data-fin-delete');
