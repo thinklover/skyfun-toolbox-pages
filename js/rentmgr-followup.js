@@ -8,7 +8,9 @@
         category: '',
         owner: '',
         list: 'unbound',
-        q: ''
+        q: '',
+        sortKey: '',
+        sortDir: 'asc'
     };
 
     function data() {
@@ -143,6 +145,72 @@
         return html;
     }
 
+
+    function leaseDateKey(term) {
+        var s = String(term == null ? '' : term).trim();
+        if (!s) return [99999999, 99999999];
+        var parts = s.split(/[–—−‒―~～至到\-]/);
+        function one(p) {
+            var m = String(p || '').trim().match(/(\d{2,4})\s*[./\-年]\s*(\d{1,2})\s*[./\-月]\s*(\d{1,2})/);
+            if (!m) return null;
+            var y = Number(m[1]);
+            if (y < 1911) y += 1911;
+            var mo = Number(m[2]);
+            var d = Number(m[3]);
+            if (!y || !mo || !d) return null;
+            return y * 10000 + mo * 100 + d;
+        }
+        var start = one(parts[0]);
+        var end = one(parts[1] || '') || start;
+        if (start == null) return [99999999, 99999999];
+        return [start, end || start];
+    }
+
+    function sortValue(it, key) {
+        if (key === 'leaseTerm') return leaseDateKey(it.leaseTerm);
+        if (key === 'renew') return [String(it.renewStatus || ''), String(it.reviewStatus || '')];
+        if (key === 'note') return [String(it.serviceNote || ''), String(it.renewNote || '')];
+        if (key === 'name') return String(it.name || '');
+        if (key === 'owner') return String(it.owner || '');
+        if (key === 'address') return String(it.address || '');
+        if (key === 'category') return String(it.category || '');
+        return '';
+    }
+
+    function cmpVal(a, b) {
+        if (a instanceof Array && b instanceof Array) {
+            for (var i = 0; i < Math.max(a.length, b.length); i++) {
+                var c = cmpVal(a[i], b[i]);
+                if (c) return c;
+            }
+            return 0;
+        }
+        if (typeof a === 'number' && typeof b === 'number') return a === b ? 0 : (a < b ? -1 : 1);
+        return String(a == null ? '' : a).localeCompare(String(b == null ? '' : b), 'zh-Hant');
+    }
+
+    function sortItems(list) {
+        if (!state.sortKey) return list.slice();
+        var key = state.sortKey;
+        var dir = state.sortDir === 'desc' ? -1 : 1;
+        return list.slice().sort(function (a, b) {
+            var av = sortValue(a, key);
+            var bv = sortValue(b, key);
+            var c = cmpVal(av, bv);
+            if (c) return c * dir;
+            return cmpVal(a.address, b.address) || cmpVal(a.name, b.name);
+        });
+    }
+
+    function sortTh(key, label) {
+        var on = state.sortKey === key;
+        var aria = on ? (state.sortDir === 'asc' ? 'ascending' : 'descending') : 'none';
+        var mark = on ? (state.sortDir === 'asc' ? '▲' : '▼') : '';
+        var cls = 'rmf-th-sort' + (on ? ' is-sorted is-' + state.sortDir : '');
+        return '<th class="' + cls + '" data-rmf-sort="' + key + '" role="columnheader" tabindex="0" aria-sort="' + aria + '" title="點擊排序' + label + '">' +
+            label + '<span class="rmf-sort-mark" aria-hidden="true">' + mark + '</span></th>';
+    }
+
     function renderRows(list) {
         if (!list.length) {
             return '<div class="rmf-empty">沒有符合篩選的案件。</div>';
@@ -170,8 +238,13 @@
         return (
             '<div class="rmf-table-wrap"><table class="rmf-table">' +
                 '<thead><tr>' +
-                    '<th>負責人</th><th>租賃地址</th><th>姓名</th><th>類別</th>' +
-                    '<th>續約／審核</th><th>租期</th><th>備註</th>' +
+                    sortTh('owner', '負責人') +
+                    sortTh('address', '租賃地址') +
+                    sortTh('name', '姓名') +
+                    sortTh('category', '類別') +
+                    sortTh('renew', '續約／審核') +
+                    sortTh('leaseTerm', '租期') +
+                    sortTh('note', '備註') +
                 '</tr></thead>' +
                 '<tbody>' + rows + '</tbody>' +
             '</table></div>'
@@ -228,7 +301,7 @@
                 (state.list === 'bound' ? '已綁定名單' : state.list === 'all' ? '全部名單' : '未綁定名單') +
                 '（' + shown.length + '）' +
             '</h3>' +
-            renderRows(shown);
+            renderRows(sortItems(shown));
         bindEvents(root);
     }
 
@@ -254,6 +327,21 @@
             btn.addEventListener('click', function () {
                 state.list = btn.getAttribute('data-rmf-list') || 'unbound';
                 paint();
+            });
+        });
+        function onSort(key) {
+            if (!key) return;
+            if (state.sortKey === key) state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
+            else { state.sortKey = key; state.sortDir = 'asc'; }
+            paint();
+        }
+        root.querySelectorAll('[data-rmf-sort]').forEach(function (th) {
+            th.addEventListener('click', function () { onSort(th.getAttribute('data-rmf-sort')); });
+            th.addEventListener('keydown', function (ev) {
+                if (ev.key === 'Enter' || ev.key === ' ') {
+                    ev.preventDefault();
+                    onSort(th.getAttribute('data-rmf-sort'));
+                }
             });
         });
     }

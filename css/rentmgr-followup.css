@@ -1,4 +1,8 @@
-/* 租管師專區：修繕系統綁定率 */
+/* 租管師專區：修繕系統綁定率（與績效中心同寬） */
+#page-rentmanager-followup {
+    max-width: min(96vw, 94rem);
+    width: 100%;
+}
 .rmf-shell {
     background: #fff;
     border: 1px solid #e2e8f0;
@@ -185,10 +189,10 @@
 .rmf-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.8rem;
+    font-size: 0.85rem;
 }
 .rmf-table th, .rmf-table td {
-    padding: 0.55rem 0.7rem;
+    padding: 0.65rem 0.85rem;
     border-bottom: 1px solid #e2e8f0;
     text-align: left;
     vertical-align: top;
@@ -210,7 +214,7 @@
     white-space: nowrap;
 }
 .rmf-addr { font-weight: 700; color: #0f172a; }
-.rmf-note { color: #64748b; max-width: 22rem; white-space: pre-wrap; }
+.rmf-note { color: #64748b; white-space: pre-wrap; line-height: 1.5; }
 .rmf-pill {
     display: inline-block;
     font-size: 0.7rem;
@@ -235,3 +239,17 @@
 }
 .rmf-empty strong { color: #0f172a; }
 .rmf-legend { margin: 0 0 0.75rem; font-size: 0.78rem; color: #64748b; line-height: 1.55; }
+
+.rmf-th-sort {
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+}
+.rmf-th-sort:hover { color: #0f766e; background: #f0fdfa; }
+.rmf-th-sort:focus-visible { outline: 2px solid #0d9488; outline-offset: -2px; }
+.rmf-sort-mark {
+    display: inline-block;
+    margin-left: 0.25rem;
+    font-size: 0.7em;
+    color: #0f766e;
+}
