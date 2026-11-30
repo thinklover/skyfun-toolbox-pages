@@ -7342,8 +7342,8 @@
                     <span class="hr-label hr-req">這是一筆什麼性質的款項？</span>
                     <div class="hr-radios">
                     <label class="hr-radio"><input type="radio" name="fin-biz-item" value="新合約/續約簽約"> 新合約／續約簽約</label>
-                    <label class="hr-radio"><input type="radio" name="fin-biz-item" value="會議室租借與影印費"> 辦公室繳租、會議室租借與影印費</label>
-                    <label class="hr-radio"><input type="radio" name="fin-biz-item" value="郵資費"> 郵資費</label>
+                    <label class="hr-radio"><input type="radio" name="fin-biz-item" value="會議室租借與影印費"> 辦公室繳租、會議室租借、商牌、影印/傳真費</label>
+                    <label class="hr-radio"><input type="radio" name="fin-biz-item" value="郵資費"> 郵資費、押金、訂金</label>
                     <label class="hr-radio"><input type="radio" name="fin-biz-item" value="退押"> 退押</label>
                     </div>
                     </div>
@@ -7380,7 +7380,8 @@
                     <div class="hr-radios">
                     <label class="hr-radio"><input type="radio" name="fin-biz-income" value="辦公室繳租"> 辦公室繳租</label>
                     <label class="hr-radio"><input type="radio" name="fin-biz-income" value="會議室租借"> 會議室租借</label>
-                    <label class="hr-radio"><input type="radio" name="fin-biz-income" value="影印費"> 影印費</label>
+                    <label class="hr-radio"><input type="radio" name="fin-biz-income" value="商牌"> 商牌</label>
+                    <label class="hr-radio"><input type="radio" name="fin-biz-income" value="影印/傳真費"> 影印/傳真費</label>
                     </div>
                     </div>
                     <div class="hr-field">
@@ -7403,6 +7404,17 @@
                     </div>
                     </div>
 
+                    <div class="hr-panel" data-fin-when="biz:郵資費">
+                    <div class="hr-field">
+                    <span class="hr-label hr-req">查帳類型</span>
+                    <div class="hr-radios">
+                    <label class="hr-radio"><input type="radio" name="fin-biz-post-kind" value="郵資費"> 郵資費</label>
+                    <label class="hr-radio"><input type="radio" name="fin-biz-post-kind" value="押金"> 押金</label>
+                    <label class="hr-radio"><input type="radio" name="fin-biz-post-kind" value="訂金"> 訂金</label>
+                    </div>
+                    </div>
+                    </div>
+
                     <div class="hr-panel" data-fin-when="biz-signed">
                     <div class="hr-field">
                     <span class="hr-label hr-req">合約是否已簽約完成？</span>
@@ -7418,17 +7430,18 @@
                     <div class="hr-panel" data-fin-when="biz-check">
                     <h3 class="hr-panel-title">查帳資訊</h3>
                     <div class="fin-grid-2">
-                    <div class="hr-field"><label class="hr-req" for="fin-client-info">客戶資訊</label><input id="fin-client-info" type="text" maxlength="80"></div>
+                    <div class="hr-field" data-fin-when="biz-check-client"><label class="hr-req" for="fin-client-info">客戶資訊</label><input id="fin-client-info" type="text" maxlength="80"></div>
                     <div class="hr-field" data-fin-when="biz-check-office"><label class="hr-req" for="fin-office-room">辦公室房號</label><input id="fin-office-room" type="text" maxlength="40"></div>
                     <div class="hr-field" data-fin-when="biz-check-simple"><label class="hr-req" for="fin-remit-amount">匯款金額</label><input id="fin-remit-amount" type="text" maxlength="40"></div>
                     <div class="hr-field" data-fin-when="biz-check-amounts"><label class="hr-req" for="fin-remit-total">匯款總金額</label><input id="fin-remit-total" type="text" maxlength="40"></div>
                     <div class="hr-field" data-fin-when="biz-check-room"><label class="hr-req" for="fin-remit-deposit">匯款押金金額</label><input id="fin-remit-deposit" type="text" maxlength="40"></div>
                     <div class="hr-field" data-fin-when="biz-check-amounts"><label class="hr-req" for="fin-remit-rent">匯款租金金額</label><input id="fin-remit-rent" type="text" maxlength="40"></div>
-                    <div class="hr-field" data-fin-when="biz-check-office"><label class="hr-req" for="fin-remit-copy">匯款影印費金額</label><input id="fin-remit-copy" type="text" maxlength="40" placeholder="沒有請打 0"></div>
+                    <div class="hr-field" data-fin-when="biz-check-office"><label class="hr-req" for="fin-remit-copy">匯款影印/傳真費金額</label><input id="fin-remit-copy" type="text" maxlength="40" placeholder="沒有請打 0"></div>
                     <div class="hr-field" data-fin-when="biz-meet-schedule"><label class="hr-req" for="fin-meet-date">會議室租借日期</label><input id="fin-meet-date" type="date"></div>
                     <div class="hr-field" data-fin-when="biz-meet-schedule"><label class="hr-req" for="fin-meet-slot">會議室租借時段</label><input id="fin-meet-slot" type="text" maxlength="80" placeholder="例：09:00–12:00"></div>
-                    <div class="hr-field"><label class="hr-req" for="fin-remit-date">匯款日期</label><input id="fin-remit-date" type="date"></div>
-                    <div class="hr-field"><label class="hr-req" for="fin-remit-tail">匯款後5碼</label><input id="fin-remit-tail" type="text" maxlength="10"></div>
+                    <div class="hr-field" data-fin-when="biz-check-cash"><label class="hr-req" for="fin-cash-amount">收現金金額</label><input id="fin-cash-amount" type="text" maxlength="40" placeholder="沒有請打 0"></div>
+                    <div class="hr-field" data-fin-when="biz-check-remit-meta"><label class="hr-req" for="fin-remit-date">匯款日期</label><input id="fin-remit-date" type="date"></div>
+                    <div class="hr-field" data-fin-when="biz-check-remit-meta"><label class="hr-req" for="fin-remit-tail">匯款後5碼</label><input id="fin-remit-tail" type="text" maxlength="10"></div>
                     </div>
                     <div class="hr-field"><label for="fin-biz-check-note">備註</label><textarea id="fin-biz-check-note" maxlength="500" placeholder="選填"></textarea></div>
                     </div>
@@ -7442,6 +7455,8 @@
                     <div class="hr-field"><label class="hr-req" for="fin-period-price">合約每期價格（含稅）</label><input id="fin-period-price" type="text" maxlength="40"></div>
                     <div class="hr-field"><label class="hr-req" for="fin-rent-total">合約租金總額（不含押金）</label><input id="fin-rent-total" type="text" maxlength="40"></div>
                     <div class="hr-field"><label class="hr-req" for="fin-deposit">合約押金</label><input id="fin-deposit" type="text" maxlength="40"></div>
+                    <div class="hr-field"><label for="fin-contract-postage">郵資費</label><input id="fin-contract-postage" type="text" maxlength="40" placeholder="選填"></div>
+                    <div class="hr-field"><label for="fin-contract-brand">商牌</label><input id="fin-contract-brand" type="text" maxlength="80" placeholder="選填"></div>
                     </div>
                     </div>
 
@@ -14357,7 +14372,7 @@
         <script src="./js/biz-coverage.js?v=20261115-sheet"></script>
         <script src="./js/hr-report.js?v=20261107-hr12"></script>
         <script src="./js/fin-company-compare.js?v=20261129-finauto2"></script>
-        <script src="./js/fin-report.js?v=20261129-finauto7"></script>
+        <script src="./js/fin-report.js?v=20261130-bizform1"></script>
         <script src="./js/fin-wizard.js?v=20261129-finauto7"></script>
         <script src="./js/meeting-scoreboard.js?v=20261123-bonus-rank"></script>
         <script src="./js/course-exam-data.js?v=20261118-term-bonus"></script>
