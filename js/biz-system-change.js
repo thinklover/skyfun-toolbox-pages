@@ -50,7 +50,7 @@
       : '修改人（營業處經理）';
   }
 
-  const MAX_FILES = 5;
+  const MAX_FILES = 10;
   const MAX_SIZE = 10 * 1024 * 1024;
   const RING_LEN = 2 * Math.PI * 42;
   const NODE_OPTIONS = ['物件', '安全檢核表', '房客', '合約'];
@@ -1110,7 +1110,7 @@
     });
     if (hint) {
       hint.textContent = patchMode
-        ? '可修改內容與節點，並補上傳照片（最多 5 個）'
+        ? ('可修改內容與節點，並補上傳照片（最多 ' + MAX_FILES + ' 個）')
         : (row.adminNote ? ('退回紀錄：' + row.adminNote) : '請依退回原因修改後重新送出');
       hint.classList.remove('is-err');
     }
@@ -1428,7 +1428,7 @@
     if (hint) {
       hint.textContent = $('bsc-deposit')?.checked
         ? '需上傳中心系統租金評定試算畫面。'
-        : '最多 5 個檔案，每個上限 10MB（圖片或 PDF）';
+        : ('最多 ' + MAX_FILES + ' 個檔案，每個上限 10MB（圖片或 PDF）');
     }
     const btn = $('bsc-submit');
     if (btn && !state.busy) btn.disabled = !!formIssueBlock();
