@@ -19,13 +19,13 @@
   const ISSUE_GEN = '一般宅金流相關(進件、解約)';
   const ISSUE_OFFICE = '商辦部';
   const ISSUE_META = [
+    { type: ISSUE_OFFICE, short: '商辦部', ico: '🏢' },
     { type: ISSUE_PKG, short: '社宅包租金流相關', ico: '💰' },
+    { type: ISSUE_STOP, short: '止付通知', ico: '🛑' },
     { type: ISSUE_PAY, short: '社宅租金及款項處理', ico: '💳' },
     { type: ISSUE_COLLECT, short: '社宅催收管理相關問題', ico: '📋' },
     { type: ISSUE_SUPP, short: '金流明細表調閱申請', ico: '📎' },
-    { type: ISSUE_STOP, short: '止付通知', ico: '🛑' },
-    { type: ISSUE_GEN, short: '一般宅金流相關', ico: '🏠' },
-    { type: ISSUE_OFFICE, short: '商辦部', ico: '🏢' }
+    { type: ISSUE_GEN, short: '一般宅金流相關', ico: '🏠' }
   ];
   const GEN_CANCEL = '解約申請';
   const GEN_KIND_SIMPLE = '單純代租';

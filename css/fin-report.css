@@ -57,25 +57,25 @@
   scroll-margin-top: 0.75rem;
   transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
 }
-#page-finance .fin-issue-card:nth-child(1) {
+#page-finance .fin-issue-card[data-fin-card="社宅包租金流相關(進件、解約或資料異動)"] {
   --ico-ink: #b45309; --ico-bg: #fff7ed; --ico-line: #fed7aa;
 }
-#page-finance .fin-issue-card:nth-child(2) {
+#page-finance .fin-issue-card[data-fin-card="社宅租金及款項處理"] {
   --ico-ink: #0f766e; --ico-bg: #f0fdfa; --ico-line: #99f6e4;
 }
-#page-finance .fin-issue-card:nth-child(3) {
+#page-finance .fin-issue-card[data-fin-card="社宅催收管理相關問題"] {
   --ico-ink: #0369a1; --ico-bg: #f0f9ff; --ico-line: #bae6fd;
 }
-#page-finance .fin-issue-card:nth-child(4) {
+#page-finance .fin-issue-card[data-fin-card="金流明細表調閱申請"] {
   --ico-ink: #475569; --ico-bg: #f8fafc; --ico-line: #e2e8f0;
 }
-#page-finance .fin-issue-card:nth-child(5) {
+#page-finance .fin-issue-card[data-fin-card="止付通知"] {
   --ico-ink: #be123c; --ico-bg: #fff1f2; --ico-line: #fecdd3;
 }
-#page-finance .fin-issue-card:nth-child(6) {
+#page-finance .fin-issue-card[data-fin-card="一般宅金流相關(進件、解約)"] {
   --ico-ink: #0d9488; --ico-bg: #f0fdfa; --ico-line: #99f6e4;
 }
-#page-finance .fin-issue-card:nth-child(7) {
+#page-finance .fin-issue-card[data-fin-card="商辦部"] {
   --ico-ink: #1e3a5f; --ico-bg: #eef2f7; --ico-line: #cbd5e1;
 }
 #page-finance .fin-issue-card:not(.is-open):hover {
