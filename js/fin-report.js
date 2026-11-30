@@ -42,9 +42,13 @@
   const BIZ_REFUND_ONLY = '僅退押';
   const BIZ_INCOME_OFFICE = '辦公室繳租';
   const BIZ_INCOME_ROOM = '會議室租借';
-  const BIZ_INCOME_COPY = '影印費';
+  const BIZ_INCOME_BRAND = '商牌';
+  const BIZ_INCOME_COPY = '影印/傳真費';
   const BIZ_INV_2 = '二聯式發票';
   const BIZ_INV_3 = '三聯式發票';
+  function isBizCopyIncome(v) {
+    return v === BIZ_INCOME_COPY || v === '影印費';
+  }
 
   const PAY_REMIT = '租金補匯款/重匯款申請';
   const PAY_CANCEL = '取消包租/退款訂金申請';
@@ -193,12 +197,16 @@
     openDetailId: '',
     search: '',
     dashBound: false,
-    cardDashBound: false
+    cardDashBound: false,
+    inlineAck: { lease: false, deposit: false, managementFee: false, mgmtInAr: false },
+    arChoice: '',
+    receivable: []
   };
 
   const FIN_PAYLOAD_LABELS = {
     address: '物件地址', landlord: '房東', tenant: '房客', note: '備註',
     rent: '租金', managementFee: '管理費', deposit: '押金金額', caseType: '案件類型',
+    mgmtInCompany: '管理費是否入公司應收帳款',
     systemDataPendingFix: '系統資料待更正',
     pkgItem: '包租金流項目', baoLeaseStart: '包租開始日', baoLeaseEnd: '包租到期日',
     zhuanLeaseStart: '轉租開始日', zhuanLeaseEnd: '轉租到期日',
@@ -223,8 +231,10 @@
     stopPayStart: '止付起始日', genItem: '一般宅項目', genLeaseStart: '一般宅租期起',
     genLeaseEnd: '一般宅租期迄', genKind: '一般宅類型', genCancelDate: '一般宅解約日',
     genSettle: '結清方式', venue: '館別', officeItem: '商辦項目',
-    bizCase: '案件類型', clientInfo: '客戶資料', invoiceType: '發票開立類型',
-    invoiceAmount: '發票金額', refundAmount: '退款金額',
+    bizCase: '案件類型', bizPostKind: '查帳類型', clientInfo: '客戶資料',
+    cashAmount: '收現金金額', remitCopy: '匯款影印/傳真費',
+    contractPostage: '郵資費', contractBrand: '商牌',
+    invoiceType: '發票開立類型', invoiceAmount: '發票金額', refundAmount: '退款金額',
     contractType: '合約性質',
     contractSerial: '合約序號（公司NAS合約資料夾序號）',
     bizAction: '作業需求',
@@ -277,12 +287,7 @@
     pkgChangeStart: '包租變更起始日',
     feeLandlord: '服務費確認-房東方',
     feeTenant: '服務費確認-房客方',
-    managePct: '代管費百分比',
-    bizPostKind: '查帳類型',
-    cashAmount: '收現金金額',
-    remitCopy: '匯款影印/傳真費',
-    contractPostage: '郵資費',
-    contractBrand: '商牌'
+    managePct: '代管費百分比'
   };
   const FIN_PAYLOAD_ORDER = [
     'address', 'landlord', 'tenant', 'rent', 'managementFee', 'deposit', 'caseType',
@@ -450,11 +455,40 @@
     )[0];
   }
 
-  function setLookupStatus(msg, isErr) {
+  function setLookupStatus(msg, isErr, kind) {
     const el = $('fin-addr-lookup-status');
     if (!el) return;
     el.textContent = msg || '';
-    el.style.color = isErr ? '#b91c1c' : '';
+    el.style.color = '';
+    let cls = 'fin-lookup-status';
+    if (msg) {
+      if (isErr) cls += ' is-err';
+      else if (kind === 'ok') cls += ' is-ok';
+      else cls += ' is-wait';
+    }
+    el.className = cls;
+  }
+
+  const AUTO_FILL_IDS = [
+    'fin-landlord', 'fin-tenant',
+    'fin-bao-lease-start', 'fin-bao-lease-end',
+    'fin-zhuan-lease-start', 'fin-zhuan-lease-end',
+    'fin-cmp-rent', 'fin-cmp-deposit', 'fin-cmp-mgmt', 'fin-cmp-case-type'
+  ];
+
+  function countFilledAutoFields() {
+    return AUTO_FILL_IDS.filter((id) => String(val(id) || '').trim() !== '').length;
+  }
+
+  function setAutofillOkStatus(opts) {
+    const n = countFilledAutoFields();
+    const bits = ['已自動帶入 ' + n + ' 項，請確認'];
+    if (opts && opts.leaseCount > 1) bits.push('找到 ' + opts.leaseCount + ' 筆租期，可再改選');
+    const missing = [];
+    if (!val('fin-cmp-deposit')) missing.push('押金');
+    if (!val('fin-cmp-case-type')) missing.push('案件類型');
+    if (missing.length) bits.push('尚未帶到：' + missing.join('、') + '，請人工補齊');
+    setLookupStatus(bits.join('。'), false, 'ok');
   }
 
   function setOriginLookupStatus(msg, isErr) {
@@ -656,62 +690,17 @@
     const wrap = $('fin-lease-pick-wrap');
     const sel = $('fin-lease-pick');
     if (wrap) wrap.hidden = true;
-    if (sel) sel.innerHTML = '<option value="">請先選擇地址（查不到可略過，改人工填）</option>';
+    if (sel) sel.innerHTML = '<option value="">請先查公司資料（查不到可略過，改人工填）</option>';
   }
 
   function renderAddrPick(addresses) {
-    const wrap = $('fin-addr-pick-wrap');
-    const panel = $('fin-addr-pick-panel');
-    if (!wrap || !panel) return;
     state.addrOptions = Array.isArray(addresses) ? addresses : [];
     state.selectedAddrIdx = -1;
-    if (!state.addrOptions.length) {
-      wrap.hidden = true;
-      panel.innerHTML = '';
-      setAddrPickOpen(false);
-      return;
-    }
-    const groups = new Map();
-    state.addrOptions.forEach((a, i) => {
-      const city = cityOfAddress(a.address);
-      if (!groups.has(city)) groups.set(city, []);
-      groups.get(city).push({ row: a, idx: i });
-    });
-    const cities = [...groups.keys()].sort((a, b) => {
-      const ia = CITY_ORDER.indexOf(a);
-      const ib = CITY_ORDER.indexOf(b);
-      if (ia < 0 && ib < 0) return a.localeCompare(b, 'zh-Hant');
-      if (ia < 0) return 1;
-      if (ib < 0) return -1;
-      return ia - ib;
-    });
-    panel.innerHTML = cities.map((city) => {
-      const items = groups.get(city) || [];
-      return (
-        '<section class="fin-addr-city">' +
-        '<h4 class="fin-addr-city-head">' + esc(city) + '（' + items.length + '）</h4>' +
-        '<div class="fin-addr-city-list">' +
-        items.map(({ row, idx }) => {
-          const count = row.count > 1
-            ? (' <span class="fin-addr-pick-count">（' + row.count + ' 筆）</span>')
-            : '';
-          return (
-            '<button type="button" class="fin-addr-pick-item" data-fin-addr-idx="' + idx + '">' +
-            esc(row.address) + count +
-            '</button>'
-          );
-        }).join('') +
-        '</div></section>'
-      );
-    }).join('');
-    if (hideCompanyAddrFields()) {
-      wrap.hidden = true;
-      setAddrPickOpen(false);
-      return;
-    }
-    wrap.hidden = false;
-    setAddrPickLabel('請選擇地址（共 ' + state.addrOptions.length + ' 筆，已分縣市）');
-    setAddrPickOpen(true);
+    const wrap = $('fin-addr-pick-wrap');
+    const panel = $('fin-addr-pick-panel');
+    if (wrap) wrap.hidden = true;
+    if (panel) panel.innerHTML = '';
+    setAddrPickOpen(false);
   }
 
   function selectAddrOption(idx) {
@@ -779,7 +768,7 @@
     return options;
   }
 
-  function renderLeasePick(options) {
+  function renderLeasePick(options, selectedId) {
     const wrap = $('fin-lease-pick-wrap');
     const sel = $('fin-lease-pick');
     if (!wrap || !sel) return;
@@ -791,17 +780,44 @@
       }
       return;
     }
+    const keep = selectedId || sel.value || '';
     sel.innerHTML = '<option value="">請選擇租期（選後自動帶入）</option>' + state.leaseOptions.map((o) =>
       '<option value="' + esc(o.id) + '">' + esc(o.label) + '</option>'
     ).join('');
+    if (keep && state.leaseOptions.some((o) => o.id === keep)) sel.value = keep;
     wrap.hidden = false;
+  }
+
+  function leaseStartIso(opt) {
+    return rocToIso(opt?.tenant?.leaseStart || opt?.landlord?.leaseStart || '');
+  }
+  function leaseEndIso(opt) {
+    return rocToIso(opt?.tenant?.leaseEnd || opt?.landlord?.leaseEnd || '');
+  }
+  /** 有進行中的租期就選它，否則選起租日最新的一筆 */
+  function pickDefaultLease(options) {
+    const list = Array.isArray(options) ? options : [];
+    if (!list.length) return null;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const t0 = today.getTime();
+    const current = list.filter((o) => {
+      const s = Date.parse(leaseStartIso(o));
+      const e = Date.parse(leaseEndIso(o));
+      if (Number.isFinite(s) && Number.isFinite(e)) return t0 >= s && t0 <= e;
+      if (Number.isFinite(s) && !Number.isFinite(e)) return t0 >= s;
+      return false;
+    });
+    const pool = (current.length ? current : list).slice();
+    pool.sort((a, b) => (Date.parse(leaseStartIso(b)) || 0) - (Date.parse(leaseStartIso(a)) || 0));
+    return pool[0] || list[0];
   }
 
   const CMP = () => window.FinCompanyCompare || null;
 
   function cmpKeysForIssue(issue) {
     if (issue === ISSUE_PKG) {
-      return ['landlord', 'tenant', 'baoLeaseStart', 'baoLeaseEnd', 'zhuanLeaseStart', 'zhuanLeaseEnd', 'rent', 'managementFee', 'deposit', 'caseType'];
+      return ['landlord', 'tenant', 'baoLeaseStart', 'baoLeaseEnd', 'zhuanLeaseStart', 'zhuanLeaseEnd', 'rent', 'managementFee', 'deposit', 'caseType', 'mgmtInCompany'];
     }
     return ['landlord', 'tenant'];
   }
@@ -821,7 +837,8 @@
       rent: val('fin-cmp-rent'),
       managementFee: val('fin-cmp-mgmt'),
       deposit: val('fin-cmp-deposit'),
-      caseType: val('fin-cmp-case-type')
+      caseType: val('fin-cmp-case-type'),
+      mgmtInCompany: collectMgmtInCompany()
     };
   }
 
@@ -937,15 +954,11 @@
         reason: '「' + label + '」與公司系統不符，請修正後再送出'
       };
     }
-    const acks = requireAcks ? readModalAcks() : {};
     if (requireAcks) {
-      const issue = checked('fin-issue');
-      for (const key of checklistKeysForIssue(issue)) {
-        if (!acks[key]) {
-          return { ok: false, reason: '請勾選檢核表：確認「' + cmpFieldLabel(key) + '」無誤' };
-        }
-      }
+      const missing = inlineCheckMissing();
+      if (missing) return { ok: false, reason: missing };
     }
+    const acks = requireAcks ? Object.assign({}, state.inlineAck) : {};
     return {
       ok: true,
       fullyMatched: true,
@@ -971,18 +984,297 @@
   function setCaseTypeFromCompany(raw) {
     const el = $('fin-cmp-case-type');
     if (!el) return;
-    const s = String(raw || '').trim();
-    if (!s) {
+    const mapped = mapCompanyCaseType(raw);
+    if (!mapped) {
       el.value = '';
       return;
     }
     const opts = Array.from(el.options).map((o) => o.value).filter(Boolean);
-    if (opts.includes(s)) {
-      el.value = s;
+    if (!opts.includes(mapped)) {
+      const o = document.createElement('option');
+      o.value = mapped;
+      o.textContent = mapped;
+      el.appendChild(o);
+    }
+    el.value = mapped;
+  }
+
+  function mapCompanyCaseType() {
+    const parts = Array.from(arguments).map((x) => String(x == null ? '' : x).trim()).filter(Boolean);
+    if (!parts.length) return '';
+    const aliases = [
+      ['轉包', /代管轉包|轉包租|轉包/],
+      ['續約', /續約/],
+      ['新媒合', /新媒合|新件/],
+      ['轉租', /轉租/],
+      ['代管', /代管/],
+      ['包租', /包租/]
+    ];
+    for (const s of parts) {
+      const hit = aliases.find((a) => a[1].test(s));
+      if (hit) return hit[0];
+    }
+    const n = Number(parts[0]);
+    if (n === 0) return '代管';
+    if (n === 1) return '包租';
+    if (n === 2) return '轉租';
+    return parts[0];
+  }
+
+  const REC_NONE = '沒有費用要入應收';
+  const REC_FEES = ['管理費', '網路費', '其他'];
+
+  function receivableBoxes() {
+    return Array.from(document.querySelectorAll('#page-finance input[name="fin-receivable"]'));
+  }
+
+  function receivableHasMgmt() {
+    return (state.receivable || []).includes('管理費') || receivableBoxes().some((x) => x.value === '管理費' && x.checked);
+  }
+
+  function collectMgmtInCompany() {
+    if (state.arChoice === '是' || state.arChoice === '否') return state.arChoice;
+    return receivableHasMgmt() ? '是' : '否';
+  }
+
+  function parseYesNo(raw) {
+    if (raw == null || raw === '') return '';
+    if (CMP()?.yesNo) {
+      const yn = CMP().yesNo(raw);
+      if (yn === '是' || yn === '否') return yn;
+    }
+    if (raw === true || raw === '是' || raw === 1 || raw === '1') return '是';
+    if (raw === false || raw === '否' || raw === 0 || raw === '0') return '否';
+    return '';
+  }
+
+  function receivableLocked() {
+    return !!(state.inlineAck && state.inlineAck.mgmtInAr);
+  }
+
+  function normalizeReceivableList(list) {
+    const set = new Set(Array.isArray(list) ? list : []);
+    if (state.arChoice === '是') {
+      set.add('管理費');
+      set.delete(REC_NONE);
+    } else if (state.arChoice === '否') {
+      set.delete('管理費');
+    }
+    const hasFee = REC_FEES.some((v) => set.has(v));
+    if (hasFee) set.delete(REC_NONE);
+    else set.add(REC_NONE);
+    return REC_FEES.filter((v) => set.has(v)).concat(set.has(REC_NONE) ? [REC_NONE] : []);
+  }
+
+  /** 把檢核表／先前勾選寫回入應收欄，並在已確認時鎖定管理費 */
+  function applyReceivableUi() {
+    const selected = normalizeReceivableList(state.receivable && state.receivable.length ? state.receivable : receivableBoxes().filter((x) => x.checked).map((x) => x.value));
+    state.receivable = selected;
+    const hasFee = REC_FEES.some((v) => selected.includes(v));
+    const locked = receivableLocked();
+    receivableBoxes().forEach((box) => {
+      const on = selected.includes(box.value);
+      if (box.checked !== on) box.checked = on;
+      if (box.value === '管理費' && locked) box.disabled = true;
+      else if (box.value === REC_NONE && hasFee) box.disabled = true;
+      else box.disabled = false;
+    });
+    const hint = $('fin-receivable-lock-hint');
+    if (hint) hint.hidden = !locked;
+  }
+
+  /** 沒有費用要入應收 與 管理費／網路費／其他 互斥 */
+  function enforceReceivableExclusive(changed) {
+    const boxes = receivableBoxes();
+    if (!boxes.length) return;
+    const none = boxes.find((x) => x.value === REC_NONE);
+    const fees = boxes.filter((x) => x.value !== REC_NONE);
+    if (changed && changed.value === REC_NONE && changed.checked) {
+      fees.forEach((x) => { x.checked = false; });
       return;
     }
-    const soft = opts.find((o) => s.includes(o) || o.includes(s));
-    el.value = soft || '';
+    if (changed && changed.value !== REC_NONE && changed.checked) {
+      if (none) none.checked = false;
+      return;
+    }
+    const anyFee = fees.some((x) => x.checked);
+    if (none && none.checked && anyFee) none.checked = false;
+    if (none && !anyFee && !none.checked && changed && changed.value !== REC_NONE && !changed.checked) {
+      none.checked = true;
+    }
+  }
+
+  function setReceivableMgmt(raw) {
+    const yn = parseYesNo(raw);
+    if (!yn) return;
+    state.arChoice = yn;
+    const cur = new Set(state.receivable || []);
+    if (yn === '是') {
+      cur.add('管理費');
+      cur.delete(REC_NONE);
+    } else {
+      cur.delete('管理費');
+      if (!REC_FEES.some((v) => cur.has(v))) cur.add(REC_NONE);
+    }
+    state.receivable = [...cur];
+    applyReceivableUi();
+    syncPanels();
+  }
+
+  function setMgmtInCompany(raw) {
+    setReceivableMgmt(raw);
+  }
+
+  function receivableInconsistency(payload) {
+    const rec = Array.isArray(payload && payload.receivable)
+      ? payload.receivable.slice()
+      : receivableBoxes().filter((x) => x.checked).map((x) => x.value);
+    const fees = rec.filter((v) => v !== REC_NONE);
+    const hasNone = rec.includes(REC_NONE);
+    const ar = (payload && payload.mgmtInCompany) || state.arChoice || '';
+    if (hasNone && fees.length) return '「沒有費用要入應收」不能與其他入應收費用同時勾選';
+    if (ar === '是' && !rec.includes('管理費')) return '檢核表已選管理費要入應收，但入應收費用未勾選管理費。請回到檢核表確認，或重新整理後再送出';
+    if (ar === '否' && rec.includes('管理費')) return '檢核表已選管理費不入應收，但入應收費用仍勾選管理費。請回到檢核表更改';
+    return '';
+  }
+
+  function resetInlineAcks() {
+    state.inlineAck = { lease: false, deposit: false, managementFee: false, mgmtInAr: false };
+    renderInlineCheck();
+  }
+
+  function companyHintParts() {
+    const cmp = state.companyCompare;
+    const cv = (cmp && cmp.companyValues) || {};
+    const opt = (state.leaseOptions || []).find((o) => o.id === val('fin-lease-pick')) || null;
+    const en = (opt && opt.enrichment) || {};
+    const tn = opt && opt.tenant;
+    const ll = opt && opt.landlord;
+    function money(v) {
+      if (v == null || v === '') return '';
+      const n = Number(String(v).replace(/,/g, ''));
+      return Number.isFinite(n) ? String(n) : String(v).trim();
+    }
+    const start = tn?.leaseStart || ll?.leaseStart || cv.zhuanLeaseStart || cv.baoLeaseStart || '';
+    const end = tn?.leaseEnd || ll?.leaseEnd || cv.zhuanLeaseEnd || cv.baoLeaseEnd || '';
+    const dates = (start && end) ? (start + '～' + end) : (start || end || '');
+    const dep = money(en.deposit != null && en.deposit !== '' ? en.deposit : (cv.deposit != null ? cv.deposit : (tn?.totalDeposit ?? tn?.deposit ?? ll?.totalDeposit ?? ll?.deposit)));
+    const mgmt = money(en.managementFee != null && en.managementFee !== '' ? en.managementFee : (cv.managementFee != null ? cv.managementFee : (tn?.managementFee ?? ll?.managementFee)));
+    const arRaw = en.mgmtInCompany != null ? en.mgmtInCompany : (cv.mgmtInCompany != null ? cv.mgmtInCompany : (tn?.mgmtInCompany ?? ll?.mgmtInCompany));
+    const ar = parseYesNo(arRaw);
+    return {
+      lease: dates ? ('系統：' + dates) : '尚未查到公司租期，請自行確認',
+      deposit: dep !== '' ? ('系統：' + dep) : '尚未查到公司押金，請自行確認',
+      managementFee: mgmt !== '' ? ('系統：' + mgmt) : '尚未查到公司管理費，請自行確認',
+      mgmtInAr: ar
+        ? ('系統：' + ar + (ar === '是' ? '（已自動勾選入應收的管理費，請再按是或否確認）' : '（已自動取消管理費，請再按是或否確認）'))
+        : '尚未查到系統資料，請自行選擇是或否'
+    };
+  }
+
+  function shouldShowInlineCheck() {
+    const issue = checked('fin-issue');
+    if (!needsCompanyCompare(issue)) return false;
+    if (state.companySnapshot || state.companyCompare) return true;
+    if (issue === ISSUE_GEN) return true;
+    return !!(val('fin-landlord') || val('fin-tenant') || val('fin-cmp-rent') || val('fin-cmp-deposit') || val('fin-cmp-mgmt'));
+  }
+
+  function inlineCheckMissing() {
+    if (!shouldShowInlineCheck()) return '';
+    const a = state.inlineAck || {};
+    if (!a.lease) return '請先在本頁最下方檢核表確認「租期是否與系統相符」';
+    if (!a.deposit) return '請先在本頁最下方檢核表確認「押租金是否與系統相符」';
+    if (!a.managementFee) return '請先在本頁最下方檢核表確認「管理費是否與系統相符」';
+    if (!a.mgmtInAr) return '請先在本頁最下方檢核表選擇「管理費是否入公司應收帳款」為是或否';
+    return '';
+  }
+
+  function inlineCheckNextMessage() {
+    const m = inlineCheckMissing();
+    if (!m) return '';
+    return m + '。四項都確認後才能按下一步。';
+  }
+
+  function renderInlineCheck() {
+    const root = $('fin-inline-check');
+    if (!root) return;
+    if (!shouldShowInlineCheck()) {
+      root.hidden = true;
+      root.innerHTML = '';
+      return;
+    }
+    root.hidden = false;
+    const ack = state.inlineAck || (state.inlineAck = { lease: false, deposit: false, managementFee: false, mgmtInAr: false });
+    const hints = companyHintParts();
+    const yn = collectMgmtInCompany();
+    const rows = [
+      { key: 'lease', label: '租期是否與系統相符', hint: hints.lease },
+      { key: 'deposit', label: '押租金是否與系統相符', hint: hints.deposit },
+      { key: 'managementFee', label: '管理費是否與系統相符', hint: hints.managementFee }
+    ];
+    root.innerHTML =
+      '<h3 class="fin-inline-check-title">檢核表</h3>' +
+      '<p class="fin-inline-check-lead">請逐項對照公司系統後點擊打勾確認。四項都確認後才能按下一步。</p>' +
+      '<div class="fin-ack-list">' +
+      rows.map((r) => {
+        const on = !!ack[r.key];
+        return '<label class="fin-ack-row' + (on ? ' is-on' : '') + '" data-fin-ack="' + r.key + '">' +
+          '<input type="checkbox"' + (on ? ' checked' : '') + '>' +
+          '<span class="fin-ack-copy"><strong>' + r.label + '</strong>' +
+          (r.hint ? '<small class="fin-ack-hint">' + esc(r.hint) + '</small>' : '') +
+          '</span><span class="fin-ack-flag">' + (on ? '● 已確認' : '● 待確認') + '</span></label>';
+      }).join('') +
+      '<div class="fin-ack-row' + (ack.mgmtInAr ? ' is-on' : '') + '" data-fin-ack="mgmtInAr">' +
+      '<span class="fin-ack-copy"><strong>管理費是否入公司應收帳款</strong>' +
+      (hints.mgmtInAr ? '<small class="fin-ack-hint">' + esc(hints.mgmtInAr) + '</small>' : '') +
+      '<span class="fin-ack-yn">' +
+      '<button type="button" data-fin-ack-yn="是"' + (ack.mgmtInAr && yn === '是' ? ' class="is-on"' : '') + '>是</button>' +
+      '<button type="button" data-fin-ack-yn="否"' + (ack.mgmtInAr && yn === '否' ? ' class="is-on"' : '') + '>否</button>' +
+      '</span></span>' +
+      '<span class="fin-ack-flag">' + (ack.mgmtInAr ? '● 已確認' : '● 待確認') + '</span></div>' +
+      '</div><p class="fin-inline-check-msg" id="fin-inline-check-msg"></p>';
+  }
+
+  function maybeResetAckFromField(el) {
+    if (!el || !state.inlineAck) return;
+    const id = el.id || '';
+    const name = el.name || '';
+    let changed = false;
+    if (id === 'fin-bao-lease-start' || id === 'fin-bao-lease-end' || id === 'fin-zhuan-lease-start' || id === 'fin-zhuan-lease-end' || id === 'fin-lease-pick') {
+      state.inlineAck.lease = false;
+      changed = true;
+    }
+    if (id === 'fin-cmp-deposit') { state.inlineAck.deposit = false; changed = true; }
+    if (id === 'fin-cmp-mgmt') { state.inlineAck.managementFee = false; changed = true; }
+    if (name === 'fin-receivable') changed = true;
+    if (changed) renderInlineCheck();
+  }
+
+  function onReceivableChange(el) {
+    if (el && receivableLocked() && el.value === '管理費') {
+      applyReceivableUi();
+      return;
+    }
+    enforceReceivableExclusive(el);
+    if (receivableLocked() && state.arChoice === '是') {
+      const mgmt = receivableBoxes().find((x) => x.value === '管理費');
+      const none = receivableBoxes().find((x) => x.value === REC_NONE);
+      if (mgmt) mgmt.checked = true;
+      if (none) none.checked = false;
+    }
+    if (receivableLocked() && state.arChoice === '否') {
+      const mgmt = receivableBoxes().find((x) => x.value === '管理費');
+      if (mgmt) mgmt.checked = false;
+    }
+    state.receivable = receivableBoxes().filter((x) => x.checked).map((x) => x.value);
+    applyReceivableUi();
+    renderInlineCheck();
+  }
+
+
+  function isStopHttp(status) {
+    return status === 403 || status === 429 || status === 500;
   }
 
   function applyLeaseOption(opt) {
@@ -1015,14 +1307,110 @@
     const rentEl = $('fin-cmp-rent');
     const mgmtEl = $('fin-cmp-mgmt');
     const depEl = $('fin-cmp-deposit');
-    const rent = tn?.rent != null && tn.rent !== '' ? tn.rent : (ll?.rent ?? '');
-    const mgmt = tn?.managementFee ?? ll?.managementFee ?? '';
-    const dep = tn?.deposit ?? tn?.depositAmount ?? ll?.deposit ?? ll?.depositAmount ?? '';
+    const en = opt.enrichment || {};
+    const rent = en.rent != null && en.rent !== '' ? en.rent : (tn?.rent != null && tn.rent !== '' ? tn.rent : (ll?.rent ?? ''));
+    const mgmt = en.managementFee ?? tn?.managementFee ?? ll?.managementFee ?? '';
+    const dep = en.deposit ?? tn?.deposit ?? tn?.depositAmount ?? tn?.totalDeposit ?? ll?.deposit ?? ll?.depositAmount ?? ll?.totalDeposit ?? '';
     if (rentEl) rentEl.value = moneyText(rent);
     if (mgmtEl) mgmtEl.value = moneyText(mgmt);
     if (depEl) depEl.value = moneyText(dep);
-    setCaseTypeFromCompany(tn?.caseType || ll?.caseType || tn?.contratTypeName || ll?.contratTypeName || '');
+    setCaseTypeFromCompany(
+      en.caseType,
+      tn?.caseType, ll?.caseType,
+      tn?.contratTypeName, ll?.contratTypeName,
+      tn?.contratFromType, ll?.contratFromType,
+      tn?.contractType, ll?.contractType,
+      tn?.contratType, ll?.contratType
+    );
+    const mgmtFlag = en.mgmtInCompany != null ? en.mgmtInCompany : (tn?.mgmtInCompany ?? ll?.mgmtInCompany);
+    setMgmtInCompany(mgmtFlag);
     resetCompanyCompare();
+    resetInlineAcks();
+  }
+
+  function attachEnrichmentToSnap(snap, opt) {
+    const en = opt && opt.enrichment;
+    if (!snap || !en) return;
+    const apply = (row) => {
+      if (!row) return;
+      if (en.rent != null && en.rent !== '') row.rent = en.rent;
+      if (en.managementFee != null && en.managementFee !== '') row.managementFee = en.managementFee;
+      if (en.deposit != null && en.deposit !== '') {
+        row.deposit = en.deposit;
+        row.depositAmount = en.deposit;
+        row.totalDeposit = en.deposit;
+      }
+      if (en.caseType) {
+        row.caseType = en.caseType;
+        row.contratTypeName = en.caseType;
+        row.contractType = en.caseType;
+      }
+      if (en.mgmtInCompany != null) row.mgmtInCompany = en.mgmtInCompany;
+    };
+    const wantNo = String(opt.tenant?.matchNo || opt.landlord?.matchNo || '');
+    const wantName = String(opt.tenant?.name || opt.landlord?.name || '');
+    const hit = (row) => {
+      if (!row) return false;
+      if (wantNo && String(row.matchNo || row.id || '') === wantNo) return true;
+      if (wantName && String(row.name || '') === wantName) return true;
+      return false;
+    };
+    (snap.tenants || []).filter(hit).forEach(apply);
+    (snap.landlords || []).filter(hit).forEach(apply);
+    if (opt.tenant) apply(opt.tenant);
+    if (opt.landlord) apply(opt.landlord);
+  }
+
+  async function enrichLeaseFromCompany(opt) {
+    if (!opt || opt.enrichment) return opt;
+    const addr = val('fin-address');
+    const tn = opt.tenant;
+    const ll = opt.landlord;
+    if (!addr || (!tn && !ll)) return opt;
+    const q = new URLSearchParams();
+    q.set('address', addr);
+    if (tn?.name) q.set('tenantName', tn.name);
+    if (tn?.matchNo) q.set('matchNo', tn.matchNo);
+    if (tn?.leaseStart) q.set('leaseStart', tn.leaseStart);
+    if (!tn?.name && !tn?.matchNo) {
+      // 只有包租資料時改查房東
+      if (ll?.name) q.set('landlordName', ll.name);
+      if (ll?.matchNo) q.set('matchNo', ll.matchNo);
+      if (ll?.leaseStart) q.set('leaseStart', ll.leaseStart);
+    }
+    const path = (tn?.name || tn?.matchNo) ? '/termination/lookup' : '/termination/bao-lookup';
+    const r = await fetch(RPA_BASE + path + '?' + q.toString(), {
+      headers: rpaHeaders(),
+      cache: 'no-store'
+    });
+    if (isStopHttp(r.status)) {
+      const err = new Error('公司系統查詢中止（HTTP ' + r.status + '），已停止，未重試。請稍後再查或改人工填寫。');
+      err.stopHttp = r.status;
+      throw err;
+    }
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || data.ok === false || !data.record) return opt;
+    const rec = data.record;
+    const dep = rec.totalDeposit || rec.depositAmount || rec.deposit || (rec.remittanceSummary && rec.remittanceSummary.deposit) || '';
+    let mgmt = rec.mgmtFee;
+    if (mgmt == null || mgmt === '' || Number(mgmt) === 0) {
+      const lines = rec.ledgerAllLines || rec.ledgerLines || [];
+      const mgmtLine = lines.find((L) => /管理費/.test(String(L.type || L.feeType || '')));
+      if (mgmtLine) mgmt = Number(mgmtLine.receivable || mgmtLine.rent || 0) || '';
+    }
+    opt.enrichment = {
+      rent: rec.rent != null && rec.rent !== '' ? rec.rent : '',
+      managementFee: mgmt != null && mgmt !== '' ? mgmt : '',
+      deposit: dep,
+      depositMonths: rec.depositMonths || '',
+      mgmtInCompany: rec.mgmtInCompany,
+      caseType: mapCompanyCaseType(
+        rec.contratFromType, rec.caseType, rec.contratTypeName, rec.contractType, rec.contratType
+      ),
+      source: path
+    };
+    attachEnrichmentToSnap(state.companySnapshot, opt);
+    return opt;
   }
 
   async function fetchCompanySnapshot(address) {
@@ -1065,16 +1453,28 @@
       setLookupStatus('此地址查無有效租期，請改以人工填寫後按「重新核對系統」。', true);
       return;
     }
-    renderLeasePick(options);
-    if (options.length === 1) {
-      const sel = $('fin-lease-pick');
-      if (sel) sel.value = options[0].id;
-      applyLeaseOption(options[0]);
-      setLookupStatus('已自動帶入唯一租期與房東客等資料');
-      await runCompanyCompare();
+    const picked = pickDefaultLease(options);
+    renderLeasePick(options, picked && picked.id);
+    if (!picked) {
+      setLookupStatus(snap.rawMessage || ('找到 ' + options.length + ' 筆租期，請選擇後自動帶入'));
       return;
     }
-    setLookupStatus(snap.rawMessage || ('找到 ' + options.length + ' 筆租期，請選擇後自動帶入'));
+    const sel = $('fin-lease-pick');
+    if (sel) sel.value = picked.id;
+    applyLeaseOption(picked);
+    setLookupStatus('已自動帶入 ' + countFilledAutoFields() + ' 項，請確認。正在補齊其餘資料…', false, 'ok');
+    try {
+      await enrichLeaseFromCompany(picked);
+    } catch (ex) {
+      applyLeaseOption(picked);
+      renderLeasePick(options, picked.id);
+      setLookupStatus(ex.message || String(ex), true);
+      if (ex && ex.stopHttp) return; // 403／429／500：停止，不重試、不再打公司系統
+    }
+    applyLeaseOption(picked);
+    renderLeasePick(options, picked.id);
+    setAutofillOkStatus({ leaseCount: options.length });
+    await runCompanyCompare();
   }
 
   async function runCompanyCompare() {
@@ -1105,7 +1505,18 @@
       const snap = await fetchCompanySnapshot(address);
       state.companySnapshot = snap;
       const options = buildLeaseOptions(snap);
-      renderLeasePick(options);
+      const prevId = val('fin-lease-pick');
+      // 把稍早 lookup 補上的押金／管理費／案件類型併回快照，避免核對時變成「公司無資料」
+      const prevOpts = state.leaseOptions || [];
+      options.forEach((o) => {
+        const old = prevOpts.find((x) => x.id === o.id || (x.tenant && o.tenant && x.tenant.matchNo === o.tenant.matchNo));
+        if (old && old.enrichment) {
+          o.enrichment = old.enrichment;
+          attachEnrichmentToSnap(snap, o);
+        }
+      });
+      const keepId = prevId && options.some((o) => o.id === prevId) ? prevId : (pickDefaultLease(options) || {}).id;
+      renderLeasePick(options, keepId);
       const keys = cmpKeysForIssue(issue);
       const user = collectUserCmpFields();
       const result = cmp.compareFields(user, snap, keys);
@@ -1130,7 +1541,8 @@
       if (!Object.keys(result.fields).length) {
         setCmpStatus('沒有可核對欄位', true);
       } else if (sum.fullyMatched) {
-        setCmpStatus('已帶入並與公司系統相符；送出時會跳出檢核表');
+        setCmpStatus('已帶入並與公司系統相符；請至最下方檢核表逐項確認');
+        renderInlineCheck();
       } else {
         const bad = Object.values(result.fields).find((f) => f && !f.ok);
         setCmpStatus(
@@ -1183,9 +1595,16 @@
         return;
       }
       renderAddrPick(addresses);
-      setLookupStatus(data.message || ('找到 ' + addresses.length + ' 筆地址，請向下展開選擇'));
+      const typed = String(address || '').replace(/\s+/g, '');
+      const exactIdx = addresses.findIndex((a) => String(a.address || '').replace(/\s+/g, '') === typed);
       if (addresses.length === 1) {
+        setLookupStatus('找到 1 筆地址，已帶入並載入租期');
         selectAddrOption(0);
+      } else if (exactIdx >= 0) {
+        setLookupStatus('已對到完整地址，載入租期中…');
+        selectAddrOption(exactIdx);
+      } else {
+        setLookupStatus('找到 ' + addresses.length + ' 筆地址，請把物件地址打完整後再查。', true);
       }
     } catch (ex) {
       clearAddrPick();
@@ -1202,6 +1621,29 @@
 
   function sessionUser() {
     try { return window.skyfunAuth?.getUser?.() || {}; } catch (_) { return {}; }
+  }
+
+  const FIN_HANDLE_NAMES = ['簡為倢', '黃怡婷', '邱奕棋'];
+
+  function normPersonName(s) {
+    return String(s || '').replace(/\s+/g, '').trim();
+  }
+
+  function sessionPersonName() {
+    const u = sessionUser();
+    return normPersonName(u.name || u.displayName || u.fullName || '');
+  }
+
+  function sessionTeam() {
+    const u = sessionUser();
+    return String(u.team || u.department || u.dept || u.unit || '').replace(/\s+/g, '').trim();
+  }
+
+  /** 一鍵下載與處理中／通過／退件：工具箱帳號部門為「財務部」，或名單內三人 */
+  function canFinanceHandle() {
+    const name = sessionPersonName();
+    if (name && FIN_HANDLE_NAMES.some((n) => normPersonName(n) === name)) return true;
+    return sessionTeam() === '財務部';
   }
 
   function sbClient() {
@@ -1293,8 +1735,10 @@
   }
 
   function clearFields(root) {
+    if (state.restoring) return;
     if (!root) return;
     root.querySelectorAll('input[type="radio"], input[type="checkbox"]').forEach((el) => {
+      if (el.name === 'fin-receivable') return; // 入應收已在檢核表選定，關閉區塊時不可清掉
       if (el.checked) el.checked = false;
     });
     root.querySelectorAll('input:not([type="radio"]):not([type="checkbox"]):not([type="file"]), select, textarea').forEach((el) => {
@@ -1341,7 +1785,9 @@
       item: String(
         p.pkgItem || p.payItem || p.collectItem || p.suppItem || p.genItem || p.officeItem || ''
       ).trim(),
-      userName: String(r.userName || r.fullName || '').trim()
+      userName: String(r.userName || r.fullName || '').trim(),
+      fullName: String(r.fullName || r.userName || '').trim(),
+      office: String(r.office || '').trim()
     };
   }
 
@@ -1398,10 +1844,36 @@
       cmp.comparedBy ? ('操作人：' + cmp.comparedBy) : '',
       cmp.systemDataPendingFix ? '標記：系統資料待更正' : ''
     ].filter(Boolean).join('｜');
-    return '<div class="fin-cmp-dual">' +
-      '<div class="fin-case-files-title">公司系統比對</div>' +
+    const summary = companyCompareSummary(cmp);
+    const sumCls = /不符|待更正/.test(summary) ? ' is-bad' : '';
+    return '<details class="fin-cmp-dual">' +
+      '<summary class="fin-cmp-toggle">' +
+      '<span class="fin-case-files-title">公司系統比對</span>' +
+      '<span class="fin-cmp-summary' + sumCls + '">' + esc(summary) + '</span>' +
+      '<span class="fin-cmp-caret"></span>' +
+      '</summary>' +
       (meta ? '<p class="fin-cmp-dual-meta">' + esc(meta) + '</p>' : '') +
-      rows + '</div>';
+      rows + '</details>';
+  }
+
+  function companyCompareSummary(cmp) {
+    const fields = (cmp && cmp.fields && typeof cmp.fields === 'object') ? cmp.fields : {};
+    const keys = Object.keys(fields);
+    const total = keys.length;
+    if (!total) return '無比對欄位';
+    let ok = 0, bad = 0, fix = 0;
+    keys.forEach((key) => {
+      const f = fields[key] || {};
+      if (f.override) fix += 1;
+      else if (f.ok) ok += 1;
+      else bad += 1;
+    });
+    if (bad === 0 && fix === 0) return '全部相符 ' + ok + '/' + total;
+    const parts = [];
+    if (bad) parts.push('不符 ' + bad);
+    if (fix) parts.push('系統待更正 ' + fix);
+    if (ok) parts.push('相符 ' + ok);
+    return parts.join('／') + '（共 ' + total + ' 項）';
   }
 
   function renderCasePayloadHtml(r) {
@@ -1547,8 +2019,201 @@
     }).join('') + '</div>';
   }
 
+
+  function safeZipPart(s, fallback, max) {
+    let t = String(s == null ? '' : s)
+      .replace(/[\\/:*?"<>|]+/g, '_')
+      .replace(/[\u0000-\u001f\u007f]/g, '')
+      .replace(/\s+/g, '')
+      .replace(/_+/g, '_')
+      .replace(/^[_.]+|[_.]+$/g, '');
+    if (max && t.length > max) t = t.slice(0, max);
+    return t || fallback || '未填';
+  }
+
+  function ymdTaipei(iso) {
+    const d = iso ? new Date(iso) : new Date();
+    if (Number.isNaN(d.getTime())) return '00000000';
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit'
+    }).format(d);
+    return parts.replace(/-/g, '');
+  }
+
+  function financeCaseCategory(r) {
+    const p = (r && r.payload) || {};
+    return p.pkgItem || p.payItem || p.collectItem || p.suppItem || p.genItem || p.officeItem || issueShort(r && r.issueType);
+  }
+
+  function csvEscape(s) {
+    const v = String(s == null ? '' : s);
+    if (/[",\r\n]/.test(v)) return '"' + v.replace(/"/g, '""') + '"';
+    return v;
+  }
+
+  function financeStatusText(st) {
+    const p = progressOf({ status: st });
+    return p && p.text ? p.text : '待處理';
+  }
+
+  function buildFinanceSummaryCsv(r) {
+    const rows = [['欄位', '內容']];
+    rows.push(['案件編號', r.id]);
+    rows.push(['申請人', r.fullName || r.userName || '']);
+    rows.push(['處所', r.office || '']);
+    rows.push(['申請類別', issueShort(r.issueType)]);
+    rows.push(['申請細項', financeCaseCategory(r)]);
+    rows.push(['申請時間', r.createdAt ? (fmtMineWhen(r.createdAt) || String(r.createdAt)) : '']);
+    rows.push(['狀態', financeStatusText(r.status)]);
+    if (r.rejectReason) rows.push(['退件原因', r.rejectReason]);
+    finPayloadEntries(r.payload).forEach((e) => rows.push([e.label, e.value]));
+    const files = Array.isArray(r.files) ? r.files : [];
+    if (!files.length) rows.push(['附件', '（無）']);
+    files.forEach((f, i) => rows.push(['附件' + (i + 1), f.name || '']));
+    return '\uFEFF' + rows.map((row) => row.map(csvEscape).join(',')).join('\r\n');
+  }
+
+  function fileKindLabel(f) {
+    const name = String((f && f.name) || '');
+    const pipe = name.indexOf('｜');
+    if (pipe > 0) return name.slice(0, pipe).trim() || '附件';
+    if (f && f.label) return String(f.label);
+    if (f && f.kind && f.kind !== 'file' && f.kind !== 'application/octet-stream') return String(f.kind);
+    return '附件';
+  }
+
+  function fileOrigName(f) {
+    const name = String((f && f.name) || 'file');
+    const pipe = name.indexOf('｜');
+    const orig = pipe >= 0 ? name.slice(pipe + 1) : name;
+    return orig || 'file';
+  }
+
+  function extOfName(name, blob) {
+    const m = String(name || '').match(/(\.[A-Za-z0-9]{1,8})$/);
+    if (m) return m[1].toLowerCase();
+    const typ = (blob && blob.type) || '';
+    const map = {
+      'application/pdf': '.pdf',
+      'image/jpeg': '.jpg',
+      'image/png': '.png',
+      'image/gif': '.gif',
+      'image/webp': '.webp',
+      'application/zip': '.zip',
+      'text/csv': '.csv',
+      'text/plain': '.txt',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx',
+      'application/vnd.ms-excel': '.xls',
+      'application/msword': '.doc',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx'
+    };
+    return map[typ] || '';
+  }
+
+  function uniqueZipName(used, base, ext) {
+    let n = 1;
+    let name = base + '_' + String(n).padStart(2, '0') + (ext || '');
+    while (used.has(name.toLowerCase())) {
+      n += 1;
+      name = base + '_' + String(n).padStart(2, '0') + (ext || '');
+    }
+    used.add(name.toLowerCase());
+    return name;
+  }
+
+  async function fetchFinanceFileBlob(f) {
+    const path = f && f.path;
+    if (path && sbClient) {
+      try {
+        const sb = sbClient();
+        if (sb) {
+          const { data, error } = await sb.storage.from('fin-report').download(path);
+          if (!error && data) return data;
+        }
+      } catch (ex) { /* fallback to public URL */ }
+    }
+    const url = f && f.url;
+    if (!url) throw new Error('沒有檔案網址');
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return await res.blob();
+  }
+
+  function triggerBlobDownload(blob, filename) {
+    const a = document.createElement('a');
+    const href = URL.createObjectURL(blob);
+    a.href = href;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 4000);
+  }
+
+  function ensureJsZip() {
+    if (window.JSZip) return Promise.resolve(window.JSZip);
+    return new Promise((resolve, reject) => {
+      const existed = document.querySelector('script[data-fin-jszip]');
+      if (existed) {
+        existed.addEventListener('load', () => resolve(window.JSZip));
+        existed.addEventListener('error', () => reject(new Error('壓縮元件載入失敗')));
+        return;
+      }
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js';
+      s.async = true;
+      s.setAttribute('data-fin-jszip', '1');
+      s.onload = () => resolve(window.JSZip);
+      s.onerror = () => reject(new Error('壓縮元件載入失敗，請稍後再試'));
+      document.head.appendChild(s);
+    });
+  }
+
+  async function zipFinanceCase(r, btn) {
+    const prev = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = '打包中…'; }
+    try {
+      await ensureJsZip();
+      if (!window.JSZip) throw new Error('壓縮元件尚未載入');
+      const p = (r && r.payload) || {};
+      const addr = safeZipPart(p.address, '未填地址', 40);
+      const tenant = safeZipPart(p.tenant || p.newTenant, '未填房客', 16);
+      const cat = safeZipPart(financeCaseCategory(r), '金流申請', 24);
+      const zipName = addr + '_' + tenant + '_' + cat + '_' + ymdTaipei(r.createdAt) + '.zip';
+      const prefix = addr + '_' + tenant;
+      const zip = new window.JSZip();
+      const used = new Set();
+      zip.file(uniqueZipName(used, prefix + '_案件摘要', '.csv'), buildFinanceSummaryCsv(r));
+      const files = Array.isArray(r.files) ? r.files : [];
+      const failed = [];
+      for (let i = 0; i < files.length; i++) {
+        const f = files[i];
+        const kind = safeZipPart(fileKindLabel(f), '附件', 24);
+        try {
+          const blob = await fetchFinanceFileBlob(f);
+          const ext = extOfName(fileOrigName(f), blob);
+          zip.file(uniqueZipName(used, prefix + '_' + kind, ext), blob);
+        } catch (ex) {
+          failed.push((f && f.name ? f.name : ('附件' + (i + 1))) + '：' + (ex && ex.message ? ex.message : '下載失敗'));
+        }
+      }
+      if (failed.length) {
+        zip.file(uniqueZipName(used, prefix + '_下載失敗清單', '.txt'), failed.join('\n'));
+      }
+      const out = await zip.generateAsync({ type: 'blob' });
+      triggerBlobDownload(out, zipName);
+      setMsg(failed.length
+        ? ('已下載 ' + zipName + '（' + failed.length + ' 個附件失敗，詳見壓縮檔內清單）')
+        : ('已下載 ' + zipName), failed.length ? 'warn' : 'ok');
+    } catch (ex) {
+      setMsg(ex.message || String(ex), 'err');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = prev || '一鍵下載'; }
+    }
+  }
+
   function canActOn(r) {
-    if (!state.mineAll) return false;
+    if (!state.mineAll || !canFinanceHandle()) return false;
     const st = String(r.status || 'submitted');
     return st === 'submitted' || st === 'resubmitted' || st === 'processing';
   }
@@ -1613,6 +2278,9 @@
         : '';
       const detailBtn = '<button type="button" class="fin-act-btn is-detail' + (open ? ' is-on' : '') + '" data-fin-act="toggle-detail" data-fin-id="' + esc(r.id) + '">' +
         (open ? '收合明細' : '案件明細') + '</button>';
+      const zipBtn = canFinanceHandle()
+        ? '<button type="button" class="fin-act-btn is-zip" data-fin-act="zip" data-fin-id="' + esc(r.id) + '">一鍵下載</button>'
+        : '';
       const detailPanel = open
         ? '<div class="fin-case-detail" data-fin-case-detail="' + esc(r.id) + '">' + renderCasePayloadHtml(r) + '</div>'
         : '';
@@ -1621,7 +2289,7 @@
         '<span class="fin-mine-st ' + p.cls + '">' + esc(p.text) + '</span></div>' +
         '<div class="fin-detail-title">' + esc(heading) + ' ' + fixBadge + '</div>' +
         who + type + reason + rejectNote +
-        '<div class="fin-act-bar fin-act-bar--top">' + detailBtn + '</div>' +
+        '<div class="fin-act-bar fin-act-bar--top">' + detailBtn + zipBtn + '</div>' +
         detailPanel +
         renderCaseActions(r) +
         '</article>';
@@ -1930,7 +2598,17 @@
         renderDetail();
         return;
       }
-      if (!state.mineAll) return;
+      if (act === 'zip') {
+        if (!canFinanceHandle()) {
+          setMsg('沒有一鍵下載權限', 'err');
+          return;
+        }
+        const row = (state.mine || []).find((x) => String(x.id) === String(id));
+        if (!row) return;
+        void zipFinanceCase(row, actBtn);
+        return;
+      }
+      if (!state.mineAll || !canFinanceHandle()) return;
       if (act === 'reject-toggle' || act === 'approve-toggle') {
         const rejectBox = document.querySelector('[data-fin-reject-box="' + id + '"]');
         const approveBox = document.querySelector('[data-fin-approve-box="' + id + '"]');
@@ -2099,6 +2777,7 @@
     const docsPath = checked('fin-pkg-docs-path');
     const pkgDocs = resolvePkgDocs();
     const hasRoommate = checked('fin-has-roommate');
+    applyReceivableUi();
     const receivableChecked = Array.from(document.querySelectorAll('#page-finance input[name="fin-receivable"]:checked')).map((x) => x.value);
     const showIntake = issue === ISSUE_PKG && PKG_INTAKE.includes(pkgItem);
     const showContract = issue === ISSUE_PKG && PKG_CONTRACT.includes(pkgItem);
@@ -2237,19 +2916,28 @@
         const roomInv = roomReady && (bBoth || bInv);
         const roomMeet = roomReady && bizIncome === BIZ_INCOME_ROOM;
         const roomOffice = roomReady && bizIncome === BIZ_INCOME_OFFICE;
-        const roomCopy = roomReady && bizIncome === BIZ_INCOME_COPY;
+        const roomBrand = roomReady && bizIncome === BIZ_INCOME_BRAND;
+        const roomCopy = roomReady && isBizCopyIncome(bizIncome);
         const meetCheck = roomMeet && (bBoth || bCheck);
         const meetInvOnly = roomMeet && bInv;
         const officeCheck = roomOffice && (bBoth || bCheck);
         const officeInvOnly = roomOffice && bInv;
+        const brandCheck = roomBrand && (bBoth || bCheck);
+        const copyCheck = roomCopy && (bBoth || bCheck);
         const needInv = aBothYes || aInvYes || roomInv || dInv;
         if (rule === 'biz-signed') ok = aBoth || aInv;
         else if (rule === 'biz-signed-to-check') ok = aBoth && signedNo;
         else if (rule === 'biz-signed-block') ok = aInv && signedNo;
         else if (rule === 'biz-check') {
           ok = isC || aCheckPath || aBothYes || roomCheck;
+        } else if (rule === 'biz-check-client') {
+          ok = isC || aCheckPath || aBothYes || officeCheck || brandCheck;
         } else if (rule === 'biz-check-simple') {
-          ok = isC || aCheckPath || aBothYes || (roomCheck && roomCopy);
+          ok = isC || aCheckPath || aBothYes || brandCheck || copyCheck;
+        } else if (rule === 'biz-check-cash') {
+          ok = copyCheck;
+        } else if (rule === 'biz-check-remit-meta') {
+          ok = isC || aCheckPath || aBothYes || (roomCheck && !roomCopy);
         } else if (rule === 'biz-check-amounts') {
           ok = (roomCheck && roomMeet) || officeCheck;
         } else if (rule === 'biz-check-room') {
@@ -2280,6 +2968,7 @@
       }
       const wasOpen = el.classList.contains('is-open');
       el.classList.toggle('is-open', !!ok);
+      if (state.restoring) return;
       if (wasOpen && !ok && (rule === 'pkg-intake' || rule === 'pkg-deposit' || rule === 'pkg-docs' || rule === 'docs-sign-pick' || rule === 'deposit-topup' || rule === 'topup-yes' || rule === 'receivable-other' || rule === 'pkg-contract')) {
         clearFields(el);
         if (rule === 'topup-yes') {
@@ -2367,7 +3056,7 @@
     ensureLlDocUploads();
     const activeSet = activeLlDocSet();
     if (state._llDocSet !== activeSet) {
-      clearLlDocFiles(activeSet);
+      if (!state.restoring) clearLlDocFiles(activeSet);
       state._llDocSet = activeSet;
     }
     const addrLab = $('fin-address-label');
@@ -2393,6 +3082,8 @@
     placeSharedPropertyFields();
     placeExpandedBlocks();
     syncOther();
+    applyReceivableUi();
+    renderInlineCheck();
   }
 
   function hideCompanyAddrFields() {
@@ -2408,6 +3099,7 @@
     const officeBlock = $('fin-office-block');
     const addrBlock = $('fin-address-block');
     const addrHint = $('fin-addr-hint');
+    const addrGuide = $('fin-addr-guide');
     const addrBtn = $('fin-addr-lookup');
     const addrInput = $('fin-address');
     const pickWrap = $('fin-addr-pick-wrap');
@@ -2415,13 +3107,13 @@
     const names = $('fin-party-names');
     if (officeBlock) officeBlock.hidden = !!isOffice;
     if (addrBlock) addrBlock.hidden = !!hideAddr;
+    if (addrGuide) addrGuide.hidden = !!hideLookup;
     if (addrHint) {
-      addrHint.hidden = !!hideLookup;
       if (isGen) {
         addrHint.hidden = false;
-        addrHint.textContent = '一般宅請直接手填物件地址與房東／房客姓名；送出時會跳出檢核表逐項確認。';
-      } else if (!hideLookup) {
-        addrHint.textContent = '註記：可先輸入路名查出相符地址再選；選地址／租期後會自動帶入。送出時會跳出檢核表逐項確認。';
+        addrHint.textContent = '一般宅請直接手填物件地址與房東／房客姓名；送出前請在最下方檢核表逐項確認。';
+      } else {
+        addrHint.hidden = true;
       }
     }
     if (addrBtn) addrBtn.hidden = !!hideLookup;
@@ -2429,6 +3121,22 @@
       addrInput.placeholder = isGen
         ? '請手填物件地址'
         : '輸入地址後按查公司資料';
+    }
+    const autoPh = '按「查公司資料」後自動帶入';
+    if (!hideLookup) {
+      ['fin-landlord', 'fin-tenant', 'fin-cmp-rent', 'fin-cmp-mgmt', 'fin-cmp-deposit'].forEach((id) => {
+        const el = $(id);
+        if (el) el.placeholder = autoPh;
+      });
+      const caseType = $('fin-cmp-case-type');
+      if (caseType && caseType.options[0] && !caseType.options[0].value) {
+        caseType.options[0].textContent = autoPh;
+      }
+    } else if (isGen) {
+      ['fin-landlord', 'fin-tenant'].forEach((id) => {
+        const el = $(id);
+        if (el) el.placeholder = '請手填姓名';
+      });
     }
     if (hideLookup) {
       if (pickWrap) {
@@ -2657,6 +3365,7 @@
       payload.managementFee = val('fin-cmp-mgmt');
       payload.deposit = val('fin-cmp-deposit');
       payload.caseType = val('fin-cmp-case-type');
+      payload.mgmtInCompany = collectMgmtInCompany();
       if (PKG_INTAKE.includes(payload.pkgItem)) {
         if ((DEPOSIT_BY_PKG[payload.pkgItem] || []).length) {
           payload.depositType = checked('fin-deposit-type');
@@ -2750,10 +3459,12 @@
       payload.bizIncome = checked('fin-biz-income');
       payload.bizRoomAction = checked('fin-biz-room-action');
       payload.bizRefundAction = checked('fin-biz-refund-action');
+      payload.bizPostKind = checked('fin-biz-post-kind');
       payload.signedDone = checked('fin-signed-done');
       payload.clientInfo = val('fin-client-info');
       payload.officeRoom = val('fin-office-room') || val('fin-invoice-office-room');
       payload.remitAmount = val('fin-remit-amount');
+      payload.cashAmount = val('fin-cash-amount');
       payload.remitTotal = val('fin-remit-total');
       payload.remitDeposit = val('fin-remit-deposit');
       payload.remitRent = val('fin-remit-rent');
@@ -2769,6 +3480,8 @@
       payload.periodPrice = val('fin-period-price');
       payload.rentTotal = val('fin-rent-total');
       payload.deposit = val('fin-deposit');
+      payload.contractPostage = val('fin-contract-postage');
+      payload.contractBrand = val('fin-contract-brand');
       payload.invoiceItem = checked('fin-invoice-item');
       payload.invoiceType = checked('fin-invoice-type');
       payload.invoiceClient = val('fin-invoice-client');
@@ -2874,6 +3587,8 @@
       if (PKG_INTAKE.includes(payload.pkgItem) && (!Array.isArray(payload.receivable) || !payload.receivable.length)) {
         return '請選入應收費用';
       }
+      const recBad = receivableInconsistency(payload);
+      if (recBad) return recBad;
       if (Array.isArray(payload.receivable) && payload.receivable.includes('其他')) {
         if (!payload.receivableOther) return '請填其他費用說明';
         if (payload.receivableOtherAmount === '' || payload.receivableOtherAmount == null) return '請填其他費用金額';
@@ -2993,15 +3708,19 @@
       const roomInv = roomReady && (bBoth || bInv);
       const incomeMeet = payload.bizIncome === BIZ_INCOME_ROOM;
       const incomeOffice = payload.bizIncome === BIZ_INCOME_OFFICE;
-      const incomeCopy = payload.bizIncome === BIZ_INCOME_COPY;
+      const incomeBrand = payload.bizIncome === BIZ_INCOME_BRAND;
+      const incomeCopy = isBizCopyIncome(payload.bizIncome);
       const roomMeet = roomCheck && incomeMeet;
       const roomOffice = roomCheck && incomeOffice;
+      const roomBrand = roomCheck && incomeBrand;
       const roomCopy = roomCheck && incomeCopy;
       const meetInvOnly = isB && incomeMeet && bInv;
       const officeInvOnly = isB && incomeOffice && bInv;
       const dInv = isD && payload.bizRefundAction === BIZ_REFUND_INV;
       const dOnly = isD && payload.bizRefundAction === BIZ_REFUND_ONLY;
       const needCheck = isC || aCheckPath || aBothYes || roomCheck;
+      const needClient = isC || aCheckPath || aBothYes || roomOffice || roomBrand;
+      const needRemitMeta = isC || aCheckPath || aBothYes || (roomCheck && !incomeCopy);
       const needContract = aCheckPath || aBothYes;
       const needInvoice = aBothYes || aInvYes || roomInv || dInv;
       const needRefund = dInv || dOnly;
@@ -3018,10 +3737,11 @@
         if (!payload.bizIncome) return '請選收入類型';
         if (!payload.bizRoomAction) return '請選作業需求';
       }
+      if (isC && !payload.bizPostKind) return '請選查帳類型';
       if (isD && !payload.bizRefundAction) return '請選作業需求';
 
       if (needCheck) {
-        if (!payload.clientInfo) return '請填客戶資訊';
+        if (needClient && !payload.clientInfo) return '請填客戶資訊';
         if (roomMeet) {
           if (!payload.remitTotal) return '請填匯款總金額';
           if (!payload.remitDeposit) return '請填匯款押金金額';
@@ -3032,12 +3752,15 @@
           if (!payload.officeRoom) return '請填辦公室房號';
           if (!payload.remitTotal) return '請填匯款總金額';
           if (!payload.remitRent) return '請填匯款租金金額';
-          if (payload.remitCopy === '') return '請填匯款影印費金額（沒有請打 0）';
-        } else if (isC || aCheckPath || aBothYes || roomCopy) {
+          if (payload.remitCopy === '') return '請填匯款影印/傳真費金額（沒有請打 0）';
+        } else if (isC || aCheckPath || aBothYes || roomBrand || roomCopy) {
           if (!payload.remitAmount) return '請填匯款金額';
         }
-        if (!payload.remitDate) return '請填匯款日期';
-        if (!payload.remitTail) return '請填匯款後5碼';
+        if (roomCopy && payload.cashAmount === '') return '請填收現金金額（沒有請打 0）';
+        if (needRemitMeta) {
+          if (!payload.remitDate) return '請填匯款日期';
+          if (!payload.remitTail) return '請填匯款後5碼';
+        }
       }
       if (needContract) {
         if (!payload.contractStart) return '請填合約開始日期';
@@ -3160,19 +3883,10 @@
       const line = res.line || {};
       if (line.error) setMsg('已送出，但 LINE 未送出：' + line.error + '（請至財務回報後台查看）', 'warn');
       else setMsg('已送出，並已通知財務部（' + (line.recipients || 0) + ' 人）', 'ok');
-      $('fin-form')?.reset();
-      Object.keys(state.files).forEach((k) => { state.files[k] = []; });
-      resetRoommates();
-      clearAddrPick();
-      clearLeasePick();
-      state.companySnapshot = null;
-      resetCompanyCompare();
-      setLookupStatus('');
-      renderFiles();
-      fillOffice();
+      await clearFinDraft();
+      resetFinanceForm();
       state.mineLoaded = false;
       await loadMine();
-      syncPanels();
     } catch (ex) {
       setMsg(ex.message || String(ex), 'err');
     } finally {
@@ -3188,13 +3902,28 @@
     page.dataset.finBound = '1';
     fillOffice();
     ensureLlDocUploads();
+    page.addEventListener('input', (e) => {
+      if (e.target && e.target.closest && e.target.closest('#fin-form')) scheduleFinDraftSave();
+    });
     page.addEventListener('change', (e) => {
+      if (e.target && e.target.closest && e.target.closest('#fin-form')) scheduleFinDraftSave();
       if (e.target.matches('input[name="fin-issue"]')) return;
       if (e.target.id === 'fin-lease-pick') {
         const opt = state.leaseOptions.find((o) => o.id === e.target.value);
         if (opt) {
           applyLeaseOption(opt);
-          void runCompanyCompare();
+          void (async () => {
+            try {
+              setLookupStatus('帶入該租期的押金與案件資料…');
+              await enrichLeaseFromCompany(opt);
+              applyLeaseOption(opt);
+              renderLeasePick(state.leaseOptions, opt.id);
+              setAutofillOkStatus({ leaseCount: (state.leaseOptions || []).length });
+              await runCompanyCompare();
+            } catch (ex) {
+              setLookupStatus(ex.message || String(ex), true);
+            }
+          })();
         } else {
           resetCompanyCompare('請選擇租期以自動帶入公司資料');
         }
@@ -3206,15 +3935,30 @@
         state.companySnapshot = null;
         setLookupStatus('');
         resetCompanyCompare('地址已變更，請重新查公司資料');
+        resetInlineAcks();
+      }
+      if (e.target.matches('#fin-inline-check input[type="checkbox"]')) {
+        const row = e.target.closest('[data-fin-ack]');
+        const key = row && row.getAttribute('data-fin-ack');
+        if (key && key !== 'mgmtInAr') {
+          state.inlineAck[key] = !!e.target.checked;
+          renderInlineCheck();
+        }
+        return;
+      }
+      if (e.target.matches('input[name="fin-receivable"]')) {
+        onReceivableChange(e.target);
       }
       if (e.target.matches('[data-fin-cmp-input]')) {
         resetCompanyCompare('欄位已變更，送出時會再核對公司系統');
+        maybeResetAckFromField(e.target);
       }
       if (e.target.matches('[data-fin-check-ack]')) {
         syncCheckConfirmEnabled();
         return;
       }
       if (e.target.matches('input[type="radio"], #fin-office, input[type="checkbox"]')) {
+        maybeResetAckFromField(e.target);
         syncPanels();
         syncSubmitEnabled();
       }
@@ -3222,6 +3966,7 @@
     page.addEventListener('input', (e) => {
       if (e.target.matches('[data-fin-cmp-input]')) {
         resetCompanyCompare('欄位已變更，送出時會再核對公司系統');
+        maybeResetAckFromField(e.target);
       }
     });
     $('fin-addr-lookup')?.addEventListener('click', () => { void lookupCompanyByAddress(); });
@@ -3243,6 +3988,15 @@
       }
     });
     page.addEventListener('click', (e) => {
+      const ynBtn = e.target.closest('#fin-inline-check [data-fin-ack-yn]');
+      if (ynBtn && page.contains(ynBtn)) {
+        e.preventDefault();
+        const yn = ynBtn.getAttribute('data-fin-ack-yn');
+        state.inlineAck.mgmtInAr = true;
+        setReceivableMgmt(yn);
+        renderInlineCheck();
+        return;
+      }
       const toggle = e.target.closest('#fin-addr-pick-toggle');
       if (toggle && page.contains(toggle)) {
         const open = toggle.getAttribute('aria-expanded') === 'true';
@@ -3357,10 +4111,18 @@
         if (btn) { btn.disabled = true; btn.textContent = '核對中…'; }
         try {
           await runCompanyCompare();
-          const gate = evaluateCompareGate(false);
+          const gate = evaluateCompareGate(true);
           if (!gate.ok) {
             setMsg(gate.reason || '欄位與公司系統不符，請修正後再送出', 'err');
+            const miss = $('fin-inline-check-msg');
+            if (miss) { miss.textContent = gate.reason || ''; miss.classList.remove('is-ok'); }
+            $('fin-inline-check')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
             return;
+          }
+          ctx.payload.companyCompare = buildCompanyComparePayload(gate);
+          ctx.payload.systemDataPendingFix = false;
+          if (ctx.payload.companyCompare) {
+            ctx.payload.companyCompare.reverifiedAt = new Date().toISOString();
           }
         } catch (ex) {
           setMsg(ex.message || String(ex), 'err');
@@ -3369,7 +4131,13 @@
           if (btn) btn.textContent = '送出';
           syncSubmitEnabled();
         }
-        openCheckModal(ctx);
+        await doActualSubmit(ctx);
+        return;
+      }
+      const onlyCheck = inlineCheckMissing();
+      if (onlyCheck) {
+        setMsg(onlyCheck, 'err');
+        $('fin-inline-check')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         return;
       }
       await doActualSubmit(ctx);
@@ -3379,18 +4147,411 @@
     syncPanels();
   }
 
+
+  function resetFinanceForm() {
+    $('fin-form')?.reset();
+    Object.keys(state.files).forEach((k) => { state.files[k] = []; });
+    resetRoommates();
+    clearAddrPick();
+    clearLeasePick();
+    state.companySnapshot = null;
+    state.suppOrigin = null;
+    state.suppCandidates = [];
+    resetCompanyCompare();
+    state.arChoice = '';
+    state.receivable = [];
+    resetInlineAcks();
+    setLookupStatus('');
+    renderFiles();
+    fillOffice();
+    syncPanels();
+    try { window.FinWizard && window.FinWizard.render && window.FinWizard.render(); } catch (_) {}
+  }
+
+  const FIN_DRAFT_DB = 'skyfun-fin-report';
+  const FIN_DRAFT_STORE = 'drafts';
+  const FIN_DRAFT_LS = 'skyfun-fin-report-draft:v1:';
+
+  function finDraftUserKey() {
+    const u = sessionUser();
+    return String(u.id || u.username || u.name || '').trim() || 'guest';
+  }
+
+  function finDraftStoreKey() {
+    return 'draft:' + finDraftUserKey();
+  }
+
+  function finDraftLsKey() {
+    return FIN_DRAFT_LS + finDraftUserKey();
+  }
+
+  function finDraftIdb() {
+    return new Promise((ok, no) => {
+      const r = indexedDB.open(FIN_DRAFT_DB, 1);
+      r.onupgradeneeded = () => {
+        if (!r.result.objectStoreNames.contains(FIN_DRAFT_STORE)) r.result.createObjectStore(FIN_DRAFT_STORE);
+      };
+      r.onsuccess = () => ok(r.result);
+      r.onerror = () => no(r.error);
+    });
+  }
+
+  function setDraftStatus(msg, kind) {
+    document.querySelectorAll('#page-finance .fin-draft-status').forEach((el) => {
+      el.textContent = msg || '';
+      el.className = 'fin-draft-status' + (msg && kind ? ' is-' + kind : '');
+    });
+  }
+
+  function readDraftFields() {
+    const form = $('fin-form');
+    const ids = {};
+    const radios = {};
+    const checks = {};
+    if (!form) return { ids, radios, checks };
+    form.querySelectorAll('input, select, textarea').forEach((el) => {
+      if (el.type === 'file') return;
+      if (el.type === 'radio') {
+        if (el.name && el.checked) radios[el.name] = el.value;
+        return;
+      }
+      if (el.type === 'checkbox') {
+        if (!el.name) {
+          if (el.id) ids[el.id] = !!el.checked;
+          return;
+        }
+        if (!checks[el.name]) checks[el.name] = [];
+        if (el.checked) checks[el.name].push(el.value);
+        return;
+      }
+      const k = el.id || el.name;
+      if (k) ids[k] = el.value;
+    });
+    return { ids, radios, checks };
+  }
+
+  function applyDraftFields(fields) {
+    if (!fields) return;
+    Object.entries(fields.radios || {}).forEach(([name, value]) => {
+      const el = document.querySelector('#page-finance input[type="radio"][name="' + CSS.escape(name) + '"][value="' + CSS.escape(String(value)) + '"]');
+      if (el) el.checked = true;
+    });
+    Object.entries(fields.ids || {}).forEach(([id, value]) => {
+      const el = $(id);
+      if (!el) return;
+      if (el.type === 'checkbox') el.checked = !!value;
+      else if (el.type !== 'radio' && el.type !== 'file') el.value = value == null ? '' : String(value);
+    });
+    Object.entries(fields.checks || {}).forEach(([name, values]) => {
+      const set = new Set(values || []);
+      document.querySelectorAll('#page-finance input[type="checkbox"][name="' + CSS.escape(name) + '"]').forEach((el) => {
+        el.checked = set.has(el.value);
+      });
+    });
+  }
+
+  function draftHasContent(payload) {
+    if (!payload) return false;
+    const files = payload.files || {};
+    if (Object.keys(files).some((k) => Array.isArray(files[k]) && files[k].length)) return true;
+    const fields = payload.fields || {};
+    const skip = { 'fin-full-name': 1, 'fin-office': 1, 'fin-office-other': 1 };
+    const ids = fields.ids || {};
+    if (Object.entries(ids).some(([k, v]) => !skip[k] && String(v || '').trim())) return true;
+    const radios = fields.radios || {};
+    if (Object.keys(radios).length) return true;
+    const st = payload.state || {};
+    if (st.arChoice || (st.receivable && st.receivable.length)) return true;
+    if (st.inlineAck && Object.values(st.inlineAck).some(Boolean)) return true;
+    return false;
+  }
+
+  function serializeDraftFiles() {
+    const out = {};
+    Object.keys(state.files).forEach((k) => {
+      out[k] = (state.files[k] || []).map((f) => {
+        const blob = f instanceof Blob ? f : (f && f.blob);
+        if (!blob) return null;
+        return {
+          name: f.name || 'file',
+          type: f.type || blob.type || '',
+          size: f.size || blob.size || 0,
+          lastModified: f.lastModified || Date.now(),
+          blob: blob
+        };
+      }).filter(Boolean);
+    });
+    return out;
+  }
+
+  function restoreDraftFiles(files) {
+    Object.keys(state.files).forEach((k) => { state.files[k] = []; });
+    Object.entries(files || {}).forEach(([k, arr]) => {
+      state.files[k] = (arr || []).map((f) => {
+        const blob = f && f.blob;
+        if (!(blob instanceof Blob)) return null;
+        try {
+          return new File([blob], f.name || 'file', { type: f.type || blob.type || '', lastModified: f.lastModified || Date.now() });
+        } catch (_) {
+          blob.name = f.name || 'file';
+          return blob;
+        }
+      }).filter(Boolean);
+    });
+  }
+
+  function wizardDraftPos() {
+    try {
+      const wz = window.FinWizard && window.FinWizard._state;
+      if (!wz) return { issue: checked('fin-issue') || '', idx: 0, stepKey: '' };
+      const step = (wz.steps || [])[wz.idx] || {};
+      return { issue: wz.issue || checked('fin-issue') || '', idx: wz.idx || 0, stepKey: step.key || step.title || '' };
+    } catch (_) {
+      return { issue: checked('fin-issue') || '', idx: 0, stepKey: '' };
+    }
+  }
+
+  function buildDraftPayload(includeFiles) {
+    const wiz = wizardDraftPos();
+    const payload = {
+      v: 1,
+      savedAt: Date.now(),
+      fields: readDraftFields(),
+      state: {
+        inlineAck: Object.assign({}, state.inlineAck),
+        arChoice: state.arChoice || '',
+        receivable: Array.isArray(state.receivable) ? state.receivable.slice() : [],
+        roommateCount: state.roommateCount || 1,
+        leasePick: val('fin-lease-pick'),
+        leaseOptions: state.leaseOptions || [],
+        companySnapshot: state.companySnapshot || null,
+        companyCompare: state.companyCompare || null,
+        suppOrigin: state.suppOrigin || null,
+        suppCandidates: state.suppCandidates || [],
+        addrOptions: state.addrOptions || [],
+        selectedAddrIdx: state.selectedAddrIdx
+      },
+      wizard: wiz,
+      filesKept: !!includeFiles
+    };
+    if (includeFiles) payload.files = serializeDraftFiles();
+    return payload;
+  }
+
+  async function writeFinDraft(payload) {
+    const key = finDraftStoreKey();
+    try {
+      const db = await finDraftIdb();
+      await new Promise((ok, no) => {
+        const tx = db.transaction(FIN_DRAFT_STORE, 'readwrite');
+        tx.objectStore(FIN_DRAFT_STORE).put(payload, key);
+        tx.oncomplete = ok;
+        tx.onerror = () => no(tx.error);
+      });
+      try { localStorage.removeItem(finDraftLsKey()); } catch (_) {}
+      return { ok: true, filesKept: !!payload.filesKept };
+    } catch (ex) {
+      const lite = Object.assign({}, payload, { files: undefined, filesKept: false, fileNote: '附件需重新上傳' });
+      try {
+        localStorage.setItem(finDraftLsKey(), JSON.stringify(lite));
+        return { ok: true, filesKept: false, fallback: true };
+      } catch (e2) {
+        throw new Error('暫存失敗：此裝置空間不足或瀏覽器不允許本機儲存');
+      }
+    }
+  }
+
+  async function readFinDraft() {
+    const key = finDraftStoreKey();
+    try {
+      const db = await finDraftIdb();
+      const d = await new Promise((ok) => {
+        const r = db.transaction(FIN_DRAFT_STORE).objectStore(FIN_DRAFT_STORE).get(key);
+        r.onsuccess = () => ok(r.result || null);
+        r.onerror = () => ok(null);
+      });
+      if (d) return d;
+    } catch (_) { /* fallback */ }
+    try {
+      const raw = localStorage.getItem(finDraftLsKey());
+      if (!raw) return null;
+      return JSON.parse(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function clearFinDraft() {
+    try {
+      const db = await finDraftIdb();
+      db.transaction(FIN_DRAFT_STORE, 'readwrite').objectStore(FIN_DRAFT_STORE).delete(finDraftStoreKey());
+    } catch (_) { /* ignore */ }
+    try { localStorage.removeItem(finDraftLsKey()); } catch (_) {}
+    setDraftStatus('');
+  }
+
+  async function saveFinDraft(opts) {
+    if (state.restoring || state.draftPromptOpen) return { ok: false, skipped: true };
+    const includeFiles = !opts || opts.includeFiles !== false;
+    const payload = buildDraftPayload(includeFiles);
+    if (!draftHasContent(payload) && !(opts && opts.force)) {
+      if (opts && opts.fromButton) setDraftStatus('請先填寫內容再暫存', 'err');
+      return { ok: false, empty: true };
+    }
+    const res = await writeFinDraft(payload);
+    const t = new Date(payload.savedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+    let msg = '已暫存 ' + t;
+    if (!res.filesKept) msg += '（附件需重新上傳）';
+    setDraftStatus(msg, 'ok');
+    if (opts && opts.fromButton) setMsg(msg, res.filesKept ? 'ok' : 'warn');
+    return res;
+  }
+
+  function scheduleFinDraftSave() {
+    if (state.restoring || state.draftPromptOpen) return;
+    clearTimeout(state.draftTimer);
+    state.draftTimer = setTimeout(() => { void saveFinDraft({ includeFiles: true }); }, 1000);
+  }
+
+  function fmtDraftWhen(ts) {
+    const d = new Date(ts);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+  }
+
+  function ensureDraftModal() {
+    let el = $('fin-draft-modal');
+    if (el) return el;
+    el = document.createElement('div');
+    el.id = 'fin-draft-modal';
+    el.className = 'fin-draft-modal';
+    el.hidden = true;
+    el.innerHTML = '<div class="fin-draft-dialog" role="dialog" aria-modal="true" aria-labelledby="fin-draft-title">' +
+      '<p class="fin-draft-title" id="fin-draft-title">有暫存資料，要繼續填嗎？</p>' +
+      '<p class="fin-draft-meta" id="fin-draft-meta"></p>' +
+      '<div class="fin-draft-actions">' +
+      '<button type="button" class="btn tone-teal" data-fin-draft="resume">繼續</button>' +
+      '<button type="button" class="btn tone-slate-soft" data-fin-draft="reset">重新填</button>' +
+      '</div></div>';
+    const page = $('page-finance');
+    (page || document.body).appendChild(el);
+    el.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-fin-draft]');
+      if (!btn) return;
+      const act = btn.getAttribute('data-fin-draft');
+      if (act === 'resume') void resumeFinDraft();
+      else if (act === 'reset') void discardFinDraft();
+    });
+    return el;
+  }
+
+  function closeDraftModal() {
+    const el = $('fin-draft-modal');
+    if (el) el.hidden = true;
+    state.draftPromptOpen = false;
+  }
+
+  async function applyFinDraft(payload) {
+    if (!payload) return;
+    state.restoring = true;
+    try {
+      const st = payload.state || {};
+      state.inlineAck = Object.assign({ lease: false, deposit: false, managementFee: false, mgmtInAr: false }, st.inlineAck || {});
+      state.arChoice = st.arChoice || '';
+      state.receivable = Array.isArray(st.receivable) ? st.receivable.slice() : [];
+      state.roommateCount = st.roommateCount || 1;
+      state.companySnapshot = st.companySnapshot || null;
+      state.companyCompare = st.companyCompare || null;
+      state.suppOrigin = st.suppOrigin || null;
+      state.suppCandidates = st.suppCandidates || [];
+      state.addrOptions = st.addrOptions || [];
+      state.selectedAddrIdx = st.selectedAddrIdx;
+      if (payload.filesKept) restoreDraftFiles(payload.files);
+      else Object.keys(state.files).forEach((k) => { state.files[k] = []; });
+
+      applyDraftFields(payload.fields);
+      syncPanels();
+      if (state.roommateCount > 1) renderRoommateRows();
+      applyDraftFields(payload.fields);
+      if (st.leaseOptions && st.leaseOptions.length) renderLeasePick(st.leaseOptions, st.leasePick || '');
+      applyReceivableUi();
+      renderInlineCheck();
+      renderFiles();
+      if (state.companyCompare) setCmpStatus('已還原上次比對結果，欄位仍可再改', false);
+      try {
+        if (window.FinWizard) {
+          if (typeof window.FinWizard.init === 'function') window.FinWizard.init();
+          if (typeof window.FinWizard.render === 'function') window.FinWizard.render();
+          const idx = Number((payload.wizard && payload.wizard.idx) || 0);
+          if (typeof window.FinWizard.go === 'function') window.FinWizard.go(idx);
+        }
+      } catch (_) {}
+    } finally {
+      state.restoring = false;
+    }
+  }
+
+  async function resumeFinDraft() {
+    closeDraftModal();
+    const payload = state.pendingDraft;
+    state.pendingDraft = null;
+    if (!payload) return;
+    await applyFinDraft(payload);
+    const t = fmtDraftWhen(payload.savedAt);
+    const extra = payload.filesKept ? '' : '（附件需重新上傳）';
+    setDraftStatus((t ? ('已還原暫存 ' + t) : '已還原暫存') + extra, 'ok');
+    setMsg((t ? ('已帶回 ' + t + ' 的暫存') : '已還原暫存') + extra, payload.filesKept ? 'ok' : 'warn');
+  }
+
+  async function discardFinDraft() {
+    closeDraftModal();
+    state.pendingDraft = null;
+    await clearFinDraft();
+    resetFinanceForm();
+    setDraftStatus('已清除暫存，可重新填寫', 'ok');
+  }
+
+  async function offerFinDraft() {
+    if (state.draftPrompted === finDraftStoreKey()) return;
+    const payload = await readFinDraft();
+    if (!draftHasContent(payload)) return;
+    state.draftPrompted = finDraftStoreKey();
+    state.pendingDraft = payload;
+    state.draftPromptOpen = true;
+    const el = ensureDraftModal();
+    const meta = $('fin-draft-meta');
+    const when = fmtDraftWhen(payload.savedAt);
+    const bits = [];
+    if (when) bits.push('暫存時間：' + when);
+    if (!payload.filesKept) bits.push('此筆暫存不含附件，繼續後請重新上傳檔案。');
+    if (meta) meta.textContent = bits.join(' ');
+    el.hidden = false;
+    try { el.querySelector('[data-fin-draft="resume"]')?.focus(); } catch (_) {}
+  }
+
   window.FinReport = {
+    assertInlineCheck() { return inlineCheckMissing(); },
+    assertInlineCheckNext() { return inlineCheckNextMessage(); },
+    isInlineCheckVisible() {
+      const el = $('fin-inline-check');
+      return !!(el && !el.hidden);
+    },
+    syncInlineCheck() { renderInlineCheck(); },
+    syncReceivable() { applyReceivableUi(); },
+    saveDraft() { return saveFinDraft({ fromButton: true, includeFiles: true }); },
     onShow() {
       bind();
       bindDash();
       fillOffice();
       syncPanels();
+      ensureDraftModal();
       if (!state.mineLoaded && !state.mineLoading) {
         state.mineLoading = true;
         loadMine().finally(() => { state.mineLoading = false; });
       } else {
         renderDash();
       }
+      setTimeout(() => { void offerFinDraft(); }, 50);
     }
   };
 })();

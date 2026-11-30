@@ -1,0 +1,180 @@
+/* 財會專區・金流回報：分步精靈（fin-wizard.js） */
+#page-finance [data-fin-wiz-off] { display: none !important; }
+#page-finance .fin-issue-stack.fin-wiz-active > .fin-issue-card:not(.is-open) { display: none !important; }
+#page-finance .fin-issue-stack.fin-wiz-active > .fin-issue-card.is-open .fin-issue-go { display: none; }
+#page-finance .fin-issue-card.is-open > .fin-issue-body > h3.hr-panel-title { display: none; }
+
+#page-finance .fin-wiz-top { display: grid; gap: 0.6rem; }
+#page-finance .fin-wiz-toprow { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+#page-finance .fin-wiz-back-cat {
+  border: 1px solid #cbd5e1; background: #fff; color: #334155; border-radius: 999px;
+  padding: 0.35rem 0.8rem; font-size: 0.82rem; font-weight: 700; cursor: pointer;
+}
+#page-finance .fin-wiz-back-cat:hover { background: #f1f5f9; }
+#page-finance .fin-wiz-count { font-size: 0.8rem; font-weight: 700; color: #64748b; }
+#page-finance .fin-wiz-tip { margin: 0; font-size: 0.82rem; font-weight: 700; color: #475569; }
+/* 上方固定的編號步驟卡（位置固定，手機可橫向捲動） */
+#page-finance .fin-wiz-progress {
+  list-style: none; margin: 0; padding: 1.1rem 0.1rem 0.5rem; display: flex; gap: 1.3rem; align-items: stretch;
+  overflow-x: auto; scrollbar-width: thin; -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity;
+}
+#page-finance .fin-wiz-progress > li { flex: 1 1 0; min-width: 9rem; position: relative; display: flex; scroll-snap-align: center; }
+#page-finance .fin-wiz-progress > li:not(:last-child)::after {
+  content: '›'; position: absolute; right: -1.3rem; top: 50%; width: 1.3rem; transform: translateY(-50%);
+  text-align: center; font-size: 1.5rem; font-weight: 800; color: #94a3b8; pointer-events: none;
+}
+#page-finance .fin-wiz-progress > li.is-done:not(:last-child)::after { color: var(--hero-accent, #0f766e); }
+#page-finance .fin-wiz-card {
+  position: relative; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 0.3rem; text-align: center;
+  border: 2px solid #e2e8f0; background: #fff; border-radius: 1rem; padding: 1.35rem 0.7rem 0.7rem; cursor: pointer; color: #0f172a;
+  font: inherit; transition: border-color .15s, box-shadow .15s, opacity .15s;
+}
+#page-finance .fin-wiz-card:disabled { cursor: default; opacity: 0.62; }
+#page-finance .fin-wiz-progress > li.is-done .fin-wiz-card { border-color: color-mix(in srgb, var(--hero-accent, #0f766e) 55%, #fff); }
+#page-finance .fin-wiz-progress > li.is-done .fin-wiz-card:hover { box-shadow: 0 8px 18px -12px rgba(15, 23, 42, 0.5); }
+#page-finance .fin-wiz-progress > li.is-cur .fin-wiz-card {
+  border-color: var(--hero-accent, #0f766e); background: color-mix(in srgb, var(--hero-accent, #0f766e) 6%, #fff);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--hero-accent, #0f766e) 22%, transparent);
+}
+#page-finance .fin-wiz-dot {
+  position: absolute; top: -0.8rem; left: 50%; transform: translateX(-50%); width: 1.9rem; height: 1.9rem; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 0.88rem; font-weight: 800;
+  background: #f1f5f9; color: #64748b; border: 2px solid #cbd5e1;
+}
+#page-finance .fin-wiz-progress > li.is-done .fin-wiz-dot { background: var(--hero-accent, #0f766e); color: #fff; border-color: transparent; }
+#page-finance .fin-wiz-progress > li.is-cur .fin-wiz-dot { background: #fff; color: var(--hero-accent, #0f766e); border-color: var(--hero-accent, #0f766e); }
+#page-finance .fin-wiz-stage { font-size: 0.78rem; font-weight: 800; color: #ea580c; }
+#page-finance .fin-wiz-step-name { font-size: 0.98rem; font-weight: 900; color: #0f172a; line-height: 1.3; }
+#page-finance .fin-wiz-icon { font-size: 2rem; line-height: 1.2; margin: 0.1rem 0; }
+#page-finance .fin-wiz-points { list-style: none; margin: 0 0 0.3rem; padding: 0; display: grid; gap: 0.15rem; font-size: 0.78rem; color: #475569; width: 100%; }
+#page-finance .fin-wiz-points li::before { content: '・'; color: #94a3b8; }
+#page-finance .fin-wiz-key {
+  width: 100%; margin-top: auto; display: grid; gap: 0.1rem; text-align: left; font-size: 0.78rem;
+  background: #e0f2fe; border: 1px solid #bae6fd; border-radius: 0.6rem; padding: 0.4rem 0.55rem; color: #0c4a6e;
+}
+#page-finance .fin-wiz-key em { font-style: normal; font-size: 0.72rem; font-weight: 700; color: #0369a1; }
+#page-finance .fin-wiz-key b { font-weight: 900; }
+#page-finance .fin-wiz-foot { padding-top: 0.35rem; font-size: 0.76rem; font-weight: 800; color: #94a3b8; }
+#page-finance .fin-wiz-progress > li.is-done .fin-wiz-foot, #page-finance .fin-wiz-progress > li.is-cur .fin-wiz-foot { color: var(--hero-accent, #0f766e); }
+#page-finance .fin-wiz-title { margin: 0.4rem 0 0; font-size: 1.05rem; font-weight: 800; color: #0f172a; }
+
+/* 要辦的項目：大卡片點選 */
+#page-finance .fin-issue-body > .hr-field:has(input[name="fin-pkg-item"], input[name="fin-pay-item"], input[name="fin-collect-item"], input[name="fin-gen-item"], input[name="fin-biz-item"]) > .hr-label { display: none; }
+#page-finance .hr-field:has(input[name="fin-pkg-item"], input[name="fin-pay-item"], input[name="fin-collect-item"], input[name="fin-gen-item"], input[name="fin-biz-item"]) > .hr-radios {
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.6rem;
+}
+#page-finance .hr-field:has(input[name="fin-pkg-item"], input[name="fin-pay-item"], input[name="fin-collect-item"], input[name="fin-gen-item"], input[name="fin-biz-item"]) > .hr-radios > .hr-radio {
+  border-radius: 0.9rem; padding: 1rem 1rem; min-height: 4.2rem; align-items: center;
+  font-size: 0.95rem; border-width: 1.5px; transition: border-color .15s, box-shadow .15s, transform .15s;
+}
+#page-finance .hr-field:has(input[name="fin-pkg-item"], input[name="fin-pay-item"], input[name="fin-collect-item"], input[name="fin-gen-item"], input[name="fin-biz-item"]) > .hr-radios > .hr-radio:hover {
+  transform: translateY(-1px); box-shadow: 0 8px 18px -14px rgba(15, 23, 42, 0.45);
+}
+#page-finance .hr-field:has(input[name="fin-pkg-item"], input[name="fin-pay-item"], input[name="fin-collect-item"], input[name="fin-gen-item"], input[name="fin-biz-item"]) > .hr-radios > .hr-radio:has(input:checked) {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--hero-accent, #0f766e) 22%, transparent);
+}
+
+/* 摘要 */
+#page-finance .fin-wiz-summary { border: 1px solid #e2e8f0; border-radius: 0.9rem; background: #f8fafc; padding: 0.85rem 1rem; display: grid; gap: 0.5rem; }
+#page-finance .fin-wiz-summary[hidden] { display: none; }
+#page-finance .fin-wiz-sum-title { margin: 0; font-size: 0.95rem; font-weight: 800; color: #0f172a; }
+#page-finance .fin-wiz-sum { margin: 0; display: grid; gap: 0.3rem; }
+#page-finance .fin-wiz-sum > div { display: grid; grid-template-columns: minmax(7rem, 38%) 1fr; gap: 0.5rem; font-size: 0.86rem; border-bottom: 1px dashed #e2e8f0; padding-bottom: 0.25rem; }
+#page-finance .fin-wiz-sum dt { color: #64748b; font-weight: 700; }
+#page-finance .fin-wiz-sum dd { margin: 0; color: #0f172a; word-break: break-word; }
+
+/* 導覽列（手機貼底） */
+#page-finance .fin-wiz-nav {
+  position: sticky; bottom: 0; z-index: 5; display: grid; gap: 0.4rem;
+  margin: 0.25rem -1.2rem -1.25rem; padding: 0.7rem 1.2rem calc(0.7rem + env(safe-area-inset-bottom, 0px));
+  background: rgba(255, 255, 255, 0.96); border-top: 1px solid #e2e8f0; backdrop-filter: blur(6px);
+}
+#page-finance .fin-wiz-msg { margin: 0; font-size: 0.85rem; font-weight: 700; color: #b91c1c; }
+#page-finance .fin-wiz-msg:empty { display: none; }
+#page-finance .fin-wiz-btns { display: flex; gap: 0.6rem; justify-content: space-between; }
+#page-finance .fin-wiz-btns .btn { min-height: 2.75rem; padding: 0 1.2rem; font-weight: 800; }
+#page-finance .fin-wiz-btns .fin-wiz-draft { margin-left: auto; border: 1px solid #059669; background: #ecfdf5; color: #047857; }
+#page-finance .fin-wiz-btns .fin-wiz-draft:hover { background: #d1fae5; }
+#page-finance .fin-wiz-btns .fin-wiz-next { margin-left: 0; }
+#page-finance .fin-wiz-btns [hidden] { display: none !important; }
+#page-finance .fin-wiz-nav.is-final .fin-wiz-btns .fin-wiz-prev:only-child { margin-right: auto; }
+@media (max-width: 720px) {
+  #page-finance .fin-wiz-btns .btn { flex: 1 1 0; }
+  #page-finance .fin-wiz-progress { gap: 1.2rem; margin-right: -0.2rem; }
+  #page-finance .fin-wiz-progress > li { flex: 0 0 11.5rem; min-width: 11.5rem; }
+  #page-finance .hr-field:has(input[name="fin-pkg-item"], input[name="fin-pay-item"], input[name="fin-collect-item"], input[name="fin-gen-item"], input[name="fin-biz-item"]) > .hr-radios { grid-template-columns: 1fr; }
+}
+#page-finance .fin-issue-stack.fin-wiz-active .fin-footer-block .hr-actions { display: none !important; }
+#page-finance .fin-wiz-btns .fin-wiz-submit { margin-left: auto; }
+#page-finance .fin-issue-stack.fin-wiz-active .fin-issue-body.is-open { grid-template-columns: minmax(0, 1fr); }
+#page-finance .fin-issue-stack.fin-wiz-active .fin-issue-body.is-open > * { min-width: 0; }
+#page-finance .fin-wiz-top, #page-finance .fin-wiz-progress { min-width: 0; max-width: 100%; }
+#page-finance .fin-issue-stack.fin-wiz-active .hr-panel,
+#page-finance .fin-issue-stack.fin-wiz-active .hr-field { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+#page-finance .fin-issue-stack.fin-wiz-active input[type="file"] { max-width: 100%; min-width: 0; width: 100%; }
+
+/* 分類卡總覽：精簡矮卡（圖示在左、標題＋一行副標在右，整張可點；左側色條沿用） */
+#page-finance .fin-issue-stack:not(.fin-wiz-active) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+@media (max-width: 720px) {
+  #page-finance .fin-issue-stack:not(.fin-wiz-active) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 380px) {
+  #page-finance .fin-issue-stack:not(.fin-wiz-active) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+#page-finance .fin-issue-card:not(.is-open) > .fin-issue-head {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.7rem;
+  min-height: 4.25rem;
+  height: 4.25rem;
+  padding: 0.5rem 0.8rem 0.5rem 1rem;
+}
+#page-finance .fin-issue-card:not(.is-open) .fin-issue-ico {
+  order: 1;
+  width: 2.15rem;
+  height: 2.15rem;
+  font-size: 1.05rem;
+  border-radius: 0.55rem;
+  flex: 0 0 auto;
+}
+#page-finance .fin-issue-card:not(.is-open) .fin-issue-copy {
+  order: 2;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 0.08rem;
+  align-content: center;
+}
+#page-finance .fin-issue-card:not(.is-open) .fin-issue-name {
+  font-size: 0.92rem;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#page-finance .fin-issue-card:not(.is-open) .fin-issue-hint {
+  font-size: 0.74rem;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#page-finance .fin-issue-card:not(.is-open) .fin-issue-go { display: none !important; }
+#page-finance .fin-issue-card:not(.is-open):hover { transform: translateY(-1px); }
+#page-finance .fin-issue-card:not(.is-open):focus-within {
+  border-color: color-mix(in srgb, var(--hero-accent) 55%, #e2e8f0);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--hero-accent) 22%, transparent),
+    0 10px 28px -22px rgba(15, 23, 42, 0.28);
+}
+#page-finance .fin-issue-card:not(.is-open) .fin-issue-head:focus { outline: none; }
+#page-finance .fin-issue-card:not(.is-open) .fin-issue-head input:focus-visible {
+  outline: none;
+}

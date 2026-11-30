@@ -4671,7 +4671,8 @@
 <link rel="stylesheet" href="./css/notice-ack.css?v=20261111-ackwm">
 <link rel="stylesheet" href="./css/biz-system-change.css?v=20261119-rentmgr-steps">
 <link rel="stylesheet" href="./css/hr-report.css?v=20261123-sop68">
-<link rel="stylesheet" href="./css/fin-report.css?v=20261127-approvenote">
+<link rel="stylesheet" href="./css/fin-report.css?v=20261129-finauto7">
+<link rel="stylesheet" href="./css/fin-wizard.css?v=20261129-finauto7">
 <link rel="stylesheet" href="./css/meeting-scoreboard.css?v=20261123-bonus-rank">
 <!-- cover-deploy 20261107-escrow-staff -->
 </head>
@@ -6559,7 +6560,7 @@
                 </header>
                 <p class="fin-home-lead">1. 填單後預計三個工作天完成。<br>2. 財務退件會退回填寫人（並 LINE 通知）；請至「補件與資料查詢」重新送件後，案件會回到財務「待處理」。<br>3. 北五處未提供六個月繳租證明不需要簽呈；若未走正常兩押一租，仍需提供領款收據，但不需要照會。<br>4. 送出後會 LINE 通知財務部已綁定的會計；附件請至後台下載。</p>
                 <p class="hr-admin-link">
-                    <a class="hr-admin-btn" href="./admin/fin-report-dashboard.html" target="_blank" rel="noopener">財務部問題回報後台 →</a>
+                    <a class="hr-admin-btn" href="./admin/fin-report-dashboard.html?v=20261129-finauto5" target="_blank" rel="noopener">財務部問題回報後台 →</a>
                 </p>
 
                 <section class="fin-block fin-block--dash" aria-label="案件儀表板">
@@ -6614,23 +6615,27 @@
                             <input id="fin-address" type="text" maxlength="120" placeholder="輸入地址後按查公司資料">
                             <button type="button" id="fin-addr-lookup" class="fin-addr-lookup-btn">查公司資料</button>
                             </div>
-                            <p class="hr-hint" id="fin-addr-hint">註記：可先輸入路名（例：文化一路）查出相符地址再選；選地址／租期後會自動帶入房東、房客、租期與金額。送出時會跳出檢核表逐項確認。</p>
-                            <p id="fin-addr-lookup-status" class="hr-hint" aria-live="polite"></p>
+                            <div class="fin-addr-guide" id="fin-addr-guide">
+                            <p class="fin-addr-guide-title">按「查公司資料」會自動帶入下方欄位</p>
+                            <ol class="fin-addr-guide-list">
+                            <li><span class="fin-addr-guide-num" aria-hidden="true">①</span><span>輸入物件地址（打路名也可以），按「查公司資料」</span></li>
+                            <li><span class="fin-addr-guide-num" aria-hidden="true">②</span><span>選擇租期</span></li>
+                            <li><span class="fin-addr-guide-num" aria-hidden="true">③</span><span>下方房東、房客、包租/轉租租期、租金、押金、管理費、案件類型會自動帶入</span></li>
+                            <li><span class="fin-addr-guide-num" aria-hidden="true">④</span><span>到本頁最下方檢核表逐項確認</span></li>
+                            </ol>
+                            </div>
+                            <p class="hr-hint" id="fin-addr-hint" hidden>一般宅請直接手填物件地址與房東／房客姓名；送出前請在最下方檢核表逐項確認。</p>
+                            <p id="fin-addr-lookup-status" class="fin-lookup-status" aria-live="polite"></p>
                             </div>
                             <div class="fin-grid-2" id="fin-party-names">
                             <div class="hr-field">
                             <label class="hr-req" for="fin-landlord">房東姓名</label>
-                            <input id="fin-landlord" type="text" maxlength="40" placeholder="查公司帶入，或人工填寫" data-fin-cmp-input="landlord">
+                            <input id="fin-landlord" type="text" maxlength="40" placeholder="按「查公司資料」後自動帶入" data-fin-cmp-input="landlord">
                             </div>
                             <div class="hr-field">
                             <label class="hr-req" for="fin-tenant">房客姓名</label>
-                            <input id="fin-tenant" type="text" maxlength="40" placeholder="查公司帶入，或人工填寫" data-fin-cmp-input="tenant">
+                            <input id="fin-tenant" type="text" maxlength="40" placeholder="按「查公司資料」後自動帶入" data-fin-cmp-input="tenant">
                             </div>
-                            </div>
-                            <div class="hr-field" id="fin-addr-pick-wrap" hidden>
-                            <span class="hr-label">選擇地址</span>
-                            <button type="button" id="fin-addr-pick-toggle" class="fin-addr-pick-toggle" aria-expanded="false">請選擇地址</button>
-                            <div id="fin-addr-pick-panel" class="fin-addr-pick-panel" hidden></div>
                             </div>
                             <div class="hr-field" id="fin-lease-pick-wrap" hidden>
                             <label class="hr-req" for="fin-lease-pick">選擇租期</label>
@@ -6665,29 +6670,32 @@
                             <div class="fin-grid-2">
                             <div class="hr-field">
                               <label class="hr-req" for="fin-cmp-rent">租金</label>
-                              <input id="fin-cmp-rent" type="text" inputmode="decimal" maxlength="20" placeholder="例 12000" data-fin-cmp-input="rent">
+                              <input id="fin-cmp-rent" type="text" inputmode="decimal" maxlength="20" placeholder="按「查公司資料」後自動帶入" data-fin-cmp-input="rent">
                             </div>
                             <div class="hr-field">
                               <label class="hr-req" for="fin-cmp-mgmt">管理費</label>
-                              <input id="fin-cmp-mgmt" type="text" inputmode="decimal" maxlength="20" placeholder="例 1000；無則填 0" data-fin-cmp-input="managementFee">
+                              <input id="fin-cmp-mgmt" type="text" inputmode="decimal" maxlength="20" placeholder="按「查公司資料」後自動帶入" data-fin-cmp-input="managementFee">
                             </div>
                             <div class="hr-field">
                               <label class="hr-req" for="fin-cmp-deposit">押金</label>
-                              <input id="fin-cmp-deposit" type="text" inputmode="decimal" maxlength="20" placeholder="例 24000" data-fin-cmp-input="deposit">
+                              <input id="fin-cmp-deposit" type="text" inputmode="decimal" maxlength="20" placeholder="按「查公司資料」後自動帶入" data-fin-cmp-input="deposit">
                             </div>
                             <div class="hr-field">
                               <label class="hr-req" for="fin-cmp-case-type">案件類型</label>
                               <select id="fin-cmp-case-type" data-fin-cmp-input="caseType">
-                                <option value="">請選擇</option>
+                                <option value="">按「查公司資料」後自動帶入</option>
                                 <option value="新媒合">新媒合</option>
                                 <option value="續約">續約</option>
                                 <option value="轉包">轉包</option>
                                 <option value="轉租">轉租</option>
+                                <option value="包租">包租</option>
+                                <option value="代管">代管</option>
                               </select>
                             </div>
                             </div>
                             </div>
                             <p id="fin-cmp-status" class="hr-hint" aria-live="polite"></p>
+                            <div id="fin-inline-check" class="fin-inline-check" hidden></div>
                         </div>
                     </div>
                     <div class="fin-issue-stack">
@@ -6766,6 +6774,7 @@
                     <label class="hr-check"><input type="checkbox" name="fin-receivable" value="網路費"> 網路費</label>
                     <label class="hr-check"><input type="checkbox" name="fin-receivable" value="其他"> 其他</label>
                     </div>
+                    <p id="fin-receivable-lock-hint" class="fin-receivable-lock-hint" hidden>前面已選入應收，如要更改請回檢核表</p>
                     </div>
                     <div class="hr-panel" data-fin-when="receivable-other">
                     <div class="hr-field">
@@ -14347,8 +14356,9 @@
         <script src="./js/biz-bonus.js?v=20261126-wm1"></script>
         <script src="./js/biz-coverage.js?v=20261115-sheet"></script>
         <script src="./js/hr-report.js?v=20261107-hr12"></script>
-        <script src="./js/fin-company-compare.js?v=20261123-checkmodal2"></script>
-        <script src="./js/fin-report.js?v=20261127-approvenote"></script>
+        <script src="./js/fin-company-compare.js?v=20261129-finauto2"></script>
+        <script src="./js/fin-report.js?v=20261129-finauto7"></script>
+        <script src="./js/fin-wizard.js?v=20261129-finauto7"></script>
         <script src="./js/meeting-scoreboard.js?v=20261123-bonus-rank"></script>
         <script src="./js/course-exam-data.js?v=20261118-term-bonus"></script>
         <script src="./js/admin-meeting-exam-data.js?v=20261129-score1"></script>
