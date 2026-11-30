@@ -1624,6 +1624,18 @@ body.fin-check-open { overflow: hidden; }
   line-height: 1.4;
 }
 #page-finance .fin-ack-row:not(.is-on) .fin-ack-hint { color: #64748b; }
+#page-finance .fin-ack-biz-hint {
+  display: inline-block;
+  width: fit-content;
+  margin-top: 0.1rem;
+  padding: 0.08rem 0.45rem;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 0.78rem;
+  font-weight: 800;
+  line-height: 1.4;
+}
 #page-finance .fin-ack-flag {
   margin-left: auto;
   flex: 0 0 auto;

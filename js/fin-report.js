@@ -1189,7 +1189,7 @@
     if (!a.lease) return '請先在本頁最下方檢核表確認「紙本租期是否與系統相符」';
     if (!a.deposit) return '請先在本頁最下方檢核表確認「紙本押租金是否與系統相符」';
     if (!a.managementFee) return '請先在本頁最下方檢核表確認「紙本管理費是否與系統相符」';
-    if (!a.mgmtInAr) return '請先在本頁最下方檢核表選擇「紙本管理費是否入公司應收帳款」為是或否';
+    if (!a.mgmtInAr) return '請先在本頁最下方檢核表選擇「管理費是否入公司應收帳款」為是或否';
     return '';
   }
 
@@ -1233,8 +1233,9 @@
           '</span><span class="fin-ack-flag">' + (on ? '● 已確認' : '● 待確認') + '</span></label>';
       }).join('') +
       '<div class="fin-ack-row' + (ack.mgmtInAr ? ' is-on' : '') + '" data-fin-ack="mgmtInAr">' +
-      '<span class="fin-ack-copy"><strong>' + paperPrefix('管理費是否入公司應收帳款') + '</strong>' +
+      '<span class="fin-ack-copy"><strong>管理費是否入公司應收帳款</strong>' +
       (hints.mgmtInAr ? '<small class="fin-ack-hint">' + esc(hints.mgmtInAr) + '</small>' : '') +
+      '<small class="fin-ack-biz-hint">請與業務確認</small>' +
       '<span class="fin-ack-yn">' +
       '<button type="button" data-fin-ack-yn="是"' + (ack.mgmtInAr && yn === '是' ? ' class="is-on"' : '') + '>是</button>' +
       '<button type="button" data-fin-ack-yn="否"' + (ack.mgmtInAr && yn === '否' ? ' class="is-on"' : '') + '>否</button>' +
