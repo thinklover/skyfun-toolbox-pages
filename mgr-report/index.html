@@ -6,7 +6,7 @@
   <title>社宅管報儀表板｜星鴻包租代管系統</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
-  <link rel="stylesheet" href="styles.css?v=20261130-mgr1" />
+  <link rel="stylesheet" href="styles.css?v=20261201-mgr-b1" />
 </head>
 <body>
   <aside class="side">
@@ -31,6 +31,12 @@
         <button type="button" class="query-btn" id="btnQuery">查詢</button>
       </div>
     </header>
+    <div id="queryBusy" class="query-busy hidden" hidden aria-live="assertive" aria-busy="true">
+      <div class="query-busy-card">
+        <span class="query-busy-spin" aria-hidden="true"></span>
+        <span id="queryBusyText">查詢中…</span>
+      </div>
+    </div>
     <div id="updateProg" class="update-prog hidden" hidden>
       <div class="update-prog-top">
         <span id="updateProgLabel">等待星鴻開始擷取</span>
@@ -1855,6 +1861,6 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../js/supabase-config.js"></script>
   <script src="../js/toolbox-auth.js"></script>
-  <script src="loader.js?v=20261130-mgr1"></script>
+  <script src="loader.js?v=20261201-mgr-b1"></script>
 </body>
 </html>

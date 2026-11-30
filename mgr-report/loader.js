@@ -133,7 +133,7 @@
 
   async function loadLocalLookup() {
     try {
-      var res = await fetch('./lookup-data.json?v=20261130-mgr1');
+      var res = await fetch('./lookup-data.json?v=20261201-mgr-b1');
       if (!res.ok) return null;
       return await res.json();
     } catch (err) {
@@ -236,7 +236,7 @@
 
   function startApp() {
     var s = document.createElement('script');
-    s.src = 'app.js?v=20261130-mgr1';
+    s.src = 'app.js?v=20261201-mgr-b1';
     s.onload = function () { mgrReportBindUpdate(); };
     document.body.appendChild(s);
   }
@@ -251,10 +251,12 @@
       btn.disabled = true;
       var old = btn.textContent;
       btn.textContent = '更新中…';
+      if (typeof window.mgrShowQueryBusy === 'function') window.mgrShowQueryBusy('更新中…');
       try {
         await window.mgrReportRefresh({ scope: 'arrears' });
         location.reload();
       } catch (err) {
+        if (typeof window.mgrHideQueryBusy === 'function') window.mgrHideQueryBusy();
         alert((err && err.message) || '更新失敗');
         btn.disabled = false;
         btn.textContent = old || '更新';

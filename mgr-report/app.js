@@ -1505,6 +1505,7 @@
       if ($('page-perf')) $('page-perf').classList.toggle('hidden', !perf);
       $('page-placeholder').classList.toggle('hidden', cases || sum || org || lease || weak || fresh || renew || ar || perf);
       if ($('phTitle')) $('phTitle').textContent = n;
+      if (cases) renderCasesPage();
       if (sum) renderSumDash();
       if (org) renderOrgDash();
       if (lease) renderLeaseDash('lease');
@@ -15498,20 +15499,87 @@
     if ($('updateAt')) $('updateAt').textContent = twAt(latest || times[0] || '');
     if ($('dataHint')) $('dataHint').textContent = '';
   }
+  function renderCasesPage(c) {
+    const data = c || compute();
+    renderKpis(data); renderTrend(); renderMonthCmp(); renderRank(data); renderWeek(); renderMap(data); renderCmp(data); renderGrowAnalysis(); renderFcstAnalysis(); renderCityGrowAnalysis(); renderCrabImpact(); renderReviewAnalysis(); renderTypeAnalysis(); renderSourceAnalysis(); renderHouseAnalysis(); renderFamAnalysis(); renderSalesRanks();
+  }
+  function paintCurrentPage() {
+    if (window.__mgrForcePaintError) {
+      const msg = String(window.__mgrForcePaintError);
+      window.__mgrForcePaintError = null;
+      throw new Error(msg);
+    }
+    const n = state.nav;
+    const t0 = performance.now();
+    if (n === '案件管理') renderCasesPage();
+    else if (n === '總表數據管理') renderSumDash();
+    else if (n === '組織管理') renderOrgDash();
+    else if (n === '包租管理') renderLeaseDash('lease');
+    else if (n === '政策戶管理') renderLeaseDash('weak');
+    else if (n === '新件管理') renderLeaseDash('new');
+    else if (n === '續約管理') renderRnDash();
+    else if (n === '應收帳管理') renderArDash();
+    else if (n === '業務績效表') renderNatPerf(staffPeople.nat || []);
+    installSnapButtons();
+    window.__mgrPaintMs = Math.round(performance.now() - t0);
+    return window.__mgrPaintMs;
+  }
   function renderAll() {
     clearDashCache();
-    const c = compute();
     fillDataStamp();
-    renderKpis(c); renderTrend(); renderMonthCmp(); renderRank(c); renderWeek(); renderMap(c); renderCmp(c); renderGrowAnalysis(); renderFcstAnalysis(); renderCityGrowAnalysis(); renderCrabImpact(); renderReviewAnalysis(); renderTypeAnalysis(); renderSourceAnalysis(); renderHouseAnalysis(); renderFamAnalysis(); renderSalesRanks();
-    renderNatPerf(staffPeople.nat || []);
-    renderLeaseDash('lease');
-    renderLeaseDash('weak');
-    renderLeaseDash('new');
-    renderArDash();
-    renderRnDash();
-    renderOrgDash();
-    renderSumDash();
-    installSnapButtons();
+    paintCurrentPage();
+  }
+  function showQueryBusy(label) {
+    const text = label || '查詢中…';
+    const box = $('queryBusy');
+    const msg = $('queryBusyText');
+    if (msg) msg.textContent = text;
+    if (box) { box.hidden = false; box.classList.remove('hidden'); box.setAttribute('aria-busy', 'true'); }
+    document.body.classList.add('is-query-busy');
+    const q = $('btnQuery');
+    if (q) {
+      if (!q.dataset.prevLabel) q.dataset.prevLabel = q.textContent;
+      q.disabled = true;
+      q.textContent = text;
+    }
+  }
+  function hideQueryBusy() {
+    const box = $('queryBusy');
+    if (box) { box.hidden = true; box.classList.add('hidden'); box.setAttribute('aria-busy', 'false'); }
+    document.body.classList.remove('is-query-busy');
+    const q = $('btnQuery');
+    if (q) {
+      q.disabled = false;
+      q.textContent = q.dataset.prevLabel || '查詢';
+      delete q.dataset.prevLabel;
+    }
+  }
+  window.mgrShowQueryBusy = showQueryBusy;
+  window.mgrHideQueryBusy = hideQueryBusy;
+  function runFilteredQuery() {
+    if (document.body.classList.contains('is-query-busy')) return;
+    showQueryBusy('查詢中…');
+    const t0 = performance.now();
+    const finish = (err) => {
+      window.__mgrQueryMs = Math.round(performance.now() - t0);
+      hideQueryBusy();
+      if (err) toast((err && err.message) || '查詢失敗', 4000);
+    };
+    const go = () => {
+      if (window.__mgrHoldPaint) {
+        requestAnimationFrame(() => setTimeout(go, 50));
+        return;
+      }
+      try {
+        clearDashCache();
+        fillDataStamp();
+        paintCurrentPage();
+        finish();
+      } catch (err) {
+        finish(err);
+      }
+    };
+    requestAnimationFrame(() => setTimeout(go, 0));
   }
 
   function snapToast(msg) {
@@ -17471,11 +17539,13 @@
       if (nEl) nEl.textContent = fmt(shown.length);
     });
   }
-  $('btnQuery').onclick = () => { state.page = 1; renderAll(); };
+  $('btnQuery').onclick = () => { state.page = 1; runFilteredQuery(); };
+  function isLocalDashHost() {
+    return /:8765|:8768/.test(location.host || '') || /:8765|:8768/.test(location.origin || '');
+  }
   function dashApiBases() {
-    const here = location.origin;
-    if (/:8765|:8768/.test(here)) return [here];
-    return [here, 'http://127.0.0.1:8765'];
+    if (isLocalDashHost()) return [location.origin];
+    return [];
   }
   function skyfunPullSnippet() {
     return "(function(){var a=['http://127.0.0.1:8765/skyfun-pull.js'];(function n(i){if(i>=a.length)return;fetch(a[i]+'?t='+Date.now()).then(function(r){if(!r.ok)throw 0;return r.text()}).then(function(t){eval(t)}).catch(function(){n(i+1)})})(0)})();";
@@ -17484,6 +17554,7 @@
     const o = opts || {};
     let last = null;
     const bases = dashApiBases();
+    if (!bases.length) throw new Error('儀表板服務未開啟');
     for (let i = 0; i < bases.length; i++) {
       try {
         const res = await fetch(bases[i] + path, o);
@@ -17555,6 +17626,7 @@
     btn.disabled = true;
     const prev = btn.textContent;
     btn.textContent = '更新中…';
+    showQueryBusy('更新中…');
     const t0 = Date.now();
     showUpdateProg({ stage: 'waiting', label: '等待星鴻開始擷取', pct: 0, detail: '還沒開始抓資料' }, t0);
     toast('正在重抓契約、續約、催收、員工與業績預估…請保持星鴻已登入', 4000);
@@ -17591,6 +17663,7 @@
       location.replace(url.toString());
     } catch (err) {
       hideUpdateProg();
+      hideQueryBusy();
       toast((err && err.message) || '更新失敗。請先登入星鴻合約頁，並用「啟動儀表板.bat」開啟本機服務', 6000);
       if (btn) { btn.disabled = false; btn.textContent = prev; }
     }
@@ -17600,6 +17673,7 @@
     $('btnUpdate').onclick = runDashUpdate;
   }
   (async function watchUpdateProg() {
+    if (!isLocalDashHost()) return;
     let sawPull = false;
     for (;;) {
       await new Promise(r => setTimeout(r, 1500));
@@ -17607,6 +17681,8 @@
       if (btn && btn.disabled) continue;
       try {
         const stRes = await dashApi('/api/skyfun-job', { cache: 'no-store' });
+        const ct = (stRes.headers.get('content-type') || '');
+        if (!/json/i.test(ct)) return;
         const job = await stRes.json();
         if (job && job.pull && !job.done) {
           sawPull = true;
@@ -17616,7 +17692,9 @@
           hideUpdateProg();
           if (job.jobOk !== false) location.reload();
         } else if (!sawPull) hideUpdateProg();
-      } catch (_) {}
+      } catch (_) {
+        return;
+      }
     }
   })();
   renderAll();
