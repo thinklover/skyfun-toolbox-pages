@@ -1634,46 +1634,118 @@
   const FIN_HANDLE_NAMES = ['簡為倢', '黃怡婷', '邱奕棋'];
 
   function normPersonName(s) {
-    return String(s || '').replace(/\s+/g, '').trim();
+    let t = String(s || '');
+    try { t = t.normalize('NFC'); } catch (_) {}
+    return t
+      .replace(/[\u200B-\u200D\uFEFF\u00A0\u3000]/g, '')
+      .replace(/\s+/g, '')
+      .trim();
+  }
+
+  function looksLikePersonName(s) {
+    const n = normPersonName(s);
+    return n.length >= 2 && /[\u4e00-\u9fff]/.test(n);
+  }
+
+  function storedAuthUser() {
+    try {
+      const raw = localStorage.getItem('skyfun-toolbox-auth-supabase-v1');
+      const s = raw ? JSON.parse(raw) : null;
+      return (s && (s.user || s.supabaseUser)) || {};
+    } catch (_) { return {}; }
+  }
+
+  function sessionNameParts() {
+    const u = sessionUser();
+    const st = storedAuthUser();
+    const su = (u && Object.keys(u).length) ? u : st;
+    const src = [su.name, su.displayName, su.fullName, su.username, st.name, st.displayName, st.fullName];
+    const out = [];
+    src.forEach((x) => {
+      const n = normPersonName(x);
+      if (n && looksLikePersonName(n) && out.indexOf(n) < 0) out.push(n);
+    });
+    return out;
   }
 
   function sessionPersonName() {
-    const u = sessionUser();
-    return normPersonName(u.name || u.displayName || u.fullName || '');
+    return sessionNameParts()[0] || '';
+  }
+
+  function nameMatches(target) {
+    const t = normPersonName(target);
+    if (!t) return false;
+    return sessionNameParts().some((p) => p === t || p.endsWith(t) || p.startsWith(t));
   }
 
   function sessionTeam() {
     const u = sessionUser();
-    return String(u.team || u.department || u.dept || u.unit || '').replace(/\s+/g, '').trim();
+    const st = storedAuthUser();
+    const raw = u.team || u.department || u.dept || u.unit || st.team || '';
+    return String(raw || '').replace(/\s+/g, '').trim();
   }
 
   /** 一鍵下載與處理中／通過／退件：工具箱帳號部門為「財務部」，或名單內三人 */
   function canFinanceHandle() {
-    const name = sessionPersonName();
-    if (name && FIN_HANDLE_NAMES.some((n) => normPersonName(n) === name)) return true;
+    if (FIN_HANDLE_NAMES.some((n) => nameMatches(n))) return true;
     return sessionTeam() === '財務部';
   }
 
-  const FIN_DASH_VIEW_KEY = 'skyfun-fin-dash-view-qiu';
+  /** 可切換行政／財會介面的人（測試站前端，不改資料庫） */
+  const DASH_SWITCH_DEFAULTS = { '邱奕棋': 'admin', '簡為倢': 'finance' };
+  const FIN_DASH_VIEW_KEY = 'skyfun-fin-dash-view-by-user';
+  const FIN_DASH_VIEW_KEY_OLD = 'skyfun-fin-dash-view-qiu';
 
-  function isQiuYiqi() {
-    return sessionPersonName() === '邱奕棋';
+  function dashSwitchUser() {
+    if (nameMatches('邱奕棋')) return '邱奕棋';
+    if (nameMatches('簡為倢')) return '簡為倢';
+    return '';
   }
 
-  function qiuDashViewPref() {
-    try { return String(localStorage.getItem(FIN_DASH_VIEW_KEY) || '').trim(); }
-    catch (_) { return ''; }
+  function canSwitchDashView() {
+    return !!dashSwitchUser();
   }
 
-  function setQiuDashViewPref(view) {
-    try { localStorage.setItem(FIN_DASH_VIEW_KEY, view === 'finance' ? 'finance' : 'admin'); }
-    catch (_) { /* ignore */ }
+  function defaultDashView(who) {
+    return DASH_SWITCH_DEFAULTS[who] === 'admin' ? 'admin' : 'finance';
   }
 
-  /** 邱奕棋在測試站可切換「行政介面」以便測試；預設行政。其他人不受影響。 */
-  function qiuUsesAdminDash() {
-    if (!isQiuYiqi()) return false;
-    return qiuDashViewPref() !== 'finance';
+  function readDashViewMap() {
+    try {
+      const raw = localStorage.getItem(FIN_DASH_VIEW_KEY);
+      const obj = raw ? JSON.parse(raw) : {};
+      return (obj && typeof obj === 'object') ? obj : {};
+    } catch (_) { return {}; }
+  }
+
+  function dashViewPref() {
+    const who = dashSwitchUser();
+    if (!who) return '';
+    const map = readDashViewMap();
+    let v = String(map[who] || '').trim();
+    if (!v && who === '邱奕棋') {
+      try { v = String(localStorage.getItem(FIN_DASH_VIEW_KEY_OLD) || '').trim(); }
+      catch (_) { v = ''; }
+    }
+    if (v === 'finance' || v === 'admin') return v;
+    return defaultDashView(who);
+  }
+
+  function setDashViewPref(view) {
+    const who = dashSwitchUser();
+    if (!who) return;
+    const next = view === 'finance' ? 'finance' : 'admin';
+    try {
+      const map = readDashViewMap();
+      map[who] = next;
+      localStorage.setItem(FIN_DASH_VIEW_KEY, JSON.stringify(map));
+      if (who === '邱奕棋') localStorage.removeItem(FIN_DASH_VIEW_KEY_OLD);
+    } catch (_) { /* ignore */ }
+  }
+
+  function usesAdminDash() {
+    if (!canSwitchDashView()) return false;
+    return dashViewPref() === 'admin';
   }
 
   function sbClient() {
@@ -1952,7 +2024,7 @@
   }
 
   function isFinanceDash() {
-    if (qiuUsesAdminDash()) return false;
+    if (usesAdminDash()) return false;
     return canFinanceHandle();
   }
 
@@ -2518,23 +2590,30 @@
   function renderDashViewBar() {
     const bar = $('fin-dash-view-bar');
     if (!bar) return;
-    if (!isQiuYiqi()) {
+    if (!canSwitchDashView()) {
       bar.hidden = true;
       bar.innerHTML = '';
       return;
     }
-    const admin = qiuUsesAdminDash();
+    const admin = usesAdminDash();
     bar.hidden = false;
-    bar.innerHTML = admin
-      ? '<span>目前顯示<strong>行政介面</strong>（暫存、處理中、已退回、已結案；僅自己的案件，與行政同仁畫面相同）</span>' +
-        '<button type="button" class="fin-dash-view-btn" data-fin-dash-view="finance">切換為財務部介面</button>'
-      : '<span>目前顯示<strong>財務部介面</strong>（全部案件，可處理／通過／退件／一鍵下載）</span>' +
-        '<button type="button" class="fin-dash-view-btn" data-fin-dash-view="admin">切換為行政介面</button>';
+    bar.innerHTML =
+      '<div class="fin-dash-switch" role="tablist" aria-label="行政與財會介面切換">' +
+        '<span class="fin-dash-switch-lab">檢視介面</span>' +
+        '<button type="button" class="fin-dash-seg' + (admin ? ' is-on' : '') + '" role="tab" data-fin-dash-view="admin" aria-selected="' + (admin ? 'true' : 'false') + '">行政</button>' +
+        '<button type="button" class="fin-dash-seg' + (admin ? '' : ' is-on') + '" role="tab" data-fin-dash-view="finance" aria-selected="' + (admin ? 'false' : 'true') + '">財會</button>' +
+      '</div>' +
+      '<p class="fin-dash-switch-hint">' + (admin
+        ? '目前是<strong>行政介面</strong>：暫存、處理中、已退回、已結案，只看自己的案件。點「財會」可改看全部案件並處理。'
+        : '目前是<strong>財會介面</strong>：全部案件，可處理／通過／退件／一鍵下載。點「行政」可改看行政同仁的畫面。') +
+      '</p>';
   }
 
-  async function switchQiuDashView(view) {
-    if (!isQiuYiqi()) return;
-    setQiuDashViewPref(view === 'finance' ? 'finance' : 'admin');
+  async function switchDashView(view) {
+    if (!canSwitchDashView()) return;
+    const next = view === 'finance' ? 'finance' : 'admin';
+    if (dashViewPref() === next) return;
+    setDashViewPref(next);
     state.detailKey = '';
     state.detailView = '';
     state.detailIssue = '';
@@ -2620,7 +2699,7 @@
       renderDash();
       return;
     }
-    if (!qiuUsesAdminDash()) {
+    if (!usesAdminDash()) {
       try {
         const all = await rpc('fin_report_list_for_finance', { p_token: token(), p_limit: 200 });
         if (all?.ok && Array.isArray(all.rows)) {
@@ -2650,7 +2729,7 @@
     $('fin-dash-view-bar')?.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-fin-dash-view]');
       if (!btn) return;
-      void switchQiuDashView(btn.getAttribute('data-fin-dash-view') || 'admin');
+      void switchDashView(btn.getAttribute('data-fin-dash-view') || 'admin');
     });
     $('fin-gauges')?.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-fin-detail]');
@@ -4886,6 +4965,21 @@
       setDraftStatus('你有 ' + n + ' 件暫存，可從上方「暫存案件」繼續填或刪除', 'ok');
     }
   }
+
+  document.addEventListener('skyfun-auth-ready', function () {
+    const page = $('page-finance');
+    if (!page || page.classList.contains('hidden')) return;
+    state.mineLoaded = false;
+    const run = function () {
+      if (state.mineLoading) {
+        setTimeout(run, 80);
+        return;
+      }
+      state.mineLoading = true;
+      loadMine().finally(function () { state.mineLoading = false; });
+    };
+    run();
+  });
 
   window.FinReport = {
     assertInlineCheck() { return inlineCheckMissing(); },
