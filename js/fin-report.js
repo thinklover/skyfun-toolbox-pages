@@ -1654,6 +1654,28 @@
     return sessionTeam() === '財務部';
   }
 
+  const FIN_DASH_VIEW_KEY = 'skyfun-fin-dash-view-qiu';
+
+  function isQiuYiqi() {
+    return sessionPersonName() === '邱奕棋';
+  }
+
+  function qiuDashViewPref() {
+    try { return String(localStorage.getItem(FIN_DASH_VIEW_KEY) || '').trim(); }
+    catch (_) { return ''; }
+  }
+
+  function setQiuDashViewPref(view) {
+    try { localStorage.setItem(FIN_DASH_VIEW_KEY, view === 'finance' ? 'finance' : 'admin'); }
+    catch (_) { /* ignore */ }
+  }
+
+  /** 邱奕棋在測試站可切換「行政介面」以便測試；預設行政。其他人不受影響。 */
+  function qiuUsesAdminDash() {
+    if (!isQiuYiqi()) return false;
+    return qiuDashViewPref() !== 'finance';
+  }
+
   function sbClient() {
     const c = window.SKYFUN_SUPABASE || {};
     if (!window.supabase || !c.url || !(c.anonKey || c.anon_key)) return null;
@@ -1930,6 +1952,7 @@
   }
 
   function isFinanceDash() {
+    if (qiuUsesAdminDash()) return false;
     return canFinanceHandle();
   }
 
@@ -2267,7 +2290,7 @@
   }
 
   function canActOn(r) {
-    if (!state.mineAll || !canFinanceHandle()) return false;
+    if (!isFinanceDash() || !state.mineAll || !canFinanceHandle()) return false;
     const st = String(r.status || 'submitted');
     return st === 'submitted' || st === 'resubmitted' || st === 'processing';
   }
@@ -2332,7 +2355,7 @@
         : '';
       const detailBtn = '<button type="button" class="fin-act-btn is-detail' + (open ? ' is-on' : '') + '" data-fin-act="toggle-detail" data-fin-id="' + esc(r.id) + '">' +
         (open ? '收合明細' : '案件明細') + '</button>';
-      const zipBtn = canFinanceHandle()
+      const zipBtn = (isFinanceDash() && canFinanceHandle())
         ? '<button type="button" class="fin-act-btn is-zip" data-fin-act="zip" data-fin-id="' + esc(r.id) + '">一鍵下載</button>'
         : '';
       const detailPanel = open
@@ -2492,7 +2515,35 @@
     });
   }
 
+  function renderDashViewBar() {
+    const bar = $('fin-dash-view-bar');
+    if (!bar) return;
+    if (!isQiuYiqi()) {
+      bar.hidden = true;
+      bar.innerHTML = '';
+      return;
+    }
+    const admin = qiuUsesAdminDash();
+    bar.hidden = false;
+    bar.innerHTML = admin
+      ? '<span>目前顯示<strong>行政介面</strong>（暫存、處理中、已退回、已結案；僅自己的案件，與行政同仁畫面相同）</span>' +
+        '<button type="button" class="fin-dash-view-btn" data-fin-dash-view="finance">切換為財務部介面</button>'
+      : '<span>目前顯示<strong>財務部介面</strong>（全部案件，可處理／通過／退件／一鍵下載）</span>' +
+        '<button type="button" class="fin-dash-view-btn" data-fin-dash-view="admin">切換為行政介面</button>';
+  }
+
+  async function switchQiuDashView(view) {
+    if (!isQiuYiqi()) return;
+    setQiuDashViewPref(view === 'finance' ? 'finance' : 'admin');
+    state.detailKey = '';
+    state.detailView = '';
+    state.detailIssue = '';
+    state.openDetailId = '';
+    await loadMine();
+  }
+
   function renderDash() {
+    renderDashViewBar();
     renderGauges();
     renderDetail();
     renderCardDashboards();
@@ -2569,17 +2620,19 @@
       renderDash();
       return;
     }
-    try {
-      const all = await rpc('fin_report_list_for_finance', { p_token: token(), p_limit: 200 });
-      if (all?.ok && Array.isArray(all.rows)) {
-        state.mine = all.rows.map(mapFinanceInboxRow);
-        state.mineAll = true;
-        state.mineLoaded = true;
-        renderDash();
-        return;
+    if (!qiuUsesAdminDash()) {
+      try {
+        const all = await rpc('fin_report_list_for_finance', { p_token: token(), p_limit: 200 });
+        if (all?.ok && Array.isArray(all.rows)) {
+          state.mine = all.rows.map(mapFinanceInboxRow);
+          state.mineAll = true;
+          state.mineLoaded = true;
+          renderDash();
+          return;
+        }
+      } catch (_) {
+        /* 非財務可視者會被拒，改抓自己的案件 */
       }
-    } catch (_) {
-      /* 非財務可視者會被拒，改抓自己的案件 */
     }
     try {
       const res = await rpc('fin_report_mine', { p_token: token() });
@@ -2594,6 +2647,11 @@
   function bindDash() {
     if (state.dashBound) return;
     state.dashBound = true;
+    $('fin-dash-view-bar')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-fin-dash-view]');
+      if (!btn) return;
+      void switchQiuDashView(btn.getAttribute('data-fin-dash-view') || 'admin');
+    });
     $('fin-gauges')?.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-fin-detail]');
       if (!btn) return;
@@ -2678,7 +2736,7 @@
         return;
       }
       if (act === 'zip') {
-        if (!canFinanceHandle()) {
+        if (!isFinanceDash() || !canFinanceHandle()) {
           setMsg('沒有一鍵下載權限', 'err');
           return;
         }
@@ -2687,7 +2745,7 @@
         void zipFinanceCase(row, actBtn);
         return;
       }
-      if (!state.mineAll || !canFinanceHandle()) return;
+      if (!isFinanceDash() || !state.mineAll || !canFinanceHandle()) return;
       if (act === 'reject-toggle' || act === 'approve-toggle') {
         const rejectBox = document.querySelector('[data-fin-reject-box="' + id + '"]');
         const approveBox = document.querySelector('[data-fin-approve-box="' + id + '"]');
