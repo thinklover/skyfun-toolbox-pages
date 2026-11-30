@@ -9,13 +9,19 @@
             course: 'meet1151130',
             date: '115/11/30',
             title: '行政週會',
+            slideVer: '20261130-a11',
             slides: [
                 '封面｜週會佈達事項溝通',
                 '業管部宣達｜12月獎金核對時間點',
                 '領款收據使用時機｜表單版本 1151016 版',
                 '管理費何時要勾選「列入公司應收」',
                 '複審與實價登錄查錯獎懲辦法｜115/11/27 增補',
-                '新進秘書五週教育訓練｜第二週完成期限（12/03 前）'
+                '新進秘書五週教育訓練｜第二週完成期限（12/03 前）',
+                '系統公告｜包租契約也要留存實價登錄紀錄',
+                '系統公告｜實價登錄清單：案件備註與快捷操作',
+                '系統公告｜在實價登錄視窗填寫資料',
+                '系統公告｜物件與房客資料自動化注意事項',
+                '系統公告｜租金補貼申請書檢附規定'
             ]
         },
         {
@@ -104,7 +110,7 @@
     ];
 
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-    const img = (m, i) => `./assets/meetings/${m.id}/${String(i + 1).padStart(2, '0')}.jpg`;
+    const img = (m, i) => `./assets/meetings/${m.id}/${String(i + 1).padStart(2, '0')}.jpg${m.slideVer ? '?v=' + m.slideVer : ''}`;
     const view = { id: MEETINGS[0]?.id, tab: 'slides', slide: 0, q: '' };
     const meeting = () => MEETINGS.find((m) => m.id === view.id) || MEETINGS[0];
     const HIDE_BOARD_NAMES = new Set(['簡為倢']);
