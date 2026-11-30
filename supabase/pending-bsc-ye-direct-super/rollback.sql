@@ -210,7 +210,7 @@ begin
     'line', coalesce(v_line, json_build_object('recipients', 0))
   );
 end;
-$function$
+$function$;
 
 grant execute on function public.biz_system_change_transfer(text, bigint, text, text, jsonb) to anon, authenticated;
 notify pgrst, 'reload schema';
