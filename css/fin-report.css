@@ -1610,6 +1610,9 @@ body.fin-check-open { overflow: hidden; }
   font-weight: 800;
   color: #0f172a;
 }
+#page-finance .fin-ack-paper {
+  color: #b91c1c;
+}
 #page-finance .fin-ack-hint {
   font-size: 0.78rem;
   font-weight: 600;
