@@ -77,6 +77,8 @@
     '北四處': '侯思廷',
     '北五處': '侯思廷'
   };
+  /** 這些處長可不經行政，直接把承辦中的案件轉給管理員黃怡婷 */
+  const DIRECT_SUPER_MANAGERS = ['葉建志'];
 
   const state = {
     busy: false,
@@ -273,6 +275,10 @@
 
   function myRoleKey() {
     return String(state.role?.role || 'guest');
+  }
+
+  function canDirectSuper() {
+    return myRoleKey() === 'manager' && DIRECT_SUPER_MANAGERS.includes(myDisplayName());
   }
 
   /** 非處長／行政／管理員：三儀表板＝已送出／已退回／已完成 */
@@ -544,6 +550,9 @@
     }
     if (isAssignedModifier) {
       btns.push(`<button type="button" class="bsc-xfer-btn" data-bsc-xfer="admin" data-id="${esc(r.id)}">轉交行政</button>`);
+      if (canDirectSuper()) {
+        btns.push(`<button type="button" class="bsc-xfer-btn" data-bsc-xfer="super" data-id="${esc(r.id)}">轉交管理員</button>`);
+      }
     }
     if ((role === 'admin' && level === 'admin' && isAssignedAdmin) || (role === 'super' && level === 'admin')) {
       btns.push(`<button type="button" class="bsc-xfer-btn" data-bsc-xfer="super" data-id="${esc(r.id)}">轉交管理員</button>`);
@@ -1499,7 +1508,10 @@
       openXferModal(id);
       return;
     }
-    if (!confirm('確定轉交管理員（黃怡婷、簡為倢）？適用於預設租金、押金月份、押金金額等需進階權限的項目。')) return;
+    const direct = canDirectSuper();
+    if (!confirm(direct
+      ? '確定直接轉交管理員黃怡婷？'
+      : '確定轉交管理員（黃怡婷、簡為倢）？適用於預設租金、押金月份、押金金額等需進階權限的項目。')) return;
     state.busy = true;
     const btn = document.querySelector(`[data-bsc-xfer="${to}"][data-id="${id}"]`);
     if (btn) { btn.disabled = true; btn.textContent = '轉交中…'; }
@@ -1511,7 +1523,11 @@
         p_admin_name: null
       });
       if (!res?.ok) throw new Error(res?.error || '轉單失敗');
-      setMsg(lineNote(res.line, '已轉交管理員（黃怡婷、簡為倢），並已 LINE 通知', '已轉交管理員（黃怡婷、簡為倢），但 LINE 未送出'), 'ok');
+      setMsg(lineNote(
+        res.line,
+        direct ? '已轉交管理員黃怡婷，並已 LINE 通知' : '已轉交管理員（黃怡婷、簡為倢），並已 LINE 通知',
+        direct ? '已轉交管理員黃怡婷，但 LINE 未送出' : '已轉交管理員（黃怡婷、簡為倢），但 LINE 未送出'
+      ), 'ok');
       await Promise.all([loadInbox(), loadMine()]);
     } catch (e) {
       setMsg(e.message || String(e), 'err');
