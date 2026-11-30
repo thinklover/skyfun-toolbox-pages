@@ -193,7 +193,9 @@
     mineLoading: false,
     detailKey: '',
     detailIssue: '',
-    detailView: '', /* '' | 'types' | 'cases' */
+    detailView: '', /* '' | 'types' | 'cases' | 'drafts' */
+    currentDraftId: '',
+    drafts: [],
     openDetailId: '',
     search: '',
     dashBound: false,
@@ -405,7 +407,8 @@
     wait: '待處理案件',
     doing: '處理中案件',
     done: '已結案案件',
-    back: '已退回案件'
+    back: '已退回案件',
+    draft: '暫存案件'
   };
 
   LL_DOC_KEYS.forEach((k) => { state.files[k] = []; });
@@ -1183,10 +1186,10 @@
   function inlineCheckMissing() {
     if (!shouldShowInlineCheck()) return '';
     const a = state.inlineAck || {};
-    if (!a.lease) return '請先在本頁最下方檢核表確認「租期是否與系統相符」';
-    if (!a.deposit) return '請先在本頁最下方檢核表確認「押租金是否與系統相符」';
-    if (!a.managementFee) return '請先在本頁最下方檢核表確認「管理費是否與系統相符」';
-    if (!a.mgmtInAr) return '請先在本頁最下方檢核表選擇「管理費是否入公司應收帳款」為是或否';
+    if (!a.lease) return '請先在本頁最下方檢核表確認「紙本租期是否與系統相符」';
+    if (!a.deposit) return '請先在本頁最下方檢核表確認「紙本押租金是否與系統相符」';
+    if (!a.managementFee) return '請先在本頁最下方檢核表確認「紙本管理費是否與系統相符」';
+    if (!a.mgmtInAr) return '請先在本頁最下方檢核表選擇「紙本管理費是否入公司應收帳款」為是或否';
     return '';
   }
 
@@ -1194,6 +1197,10 @@
     const m = inlineCheckMissing();
     if (!m) return '';
     return m + '。四項都確認後才能按下一步。';
+  }
+
+  function paperPrefix(label) {
+    return '<span class="fin-ack-paper">紙本</span>' + label;
   }
 
   function renderInlineCheck() {
@@ -1221,12 +1228,12 @@
         const on = !!ack[r.key];
         return '<label class="fin-ack-row' + (on ? ' is-on' : '') + '" data-fin-ack="' + r.key + '">' +
           '<input type="checkbox"' + (on ? ' checked' : '') + '>' +
-          '<span class="fin-ack-copy"><strong>' + r.label + '</strong>' +
+          '<span class="fin-ack-copy"><strong>' + paperPrefix(r.label) + '</strong>' +
           (r.hint ? '<small class="fin-ack-hint">' + esc(r.hint) + '</small>' : '') +
           '</span><span class="fin-ack-flag">' + (on ? '● 已確認' : '● 待確認') + '</span></label>';
       }).join('') +
       '<div class="fin-ack-row' + (ack.mgmtInAr ? ' is-on' : '') + '" data-fin-ack="mgmtInAr">' +
-      '<span class="fin-ack-copy"><strong>管理費是否入公司應收帳款</strong>' +
+      '<span class="fin-ack-copy"><strong>' + paperPrefix('管理費是否入公司應收帳款') + '</strong>' +
       (hints.mgmtInAr ? '<small class="fin-ack-hint">' + esc(hints.mgmtInAr) + '</small>' : '') +
       '<span class="fin-ack-yn">' +
       '<button type="button" data-fin-ack-yn="是"' + (ack.mgmtInAr && yn === '是' ? ' class="is-on"' : '') + '>是</button>' +
@@ -1921,6 +1928,34 @@
     return rows;
   }
 
+  function isFinanceDash() {
+    return canFinanceHandle();
+  }
+
+  /** 非財務儀表板：已送出尚未結案／退回的案件併入「處理中」，避免拿掉待處理卡後看不到剛送出的案件 */
+  function dashRowsByKey(key) {
+    if (key === 'draft') return [];
+    if (!isFinanceDash() && key === 'doing') {
+      return (state.mine || []).filter((r) => {
+        const b = finStatusBucket(r.status);
+        return b === 'doing' || b === 'wait';
+      });
+    }
+    return rowsByKey(key);
+  }
+
+  function dashRowsByIssue(issueType, statusKey) {
+    if (!isFinanceDash() && statusKey === 'doing') {
+      let rows = state.mine || [];
+      if (issueType) rows = rows.filter((r) => String(r.issueType || '') === issueType);
+      return rows.filter((r) => {
+        const b = finStatusBucket(r.status);
+        return b === 'doing' || b === 'wait';
+      });
+    }
+    return rowsByIssue(issueType, statusKey);
+  }
+
   function issueShort(type) {
     const hit = ISSUE_META.find((m) => m.type === type);
     return hit ? hit.short : String(type || '其他');
@@ -1988,26 +2023,44 @@
     if (!box) return;
     const all = (state.mine || []).length;
     const wait = rowsByKey('wait').length;
-    const doing = rowsByKey('doing').length;
+    const doingFin = rowsByKey('doing').length;
+    const doingApp = dashRowsByKey('doing').length;
     const done = rowsByKey('done').length;
     const back = rowsByKey('back').length;
+    const draftN = (state.drafts || []).length;
     const logged = !!token();
-    box.innerHTML = [
-      finGaugeHtml('all', '全部案件', all, 'is-all',
-        logged ? (all ? '點擊看七項件數' : '尚無送出紀錄') : '請先登入'),
-      finGaugeHtml('wait', '待處理案件', wait, wait ? 'is-wait' : '',
-        logged ? (wait ? '點擊看七項待處理' : '目前沒有待處理案件') : '請先登入'),
-      finGaugeHtml('doing', '處理中案件', doing, doing ? 'is-doing' : '',
-        logged ? (doing ? '點擊看七項處理中' : '目前沒有處理中案件') : '請先登入'),
-      finGaugeHtml('done', '已結案案件', done, done ? 'is-done' : '',
-        logged ? (done ? '點擊看七項已結案' : '尚無已結案案件') : '請先登入'),
-      finGaugeHtml('back', '已退回案件', back, back ? 'is-back' : '',
-        logged ? (back ? '財務退回，點擊查看' : '目前沒有已退回案件') : '請先登入')
-    ].join('');
+    const hint = document.querySelector('#page-finance .fin-block--dash .fin-sec-title small');
+    if (isFinanceDash()) {
+      if (hint) hint.textContent = '點狀態→七項件數→跳到卡片；財務可通過／處理中／退件';
+      box.innerHTML = [
+        finGaugeHtml('all', '全部案件', all, 'is-all',
+          logged ? (all ? '點擊看七項件數' : '尚無送出紀錄') : '請先登入'),
+        finGaugeHtml('wait', '待處理案件', wait, wait ? 'is-wait' : '',
+          logged ? (wait ? '點擊看七項待處理' : '目前沒有待處理案件') : '請先登入'),
+        finGaugeHtml('doing', '處理中案件', doingFin, doingFin ? 'is-doing' : '',
+          logged ? (doingFin ? '點擊看七項處理中' : '目前沒有處理中案件') : '請先登入'),
+        finGaugeHtml('done', '已結案案件', done, done ? 'is-done' : '',
+          logged ? (done ? '點擊看七項已結案' : '尚無已結案案件') : '請先登入'),
+        finGaugeHtml('back', '已退回案件', back, back ? 'is-back' : '',
+          logged ? (back ? '財務退回，點擊查看' : '目前沒有已退回案件') : '請先登入')
+      ].join('');
+    } else {
+      if (hint) hint.textContent = '點暫存可看本機草稿並繼續填；處理中含已送出尚未結案的案件';
+      box.innerHTML = [
+        finGaugeHtml('draft', '暫存案件', draftN, draftN ? 'is-draft' : '',
+          draftN ? '點擊看暫存清單並繼續填' : '按「暫存」可同時存好幾件'),
+        finGaugeHtml('doing', '處理中案件', doingApp, doingApp ? 'is-doing' : '',
+          logged ? (doingApp ? '點擊看七項處理中' : '目前沒有處理中案件') : '請先登入'),
+        finGaugeHtml('back', '已退回案件', back, back ? 'is-back' : '',
+          logged ? (back ? '財務退回，點擊查看' : '目前沒有已退回案件') : '請先登入'),
+        finGaugeHtml('done', '已結案案件', done, done ? 'is-done' : '',
+          logged ? (done ? '點擊看七項已結案' : '尚無已結案案件') : '請先登入')
+      ].join('');
+    }
   }
 
   function renderTypeBreakdown(statusKey) {
-    const base = statusKey ? rowsByKey(statusKey) : (state.mine || []).slice();
+    const base = statusKey ? dashRowsByKey(statusKey) : (state.mine || []).slice();
     const filtered = applyFinSearch(base);
     return '<div class="fin-type-grid">' + ISSUE_META.map((m) => {
       const n = filtered.filter((r) => String(r.issueType || '') === m.type).length;
@@ -2345,11 +2398,19 @@
       return;
     }
 
-    if (!token()) {
+    if (!token() && !(state.detailView === 'drafts' && state.detailKey === 'draft')) {
       wrap.hidden = false;
       wrap.classList.remove('hidden');
       if (title) title.textContent = '明細';
       list.innerHTML = '<p class="fin-detail-empty">請先登入工具箱。</p>';
+      return;
+    }
+
+    if (state.detailView === 'drafts' && state.detailKey === 'draft') {
+      wrap.hidden = false;
+      wrap.classList.remove('hidden');
+      if (title) title.textContent = '暫存案件';
+      list.innerHTML = renderDraftListHtml(state.drafts || []);
       return;
     }
 
@@ -2360,7 +2421,7 @@
       const label = FIN_DETAIL_TITLE[state.detailKey] || '案件';
       if (title) title.textContent = label + '｜七項分類';
       const html = renderTypeBreakdown(state.detailKey);
-      const n = applyFinSearch(rowsByKey(state.detailKey)).length;
+      const n = applyFinSearch(dashRowsByKey(state.detailKey)).length;
       list.innerHTML = (n
         ? '<p class="fin-detail-hint">點下方項目，會跳到對應卡片並列出案件。</p>'
         : '<p class="fin-detail-empty">' +
@@ -2383,7 +2444,7 @@
       const box = ensureCardCasesBox(card);
       let detailTitle = issueShort(state.detailIssue) + '｜' + (FIN_DETAIL_TITLE[state.detailKey] || '案件');
       if (q) detailTitle = detailTitle + '｜搜尋「' + q + '」';
-      const rows = applyFinSearch(rowsByIssue(state.detailIssue, state.detailKey || 'all'));
+      const rows = applyFinSearch(dashRowsByIssue(state.detailIssue, state.detailKey || 'all'));
       box.innerHTML = caseListHtml(rows, {
         title: detailTitle,
         close: true,
@@ -2401,7 +2462,7 @@
     if (q && !state.detailKey) detailTitle = '搜尋結果「' + q + '」';
     else if (q) detailTitle = detailTitle + '｜搜尋「' + q + '」';
     if (title) title.textContent = detailTitle;
-    const base = state.detailKey ? rowsByKey(state.detailKey) : (state.mine || []).slice();
+    const base = state.detailKey ? dashRowsByKey(state.detailKey) : (state.mine || []).slice();
     list.innerHTML = renderCaseList(applyFinSearch(base));
   }
 
@@ -2536,16 +2597,33 @@
       const btn = e.target.closest('[data-fin-detail]');
       if (!btn) return;
       const key = btn.getAttribute('data-fin-detail') || '';
-      if (state.detailKey === key && state.detailView === 'types' && !state.detailIssue) {
+      const view = key === 'draft' ? 'drafts' : 'types';
+      if (state.detailKey === key && (state.detailView === view || (key !== 'draft' && state.detailView === 'types')) && !state.detailIssue) {
         state.detailKey = '';
         state.detailView = '';
         state.detailIssue = '';
       } else {
         state.detailKey = key;
         state.detailIssue = '';
-        state.detailView = 'types';
+        state.detailView = view;
       }
       renderDash();
+    });
+    $('fin-detail')?.addEventListener('click', (e) => {
+      const openBtn = e.target.closest('[data-fin-draft-open]');
+      if (openBtn) {
+        void openFinDraft(openBtn.getAttribute('data-fin-draft-open'));
+        return;
+      }
+      const delBtn = e.target.closest('[data-fin-draft-del]');
+      if (delBtn) {
+        void deleteFinDraftWithConfirm(delBtn.getAttribute('data-fin-draft-del'));
+        return;
+      }
+      const newBtn = e.target.closest('[data-fin-draft-new]');
+      if (newBtn) {
+        void startNewFinDraft();
+      }
     });
     $('fin-detail-close')?.addEventListener('click', () => {
       state.detailKey = '';
@@ -3883,7 +3961,8 @@
       const line = res.line || {};
       if (line.error) setMsg('已送出，但 LINE 未送出：' + line.error + '（請至財務回報後台查看）', 'warn');
       else setMsg('已送出，並已通知財務部（' + (line.recipients || 0) + ' 人）', 'ok');
-      await clearFinDraft();
+      stopDraftTimer();
+      await clearFinDraft(state.currentDraftId);
       resetFinanceForm();
       state.mineLoaded = false;
       await loadMine();
@@ -4149,6 +4228,7 @@
 
 
   function resetFinanceForm() {
+    state.currentDraftId = '';
     $('fin-form')?.reset();
     Object.keys(state.files).forEach((k) => { state.files[k] = []; });
     resetRoommates();
@@ -4171,18 +4251,35 @@
   const FIN_DRAFT_DB = 'skyfun-fin-report';
   const FIN_DRAFT_STORE = 'drafts';
   const FIN_DRAFT_LS = 'skyfun-fin-report-draft:v1:';
+  const FIN_DRAFT_LS_V2 = 'skyfun-fin-report-draft:v2:';
 
   function finDraftUserKey() {
     const u = sessionUser();
     return String(u.id || u.username || u.name || '').trim() || 'guest';
   }
 
-  function finDraftStoreKey() {
+  function finDraftLegacyIdbKey() {
     return 'draft:' + finDraftUserKey();
   }
 
-  function finDraftLsKey() {
+  function finDraftIdbKey(id) {
+    return 'draft:' + finDraftUserKey() + ':' + id;
+  }
+
+  function finDraftIndexKey() {
+    return 'index:' + finDraftUserKey();
+  }
+
+  function finDraftLegacyLsKey() {
     return FIN_DRAFT_LS + finDraftUserKey();
+  }
+
+  function finDraftLsKeyV2(id) {
+    return FIN_DRAFT_LS_V2 + finDraftUserKey() + ':' + id;
+  }
+
+  function newFinDraftId() {
+    return 'd' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
   }
 
   function finDraftIdb() {
@@ -4194,6 +4291,11 @@
       r.onsuccess = () => ok(r.result);
       r.onerror = () => no(r.error);
     });
+  }
+
+  function stopDraftTimer() {
+    clearTimeout(state.draftTimer);
+    state.draftTimer = 0;
   }
 
   function setDraftStatus(msg, kind) {
@@ -4268,6 +4370,32 @@
     return false;
   }
 
+  function draftTitle(payload) {
+    if (!payload) return '未命名暫存';
+    if (payload.title && String(payload.title).trim()) return String(payload.title).trim();
+    const fields = payload.fields || {};
+    const radios = fields.radios || {};
+    const ids = fields.ids || {};
+    const issue = radios['fin-issue'] || (payload.wizard && payload.wizard.issue) || '';
+    const short = issue ? issueShort(issue) : '';
+    const bizItem = radios['fin-biz-item'] || '';
+    const bizLabel = bizItem === '會議室租借與影印費'
+      ? '辦公室繳租、會議室租借、商牌、影印/傳真費'
+      : (bizItem === '郵資費' ? '郵資費、押金、訂金' : bizItem);
+    const pick = [
+      bizLabel,
+      radios['fin-biz-income'],
+      radios['fin-biz-post-kind'],
+      radios['fin-pkg-item'] || radios['fin-pay-item'] || radios['fin-collect-item'] || radios['fin-gen-item'] || radios['fin-stop-item']
+    ].filter(Boolean);
+    const uniq = [];
+    pick.forEach((x) => { if (x && !uniq.includes(x)) uniq.push(x); });
+    const addr = String(ids['fin-address'] || ids['fin-client-info'] || ids['fin-office-room'] || '').trim();
+    const bits = [short || '金流申請'].concat(uniq.slice(0, 2));
+    if (addr) bits.push(addr);
+    return bits.filter(Boolean).join('｜');
+  }
+
   function serializeDraftFiles() {
     const out = {};
     Object.keys(state.files).forEach((k) => {
@@ -4313,10 +4441,11 @@
     }
   }
 
-  function buildDraftPayload(includeFiles) {
+  function buildDraftPayload(includeFiles, id) {
     const wiz = wizardDraftPos();
     const payload = {
-      v: 1,
+      v: 2,
+      id: id || state.currentDraftId || newFinDraftId(),
       savedAt: Date.now(),
       fields: readDraftFields(),
       state: {
@@ -4336,46 +4465,84 @@
       wizard: wiz,
       filesKept: !!includeFiles
     };
+    payload.title = draftTitle(payload);
     if (includeFiles) payload.files = serializeDraftFiles();
     return payload;
   }
 
-  async function writeFinDraft(payload) {
-    const key = finDraftStoreKey();
+  function idbReq(req) {
+    return new Promise((ok, no) => {
+      req.onsuccess = () => ok(req.result);
+      req.onerror = () => no(req.error);
+    });
+  }
+
+  async function idbPut(key, value) {
+    const db = await finDraftIdb();
+    const tx = db.transaction(FIN_DRAFT_STORE, 'readwrite');
+    tx.objectStore(FIN_DRAFT_STORE).put(value, key);
+    await new Promise((ok, no) => { tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
+  }
+
+  async function idbGet(key) {
     try {
       const db = await finDraftIdb();
-      await new Promise((ok, no) => {
-        const tx = db.transaction(FIN_DRAFT_STORE, 'readwrite');
-        tx.objectStore(FIN_DRAFT_STORE).put(payload, key);
-        tx.oncomplete = ok;
-        tx.onerror = () => no(tx.error);
-      });
-      try { localStorage.removeItem(finDraftLsKey()); } catch (_) {}
-      return { ok: true, filesKept: !!payload.filesKept };
+      return await idbReq(db.transaction(FIN_DRAFT_STORE).objectStore(FIN_DRAFT_STORE).get(key));
+    } catch (_) {
+      return undefined;
+    }
+  }
+
+  async function idbDel(key) {
+    try {
+      const db = await finDraftIdb();
+      const tx = db.transaction(FIN_DRAFT_STORE, 'readwrite');
+      tx.objectStore(FIN_DRAFT_STORE).delete(key);
+      await new Promise((ok, no) => { tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
+    } catch (_) { /* ignore */ }
+  }
+
+  async function idbKeysForUser() {
+    try {
+      const db = await finDraftIdb();
+      const keys = await idbReq(db.transaction(FIN_DRAFT_STORE).objectStore(FIN_DRAFT_STORE).getAllKeys());
+      const prefix = 'draft:' + finDraftUserKey() + ':';
+      return (keys || []).filter((k) => String(k).indexOf(prefix) === 0).map(String);
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function lsLite(payload) {
+    const lite = Object.assign({}, payload, { files: undefined, filesKept: false, fileNote: '附件需重新上傳' });
+    return lite;
+  }
+
+  async function writeFinDraftRecord(payload) {
+    const id = payload.id || newFinDraftId();
+    payload.id = id;
+    payload.v = 2;
+    try {
+      await idbPut(finDraftIdbKey(id), payload);
+      try { localStorage.removeItem(finDraftLsKeyV2(id)); } catch (_) {}
+      return { ok: true, filesKept: !!payload.filesKept, id: id };
     } catch (ex) {
-      const lite = Object.assign({}, payload, { files: undefined, filesKept: false, fileNote: '附件需重新上傳' });
+      const lite = lsLite(payload);
       try {
-        localStorage.setItem(finDraftLsKey(), JSON.stringify(lite));
-        return { ok: true, filesKept: false, fallback: true };
+        localStorage.setItem(finDraftLsKeyV2(id), JSON.stringify(lite));
+        return { ok: true, filesKept: false, fallback: true, id: id };
       } catch (e2) {
         throw new Error('暫存失敗：此裝置空間不足或瀏覽器不允許本機儲存');
       }
     }
   }
 
-  async function readFinDraft() {
-    const key = finDraftStoreKey();
+  async function readFinDraftById(id) {
+    if (!id) return null;
+    const d = await idbGet(finDraftIdbKey(id));
+    if (d) return d;
     try {
-      const db = await finDraftIdb();
-      const d = await new Promise((ok) => {
-        const r = db.transaction(FIN_DRAFT_STORE).objectStore(FIN_DRAFT_STORE).get(key);
-        r.onsuccess = () => ok(r.result || null);
-        r.onerror = () => ok(null);
-      });
-      if (d) return d;
-    } catch (_) { /* fallback */ }
-    try {
-      const raw = localStorage.getItem(finDraftLsKey());
+      const raw = localStorage.getItem(finDraftLsKeyV2(id));
       if (!raw) return null;
       return JSON.parse(raw);
     } catch (_) {
@@ -4383,29 +4550,107 @@
     }
   }
 
-  async function clearFinDraft() {
+  async function deleteFinDraftById(id) {
+    if (!id) return;
+    await idbDel(finDraftIdbKey(id));
+    try { localStorage.removeItem(finDraftLsKeyV2(id)); } catch (_) {}
+    if (state.currentDraftId === id) state.currentDraftId = '';
+  }
+
+  async function readLegacyFinDraft() {
+    const d = await idbGet(finDraftLegacyIdbKey());
+    if (d && draftHasContent(d)) return d;
     try {
-      const db = await finDraftIdb();
-      db.transaction(FIN_DRAFT_STORE, 'readwrite').objectStore(FIN_DRAFT_STORE).delete(finDraftStoreKey());
+      const raw = localStorage.getItem(finDraftLegacyLsKey());
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return draftHasContent(parsed) ? parsed : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function deleteLegacyFinDraft() {
+    await idbDel(finDraftLegacyIdbKey());
+    try { localStorage.removeItem(finDraftLegacyLsKey()); } catch (_) {}
+  }
+
+  async function migrateLegacyFinDraft() {
+    const old = await readLegacyFinDraft();
+    if (old && draftHasContent(old)) {
+      if (!old.id) old.id = newFinDraftId();
+      old.v = 2;
+      old.title = draftTitle(old);
+      if (!old.savedAt) old.savedAt = Date.now();
+      await writeFinDraftRecord(old);
+      await deleteLegacyFinDraft();
+    }
+  }
+
+  function listLsDraftIds() {
+    const ids = [];
+    const prefix = FIN_DRAFT_LS_V2 + finDraftUserKey() + ':';
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k || k.indexOf(prefix) !== 0) continue;
+        const id = k.slice(prefix.length);
+        if (!id || id === 'index') continue;
+        ids.push(id);
+      }
     } catch (_) { /* ignore */ }
-    try { localStorage.removeItem(finDraftLsKey()); } catch (_) {}
+    return ids;
+  }
+
+  async function listFinDrafts() {
+    await migrateLegacyFinDraft();
+    const idSet = new Set();
+    (await idbKeysForUser()).forEach((k) => {
+      const id = String(k).slice(('draft:' + finDraftUserKey() + ':').length);
+      if (id) idSet.add(id);
+    });
+    listLsDraftIds().forEach((id) => idSet.add(id));
+    const out = [];
+    for (const id of idSet) {
+      const payload = await readFinDraftById(id);
+      if (!draftHasContent(payload)) continue;
+      if (!payload.id) payload.id = id;
+      out.push(payload);
+    }
+    out.sort((a, b) => (Number(b.savedAt) || 0) - (Number(a.savedAt) || 0));
+    return out;
+  }
+
+  async function refreshDraftList(opts) {
+    state.drafts = await listFinDrafts();
+    renderGauges();
+    if (state.detailKey === 'draft' || (opts && opts.forceDetail)) renderDetail();
+  }
+
+  async function clearFinDraft(id) {
+    stopDraftTimer();
+    const target = id || state.currentDraftId;
+    if (target) await deleteFinDraftById(target);
     setDraftStatus('');
+    await refreshDraftList();
   }
 
   async function saveFinDraft(opts) {
     if (state.restoring || state.draftPromptOpen) return { ok: false, skipped: true };
     const includeFiles = !opts || opts.includeFiles !== false;
-    const payload = buildDraftPayload(includeFiles);
+    const payload = buildDraftPayload(includeFiles, (opts && opts.id) || state.currentDraftId);
     if (!draftHasContent(payload) && !(opts && opts.force)) {
       if (opts && opts.fromButton) setDraftStatus('請先填寫內容再暫存', 'err');
       return { ok: false, empty: true };
     }
-    const res = await writeFinDraft(payload);
-    const t = new Date(payload.savedAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
-    let msg = '已暫存 ' + t;
+    const res = await writeFinDraftRecord(payload);
+    state.currentDraftId = res.id;
+    const t = fmtDraftWhen(payload.savedAt);
+    let msg = '已暫存「' + draftTitle(payload) + '」' + (t ? (' ' + t) : '');
     if (!res.filesKept) msg += '（附件需重新上傳）';
     setDraftStatus(msg, 'ok');
     if (opts && opts.fromButton) setMsg(msg, res.filesKept ? 'ok' : 'warn');
+    await refreshDraftList();
     return res;
   }
 
@@ -4418,32 +4663,49 @@
   function fmtDraftWhen(ts) {
     const d = new Date(ts);
     if (Number.isNaN(d.getTime())) return '';
-    return d.toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+    return d.toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+  }
+
+  function matchDraftSearch(payload, qRaw) {
+    const q = String(qRaw || '').trim().toLowerCase();
+    if (!q) return true;
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const hay = [draftTitle(payload), fmtDraftWhen(payload.savedAt)].join(' ').toLowerCase();
+    return tokens.every((t) => hay.includes(t));
+  }
+
+  function renderDraftListHtml(drafts) {
+    const q = String(state.search || '').trim();
+    const rows = (drafts || []).filter((d) => matchDraftSearch(d, q));
+    const toolbar = '<div class="fin-draft-toolbar">' +
+      '<button type="button" class="btn btn-sm tone-teal" data-fin-draft-new="1">新開一筆</button>' +
+      '</div>';
+    const hint = '<p class="fin-detail-hint">暫存在這台裝置的瀏覽器（本機），換裝置、清網站資料或換瀏覽器會看不到。點「繼續填」可接著編輯；送出成功後會自動移掉該筆暫存。</p>';
+    if (!rows.length) {
+      return toolbar + hint + '<p class="fin-detail-empty">' + (q ? '沒有符合搜尋的暫存。' : '目前沒有暫存案件。按下方「暫存」可同時存好幾件。') + '</p>';
+    }
+    return toolbar + hint + '<div class="fin-draft-list">' + rows.map((d) => {
+      const id = esc(d.id || '');
+      const when = fmtDraftWhen(d.savedAt);
+      const extra = d.filesKept ? '' : ' · 附件需重新上傳';
+      const cur = state.currentDraftId && state.currentDraftId === d.id ? ' is-current' : '';
+      return '<div class="fin-draft-row' + cur + '">' +
+        '<div class="fin-draft-row-main">' +
+          '<strong>' + esc(draftTitle(d)) + '</strong>' +
+          '<small>' + (when ? ('暫存時間：' + esc(when)) : '時間不明') + extra + (cur ? ' · 正在編輯' : '') + '</small>' +
+        '</div>' +
+        '<div class="fin-draft-row-actions">' +
+          '<button type="button" class="btn btn-sm tone-teal" data-fin-draft-open="' + id + '">繼續填</button>' +
+          '<button type="button" class="btn btn-sm tone-slate-soft" data-fin-draft-del="' + id + '">刪除</button>' +
+        '</div>' +
+      '</div>';
+    }).join('') + '</div>';
   }
 
   function ensureDraftModal() {
-    let el = $('fin-draft-modal');
-    if (el) return el;
-    el = document.createElement('div');
-    el.id = 'fin-draft-modal';
-    el.className = 'fin-draft-modal';
-    el.hidden = true;
-    el.innerHTML = '<div class="fin-draft-dialog" role="dialog" aria-modal="true" aria-labelledby="fin-draft-title">' +
-      '<p class="fin-draft-title" id="fin-draft-title">有暫存資料，要繼續填嗎？</p>' +
-      '<p class="fin-draft-meta" id="fin-draft-meta"></p>' +
-      '<div class="fin-draft-actions">' +
-      '<button type="button" class="btn tone-teal" data-fin-draft="resume">繼續</button>' +
-      '<button type="button" class="btn tone-slate-soft" data-fin-draft="reset">重新填</button>' +
-      '</div></div>';
-    const page = $('page-finance');
-    (page || document.body).appendChild(el);
-    el.addEventListener('click', (e) => {
-      const btn = e.target.closest('[data-fin-draft]');
-      if (!btn) return;
-      const act = btn.getAttribute('data-fin-draft');
-      if (act === 'resume') void resumeFinDraft();
-      else if (act === 'reset') void discardFinDraft();
-    });
+    /* 多份暫存改由儀表板清單開啟，不再用單筆繼續／重填視窗 */
+    const el = $('fin-draft-modal');
+    if (el) el.hidden = true;
     return el;
   }
 
@@ -4493,42 +4755,65 @@
     }
   }
 
-  async function resumeFinDraft() {
-    closeDraftModal();
-    const payload = state.pendingDraft;
-    state.pendingDraft = null;
-    if (!payload) return;
+  function scrollToFinForm() {
+    const form = $('fin-form') || document.querySelector('#page-finance .fin-issue-stack');
+    try { form?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (_) {}
+  }
+
+  async function openFinDraft(id) {
+    if (!id) return;
+    stopDraftTimer();
+    if (state.currentDraftId && state.currentDraftId !== id && draftHasContent(buildDraftPayload(true, state.currentDraftId))) {
+      try { await saveFinDraft({ includeFiles: true, id: state.currentDraftId }); } catch (_) {}
+    }
+    const payload = await readFinDraftById(id);
+    if (!payload || !draftHasContent(payload)) {
+      setMsg('找不到這筆暫存，可能已被刪除', 'err');
+      await refreshDraftList({ forceDetail: true });
+      return;
+    }
     await applyFinDraft(payload);
+    state.currentDraftId = payload.id || id;
     const t = fmtDraftWhen(payload.savedAt);
     const extra = payload.filesKept ? '' : '（附件需重新上傳）';
     setDraftStatus((t ? ('已還原暫存 ' + t) : '已還原暫存') + extra, 'ok');
-    setMsg((t ? ('已帶回 ' + t + ' 的暫存') : '已還原暫存') + extra, payload.filesKept ? 'ok' : 'warn');
+    setMsg((t ? ('已帶回「' + draftTitle(payload) + '」') : '已還原暫存') + extra, payload.filesKept ? 'ok' : 'warn');
+    const issue = (payload.fields && payload.fields.radios && payload.fields.radios['fin-issue']) || (payload.wizard && payload.wizard.issue);
+    if (issue) openIssueCard(issue);
+    scrollToFinForm();
+    if (state.detailKey === 'draft') renderDetail();
   }
 
-  async function discardFinDraft() {
-    closeDraftModal();
-    state.pendingDraft = null;
-    await clearFinDraft();
+  async function deleteFinDraftWithConfirm(id) {
+    if (!id) return;
+    const payload = await readFinDraftById(id);
+    const label = payload ? draftTitle(payload) : '這筆暫存';
+    if (!window.confirm('確定刪除暫存「' + label + '」？刪除後無法復原。')) return;
+    const wasCurrent = state.currentDraftId === id;
+    stopDraftTimer();
+    await deleteFinDraftById(id);
+    if (wasCurrent) resetFinanceForm();
+    setDraftStatus(wasCurrent ? '已刪除暫存，可重新填寫' : '已刪除暫存', 'ok');
+    await refreshDraftList({ forceDetail: true });
+  }
+
+  async function startNewFinDraft() {
+    stopDraftTimer();
+    if (state.currentDraftId && draftHasContent(buildDraftPayload(true, state.currentDraftId))) {
+      try { await saveFinDraft({ includeFiles: true, id: state.currentDraftId }); } catch (_) {}
+    }
     resetFinanceForm();
-    setDraftStatus('已清除暫存，可重新填寫', 'ok');
+    setDraftStatus('已開新的一筆，填寫後按「暫存」即可另外存一份', 'ok');
+    scrollToFinForm();
+    await refreshDraftList({ forceDetail: true });
   }
 
   async function offerFinDraft() {
-    if (state.draftPrompted === finDraftStoreKey()) return;
-    const payload = await readFinDraft();
-    if (!draftHasContent(payload)) return;
-    state.draftPrompted = finDraftStoreKey();
-    state.pendingDraft = payload;
-    state.draftPromptOpen = true;
-    const el = ensureDraftModal();
-    const meta = $('fin-draft-meta');
-    const when = fmtDraftWhen(payload.savedAt);
-    const bits = [];
-    if (when) bits.push('暫存時間：' + when);
-    if (!payload.filesKept) bits.push('此筆暫存不含附件，繼續後請重新上傳檔案。');
-    if (meta) meta.textContent = bits.join(' ');
-    el.hidden = false;
-    try { el.querySelector('[data-fin-draft="resume"]')?.focus(); } catch (_) {}
+    await refreshDraftList();
+    const n = (state.drafts || []).length;
+    if (n && !state.currentDraftId) {
+      setDraftStatus('你有 ' + n + ' 件暫存，可從上方「暫存案件」繼續填或刪除', 'ok');
+    }
   }
 
   window.FinReport = {
@@ -4541,6 +4826,10 @@
     syncInlineCheck() { renderInlineCheck(); },
     syncReceivable() { applyReceivableUi(); },
     saveDraft() { return saveFinDraft({ fromButton: true, includeFiles: true }); },
+    listDrafts() { return listFinDrafts(); },
+    openDraft(id) { return openFinDraft(id); },
+    deleteDraft(id) { return deleteFinDraftById(id); },
+    startNewDraft() { return startNewFinDraft(); },
     onShow() {
       bind();
       bindDash();

@@ -914,6 +914,7 @@
 #page-finance .fin-gauge.is-doing { border-color: #fde68a; background: #fffbeb; }
 #page-finance .fin-gauge.is-done { border-color: #a7f3d0; background: #f0fdf4; }
 #page-finance .fin-gauge.is-back { border-color: #fecdd3; background: #fff1f2; }
+#page-finance .fin-gauge.is-draft { border-color: #ddd6fe; background: #f5f3ff; }
 #page-finance .fin-gauge-ring {
   position: relative;
   flex: none;
@@ -940,6 +941,7 @@
 #page-finance .fin-gauge.is-doing .fin-gauge-bar { stroke: #d97706; }
 #page-finance .fin-gauge.is-done .fin-gauge-bar { stroke: #16a34a; }
 #page-finance .fin-gauge.is-back .fin-gauge-bar { stroke: #e11d48; }
+#page-finance .fin-gauge.is-draft .fin-gauge-bar { stroke: #7c3aed; }
 #page-finance .fin-gauge-ring b {
   position: absolute;
   inset: 0;
@@ -979,6 +981,8 @@
 #page-finance .fin-gauge.is-done .fin-gauge-ring b small { color: #15803d; }
 #page-finance .fin-gauge.is-back .fin-gauge-ring b,
 #page-finance .fin-gauge.is-back .fin-gauge-ring b small { color: #be123c; }
+#page-finance .fin-gauge.is-draft .fin-gauge-ring b,
+#page-finance .fin-gauge.is-draft .fin-gauge-ring b small { color: #6d28d9; }
 #page-finance .fin-gauge-text {
   display: flex;
   flex-direction: column;
@@ -1610,6 +1614,9 @@ body.fin-check-open { overflow: hidden; }
   font-weight: 800;
   color: #0f172a;
 }
+#page-finance .fin-ack-paper {
+  color: #b91c1c;
+}
 #page-finance .fin-ack-hint {
   font-size: 0.78rem;
   font-weight: 600;
@@ -1777,6 +1784,48 @@ body.fin-check-open { overflow: hidden; }
 }
 
 
+#page-finance .fin-draft-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 0.55rem;
+}
+#page-finance .fin-draft-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+#page-finance .fin-draft-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem 0.8rem;
+  padding: 0.8rem 0.95rem;
+  border: 1px solid #ddd6fe;
+  border-radius: 14px;
+  background: #fff;
+}
+#page-finance .fin-draft-row.is-current {
+  border-color: #8b5cf6;
+  box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.18);
+}
+#page-finance .fin-draft-row-main { flex: 1; min-width: 12rem; }
+#page-finance .fin-draft-row-main strong {
+  display: block;
+  font-weight: 800;
+  color: #1e1b4b;
+  line-height: 1.35;
+}
+#page-finance .fin-draft-row-main small {
+  display: block;
+  margin-top: 0.2rem;
+  color: #64748b;
+  font-size: 0.8rem;
+}
+#page-finance .fin-draft-row-actions {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
 #page-finance .fin-draft-status {
   margin: 0;
   font-size: 0.82rem;

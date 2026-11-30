@@ -960,12 +960,18 @@
   function isFreshNew(r) {
     return newLeaseFlag(r) === true;
   }
+  function isExistLease(r) {
+    return /既存租約/.test(leaseCarryOf(r));
+  }
+  function isNewRateHit(r) {
+    return isFreshNew(r) || isExistLease(r);
+  }
   function newShare(rows) {
     const list = rows || [];
     let n = 0, lease = 0;
     for (let i = 0; i < list.length; i++) {
       n++;
-      if (isFreshNew(list[i])) lease++;
+      if (isNewRateHit(list[i])) lease++;
     }
     return { n, lease, mgmt: n - lease, rate: n ? lease / n : 0 };
   }
@@ -1032,7 +1038,7 @@
         yoyR: '同期新件比率', lastR: '上月新件比率',
         yoyH: '同期新件%', lastH: '上月新件%',
         only: '僅計新件', typeFilter: '新件',
-        note: '新件比率＝轉租與代管中是否帶租約為新件／轉租與代管總簽約件；包租未列入。狀態剔除已停用、暫存。新件＝是否帶租約選新件。'
+        note: '新件率＝（新件＋既存租約）／新媒合總件數。新件、既存租約依是否帶租約；分母與新媒合同一地址去重。'
       };
     }
     return {
@@ -1051,8 +1057,9 @@
   function leaseNewRows(start, end, offices, kind) {
     kind = dashKind(kind);
     const pool = cachedPool('lease:' + kind, () => {
-      const pred = kind === 'weak' ? isPolicyPerf : kind === 'new' ? isNewCasePerf : isPerf;
-      return uniqueById(ROWS.filter(r => passFilters(r) && pred(r)));
+      const pred = kind === 'weak' ? isPolicyPerf : kind === 'new' ? isCasePerf : isPerf;
+      const rows = ROWS.filter(r => passFilters(r) && pred(r));
+      return kind === 'new' ? uniqueByLeaseAddr(rows) : uniqueById(rows);
     });
     return sliceByRange(pool, start, end, offices);
   }
@@ -4650,12 +4657,12 @@
         title: '新件率達成與成長分析',
         rateName: '新件率', piece: '新件', pieceShort: '新件', pieceN: '新件件數',
         offN: '有業績營業處數', tgtName: '目標新件率',
-        formula: '新件率＝轉租與代管中是否帶租約為新件／轉租與代管總簽約件；狀態剔除已停用、暫存',
+        formula: '新件率＝（新件＋既存租約）／新媒合總件數',
         monthRows: (y, m) => leaseNewRows(new Date(y, m - 1, 1), monthEnd(new Date(y, m - 1, 1)), null, 'new'),
-        isHit: isFreshNew,
+        isHit: isNewRateHit,
         officeSet: salesOfficeSet,
         card4: 'ytd', yMax: 100, staffKind: 'nwGrow',
-        staffHead: '新件率業務明細', staffCol: '新件'
+        staffHead: '新件率業務明細', staffCol: '新件＋既存'
       };
     }
     return {
@@ -8577,7 +8584,7 @@
       if (k === 'early') return p.earlyRows || [];
     }
     if ((kind === 'lzCg' || kind === 'wkCg' || kind === 'nwCg') && k === 'hit') {
-      const hitFn = kind === 'wkCg' ? (r => isWeak1(r) || isWeak2(r)) : (kind === 'nwCg' ? isFreshNew : isLeaseCt);
+      const hitFn = kind === 'wkCg' ? (r => isWeak1(r) || isWeak2(r)) : (kind === 'nwCg' ? isNewRateHit : isLeaseCt);
       return p.rows.filter(hitFn);
     }
     if (kind === 'house') return p.rows.filter(r => (houseGroupOf(r) || {}).id === k);
@@ -8641,7 +8648,7 @@
       if (k === 'miss') return '到期未續';
       if (k === 'early') return '提前解約';
     }
-    if (k === 'hit') return kind === 'wkCg' ? '政策戶件' : (kind === 'nwCg' ? '新件' : '包租件');
+    if (k === 'hit') return kind === 'wkCg' ? '政策戶件' : (kind === 'nwCg' ? '新件＋既存' : '包租件');
     {
       const mm = /^m(\d+)$/.exec(String(k));
       if (mm) return mm[1] + '月';
@@ -9607,7 +9614,7 @@
     const famFlags = rows.map(familyFlag);
     const hasNew = newFlags.some(v => v != null) || !!MATCH_EXTRA.length;
     const hasFam = famFlags.some(v => v != null) || !!MATCH_EXTRA.length;
-    const newN = rows.filter(r => isNewCasePerf(r) && isFreshNew(r)).length;
+    const newN = rows.filter(isNewRateHit).length;
     const famN = rows.filter(r => familyFlag(r) === true).length;
     return { n: rows.length, lease, mgmt, ref, suite, weak, policyN, newN, famN, hasNew, hasFam, rows };
   }
@@ -9858,7 +9865,18 @@
   }
   function rnIsDueCt(r) {
     const ct = String(r.ct || '');
-    return ct.includes('轉租') || ct.includes('代管');
+    return ct.includes('轉租') || ct.includes('代管') || ct.includes('包租');
+  }
+  function rnSubletKeepOpen(r) {
+    if (!rnIsSubletCt(r)) return false;
+    const lp = rnLeasePeriod(r);
+    const le = rocToDate(r.le);
+    if (!le) return false;
+    const mStart = monthStart(le);
+    const mEnd = monthEnd(le);
+    if (!rnCoverMonth(lp.cls, lp.cle, mStart, mEnd)) return false;
+    if (!lp.cle || lp.cle.getTime() <= mEnd.getTime()) return false;
+    return true;
   }
   function rnDoneSt(st) {
     const s = String(st || '');
@@ -9942,12 +9960,15 @@
     const top = selectedOffices();
     const ck = 'rnU|' + start.getTime() + '|' + end.getTime() + '|' + (top ? [...top].sort().join('\0') : '*') + '|' + (state.cities || []).join('\0');
     return cachedPool(ck, () => {
-      const due = uniqueById(RENEWALS.filter(r => {
+      const due = uniqueByRnAddr(RENEWALS.filter(r => {
         if (!rnActiveRow(r)) return false;
         if (!rnIsDueCt(r)) return false;
         if (!rnRowScope(r, top)) return false;
-        return rnInRangeT(rnLeTime(r), start, end);
+        if (!rnInRangeT(rnLeTime(r), start, end)) return false;
+        if (rnSubletKeepOpen(r)) return false;
+        return true;
       }));
+      const dueAddr = new Set(due.map(rnLeaseAddr));
       const keep = [];
       const valid = [];
       for (let i = 0; i < RENEWALS.length; i++) {
@@ -9956,15 +9977,15 @@
         if (!rnIsSubletCt(r)) continue;
         if (!rnRowScope(r, top)) continue;
         if (!rnInRangeT(rnLeTime(r), start, end)) continue;
+        if (!rnSubletKeepOpen(r)) continue;
+        if (dueAddr.has(rnLeaseAddr(r))) continue;
+        keep.push(r);
         const lp = rnLeasePeriod(r);
         const le = rocToDate(r.le);
         const mStart = le ? monthStart(le) : start;
-        const mEnd = le ? monthEnd(le) : end;
-        if (!rnCoverMonth(lp.cls, lp.cle, mStart, mEnd)) continue;
-        keep.push(r);
         if (!lp.cd || lp.cd.getTime() >= mStart.getTime()) valid.push(r);
       }
-      return rnFinishPack(due, uniqueById(keep), uniqueById(valid));
+      return rnFinishPack(due, uniqueByRnAddr(keep), uniqueByRnAddr(valid));
     });
   }
   function rnPackRange(start, end, offices) {
@@ -11383,7 +11404,7 @@
     const early = nowP.dueRows.filter(r => /提前解約/.test(r.st || '')).length;
     $('rnGrowAudit').innerHTML = `<h4>資料核對</h4>
       <p>應續約 ${fmt(nowP.due)}、已續約 ${fmt(nowP.done)}、包租應存續 ${fmt(nowP.keep)}、包租有效 ${fmt(nowP.valid)}。契約已生效續約 ${fmt(fig1)} 件（起租日當月，僅供對照）。</p>
-      <p>領先續約率＝（已續約＋包租有效）／（應續約＋包租應存續）。應續約：續約明細、轉租或代管、狀態剔除已停用／已刪除、含已生效與暫存、租約迄日落在統計期間。已續約（率）：應續約中狀態含已生效／複審／產編，以續約明細狀態為準。包租應存續／包租有效：續約明細、委託形式轉租、租約迄日落在統計期間、包租期間（3年）覆蓋迄日所在月、歸屬代管營業處；已解約仍計入應存續，解約日在迄日當月或之後（無解約日）才計入有效。</p>`;
+      <p>當月續約率＝（已續約＋包租有效）／（應續約＋包租應存續）。應續約：續約明細、包租／轉租／代管、迄日落在統計期間、同一地址不重複；三年包租與轉租同期到期只列應續約。已續約：應續約中狀態含已生效／複審／產編。包租應存續：轉租迄日在期間內且包租三年期間仍跨過該月底（包租尚未到期）；與應續約同一地址不重複。包租有效：包租應存續中，解約日在迄日當月或之後（無解約日亦計）。</p>`;
     renderRnGrowStaff(nowP);
     requestAnimationFrame(() => {
       renderRnConv(true);
@@ -12673,7 +12694,7 @@
           <tr><td>應收／欠租15-29天</td><td>${arrCell(m2 && (viewM - 2), 15, 29)}</td><td>${arrCell(m1 && (viewM - 1), 15, 29)}</td><td>${arrCell(viewM, 15, 29)}</td><td>${arrYtd(15, 29)}</td></tr>
           <tr><td>記過／重大缺失</td><td>${NAT_PENDING}</td><td>${NAT_PENDING}</td><td>${NAT_PENDING}</td><td>待確認資料來源</td></tr>
         </tbody></table></div>
-        <p class="note">包租率＝包租件／新媒合；政策戶比＝（轉租＋代管中第一類＋第二類）／（轉租＋代管）；包租未轉租不列入。新件率＝新件（是否帶租約＝新件且不含包租）／新媒合；轉介比＝來源含轉介紹／新媒合；套房比＝房屋類型含套房／新媒合。婚育＝新婚家庭＋育兒家庭。續約率＝（已續約＋包租有效）／（應續約＋包租應存續）；領先1M 為查詢月底往後1個月的12個月窗。應收＝催收查詢列筆數／欠款合計。</p>
+        <p class="note">包租率＝包租件／新媒合；政策戶比＝（轉租＋代管中第一類＋第二類）／（轉租＋代管）；包租未轉租不列入。新件率＝（新件＋既存租約）／新媒合；轉介比＝來源含轉介紹／新媒合；套房比＝房屋類型含套房／新媒合。婚育＝新婚家庭＋育兒家庭。續約率＝（已續約＋包租有效）／（應續約＋包租應存續）；領先1M 為查詢月底往後1個月的12個月窗。應收＝催收查詢列筆數／欠款合計。</p>
           </div>
         </div>
       </div>
@@ -12688,7 +12709,7 @@
         <div class="rev-panel">
           <h4>指標定義（尚未串接者先標示）</h4>
           <p>年資依員工資料管理「報到日期」。證照依不動產營業員證號、租賃管理人員證號（有證號即計1張，先不看到期日）。</p>
-          <p>續約：續約明細管理。應續約＝轉租或代管、剔除已停用／已刪除、含已生效與暫存、迄日落在統計期間。已續約＝應續約中狀態含已生效／複審／產編（續約明細狀態，不以前約已生效覆蓋）。包租應存續／包租有效＝續約明細轉租、迄日落在統計期間、包租3年期間覆蓋迄日所在月；已解約仍計應存續，當月解約仍計有效。歸屬代管營業處。領先1M例：2026/10 的統計期間為 2025/12/1～2026/11/30。</p>
+          <p>續約：續約明細管理。當月續約率＝（已續約＋包租有效）／（應續約＋包租應存續）。應續約＝包租／轉租／代管、剔除已停用／已刪除、迄日落在統計期間、同一地址不重複；三年包租與轉租同期到期只列應續約。已續約＝應續約中狀態含已生效／複審／產編。包租應存續＝轉租迄日在期間內且包租三年仍跨過該月底，不與應續約同一地址。包租有效＝包租應存續且當月仍有效。歸屬代管營業處。領先1M例：2026/10 的統計期間為 2025/12/1～2026/11/30。</p>
           <p>應收：催收管理＞催收查詢。檔內有效代管＝代管且已生效、租約起日≤基準日、迄日未過；解約日落在查詢月當月仍計有效。</p>
         </div>
       </div>
@@ -13007,9 +13028,9 @@
         ? '有效租約數'
         : `包租${fmt(thisS.lease)}件，代管${fmt(thisS.mgmt)}件`;
     const pieceSub = kind === 'new'
-      ? '是否帶租約=新件(首次加入社宅案件)'
+        ? '是否帶租約＝新件＋既存租約'
       : `${crabLab}${fmt(crabN)}件，占${rateTxt(crabN, thisS.lease, 0)}`;
-    const pieceTitle = kind === 'weak' ? '政策戶件數' : kind === 'new' ? '新件件數' : '包租件數';
+    const pieceTitle = kind === 'weak' ? '政策戶件數' : kind === 'new' ? '新件＋既存' : '包租件數';
     const rateCard = `
       <div class="card kpi kpi-rate">
         <div class="main">
@@ -13427,7 +13448,7 @@
     if (kind === 'weak') {
       lines.push(`政策戶中第一類 ${fmt(m.w1)} 件、第二類 ${fmt(m.w2)} 件；一般戶 ${fmt(m.mgmt)} 件。`);
     } else if (kind === 'new') {
-      lines.push(`新件 ${fmt(m.lease)} 件（是否帶租約＝新件），分母為轉租＋代管 ${fmt(m.n)} 件；已停用、暫存與包租未列入。`);
+      lines.push(`新件＋既存租約 ${fmt(m.lease)} 件，分母為新媒合 ${fmt(m.n)} 件。`);
     } else {
       lines.push(`包租 ${fmt(m.lease)} 件、代管 ${fmt(m.mgmt)} 件；續約代轉包 ${fmt(m.toLease || 0)} 件；簽三年代管 ${fmt(m.yr3)} 件。`);
     }
@@ -14590,7 +14611,7 @@
       const rows = rowsOf(id, which, 'new');
       const s = newShare(rows);
       const non = rows.filter(r => !isCrabFt(r));
-      const newNon = non.filter(isFreshNew).length;
+      const newNon = non.filter(isNewRateHit).length;
       return { n: s.n, lease: s.lease, rate: s.rate, cut: non.length ? newNon / non.length : 0, rows };
     };
     const packRef = (id, which) => {
