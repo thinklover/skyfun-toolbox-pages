@@ -2835,6 +2835,7 @@
     const collectItem = checked('fin-collect-item');
     const genItem = checked('fin-gen-item');
     const officeItem = checked('fin-biz-item');
+    const bizCase = checked('fin-biz-case');
     const bizAction = checked('fin-biz-action');
     const bizRoomAction = checked('fin-biz-room-action');
     const bizRefundAction = checked('fin-biz-refund-action');
@@ -3029,6 +3030,9 @@
           ok = meetInvOnly;
         } else if (rule === 'biz-contract-info') {
           ok = aCheckPath || aBothYes;
+        } else if (rule === 'biz-contract-extra') {
+          // 郵資費／商牌只留給工商登記；辦公室出租的合約資訊不顯示這兩欄
+          ok = (aCheckPath || aBothYes) && bizCase === '工商登記';
         } else if (rule === 'biz-invoice') {
           ok = needInv;
         } else if (rule === 'biz-invoice-item') {
@@ -3093,6 +3097,9 @@
         clearFields(el);
       }
       if (wasOpen && !ok && rule === 'biz-invoice-item') {
+        clearFields(el);
+      }
+      if (wasOpen && !ok && rule === 'biz-contract-extra') {
         clearFields(el);
       }
       if (wasOpen && !ok && rule === 'roommate-yes') {
@@ -3560,8 +3567,13 @@
       payload.periodPrice = val('fin-period-price');
       payload.rentTotal = val('fin-rent-total');
       payload.deposit = val('fin-deposit');
-      payload.contractPostage = val('fin-contract-postage');
-      payload.contractBrand = val('fin-contract-brand');
+      if (payload.bizCase === '辦公室出租') {
+        payload.contractPostage = '';
+        payload.contractBrand = '';
+      } else {
+        payload.contractPostage = val('fin-contract-postage');
+        payload.contractBrand = val('fin-contract-brand');
+      }
       payload.invoiceItem = checked('fin-invoice-item');
       payload.invoiceType = checked('fin-invoice-type');
       payload.invoiceClient = val('fin-invoice-client');
