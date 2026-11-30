@@ -2955,7 +2955,8 @@
         } else if (rule === 'biz-invoice-item') {
           ok = dInv;
         } else if (rule === 'biz-invoice-client') {
-          ok = roomInv && (roomMeet || roomCopy);
+          // 規格：會議室租借／影印／傳真費的發票區不再顯示「客戶資訊」；其他路徑本來就不顯示
+          ok = false;
         } else if (rule === 'biz-invoice-office-room') {
           ok = officeInvOnly;
         } else if (rule === 'biz-invoice-detail') {
@@ -3777,7 +3778,6 @@
           if (!payload.meetSlot) return '請填會議室租借時段';
         }
         if (officeInvOnly && !payload.officeRoom) return '請填辦公室房號';
-        if ((roomInv && (incomeMeet || incomeCopy)) && !payload.invoiceClient) return '請填發票客戶資訊';
         if (!payload.invoiceType) return '請選發票開立類型';
         if (payload.invoiceType === BIZ_INV_3) {
           if (!payload.invoiceBuyer) return '請填買受人';
@@ -4233,7 +4233,9 @@
   function applyDraftFields(fields) {
     if (!fields) return;
     Object.entries(fields.radios || {}).forEach(([name, value]) => {
-      const el = document.querySelector('#page-finance input[type="radio"][name="' + CSS.escape(name) + '"][value="' + CSS.escape(String(value)) + '"]');
+      let v = String(value);
+      if (name === 'fin-biz-income' && v === '影印費') v = '影印/傳真費';
+      const el = document.querySelector('#page-finance input[type="radio"][name="' + CSS.escape(name) + '"][value="' + CSS.escape(v) + '"]');
       if (el) el.checked = true;
     });
     Object.entries(fields.ids || {}).forEach(([id, value]) => {
