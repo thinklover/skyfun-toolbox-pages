@@ -4977,12 +4977,12 @@
             <div class="layout-home-cards">
                 <div class="home-feature-card home-card-business" role="button" tabindex="0" onclick="showPage('business')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('business');}">
                     <span class="hc-btn"><span class="hc-ico" aria-hidden="true">💼</span><span class="hc-name">業務專區</span><span class="hc-go" aria-hidden="true">→</span></span>
-                    <span id="sf591-home-desc" class="hc-desc">含房東／房客／新人；租金水準、公證費、表單與考試。解約退還請至「催收解約專區」。</span>
+                    <span id="sf591-home-desc" class="hc-desc">含房東／房客／新人；租金水準、公證費、表單與考試。</span>
                 </div>
 
                 <div class="home-feature-card home-card-termination" role="button" tabindex="0" onclick="showPage('termination')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('termination');}">
                     <span class="hc-btn"><span class="hc-ico" aria-hidden="true">📄</span><span class="hc-name">催收解約專區</span><span class="hc-go" aria-hidden="true">→</span></span>
-                    <span class="hc-desc">包租／轉租（代租代管）解約退還金額試算。</span>
+                    <span class="hc-desc">欠租催收 SOP、文件產生器、期程試算與現場點交。</span>
                 </div>
 
                 <div class="home-feature-card home-card-rentmgr hidden" role="button" tabindex="0" onclick="showPage('rentmanager')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('rentmanager');}">
@@ -9595,7 +9595,7 @@
                 <header class="bz-head">
                     <div class="bz-kicker">BUSINESS</div>
                     <h2 class="bz-title">💼 業務專區</h2>
-                    <p id="sf591-biz-desc" class="bz-sub">含房東／房客／新人入口。獎金辦法、租金水準、公證費、表單與考試；解約退還請至首頁「催收解約專區」。</p>
+                    <p id="sf591-biz-desc" class="bz-sub">含房東／房客／新人入口。獎金辦法、租金水準、公證費、表單與考試。</p>
                 </header>
 
                 <!-- bz-size-20261110 -->
@@ -10041,7 +10041,7 @@
                 <details class="term-fold">
                     <summary>🏠 解約案件 · 先查地址</summary>
                     <div class="term-fold-body pt-3 space-y-4">
-                    <p class="text-xs text-slate-600 text-center leading-relaxed max-w-xl mx-auto">輸入租賃地址後查詢，會同時顯示<strong>房東</strong>與<strong>房客</strong>。再決定先做包租或轉租解約、暫存，或開現場點交。</p>
+                    <p class="text-xs text-slate-600 text-center leading-relaxed max-w-xl mx-auto">輸入租賃地址後查詢，會同時顯示<strong>房東</strong>與<strong>房客</strong>。可暫存案件，或開現場點交。</p>
                     <p class="text-sm md:text-base font-bold text-center leading-relaxed max-w-xl mx-auto text-orange-600">現場點交也可透過<strong class="text-orange-700">星鴻 - 管理部小助手(工具箱)官方帳號</strong>快速開啟工具箱，進入現場點交。</p>
                     <div class="flex flex-col sm:flex-row gap-2 sm:items-end">
                         <div class="flex-1 space-y-1">
@@ -10066,11 +10066,9 @@
                             </div>
                         </div>
                         <div class="flex flex-wrap gap-2 justify-center">
-                            <button type="button" id="term-hub-open-bao" class="btn tone-indigo px-4 py-2.5 font-bold" disabled>包租解約</button>
-                            <button type="button" id="term-hub-open-zhuan" class="btn tone-indigo px-4 py-2.5 font-bold" disabled>轉租解約</button>
                             <button type="button" id="term-hub-save-draft" class="btn tone-emerald px-4 py-2.5 font-bold" disabled>暫存案件</button>
                         </div>
-                        <p id="term-hub-draft-hint" class="text-[11px] text-slate-500 text-center leading-relaxed hidden">已暫存。可稍後從下方「暫存案件」載入，或進試算頁繼續。</p>
+                        <p id="term-hub-draft-hint" class="text-[11px] text-slate-500 text-center leading-relaxed hidden">已暫存。可稍後從下方「暫存案件」載入，或點「現場點交」。</p>
                     </div>
                     <div class="flex flex-col sm:flex-row gap-2 sm:items-center pt-1 border-t border-emerald-200/80">
                         <label class="text-sm font-semibold text-slate-700 shrink-0" for="term-hub-case-list">暫存案件</label>
@@ -10093,21 +10091,9 @@
                             </div>
                         </div>
                         <p id="term-hub-case-addr" class="text-xs text-slate-600 leading-relaxed"></p>
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                            <button type="button" id="term-hub-case-open-bao" class="btn tone-indigo px-4 py-2.5 font-bold w-full">包租解約（帶入資料）</button>
-                            <button type="button" id="term-hub-case-open-zhuan" class="btn tone-indigo px-4 py-2.5 font-bold w-full">轉租解約（帶入資料）</button>
-                        </div>
                     </div>
-                    <p class="text-[11px] text-slate-500 leading-relaxed">選暫存後可直接開包租／轉租解約帶入資料，或點「現場點交」填水電／屋況。</p>
+                    <p class="text-[11px] text-slate-500 leading-relaxed">選暫存後可點「現場點交」填水電／屋況。</p>
                     <div class="term-file-grid mt-3">
-                        <div class="term-file-card">
-                            <div class="term-file-name"><span class="term-file-ico" aria-hidden="true">🧮</span>包租解約退還金額試算</div>
-                            <button type="button" class="term-file-btn" onclick="showPage('business-bao-deposit-refund')">開啟 →</button>
-                        </div>
-                        <div class="term-file-card">
-                            <div class="term-file-name"><span class="term-file-ico" aria-hidden="true">🧮</span>轉租解約退還金額試算</div>
-                            <button type="button" class="term-file-btn" onclick="showPage('business-deposit-refund')">開啟 →</button>
-                        </div>
                         <div class="term-file-card">
                             <div class="term-file-name"><span class="term-file-ico" aria-hidden="true">📄</span>空白解約單範本</div>
                             <a class="term-file-btn" href="./docs/forms/termination-agreement.pdf" target="_blank" rel="noopener noreferrer">下載 PDF ↘</a>
@@ -14858,7 +14844,7 @@
         <script src="./js/rentmgr-perf.js?v=20261028-abn-auth"></script>
         <script src="./js/rentmgr-followup-data.js?v=20261130-novisit"></script>
         <script src="./js/rentmgr-followup.js?v=20261130-term1"></script>
-        <script src="./js/newbie-tools.js?v=20261016-3"></script>
+        <script src="./js/newbie-tools.js?v=20261201-noterm1"></script>
         <script src="./js/admin-qa.js?v=20261013-5"></script>
         <script src="./js/ai-tingting.js?v=20261125-prod3x"></script>
         <script src="./js/reveal.js?v=20261019-8"></script>
@@ -16711,8 +16697,6 @@
             { page: 'admin-handover', title: '行政離職交接', category: '行政專區', keywords: '離職 交接 行政 經手 審核 接手 checklist 匯出' },
             { page: 'termination', title: '催收解約專區', category: '首頁專區', keywords: '催收 解約 退租 終止 退還 欠租 存證信函' },
             { page: 'equip-dep', title: '設備損壞賠償試算', category: '催收解約專區', keywords: '點交 解約點交 設備 損壞 賠償 折舊 殘值 耐用年限 家電 家具 冷氣 冰箱 洗衣機' },
-            { page: 'business-deposit-refund', title: '轉租解約退還金額試算', category: '催收解約專區', keywords: '轉租 代租代管 押金 退還 解約試算 房客應退 欠租 溢繳' },
-            { page: 'business-bao-deposit-refund', title: '包租解約退還金額試算', category: '催收解約專區', keywords: '包租 押金 退還 解約試算 房東應退 欠租 溢繳 二代健保' },
             { page: 'newbie-business', title: '業務新人專線', category: '新人專區', keywords: '業務 新人 開發房東 場勘 收資料 路線圖 快篩' },
             { page: 'newbie-rentmgr', title: '租管師新人專線', category: '新人專區', keywords: '租管師 新人 續約 催收 維運 路線圖' },
             { page: 'newbie-roadmap', title: '新人路線圖', category: '新人專區', keywords: '新人 路線圖 業務 場勘 租管 步驟' },
@@ -16784,7 +16768,7 @@
             { external: 'https://www.etax.nat.gov.tw/etwmain/etw113w1/address/query', title: '營登查詢系統', category: '外部連結', keywords: '營登 營業登記' },
         ];
         </script>
-        <script src="./js/home-search.js?v=20261130-novisit"></script>
+        <script src="./js/home-search.js?v=20261201-noterm1"></script>
         <script>
         const PAGE_ROUTE_MAP = {
             landlord: 'page-landlord',
@@ -16799,8 +16783,6 @@
             'business-income-standards': 'page-business-income-standards',
             'business-notary-fee': 'page-business-notary-fee',
             'business-591-listing': 'page-business-591-listing',
-            'business-deposit-refund': 'page-business-deposit-refund',
-            'business-bao-deposit-refund': 'page-business-bao-deposit-refund',
             'business-forms': 'page-business-forms',
             'business-receipt-print': 'page-business-receipt-print',
             'business-guide-exam': 'page-business-guide-exam',
@@ -16968,12 +16950,12 @@
             const biz = document.getElementById('sf591-biz-desc');
             if (biz && on) {
                 biz.textContent =
-                    '含房東／房客／新人入口。獎金辦法、租金水準、公證費、591 自動上架、表單與考試；解約退還請至首頁「催收解約專區」。';
+                    '含房東／房客／新人入口。獎金辦法、租金水準、公證費、591 自動上架、表單與考試。';
             }
             const home = document.getElementById('sf591-home-desc');
             if (home && on) {
                 home.textContent =
-                    '含房東／房客／新人；租金水準、公證費、591 自動上架、表單與考試。解約退還請至「催收解約專區」。';
+                    '含房東／房客／新人；租金水準、公證費、591 自動上架、表單與考試。';
             }
             /* 591 搜尋列只在測試站追加，不重寫 SITE_SEARCH_INDEX */
             if (on && Array.isArray(window.SITE_SEARCH_INDEX) && !window.SITE_SEARCH_INDEX.some((x) => x.page === 'business-591-listing')) {
@@ -17036,6 +17018,9 @@
         }
 
         function showPage(pageName, opts = {}) {
+            if (pageName === 'business-deposit-refund' || pageName === 'business-bao-deposit-refund') {
+                pageName = 'termination';
+            }
             if (pageName === 'business-auto-filing' && !isSf591PreviewHost()) {
                 pageName = 'business';
             }
