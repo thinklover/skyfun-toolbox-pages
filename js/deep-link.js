@@ -8,10 +8,30 @@
 
   let params;
   try { params = new URLSearchParams(location.search); } catch (e) { return; }
-  const page = String(params.get('page') || '').trim();
+  let page = String(params.get('page') || '').trim();
   let anchor = '';
   try { anchor = decodeURIComponent(String(location.hash || '').replace(/^#/, '')); } catch (e) { anchor = ''; }
   if (!/^[A-Za-z0-9_-]{1,80}$/.test(anchor)) anchor = '';
+
+  const HANDOVER_PAGES = {
+    handover: 1,
+    'term-handover': 1,
+    'term-case-handover': 1,
+    'onsite-handover': 1,
+    'site-handover': 1
+  };
+  const HANDOVER_ANCHORS = {
+    handover: 1,
+    'term-handover': 1,
+    'term-hub-handover-btn': 1,
+    'term-case-handover-modal': 1,
+    'term-case-handover-title': 1
+  };
+  /* 現場點交深連結改開催收解約專區，不再打開點交頁／彈窗 */
+  if (HANDOVER_PAGES[page] || HANDOVER_ANCHORS[anchor]) {
+    page = 'termination';
+    anchor = '';
+  }
 
   const state = { pending: !!page, page: page, anchor: anchor };
   window.skyfunDeepLink = state;

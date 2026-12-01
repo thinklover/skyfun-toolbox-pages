@@ -12,7 +12,6 @@
     const HOME_SEARCH_POPULAR = [
         { page: 'rent', title: '租金水準試算器', category: '業務專區', keywords: '租金 評定 待租' },
         { page: 'newbie-quest', title: '業績任務板', category: '新人專區', keywords: '業績 打卡 任務' },
-        { page: 'business-deposit-refund', title: '轉租解約退還金額試算', category: '催收解約專區', keywords: '押金 退還' },
         { page: 'practice-templates', title: '訊息範本產生器', category: '催收解約專區', keywords: '催收 line 催繳' },
         { page: 'collection-case', title: '聲請狀產生器', category: '催收解約專區', keywords: '強制執行 聲請狀 訴狀 欠租 查封 動產 公證 pdf 產生器' },
         { page: 'enforcement-flow', title: '強制執行流程', category: '催收解約專區', keywords: '強制執行 流程 案例 存證 查封 範例' },
