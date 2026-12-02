@@ -19,7 +19,6 @@
   --ss-accent-hover: #4a24a8;
   --ss-disabled: #c9c4dc;
   --ss-warn-line: #f0cf9c;
-  --ss-warn-line2: #e3c590;
   --ss-ok-line: #b5e0d0;
   --ss-ok-line2: #9fd3bf;
   --ss-bad-line: #f2c0b9;
@@ -52,7 +51,6 @@
 #page-business-service-star .ss-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--ss-4); flex-wrap: wrap; }
 #page-business-service-star .ss-title { text-wrap: balance; font-size: 1.7rem; font-weight: 800; line-height: 1.2; overflow-wrap: break-word; min-width: 0; }
 #page-business-service-star .ss-lead { color: var(--ss-muted); margin-top: var(--ss-1); }
-#page-business-service-star .ss-badge { background: var(--ss-warn-soft); color: var(--ss-warn); border: 1px solid var(--ss-warn-line); border-radius: 999px; padding: 2px var(--ss-3); font-size: 0.8rem; font-weight: 700; white-space: nowrap; }
 
 #page-business-service-star .ss-rules { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--ss-line); border-radius: var(--ss-radius); background: var(--ss-wash); }
 #page-business-service-star .ss-rules > div { padding: var(--ss-4); display: grid; gap: var(--ss-2); align-content: start; min-width: 0; font-size: 0.9rem; }
@@ -71,9 +69,6 @@
 #page-business-service-star .ss-gate p { color: var(--ss-muted); font-size: 0.9rem; }
 #page-business-service-star .ss-closed { background: var(--ss-bad-soft); color: var(--ss-bad); border-radius: var(--ss-radius); padding: var(--ss-3) var(--ss-4); font-weight: 700; }
 
-#page-business-service-star .ss-testbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ss-2) var(--ss-4); background: var(--ss-warn-soft); color: var(--ss-warn); border-radius: var(--ss-radius); padding: var(--ss-2) var(--ss-4); font-size: 0.85rem; }
-#page-business-service-star .ss-testbar select { font-size: 0.85rem; border: 1px solid var(--ss-warn-line2); border-radius: 6px; padding: 2px var(--ss-2); background: var(--ss-paper); color: var(--ss-ink); max-width: 100%; }
-#page-business-service-star .ss-sim { font-weight: 700; }
 #page-business-service-star .ss-link { background: none; border: 0; padding: 0; color: var(--ss-accent); text-decoration: underline; cursor: pointer; font: inherit; font-size: 0.85rem; }
 #page-business-service-star .ss-flash { border-radius: var(--ss-radius); padding: var(--ss-3) var(--ss-4); font-weight: 600; }
 #page-business-service-star .ss-flash.is-ok { background: var(--ss-ok-soft); color: var(--ss-ok); }

@@ -4673,7 +4673,7 @@
 <link rel="stylesheet" href="./css/biz-coverage.css?v=20261130-honest4">
 <link rel="stylesheet" href="./css/notice-ack.css?v=20261111-ackwm">
 <link rel="stylesheet" href="./css/biz-system-change.css?v=20261119-rentmgr-steps">
-<link rel="stylesheet" href="./css/service-star.css?v=20261202-star2">
+<link rel="stylesheet" href="./css/service-star.css?v=20261202-star3">
 <link rel="stylesheet" href="./css/hr-report.css?v=20261123-sop68">
 <link rel="stylesheet" href="./css/fin-report.css?v=20261201-catord1">
 <link rel="stylesheet" href="./css/fin-wizard.css?v=20261129-finauto7">
@@ -9646,10 +9646,10 @@
 
                 <p class="bz-sec">常用工具</p>
                 <div class="bz-tools bz-tools--utils" role="navigation" aria-label="業務常用工具">
-                    <button type="button" id="service-star-entry-btn" class="hidden bz-card bz-card--sm" onclick="showPage('business-service-star')">
+                    <button type="button" id="service-star-entry-btn" class="bz-card bz-card--sm" onclick="showPage('business-service-star')">
                         <span class="bz-ico" aria-hidden="true">⭐</span>
                         <span class="bz-copy">
-                            <span class="bz-name">星鴻服務之星（測試版）</span>
+                            <span class="bz-name">星鴻服務之星</span>
                             <span class="bz-hint">上傳房東五星好評證明、看累計筆數與獎金試算</span>
                         </span>
                         <span class="bz-go" aria-hidden="true">進入 →</span>
@@ -11763,7 +11763,7 @@
             </div>
         </div>
 
-        <!-- 業務專區：星鴻服務之星（測試版，資料只存本機） -->
+        <!-- 業務專區：星鴻服務之星 -->
         <div id="page-business-service-star" class="hidden max-w-7xl mx-auto space-y-4">
             <button type="button" onclick="showPage('business')" class="mb-2 btn btn-sm tone-slate-soft">
                 ← 返回業務專區
@@ -14812,8 +14812,8 @@
         <script src="./js/biz-handover.js?v=20261123-sop-fix2"></script>
         <script src="./js/admin-handover.js?v=20261123-sop-fix2"></script>
         <script src="./js/biz-system-change.js?v=20261130-files10"></script>
-        <script src="./js/service-star-xlsx.js?v=20261202-star2"></script>
-        <script src="./js/service-star.js?v=20261202-star2"></script>
+        <script src="./js/service-star-xlsx.js?v=20261202-star3"></script>
+        <script src="./js/service-star.js?v=20261202-star3"></script>
         <script src="./js/biz-bonus-data.js?v=20261124-star2bb"></script>
         <script src="./js/biz-bonus.js?v=20261126-wm1"></script>
         <script src="./js/coverage-insured-data.js?v=20261130-honest4"></script>
@@ -16981,9 +16981,6 @@
                 pageName = 'termination';
             }
             if (pageName === 'business-auto-filing' && !isSf591PreviewHost()) {
-                pageName = 'business';
-            }
-            if (pageName === 'business-service-star' && !isSf591PreviewHost()) {
                 pageName = 'business';
             }
             if (pageName === 'business-591-listing' && !isSf591PreviewHost()) {

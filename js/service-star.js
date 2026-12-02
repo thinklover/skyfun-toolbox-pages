@@ -1,8 +1,8 @@
 /**
  * 業務專區 › 星鴻服務之星（115/11/20 總經理室簽呈）
  * 業務上傳五星好評證明、看自己的進度；處經理／區協理／總經理室彙整與標記。
- * 測試版：資料只存在這台瀏覽器（localStorage），不呼叫任何後端。
- * 正式資料表、Storage 與 RPC 見 /workspace/service-star/pending/*.sql（核准前不要執行）。
+ * 資料走 Supabase RPC（service_star_*），截圖存 Storage bucket「service-star」。
+ * SQL：service-star.sql（資料表、bucket、RPC）；回滾：service-star-rollback.sql。
  */
 (function (g) {
   'use strict';
@@ -153,7 +153,7 @@
       .sort(function (a, b) { return a.team.localeCompare(b.team, 'zh-Hant') || a.name.localeCompare(b.name, 'zh-Hant'); });
     const head = ['營業處', '業務', '合格筆數（累計）', '獎金試算（元）', '已發獎（元）', '本次待申請（元）', '服務之星資格'].concat(gm ? ['申請項目', '官網刊登同意（待本人確認）'] : []);
     const rows = [];
-    rows.push([{ v: '星鴻服務之星獎勵　' + st.name + '清冊（測試資料）', s: 'title' }]);
+    rows.push([{ v: '星鴻服務之星獎勵　' + st.name + '清冊', s: 'title' }]);
     rows.push([{ v: '範圍：' + o.scopeName + '　篩選：' + o.monthLabel + '　活動期間：' + PERIOD.label + '（評論時間 ' + rocDate(PERIOD.start) + ' 至 ' + rocDate(PERIOD.end) + '）', s: 'meta' }]);
     rows.push([{ v: '產出時間：' + String(o.now).replace('T', ' ') + '（台北時間）', s: 'meta' }]);
     rows.push([{ v: '說明：同一房東每位業務限計 1 筆；滿 2 筆起每筆 100 元，滿 5 筆為服務之星資格，滿 15 筆再加發 500 元。獎金為試算，以總經理室核發為準；已發獎的評論請勿重複請領。', s: 'note' }]);
@@ -195,7 +195,7 @@
     };
     // 明細
     const det = [];
-    det.push([{ v: '案件明細　' + st.name + '（測試資料）', s: 'title' }]);
+    det.push([{ v: '案件明細　' + st.name + '', s: 'title' }]);
     det.push(null);
     const dh = ['營業處', '業務', '房東', '物件地址或案件', '服務類型', '評論時間', '業績月', '評論者', '截圖張數', '狀態', '發獎註記', '備註'];
     det.push(dh.map(function (h) { return { v: h, s: 'head' }; }));
@@ -233,106 +233,74 @@
   if (typeof document === 'undefined') return;
 
   /* ========== 以下是畫面（瀏覽器） ========== */
-  const STORE_KEY = 'skyfun-service-star-demo-v1';
-  const ASAS_KEY = 'skyfun-service-star-test-as';
   const ROOT_ID = 'service-star-root';
   const esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   const money = function (n) { return 'NT$ ' + Number(n || 0).toLocaleString('en-US'); };
   const $ = function (s, el) { return (el || document).querySelector(s); };
 
-  /* --- 測試用時間：?ss_today=2027-02-26 可模擬收件截止 --- */
-  function testTodayParam() {
-    try {
-      const v = new URLSearchParams(location.search).get('ss_today');
-      return /^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : '';
-    } catch (e) { return ''; }
-  }
   function nowTaipeiLocal() {
-    const t = testTodayParam();
-    if (t) return t + 'T12:00';
     return new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 16);
   }
   const todayIso = function () { return nowTaipeiLocal().slice(0, 10); };
-
-  /* --- 資料層（本機模擬）。正式版換成 RPC 時只換這一層，介面都是 Promise。 --- */
-  function seedShot(label, stars) {
-    const star = '★★★★★'.slice(0, stars || 5);
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="360" height="220"><rect width="360" height="220" fill="#f4f1fb"/><rect x="16" y="16" width="328" height="188" rx="10" fill="#fff" stroke="#d9d0f2"/><circle cx="46" cy="50" r="16" fill="#c9bdf0"/><text x="72" y="46" font-size="14" fill="#2a2150" font-family="sans-serif">' + esc(label) + '</text><text x="72" y="66" font-size="12" fill="#8a82a8" font-family="sans-serif">Google 評論（測試截圖）</text><text x="32" y="106" font-size="22" fill="#f5a623" font-family="sans-serif">' + star + '</text><rect x="32" y="122" width="290" height="8" rx="4" fill="#e6e1f4"/><rect x="32" y="142" width="240" height="8" rx="4" fill="#e6e1f4"/><rect x="32" y="162" width="160" height="8" rx="4" fill="#e6e1f4"/></svg>';
-    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  /** 資料庫的 timestamptz（含時區）轉成台北時間 YYYY-MM-DDTHH:mm */
+  function tpe(ts) {
+    if (!ts) return '';
+    const d = new Date(ts);
+    return isNaN(d.getTime()) ? '' : new Date(d.getTime() + 8 * 3600e3).toISOString().slice(0, 16);
   }
-  function mkEntry(i, o) {
-    const pm = perfMonthOf(o.time.slice(0, 10));
+
+  /* --- 資料層：Supabase RPC（沿用工具箱登入的 token） --- */
+  const SHOT_RE = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|jpeg|png|webp)$/;
+  function shotUrl(path) {
+    const c = g.SKYFUN_SUPABASE || {};
+    const base = String(c.url || '').replace(/\/$/, '');
+    return SHOT_RE.test(String(path)) && base ? base + '/storage/v1/object/public/service-star/' + path : '';
+  }
+  function fromRow(r) {
     return {
-      id: 'demo-' + i, salesName: o.sales, salesTeam: o.team, salesKey: o.team + '|' + o.sales,
-      landlordName: o.landlord, landlordKey: normLandlord(o.landlord), address: o.addr, serviceType: o.type,
-      reviewTime: o.time, perfMonth: pm.key, reviewerLabel: o.by || '', shots: [seedShot(o.landlord), seedShot(o.landlord + ' 2')],
-      status: o.status, rejectReason: o.reason || '', reviewedBy: o.status === 'submitted' ? '' : '林處長', reviewedAt: o.status === 'submitted' ? '' : '2026-12-01T10:00',
-      paidAt: o.status === 'paid' ? '2026-12-02T09:30' : '', paidNote: o.status === 'paid' ? '測試：12 月禮券' : '',
-      createdAt: o.created || '2026-12-01T09:00', history: []
+      id: String(r.id), salesName: r.sales_name, salesTeam: r.sales_team, salesKey: r.sales_team + '|' + r.sales_name,
+      landlordName: r.landlord_name, landlordKey: r.landlord_key, address: r.address, serviceType: r.service_type,
+      reviewTime: String(r.review_at || '').slice(0, 16), perfMonth: r.perf_month, reviewerLabel: r.reviewer_label || '',
+      shots: (Array.isArray(r.shots) ? r.shots : []).map(shotUrl).filter(Boolean),
+      status: r.status, rejectReason: r.reject_reason || '', reviewedBy: r.reviewed_by || '', reviewedAt: tpe(r.reviewed_at),
+      paidAt: tpe(r.paid_at), paidNote: r.paid_note || '', createdAt: tpe(r.created_at),
+      history: Array.isArray(r.history) ? r.history : [], dupOthers: Array.isArray(r.dupOthers) ? r.dupOthers : null
     };
   }
-  function demoSeed() {
-    const L = [
-      { sales: '王小明', team: '北一處', landlord: '陳建宏', addr: '台北市大安區和平東路二段 100 號 5 樓', type: '新媒合', time: '2026-11-30T14:20', status: 'paid', by: 'chen.jh' },
-      { sales: '王小明', team: '北一處', landlord: '林淑芬', addr: '新北市板橋區文化路一段 88 號 3 樓', type: '續約', time: '2026-12-01T10:05', status: 'qualified' },
-      { sales: '王小明', team: '北一處', landlord: '黃國樑', addr: '台北市中山區民生東路 20 號 2 樓', type: '修繕', time: '2026-12-01T16:40', status: 'reviewing' },
-      { sales: '王小明', team: '北一處', landlord: '吳美惠', addr: '台北市士林區中山北路六段 9 號', type: '新媒合', time: '2026-11-29T09:10', status: 'rejected', reason: '截圖不清楚或無法辨識' },
-      { sales: '王小明', team: '北一處', landlord: '鄭文彬', addr: '台北市松山區八德路三段 51 號 4 樓', type: '其他', time: '2026-12-02T08:30', status: 'submitted', created: '2026-12-02T08:45' },
-      { sales: '李雅婷', team: '北一處', landlord: '陳建宏', addr: '台北市大安區和平東路二段 100 號 5 樓', type: '續約', time: '2026-12-01T11:00', status: 'submitted' },
-      { sales: '李雅婷', team: '北一處', landlord: '蔡明哲', addr: '台北市信義區松仁路 77 號 8 樓', type: '新媒合', time: '2026-11-30T09:45', status: 'qualified' },
-      { sales: '李雅婷', team: '北一處', landlord: '許家豪', addr: '台北市內湖區成功路四段 12 號', type: '新媒合', time: '2026-12-01T13:15', status: 'qualified' },
-      { sales: '李雅婷', team: '北一處', landlord: '楊心怡', addr: '新北市中和區景平路 300 號 6 樓', type: '修繕', time: '2026-12-02T09:00', status: 'reviewing' },
-      { sales: '張志豪', team: '北二處', landlord: '劉淑慧', addr: '桃園市桃園區中正路 450 號 9 樓', type: '新媒合', time: '2026-11-30T17:25', status: 'qualified' },
-      { sales: '張志豪', team: '北二處', landlord: '謝宗翰', addr: '桃園市中壢區中山路 200 號 2 樓', type: '續約', time: '2026-12-01T09:50', status: 'submitted' },
-      { sales: '黃雅惠', team: '中一處', landlord: '周佩珊', addr: '台中市西屯區台灣大道三段 99 號 11 樓', type: '新媒合', time: '2026-12-01T15:30', status: 'qualified' },
-      { sales: '黃雅惠', team: '中一處', landlord: '蔡明哲', addr: '台中市北區崇德路二段 18 號', type: '新媒合', time: '2026-12-02T10:10', status: 'submitted' }
-    ];
-    return L.map(function (o, i) { return mkEntry(i + 1, o); });
+  async function call(name, args) {
+    const a = g.skyfunAuth;
+    if (!a || typeof a.rpc !== 'function') throw new Error('目前無法連線，請重新整理頁面再試');
+    const token = (a.getToken && a.getToken()) || '';
+    if (!token) throw new Error('請先登入工具箱');
+    let r;
+    try { r = await a.rpc(name, Object.assign({ p_token: token }, args || {})); }
+    catch (e) { throw new Error('連線失敗，請稍後再試（' + (e && e.message ? e.message : '網路錯誤') + '）'); }
+    if (!r || r.ok === false) throw new Error((r && r.error) || '操作失敗，請稍後再試');
+    return r;
   }
-  const store = {
-    _read: function () {
-      try {
-        const raw = localStorage.getItem(STORE_KEY);
-        if (raw) return JSON.parse(raw);
-      } catch (e) { /* 壞掉就重建 */ }
-      const seeded = demoSeed();
-      try { localStorage.setItem(STORE_KEY, JSON.stringify(seeded)); } catch (e) { /* ignore */ }
-      return seeded;
-    },
-    _write: function (list) {
-      try { localStorage.setItem(STORE_KEY, JSON.stringify(list)); } catch (e) {
-        throw new Error('測試版儲存空間已滿，請按「重設測試資料」再試');
+  const api = {
+    mine: async function () { const r = await call('service_star_my'); return (r.rows || []).map(fromRow); },
+    adminList: async function (secret) { const r = await call('service_star_admin_list', { p_secret: secret || '' }); return { rows: (r.rows || []).map(fromRow), canPay: !!r.canPay }; },
+    mark: function (ids, action, reason, note) { return call('service_star_mark', { p_ids: ids.map(Number), p_action: action, p_reason: reason || '', p_note: note || '' }); },
+    withdraw: function (id) { return call('service_star_withdraw', { p_id: Number(id) }); },
+    submit: function (data) { return call('service_star_submit', { p_data: data }); },
+    /** 截圖（data URL）逐張上傳到 Storage，回傳路徑陣列 */
+    uploadShots: async function (dataUrls) {
+      const c = g.SKYFUN_SUPABASE || {};
+      if (!g.supabase || !g.supabase.createClient || !c.url || !c.anonKey) throw new Error('目前無法上傳圖片，請重新整理頁面再試');
+      const sb = g.supabase.createClient(c.url, c.anonKey);
+      const paths = [];
+      for (let i = 0; i < dataUrls.length; i++) {
+        const prep = await call('service_star_prepare_upload', { p_ext: 'jpg' });
+        const blob = await (await fetch(dataUrls[i])).blob();
+        const up = await sb.storage.from('service-star').upload(prep.path, blob, { contentType: 'image/jpeg', upsert: false });
+        if (up.error) throw new Error('第 ' + (i + 1) + ' 張截圖上傳失敗：' + (up.error.message || '請稍後再試'));
+        paths.push(prep.path);
       }
-    },
-    list: function () { return Promise.resolve(this._read()); },
-    add: function (entry) { const l = this._read(); l.push(entry); this._write(l); return Promise.resolve(entry); },
-    patch: function (ids, fn) {
-      const l = this._read();
-      l.forEach(function (e) { if (ids.indexOf(e.id) >= 0) fn(e); });
-      this._write(l);
-      return Promise.resolve(l);
-    },
-    remove: function (id) { this._write(this._read().filter(function (e) { return e.id !== id; })); return Promise.resolve(); },
-    reset: function () { try { localStorage.removeItem(STORE_KEY); } catch (e) { /* ignore */ } return Promise.resolve(); }
+      return paths;
+    }
   };
-
-  /* --- 測試身分（只有本機模擬模式有） --- */
-  const TEST_AS = [
-    { k: 'real', label: '依我的登入身分' },
-    { k: 'sales', label: '業務　王小明（北一處）', name: '王小明', team: '北一處', jobTitle: '高專業務' },
-    { k: 'sales2', label: '業務　李雅婷（北一處）', name: '李雅婷', team: '北一處', jobTitle: '高專業務' },
-    { k: 'mgr', label: '處經理　林處長（北一處）', name: '林處長', team: '北一處', jobTitle: '營業處經理' },
-    { k: 'mgr2', label: '處經理　周處長（北二處）', name: '周處長', team: '北二處', jobTitle: '營業處經理' },
-    { k: 'region', label: '區協理（看全部）', name: '吳協理', team: '北區', jobTitle: '營業區協理' },
-    { k: 'gm', label: '總經理室（看全部，不能標已發獎）', name: '總經理室測試', team: '總經理室', jobTitle: '專員' },
-    { k: 'admin', label: '行政管理部（要總管密碼，只能看）', name: '行政測試', team: '行政管理部', jobTitle: '行政專員' },
-    { k: 'payer', label: '發獎人：邱奕棋（能標已發獎）', name: '邱奕棋', team: '行政管理部', jobTitle: '經理', full: true }
-  ];
   function currentUser() {
-    let k = 'real';
-    try { k = localStorage.getItem(ASAS_KEY) || 'real'; } catch (e) { /* ignore */ }
-    const t = TEST_AS.filter(function (x) { return x.k === k; })[0];
-    if (t && t.k !== 'real') return { name: t.name, team: t.team, jobTitle: t.jobTitle, full: !!t.full, fake: true };
     const a = g.skyfunAuth;
     const u = (a && a.getUser && a.getUser()) || null;
     if (!u) return { name: '', team: '', jobTitle: '', full: false };
@@ -341,7 +309,7 @@
 
   /* --- 狀態 --- */
   const S = {
-    mounted: false, tab: 'upload', all: [], me: null, role: null, adminSecret: '',
+    mounted: false, tab: 'upload', all: [], mine: [], me: null, role: null, adminSecret: '',
     form: { landlord: '', address: '', type: '新媒合', time: '', by: '', confirm: false, shots: [] },
     flash: '', flashKind: '', busy: false,
     f: { month: '', team: '', status: '', q: '' }, sel: {}
@@ -349,9 +317,19 @@
   const salesKeyOf = function (u) { return (u.team || '') + '|' + (u.name || ''); };
 
   async function load() {
-    S.all = await store.list();
     S.me = currentUser();
     S.role = roleOf(S.me);
+    S.mine = await api.mine();
+    const lv = S.role.level;
+    if (lv === 'all' || lv === 'office' || (lv === 'admin' && S.adminSecret)) {
+      try {
+        S.all = (await api.adminList(S.adminSecret)).rows;
+      } catch (e) {
+        S.all = [];
+        if (lv === 'admin') S.adminSecret = '';
+        throw e;
+      }
+    } else S.all = [];
   }
   function setFlash(t, kind) { S.flash = t || ''; S.flashKind = kind || 'ok'; const el = $('#ss-flash'); if (el) paintFlash(el); }
   function paintFlash(el) { el.hidden = !S.flash; el.className = 'ss-flash is-' + S.flashKind; el.textContent = S.flash; }
@@ -371,7 +349,6 @@
       '<header class="ss-head">' +
       '<div><h2 class="ss-title">星鴻服務之星</h2>' +
       '<p class="ss-lead">高專業務上傳房東 Google 五星好評當證明，依合格筆數領獎勵。</p></div>' +
-      '<span class="ss-badge" title="資料只存在這台瀏覽器，不會送到公司系統">測試資料</span>' +
       '</header>' +
       '<section class="ss-rules" aria-label="辦法重點">' +
       '<div><h3>活動期間</h3><p class="ss-big">' + esc(PERIOD.label) + '</p><p>共 3 個業績月，評論時間須在 ' + rocDate(PERIOD.start) + ' 至 ' + rocDate(PERIOD.end) + '。每月收件，最晚 <b>' + rocDate(PERIOD.deadline) + '</b>（含）交處長。</p></div>' +
@@ -382,25 +359,12 @@
       '<div><h3>怎樣算數</h3><p>活動期間新增的房東 Google <b>五星</b>好評，<b>同一房東限計 1 筆</b>。新媒合、續約、修繕等服務都可以。</p><p class="ss-warn">虛假評論或重複請領，公司可取消全部資格並追回已發獎勵。</p></div>' +
       '</section>' +
       openNote +
-      '<div class="ss-testbar" id="ss-testbar"></div>' +
       '<div id="ss-flash" class="ss-flash" role="status" hidden></div>' +
       '<nav class="ss-tabs" role="tablist" id="ss-tabs"></nav>' +
       '<section data-ss-panel="upload" role="tabpanel"></section>' +
       '<section data-ss-panel="progress" role="tabpanel" hidden></section>' +
       '<section data-ss-panel="admin" role="tabpanel" hidden></section>'
     );
-  }
-  function paintTestbar() {
-    const bar = $('#ss-testbar');
-    if (!bar) return;
-    let cur = 'real';
-    try { cur = localStorage.getItem(ASAS_KEY) || 'real'; } catch (e) { /* ignore */ }
-    const t = testTodayParam();
-    bar.innerHTML =
-      '<span>測試版：資料只存在這台瀏覽器，也沒有送出任何東西。</span>' +
-      '<label>測試身分 <select id="ss-test-as">' + TEST_AS.map(function (x) { return '<option value="' + x.k + '"' + (x.k === cur ? ' selected' : '') + '>' + esc(x.label) + '</option>'; }).join('') + '</select></label>' +
-      '<button type="button" class="ss-link" data-ss="reset">重設測試資料</button>' +
-      (t ? '<span class="ss-sim">模擬今天：' + esc(rocDate(t)) + '</span>' : '');
   }
   function paintTabs() {
     const tabs = [['upload', '上傳證明'], ['progress', '我的進度']];
@@ -412,7 +376,6 @@
     document.querySelectorAll('#' + ROOT_ID + ' [data-ss-panel]').forEach(function (p) { p.hidden = p.getAttribute('data-ss-panel') !== S.tab; });
   }
   function paintAll() {
-    paintTestbar();
     paintTabs();
     if (S.tab === 'upload') paintUpload();
     if (S.tab === 'progress') paintProgress();
@@ -465,7 +428,7 @@
     const key = normLandlord(landlord);
     if (!key) return { same: [], other: [] };
     const sk = salesKeyOf(S.me);
-    const live = S.all.filter(function (e) { return e.landlordKey === key && e.status !== 'rejected'; });
+    const live = S.mine.filter(function (e) { return e.landlordKey === key && e.status !== 'rejected'; });
     return { same: live.filter(function (e) { return e.salesKey === sk; }), other: live.filter(function (e) { return e.salesKey !== sk; }) };
   }
   function updateDup() {
@@ -477,10 +440,6 @@
       box.hidden = false;
       box.className = 'ss-dupmsg is-block';
       box.textContent = '你已經在 ' + rocDate(e.createdAt) + ' 上傳過房東「' + e.landlordName + '」（' + STATUS[e.status] + '）。同一房東限計 1 筆，不能重複送出。';
-    } else if (d.other.length) {
-      box.hidden = false;
-      box.className = 'ss-dupmsg is-note';
-      box.textContent = '也有其他業務上傳過這位房東。同一房東每位業務各算 1 筆，不影響你，可以直接送出。';
     } else {
       box.hidden = true;
     }
@@ -527,19 +486,15 @@
     if (!t.ok) { validateTimeUi(); setFlash(t.error, 'err'); $('#ss-time').focus(); return; }
     if (!f.shots.length) { setFlash('請至少上傳 1 張 Google 評論截圖。', 'err'); return; }
     if (!f.confirm) { setFlash('請勾選確認：五星、活動期間新增、非虛假。', 'err'); return; }
-    S.all = await store.list();
+    try { S.mine = await api.mine(); } catch (e) { setFlash(e.message, 'err'); return; }
     const d = liveDup(f.landlord);
     if (d.same.length) { updateDup(); setFlash('同一位房東你已上傳過，同一房東限計 1 筆。', 'err'); return; }
     S.busy = true;
+    const btn = $('#ss-submit');
+    if (btn) { btn.disabled = true; btn.textContent = '送出中…'; }
     try {
-      const now = nowTaipeiLocal();
-      await store.add({
-        id: 'u-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-        salesName: S.me.name, salesTeam: S.me.team, salesKey: salesKeyOf(S.me),
-        landlordName: f.landlord.trim(), landlordKey: normLandlord(f.landlord), address: f.address.trim(), serviceType: f.type,
-        reviewTime: f.time, perfMonth: t.perfMonth.key, reviewerLabel: f.by.trim(), shots: f.shots.slice(), status: 'submitted',
-        rejectReason: '', reviewedBy: '', reviewedAt: '', paidAt: '', paidNote: '', createdAt: now, history: [{ at: now, by: S.me.name, action: '上傳' }]
-      });
+      const paths = await api.uploadShots(f.shots);
+      await api.submit({ landlord: f.landlord.trim(), address: f.address.trim(), serviceType: f.type, reviewAt: f.time, reviewerLabel: f.by.trim(), shots: paths, confirmed: true });
       S.form = { landlord: '', address: '', type: '新媒合', time: '', by: '', confirm: false, shots: [] };
       await load();
       S.tab = 'progress';
@@ -547,6 +502,7 @@
       setFlash('已送出。處經理審核後，結果會顯示在這裡。', 'ok');
     } catch (e) {
       setFlash(e.message || '送出失敗', 'err');
+      if (btn) { btn.disabled = false; btn.textContent = '送出給處經理'; }
     } finally { S.busy = false; }
   }
 
@@ -555,7 +511,7 @@
   function paintProgress() {
     const el = panel('progress');
     const sk = salesKeyOf(S.me);
-    const mine = S.all.filter(function (e) { return e.salesKey === sk; }).sort(function (a, b) { return (b.createdAt || '').localeCompare(a.createdAt || ''); });
+    const mine = S.mine.slice().sort(function (a, b) { return (b.createdAt || '').localeCompare(a.createdAt || ''); });
     const p = prize(mine);
     const c = p.counts;
     const pct = Math.min(100, Math.round(c.qual / 15 * 100));
@@ -594,13 +550,6 @@
       '<div class="ss-actions"><button type="submit" class="ss-btn" id="ss-gate-go">進入</button></div>' +
       '</form>';
   }
-  async function checkAdminSecret(pw) {
-    const a = g.skyfunAuth;
-    if (!a || typeof a.rpc !== 'function') throw new Error('目前無法驗證，請重新整理頁面再試');
-    let r;
-    try { r = await a.rpc('toolbox_check_admin', { p_secret: pw }); } catch (e) { throw new Error('連線失敗，無法驗證總管密碼，請稍後再試'); }
-    return r === true || (r && r.ok === true);
-  }
   async function submitGate() {
     const input = $('#ss-gate-pw');
     const err = $('#ss-gate-err');
@@ -610,12 +559,16 @@
     if (!pw) { fail('請輸入總管密碼'); return; }
     btn.disabled = true;
     try {
-      const ok = await checkAdminSecret(pw);
-      if (!ok) { fail('總管密碼不對'); input.value = ''; input.focus(); return; }
+      const r = await api.adminList(pw);
       S.adminSecret = pw;
+      S.all = r.rows;
       input.value = '';
       paintAdmin();
-    } catch (e) { fail(e.message || '驗證失敗'); }
+    } catch (e) {
+      fail(e.message || '驗證失敗');
+      input.value = '';
+      input.focus();
+    }
     finally { btn.disabled = false; }
   }
 
@@ -702,7 +655,8 @@
     const own = S.me.name && e.salesName === S.me.name && e.salesTeam === S.me.team;
     const flags = [];
     if (d.same.length) flags.push('<span class="ss-flag is-same" title="同一業務重複上傳同一房東">同人重複</span>');
-    if (d.other.length) flags.push('<span class="ss-flag is-note" title="' + esc(d.other.map(function (o) { return o.salesTeam + ' ' + o.salesName; }).join('、')) + '">也有 ' + d.other.length + ' 位業務上傳同房東，各算各</span>');
+    const others = Array.isArray(e.dupOthers) ? e.dupOthers : d.other.map(function (o) { return o.salesTeam + ' ' + o.salesName; });
+    if (others.length) flags.push('<span class="ss-flag is-note" title="' + esc(others.join('、')) + '">也有 ' + others.length + ' 位業務上傳同房東，各算各</span>');
     const st = e.status;
     const btn = function (a, label, cls) { return '<button type="button" class="ss-act ' + (cls || '') + '" data-ss="act" data-act="' + a + '" data-id="' + esc(e.id) + '">' + label + '</button>'; };
     const canRev = canReview(S.role);
@@ -759,8 +713,6 @@
 
   /* --- 審核動作 --- */
   async function applyAct(act, id, extra) {
-    const me = S.me.name;
-    const now = nowTaipeiLocal();
     const e = S.all.filter(function (x) { return x.id === id; })[0];
     if (!e) return;
     if (e.salesName === S.me.name && e.salesTeam === S.me.team) { setFlash('不能審核自己的案件。', 'err'); return; }
@@ -768,16 +720,8 @@
       if (!canMarkPaid(S.me)) { setFlash('「已發獎」只有簡為倢、邱奕棋能標記。', 'err'); return; }
     } else if (!canReview(S.role)) { setFlash('沒有審核權限。', 'err'); return; }
     if (S.role.level === 'office' && e.salesTeam !== S.role.scopeTeam) { setFlash('只能審核自己這一處的案件。', 'err'); return; }
-    await store.patch([id], function (x) {
-      x.history = x.history || [];
-      if (act === 'review') { x.status = 'reviewing'; x.reviewedBy = me; x.reviewedAt = now; x.rejectReason = ''; x.paidAt = ''; x.paidNote = ''; }
-      if (act === 'qualify') { x.status = 'qualified'; x.reviewedBy = me; x.reviewedAt = now; x.rejectReason = ''; }
-      if (act === 'reject') { x.status = 'rejected'; x.reviewedBy = me; x.reviewedAt = now; x.rejectReason = extra.reason; x.paidAt = ''; x.paidNote = ''; }
-      if (act === 'pay') { x.status = 'paid'; x.paidAt = now; x.paidNote = extra.note || ''; }
-      if (act === 'unpay') { x.status = 'qualified'; x.paidAt = ''; x.paidNote = ''; }
-      x.history.push({ at: now, by: me, action: act, note: (extra && (extra.reason || extra.note)) || '' });
-    });
-    await load();
+    try { await api.mark([id], act, extra && extra.reason, extra && extra.note); await load(); }
+    catch (er) { try { await load(); } catch (e2) { /* ignore */ } paintAdmin(); setFlash(er.message || '更新失敗', 'err'); return; }
     paintAdmin();
     const labels = { review: '已改為審核中', qualify: '已標記合格', reject: '已標記不合格', pay: '已標記已發獎', unpay: '已撤銷發獎' };
     setFlash(labels[act] || '已更新', 'ok');
@@ -825,13 +769,17 @@
       confirmText: '標記已發獎',
       onOk: async function (host) {
         const note = $('#ss-m-note', host).value.trim();
-        const now = nowTaipeiLocal();
-        const me = S.me.name;
-        await store.patch(eligible, function (x) { x.status = 'paid'; x.paidAt = now; x.paidNote = note; (x.history = x.history || []).push({ at: now, by: me, action: 'pay', note: note }); });
-        S.sel = {};
-        await load();
-        paintAdmin();
-        setFlash('已標記 ' + eligible.length + ' 筆為已發獎。', 'ok');
+        try {
+          await api.mark(eligible, 'pay', '', note);
+          S.sel = {};
+          await load();
+          paintAdmin();
+          setFlash('已標記 ' + eligible.length + ' 筆為已發獎。', 'ok');
+        } catch (er) {
+          try { await load(); } catch (e2) { /* ignore */ }
+          paintAdmin();
+          setFlash(er.message || '標記失敗', 'err');
+        }
         return '';
       }
     });
@@ -854,7 +802,7 @@
     const scopeName = S.role.level === 'office' ? S.role.scopeTeam : (S.f.team || '全公司');
     const monthLabel = S.f.month ? PERF_MONTHS.filter(function (m) { return m.key === S.f.month; })[0].label + ' 業績月' : '全部業績月';
     const model = buildReportModel({ kind: kind, list: list, all: S.all, inScope: filtered(list), team: S.f.team, scopeName: scopeName, monthLabel: monthLabel, now: nowTaipeiLocal() });
-    download('星鴻服務之星_' + stage.name + '清冊_' + scopeName + '_' + todayIso() + '（測試資料）.xlsx', g.ServiceStarXlsx.build(model));
+    download('星鴻服務之星_' + stage.name + '清冊_' + scopeName + '_' + todayIso() + '.xlsx', g.ServiceStarXlsx.build(model));
     setFlash('已匯出「' + stage.name + '清冊」xlsx：彙整 ' + model.shown + ' 位業務，明細 ' + model.details + ' 筆。', 'ok');
   }
 
@@ -867,18 +815,15 @@
       if (tab) { S.tab = tab; paintAll(); return; }
       const a = t.getAttribute('data-ss');
       if (a === 'rm-shot') { S.form.shots.splice(+t.getAttribute('data-i'), 1); paintThumbs(); }
-      else if (a === 'view') { const e = S.all.filter(function (x) { return x.id === t.getAttribute('data-id'); })[0]; if (e) viewShots(e, +t.getAttribute('data-i')); }
+      else if (a === 'view') { const id0 = t.getAttribute('data-id'); const e = S.all.concat(S.mine).filter(function (x) { return x.id === id0; })[0]; if (e) viewShots(e, +t.getAttribute('data-i')); }
       else if (a === 'withdraw') {
         const id = t.getAttribute('data-id');
-        modal({ title: '撤回這筆上傳？', body: '<p>撤回後會刪除這筆紀錄，需要的話可以重新上傳。</p>', confirmText: '撤回', onOk: function () { store.remove(id).then(load).then(function () { paintProgress(); setFlash('已撤回。', 'ok'); }); return ''; } });
+        modal({ title: '撤回這筆上傳？', body: '<p>撤回後會刪除這筆紀錄，需要的話可以重新上傳。</p>', confirmText: '撤回', onOk: function () { api.withdraw(id).then(load).then(function () { paintProgress(); setFlash('已撤回。', 'ok'); }).catch(function (er) { setFlash(er.message || '撤回失敗', 'err'); }); return ''; } });
       }
       else if (a === 'act') actFlow(t.getAttribute('data-act'), t.getAttribute('data-id'));
       else if (a === 'bulk-paid') bulkPaid();
-      else if (a === 'lock') { S.adminSecret = ''; paintAdmin(); }
+      else if (a === 'lock') { S.adminSecret = ''; S.all = []; paintAdmin(); }
       else if (a === 'export') exportXlsx(t.getAttribute('data-kind'));
-      else if (a === 'reset') {
-        modal({ title: '重設測試資料？', body: '<p>會清掉這台瀏覽器裡的測試上傳，換回預設的假資料。</p>', confirmText: '重設', onOk: function () { store.reset().then(load).then(function () { S.sel = {}; paintAll(); setFlash('已重設測試資料。', 'ok'); }); return ''; } });
-      }
     });
     root.addEventListener('input', function (ev) {
       const id = ev.target.id;
@@ -892,11 +837,7 @@
     root.addEventListener('change', async function (ev) {
       const t = ev.target;
       const fl = t.getAttribute('data-ss-f');
-      if (t.id === 'ss-test-as') {
-        try { localStorage.setItem(ASAS_KEY, t.value); } catch (e) { /* ignore */ }
-        S.f = { month: '', team: '', status: '', q: '' }; S.sel = {}; S.adminSecret = '';
-        await load(); paintAll();
-      } else if (t.name === 'ss-type') S.form.type = t.value;
+      if (t.name === 'ss-type') S.form.type = t.value;
       else if (t.id === 'ss-confirm') S.form.confirm = t.checked;
       else if (t.id === 'ss-files') {
         const files = Array.from(t.files || []);
@@ -915,28 +856,25 @@
     });
   }
 
-  /* --- 入口：只在測試站顯示按鈕；進頁時載入 --- */
-  function isPreviewHost() {
-    const h = String(location.hostname || '').toLowerCase();
-    return h === 'skyfun-toolbox-preview.pages.dev' || h.endsWith('.skyfun-toolbox-preview.pages.dev') || h === 'localhost' || h === '127.0.0.1';
-  }
+  /* --- 入口：進頁時載入 --- */
   async function onShow() {
-    await load();
+    let err = '';
+    try { await load(); } catch (e) { err = e.message || '載入失敗'; try { S.me = S.me || currentUser(); S.role = S.role || roleOf(S.me); } catch (e2) { /* ignore */ } }
+    if (!S.role) { S.me = currentUser(); S.role = roleOf(S.me); }
     if (!S.mounted || !document.getElementById(ROOT_ID).firstChild) mount();
     else { paintAll(); }
+    if (err) setFlash(err, 'err');
   }
   function initEntry() {
     const btn = document.getElementById('service-star-entry-btn');
-    if (btn) btn.classList.toggle('hidden', !isPreviewHost());
-    if (isPreviewHost()) {
-      const add = function () {
-        if (Array.isArray(g.SITE_SEARCH_INDEX) && !g.SITE_SEARCH_INDEX.some(function (x) { return x.page === 'business-service-star'; })) {
-          g.SITE_SEARCH_INDEX.push({ page: 'business-service-star', title: '星鴻服務之星（上傳證明）', category: '業務專區', keywords: '服務之星 星鴻服務之星 五星好評 Google 評論 上傳 證明 獎勵 禮券 好評' });
-        }
-      };
-      add();
-      window.addEventListener('load', add);
-    }
+    if (btn) btn.classList.remove('hidden');
+    const add = function () {
+      if (Array.isArray(g.SITE_SEARCH_INDEX) && !g.SITE_SEARCH_INDEX.some(function (x) { return x.page === 'business-service-star'; })) {
+        g.SITE_SEARCH_INDEX.push({ page: 'business-service-star', title: '星鴻服務之星（上傳證明）', category: '業務專區', keywords: '服務之星 星鴻服務之星 五星好評 Google 評論 上傳 證明 獎勵 禮券 好評' });
+      }
+    };
+    add();
+    window.addEventListener('load', add);
   }
   g.ServiceStar = { onShow: onShow, _state: S };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initEntry); else initEntry();
