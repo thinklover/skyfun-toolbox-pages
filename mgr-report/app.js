@@ -1270,6 +1270,8 @@
     const bits = [' ' + dedupRangeNote()];
     if (state.periods.length !== PERIODS.length) bits.push('已套用期數篩選；缺期數的案件不列入。');
     if (!isAllCaseTypesSelected()) bits.push('已套用案件類型篩選；缺類型的案件不列入。');
+    const unk = rnCityUnknownNote();
+    if (unk) bits.push(unk);
     return bits.join('');
   }
   function showTarget() {
@@ -2293,7 +2295,7 @@
       const ranked = CITIES.map(normCity)
         .map(name => [name, counts[name] || 0])
         .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hant'));
-      $('twMapTitle').innerHTML = `營業據點全台分佈 <span class="tw-n">｜ ${fmt(CITIES.length)}處</span>`;
+      $('twMapTitle').innerHTML = `營業據點全台分佈 <span class="tw-n">｜ ${fmt(CITIES.length)}縣市</span>`;
       $('twRank').innerHTML = ranked.map((x, i) =>
         `<div class="tw-rank-row"><span class="tw-no">${i + 1}</span><span class="city">${x[0]}</span><span class="cnt">${fmt(x[1])}</span></div>`
       ).join('') || '<div class="empty">無符合條件的資料</div>';
@@ -10093,12 +10095,37 @@
       notary: party.notary
     };
   }
+  function rnRowCity(r) {
+    const c = r.city ? r : (rnContract(r) || r);
+    return normCity((c && c.city) || cityOfLease(c) || '');
+  }
   function rnCityPeriodOk(r) {
     if (state.cities.length === CITIES.length) return true;
-    const c = r.city ? r : (rnContract(r) || r);
-    const city = normCity((c && c.city) || cityOfLease(c) || '');
-    if (!city) return true;
+    const city = rnRowCity(r);
+    // 有選縣市時，縣市不明（無租賃地址縣市）的案件不列入；件數另以「縣市不明 N 件」標示。
+    if (!city) return false;
     return state.cities.includes(city);
+  }
+  function rnCityUnknownDue(start, end) {
+    if (state.cities.length === CITIES.length) return 0;
+    const top = selectedOffices();
+    const ck = 'rnUnk|' + start.getTime() + '|' + end.getTime() + '|' + (top ? [...top].sort().join('\0') : '*') + '|' + (state.offices || []).join('\0') + '|' + (state.periods || []).join('\0') + '|' + (state.types || []).join('\0');
+    return cachedPool(ck, () => ({ n: uniqueByRnAddr(RENEWALS.filter(r => {
+      if (!rnActiveRow(r)) return false;
+      if (!rnIsDueCt(r)) return false;
+      if (rnRowCity(r)) return false;
+      if (!rnRowScopeBase(r, top)) return false;
+      if (!rnInRangeT(rnLeTime(r), start, end)) return false;
+      if (rnSubletKeepOpen(r)) return false;
+      return true;
+    })).length })).n;
+  }
+  function rnCityUnknownNote() {
+    if (state.cities.length === CITIES.length) return '';
+    const y = state.end.getFullYear();
+    const yearN = rnCityUnknownDue(new Date(y, 0, 1), monthEnd(new Date(y, 11, 1)));
+    const rangeN = rnCityUnknownDue(state.start, state.end);
+    return `縣市不明 ${fmt(yearN)} 件（${y}年應續約，無租賃地址縣市）未列入所選縣市；查詢期間 ${fmt(rangeN)} 件。`;
   }
   function rnPeriodOf(r) {
     if (r.p) return r.p;
@@ -10123,6 +10150,10 @@
     return (state.types || []).includes(ft);
   }
   function rnRowScope(r, offices) {
+    if (!rnRowScopeBase(r, offices)) return false;
+    return rnCityPeriodOk(r);
+  }
+  function rnRowScopeBase(r, offices) {
     const set = offices === undefined ? selectedOffices() : offices;
     const so = rnMgmtOffice(r);
     const tagged = r.city ? r : Object.assign({}, r, { city: (rnContract(r) || {}).city || r.city });
@@ -10130,7 +10161,7 @@
     if (!passSupportCity(tagged, so)) return false;
     if (!rnPassPeriod(r)) return false;
     if (!rnPassType(r)) return false;
-    return rnCityPeriodOk(r);
+    return true;
   }
   function rnActiveRow(r) {
     return !/已停用|已刪除/.test(r.st || '');
@@ -11228,9 +11259,11 @@
     const rg = rnOverviewRange('month');
     const uni = rnUniverse(rg.start, rg.end);
     const groups = {};
+    const unknown = { due: 0, keep: 0 };
+    // 縣市口徑與篩選相同（rnRowCity）；縣市不明另計，地圖各縣市分母合計＋縣市不明＝左表。
     const put = (r, key) => {
-      const city = cityOfLease(rnContract(r) || r) || normCity(r.city);
-      if (!city) return;
+      const city = rnRowCity(r);
+      if (!city) { if (key in unknown) unknown[key] += 1; return; }
       if (!groups[city]) groups[city] = { due: [], keep: [], done: [], valid: [] };
       groups[city][key].push(r);
     };
@@ -11262,15 +11295,18 @@
         const sh = rates[f.name] || { n: 0, rate: 0 };
         const fill = !sh.n ? '#d7dee8' : mixBlue(0.28 + 0.72 * (sh.rate / max));
         const d = f.polys.map(poly => poly.map(ring => ringPath(ring, project)).join('')).join('');
-        return `<path fill="${fill}" fill-rule="evenodd" d="${d}"><title>${f.name} ${rateTxt(sh.lease || 0, sh.n, 1)}</title></path>`;
+        return `<path fill="${fill}" fill-rule="evenodd" d="${d}"><title>${f.name} ${sh.n ? rateTxt(sh.lease || 0, sh.n, 1) + '（' + fmt(sh.lease || 0) + '／' + fmt(sh.n) + '）' : '— 0 件'}</title></path>`;
       }).join('');
       if ($('rnMap')) $('rnMap').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="營業據點全台續約率">${paths}</svg>`;
       const ranked = CITIES.map(normCity)
         .map(name => [name, rates[name] || { n: 0, lease: 0, rate: 0 }])
-        .sort((a, b) => b[1].rate - a[1].rate || a[0].localeCompare(b[0], 'zh-Hant'));
-      if ($('rnMapTitle')) $('rnMapTitle').innerHTML = `營業據點全台續約率 <span class="tw-n">｜ ${fmt(CITIES.length)}處</span>`;
+        .sort((a, b) => (b[1].n ? 1 : 0) - (a[1].n ? 1 : 0) || b[1].rate - a[1].rate || a[0].localeCompare(b[0], 'zh-Hant'));
+      const unkN = unknown.due + unknown.keep;
+      const unkOut = state.cities.length === CITIES.length ? 0 : rnCityUnknownDue(rg.start, rg.end);
+      const unkTxt = unkN ? `縣市不明 ${fmt(unkN)} 件` : (unkOut ? `縣市不明 ${fmt(unkOut)} 件未列入` : '');
+      if ($('rnMapTitle')) $('rnMapTitle').innerHTML = `營業據點全台續約率 <span class="tw-n">｜ ${fmt(CITIES.length)}縣市</span>${unkTxt ? `<span class="tw-unk">${unkTxt}</span>` : ''}`;
       if ($('rnRank')) $('rnRank').innerHTML = ranked.map((x, i) =>
-        `<div class="tw-rank-row"><span class="tw-no">${i + 1}</span><span class="city">${x[0]}</span><span class="cnt">${(x[1].rate * 100).toFixed(1)}%</span></div>`
+        `<div class="tw-rank-row" title="${x[0]} ${x[1].n ? rateTxt(x[1].lease || 0, x[1].n, 1) + '（' + fmt(x[1].lease || 0) + '／' + fmt(x[1].n) + '）' : '0 件'}"><span class="tw-no">${i + 1}</span><span class="city">${x[0]}</span><span class="cnt">${x[1].n ? (x[1].rate * 100).toFixed(1) + '%' : '—'}</span></div>`
       ).join('');
     };
     loadTwMap().then(draw).catch(() => { if ($('rnMap')) $('rnMap').innerHTML = '<div class="empty">地圖資料載入失敗</div>'; });
@@ -13696,7 +13732,7 @@
       const ranked = CITIES.map(normCity)
         .map(name => [name, rates[name] || { n: 0, lease: 0, rate: 0 }])
         .sort((a, b) => b[1].rate - a[1].rate || a[0].localeCompare(b[0], 'zh-Hant'));
-      $d(kind, 'MapTitle').innerHTML = `${lab.map} <span class="tw-n">｜ ${fmt(CITIES.length)}處</span>`;
+      $d(kind, 'MapTitle').innerHTML = `${lab.map} <span class="tw-n">｜ ${fmt(CITIES.length)}縣市</span>`;
       $d(kind, 'Rank').innerHTML = ranked.map((x, i) =>
         `<div class="tw-rank-row"><span class="tw-no">${i + 1}</span><span class="city">${x[0]}</span><span class="cnt">${(x[1].rate * 100).toFixed(1)}%</span></div>`
       ).join('');
