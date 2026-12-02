@@ -4670,6 +4670,7 @@
 <link rel="stylesheet" href="./css/biz-coverage.css?v=20261115-full">
 <link rel="stylesheet" href="./css/notice-ack.css?v=20261111-ackwm">
 <link rel="stylesheet" href="./css/biz-system-change.css?v=20261119-rentmgr-steps">
+<link rel="stylesheet" href="./css/service-star.css?v=20261202-star3">
 <link rel="stylesheet" href="./css/hr-report.css?v=20261123-sop68">
 <link rel="stylesheet" href="./css/fin-report.css?v=20261201-arhint1">
 <link rel="stylesheet" href="./css/fin-wizard.css?v=20261129-finauto7">
@@ -9640,6 +9641,14 @@
 
                 <p class="bz-sec">常用工具</p>
                 <div class="bz-tools bz-tools--utils" role="navigation" aria-label="業務常用工具">
+                    <button type="button" id="service-star-entry-btn" class="bz-card bz-card--sm" onclick="showPage('business-service-star')">
+                        <span class="bz-ico" aria-hidden="true">⭐</span>
+                        <span class="bz-copy">
+                            <span class="bz-name">星鴻服務之星</span>
+                            <span class="bz-hint">上傳房東五星好評證明、看累計筆數與獎金試算</span>
+                        </span>
+                        <span class="bz-go" aria-hidden="true">進入 →</span>
+                    </button>
                     <button type="button" class="bz-card bz-card--sm" onclick="showPage('rent')">
                         <span class="bz-ico" aria-hidden="true">📈</span>
                         <span class="bz-copy">
@@ -11273,6 +11282,14 @@
                     <div id="biz-guide-exam-board"></div>
                 </div>
             </div>
+        </div>
+
+        <!-- 業務專區：星鴻服務之星 -->
+        <div id="page-business-service-star" class="hidden max-w-7xl mx-auto space-y-4">
+            <button type="button" onclick="showPage('business')" class="mb-2 btn btn-sm tone-slate-soft">
+                ← 返回業務專區
+            </button>
+            <div id="service-star-root" class="ss-root"></div>
         </div>
 
         <!-- 業務專區：離職交接 -->
@@ -14289,6 +14306,8 @@
         <script src="./js/biz-handover.js?v=20261123-sop-fix2"></script>
         <script src="./js/admin-handover.js?v=20261123-sop-fix2"></script>
         <script src="./js/biz-system-change.js?v=20261130-files10"></script>
+        <script src="./js/service-star-xlsx.js?v=20261202-star3"></script>
+        <script src="./js/service-star.js?v=20261202-star3"></script>
         <script src="./js/biz-bonus-data.js?v=20261124-star2bb"></script>
         <script src="./js/biz-bonus.js?v=20261126-wm1"></script>
         <script src="./js/biz-coverage.js?v=20261115-sheet"></script>
@@ -16110,6 +16129,7 @@
             { page: 'business-receipt-print', title: '星華／星鴻領款收據套印', category: '業務專區', keywords: '領款收據 套印 星鴻 星華 媒合 解約 押金 媒合編號' },
             { page: 'business-guide-exam', title: '執行要點考試', category: '業務專區', keywords: '執行要點 考試 題庫 業務考試 補考 成績 公開成績 20題' },
             { page: 'business-handover', title: '業務離職交接', category: '業務專區', keywords: '離職 交接 業務 接手 代管 案件 checklist 匯出' },
+            { page: 'business-service-star', title: '星鴻服務之星（上傳證明）', category: '業務專區', keywords: '服務之星 星鴻服務之星 五星好評 Google 評論 上傳 證明 獎勵 禮券 好評' },
             { page: 'business-system-change', title: '系統欄位更改通報', category: '業務專區', keywords: '系統 欄位 更改 修改 通報 媒合編號 物件地址 系統資料' },
             { page: 'business-bonus', title: '業務獎金辦法', category: '業務專區', keywords: '獎金 獎金辦法 高專 星財補 點獎金 激勵 婚育 知悉 儀表板 媒合費 代管費 簽呈 公告 通知 公司 第9 第10 第11 業績月 1150824 服務之星 獎勵 1151120' },
             { page: 'business-coverage', title: '誠實險', category: '業務主管專區', keywords: '誠實險 誠信險 投保率 未投保 電訪 處長 分機 新媒合' },
@@ -16208,6 +16228,7 @@
             'business-receipt-print': 'page-business-receipt-print',
             'business-guide-exam': 'page-business-guide-exam',
             'business-handover': 'page-business-handover',
+            'business-service-star': 'page-business-service-star',
             'business-system-change': 'page-business-system-change',
             'business-bonus': 'page-business-bonus',
             'business-coverage': 'page-business-coverage',
@@ -16285,7 +16306,7 @@
             'page-newbie-roadmap', 'page-newbie-glossary', 'page-newbie-screening', 'page-newbie-quest', 'page-newbie-subsidy', 'page-newbie-transcript',
             'page-business', 'page-business-land-value-tax',
             'page-business-income-standards', 'page-business-notary-fee', 'page-business-deposit-refund',
-            'page-business-bao-deposit-refund', 'page-business-forms', 'page-business-receipt-print', 'page-business-guide-exam', 'page-business-bonus', 'page-business-coverage', 'page-business-toolbox', 'page-biz-mgr-report', 'page-business-handover', 'page-business-system-change', 'page-termination',
+            'page-business-bao-deposit-refund', 'page-business-forms', 'page-business-receipt-print', 'page-business-guide-exam', 'page-business-bonus', 'page-business-coverage', 'page-business-toolbox', 'page-biz-mgr-report', 'page-business-handover', 'page-business-service-star', 'page-business-system-change', 'page-termination',
             'page-rentmanager', 'page-rentmanager-links', 'page-rentmanager-guide-exam', 'page-rentmanager-crossarea-bonus', 'page-rentmanager-perf', 'page-rentmanager-line-endorse',
             'page-announcement', 'page-manager-bonus', 'page-administration', 'page-hr', 'page-hr-report', 'page-hr-onboard', 'page-hr-resign', 'page-finance', 'page-gm-office', 'page-meeting-scoreboard', 'page-biz-supervisor', 'page-admin-qa', 'page-ai-tingting', 'page-admin-points', 'page-petition', 'page-newbie', 'page-calculator', 'page-rent',
             'page-practice-timeline', 'page-collection-case', 'page-mediation-flow', 'page-equip-dep', 'page-practice-templates', 'page-practice-contacts', 'page-lal-generator', 'page-care-visit-notice'
@@ -16487,6 +16508,7 @@
 
             if (pageName === 'business-deposit-refund') updateDepositRefundCalc();
             if (pageName === 'business-bao-deposit-refund') updateDepositRefundCalcFor('baoref-', 'landlord');
+            if (pageName === 'business-service-star' && window.ServiceStar && typeof window.ServiceStar.onShow === 'function') window.ServiceStar.onShow();
             if (pageName === 'lal-generator' && typeof window.initLalGenerator === 'function') {
                 window.initLalGenerator();
             }
