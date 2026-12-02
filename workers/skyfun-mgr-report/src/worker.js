@@ -78,6 +78,7 @@ var KEY = {
   extraMeta: 'mgr-report:match-extra:meta',
   extraIncoming: 'mgr-report:match-extra:incoming',
   extraQueue: 'mgr-report:match-extra:queue',
+  extraPending: 'mgr-report:match-extra:pending',
   extraDay: 'mgr-report:match-extra:day:'
 };
 
@@ -713,8 +714,8 @@ async function advanceArrears(env, jar, build) {
       rows: state.rows
     });
     await kvDel(env, KEY.arrearsBuild);
-    // 媒合明細補抓只在有 Excel 匯入時才有意義；儀表板日常更新到欠款即可結束。
-    build.phase = 'done';
+    // 欠款完成後進入媒合補充資料補抓（每日上限 MATCH_EXTRA_DAILY_CAP；沒有匯入底稿時 advanceMatch 會直接結束）。
+    build.phase = 'match';
     build.fail = 0;
   } else {
     await kvPut(env, KEY.arrearsBuild, state);
@@ -777,6 +778,7 @@ async function advanceMatch(env, jar, build, when) {
   var gap = num(env, 'MATCH_EXTRA_GAP_MS', 300);
   var byId = {};
   extra.rows.forEach(function (row) { if (row && row.id != null) byId[String(row.id)] = row; });
+  var pending = (await kvGet(env, KEY.extraPending)) || {};
   var take = queue.slice(0, cap);
   var rest = queue.slice(take.length);
   for (var i = 0; i < take.length; i++) {
@@ -791,13 +793,12 @@ async function advanceMatch(env, jar, build, when) {
           Referer: SKYFUN_ORIGIN + '/Contrat/EditContrat?id=' + id + '&mode=view'
         }
       });
-      if (res.status === 429 || res.status >= 500) {
+      if (res.status === 403 || res.status === 429 || res.status >= 500) {
+        // 公司系統拒絕或忙碌：立刻停止今天的補抓，不重試。
         day.fail += 1;
         rest.unshift(id);
-        if (day.fail >= 3) {
-          day.stopped = true;
-          day.reason = '公司系統回應 ' + res.status + '，今天停止補抓';
-        }
+        day.stopped = true;
+        day.reason = '公司系統回應 ' + res.status + '，今天停止補抓';
         break;
       }
       if (!res.ok) {
@@ -815,18 +816,18 @@ async function advanceMatch(env, jar, build, when) {
       day.queried += 1;
       var data = await res.json().catch(function () { return null; });
       var raw = data && data.data && typeof data.data === 'object' && !Array.isArray(data.data) ? data.data : data;
-      var current = byId[String(id)] || { id: id };
+      var patch = {};
       var found = false;
       Object.keys(DETAIL_FIELDS).forEach(function (field) {
         var value = pickDetail(raw, DETAIL_FIELDS[field]);
         if (value !== '') {
-          current[field] = value;
+          patch[field] = value;
           found = true;
         }
       });
       if (!found) day.emptyDetail += 1;
       else day.emptyDetail = 0;
-      byId[String(id)] = current;
+      pending[String(id)] = Object.assign(pending[String(id)] || {}, patch);
       if (day.emptyDetail >= 3) {
         day.stopped = true;
         day.reason = '合約明細沒有房屋類型或媒合來源，已停止補抓，請核對欄位';
@@ -842,8 +843,19 @@ async function advanceMatch(env, jar, build, when) {
       break;
     }
   }
-  var merged = Object.keys(byId).map(function (id) { return byId[id]; });
-  if (merged.length) {
+  // 中途停止時，這一輪還沒查的 id 放回佇列前端，避免遺失。
+  if (i < take.length) {
+    var unqueried = take.slice(i + 1).filter(function (qid) { return rest.indexOf(qid) < 0; });
+    rest = unqueried.concat(rest);
+  }
+  var finished = !rest.length || day.stopped || day.queried >= num(env, 'MATCH_EXTRA_DAILY_CAP', 500);
+  var pendingIds = Object.keys(pending);
+  // 補抓結果先累積在 pending，當天補抓結束才合併寫回分段，避免每輪重寫全部分段。
+  if (finished && pendingIds.length) {
+    pendingIds.forEach(function (pid) {
+      byId[pid] = Object.assign(byId[pid] || { id: pid }, pending[pid]);
+    });
+    var merged = Object.keys(byId).map(function (id) { return byId[id]; });
     var version = String(Date.now());
     var parts = await writeParts(env, version, merged, extraPartKey);
     var prev = extra.meta;
@@ -856,11 +868,14 @@ async function advanceMatch(env, jar, build, when) {
     if (prev && prev.version && prev.version !== version) {
       for (var p = 0; p < (prev.parts || 0); p++) await kvDel(env, extraPartKey(prev.version, p));
     }
+    await kvDel(env, KEY.extraPending);
+  } else if (pendingIds.length) {
+    await kvPut(env, KEY.extraPending, pending, 3 * 86400);
   }
   await kvPut(env, KEY.extraQueue, rest);
   await kvPut(env, dayKey, day, 3 * 86400);
-  if (!rest.length || day.stopped || day.queried >= num(env, 'MATCH_EXTRA_DAILY_CAP', 500)) build.phase = 'done';
-  logPhase('match', { done: build.phase === 'done', total: day.queried, ms: Date.now() - t0 });
+  if (finished) build.phase = 'done';
+  logPhase('match', { done: build.phase === 'done', total: day.queried, pending: finished ? 0 : pendingIds.length, ms: Date.now() - t0, note: day.reason || '' });
 }
 
 async function withLock(env, fn) {
@@ -918,9 +933,8 @@ async function stepJob(env, when, force) {
     } else if (build.phase === 'renewals') await advanceRenewals(env, jar, build);
     else if (build.phase === 'arrears') await advanceArrears(env, jar, build);
     else if (build.phase === 'match') {
-      // 保留函式供手動／舊排程相容；日常流程改在欠款後直接結束。
+      // 每輪補抓 MATCH_EXTRA_PER_TICK 筆，直到佇列清空、達每日上限或今天停止。
       await advanceMatch(env, jar, build, when);
-      if (build.phase === 'match') build.phase = 'done';
     } else build.phase = 'done';
   } catch (err) {
     var msg = String(err && err.message || err);
