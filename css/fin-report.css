@@ -5,6 +5,27 @@
   --hr-line: #e2e8f0;
   --hr-accent: #059669;
   --hr-soft: #ecfdf5;
+  --fin-font: inherit;
+  --fin-card-paper: #ffffff;
+  --fin-card-ink: #101828;
+  --fin-card-muted: #4a5565;
+  --fin-card-rule: #e5e7eb;
+  --fin-card-rule-hover: #d1d5db;
+  --fin-card-shadow: 0 4px 8px rgba(15, 23, 42, 0.04);
+  --fin-card-focus: #059669;
+  --fin-card-focus-ring: rgba(5, 150, 105, 0.18);
+  --fin-card-radius: 12px;
+  --fin-ico-ink: #334155;
+  --fin-ico-bg: #f1f5f9;
+  --fin-ico-line: #e2e8f0;
+  --fin-hero-ico-ink: #047857;
+  --fin-hero-ico-bg: #ecfdf5;
+  --fin-hero-ico-line: #a7f3d0;
+  --fin-stop-ico-ink: #be123c;
+  --fin-stop-ico-bg: #fff1f2;
+  --fin-stop-ico-line: #fecdd3;
+  --fin-dur: 0.16s;
+  --fin-ease: ease;
 }
 
 #page-finance .bz-shell {
@@ -35,60 +56,79 @@
   display: grid;
   gap: 0.85rem;
 }
-/* 七張分類入口卡：白底髮絲邊、線條圖示、色彩只在 icon（Refero：Orderful / ToDesktop / Grain / Brex） */
+/* Hallmark · component: category-tile · genre: modern-minimal · theme: project finance (ink / emerald accent) · states: 8 · contrast: pass · v2.0.0 */
+/* Critique: a clerk's index of cash-flow paths, not a marketing grid; one lead tile names the main 社宅包租 route, six peers sit in even rows, colour only for the lead and for 止付. */
 #page-finance .fin-issue-card {
-  --hero-ink: #101828;
-  --hero-sub: #4a5565;
-  --hero-accent: #0f766e;
-  --hero-line: #e5e7eb;
-  --ico-ink: #4a5565;
-  --ico-bg: #f3f4f6;
-  --ico-line: #e5e7eb;
+  --hero-ink: var(--fin-card-ink);
+  --hero-sub: var(--fin-card-muted);
+  --hero-accent: var(--hr-accent);
+  --hero-line: var(--fin-card-rule);
+  --ico-ink: var(--fin-ico-ink);
+  --ico-bg: var(--fin-ico-bg);
+  --ico-line: var(--fin-ico-line);
   box-sizing: border-box;
   position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border: 1px solid var(--hero-line);
-  border-radius: 12px;
+  border: 1px solid var(--fin-card-rule);
+  border-radius: var(--fin-card-radius);
   box-shadow: none;
-  background: #ffffff;
+  background: var(--fin-card-paper);
   overflow: hidden;
   scroll-margin-top: 0.75rem;
-  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
-}
-#page-finance .fin-issue-card[data-fin-card="社宅包租金流相關(進件、解約或資料異動)"] {
-  --ico-ink: #b45309; --ico-bg: #fff7ed; --ico-line: #fed7aa;
-}
-#page-finance .fin-issue-card[data-fin-card="社宅租金及款項處理"] {
-  --ico-ink: #0f766e; --ico-bg: #f0fdfa; --ico-line: #99f6e4;
-}
-#page-finance .fin-issue-card[data-fin-card="社宅催收管理相關問題"] {
-  --ico-ink: #0369a1; --ico-bg: #f0f9ff; --ico-line: #bae6fd;
-}
-#page-finance .fin-issue-card[data-fin-card="金流明細表調閱申請"] {
-  --ico-ink: #475569; --ico-bg: #f8fafc; --ico-line: #e2e8f0;
+  font-family: var(--fin-font);
+  transition: border-color var(--fin-dur) var(--fin-ease), box-shadow var(--fin-dur) var(--fin-ease);
 }
 #page-finance .fin-issue-card[data-fin-card="止付通知"] {
-  --ico-ink: #be123c; --ico-bg: #fff1f2; --ico-line: #fecdd3;
+  --ico-ink: var(--fin-stop-ico-ink);
+  --ico-bg: var(--fin-stop-ico-bg);
+  --ico-line: var(--fin-stop-ico-line);
 }
-#page-finance .fin-issue-card[data-fin-card="一般宅金流相關(進件、解約)"] {
-  --ico-ink: #0d9488; --ico-bg: #f0fdfa; --ico-line: #99f6e4;
+#page-finance .fin-issue-card--hero {
+  grid-column: 1 / -1;
+  --ico-ink: var(--fin-hero-ico-ink);
+  --ico-bg: var(--fin-hero-ico-bg);
+  --ico-line: var(--fin-hero-ico-line);
 }
-#page-finance .fin-issue-card[data-fin-card="商辦部"] {
-  --ico-ink: #1e3a5f; --ico-bg: #eef2f7; --ico-line: #cbd5e1;
+#page-finance .fin-issue-card:not(.is-open):hover,
+#page-finance .fin-issue-card:not(.is-open).is-hover {
+  border-color: var(--fin-card-rule-hover);
+  box-shadow: var(--fin-card-shadow);
 }
-#page-finance .fin-issue-card:not(.is-open):hover {
-  border-color: #d1d5db;
-  background: #ffffff;
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.04);
+#page-finance .fin-issue-card:not(.is-open):hover .fin-issue-go,
+#page-finance .fin-issue-card:not(.is-open).is-hover .fin-issue-go {
+  color: var(--fin-card-ink);
 }
-#page-finance .fin-issue-card:not(.is-open):hover .fin-issue-go {
-  color: var(--hero-ink);
+#page-finance .fin-issue-card:not(.is-open):focus-within,
+#page-finance .fin-issue-head:focus-visible,
+#page-finance .fin-issue-card:not(.is-open).is-focus {
+  border-color: var(--fin-card-focus);
+  box-shadow: 0 0 0 3px var(--fin-card-focus-ring);
+  outline: none;
 }
-#page-finance .fin-issue-card:not(.is-open):focus-within {
-  border-color: var(--hr-accent, #059669);
-  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.18);
+#page-finance .fin-issue-head:focus-visible {
+  outline: none;
+}
+#page-finance .fin-issue-card:not(.is-open):active .fin-issue-head,
+#page-finance .fin-issue-card:not(.is-open).is-active .fin-issue-head {
+  transform: translateY(1px);
+}
+#page-finance .fin-issue-card.is-disabled,
+#page-finance .fin-issue-card:disabled {
+  background: var(--fin-ico-bg);
+  color: var(--fin-card-muted);
+  border-color: var(--fin-card-rule);
+  cursor: not-allowed;
+  pointer-events: none;
+}
+#page-finance .fin-issue-card.is-disabled .fin-issue-name,
+#page-finance .fin-issue-card.is-disabled .fin-issue-hint,
+#page-finance .fin-issue-card.is-disabled .fin-issue-go,
+#page-finance .fin-issue-card:disabled .fin-issue-name,
+#page-finance .fin-issue-card:disabled .fin-issue-hint,
+#page-finance .fin-issue-card:disabled .fin-issue-go {
+  color: var(--fin-card-muted);
 }
 #page-finance .fin-issue-card > .fin-issue-head {
   position: relative;
@@ -105,8 +145,8 @@
 #page-finance .fin-issue-card.is-open {
   grid-column: 1 / -1;
   min-height: 0;
-  background: #ffffff;
-  border-color: #e5e7eb;
+  background: var(--fin-card-paper);
+  border-color: var(--fin-card-rule);
   box-shadow: none;
 }
 #page-finance .fin-issue-head {
@@ -118,8 +158,8 @@
 #page-finance .fin-issue-card.is-open .fin-issue-head {
   min-height: 0;
   padding: 0.95rem 1.15rem;
-  background: #ffffff;
-  border-bottom: 1px solid #e5e7eb;
+  background: var(--fin-card-paper);
+  border-bottom: 1px solid var(--fin-card-rule);
 }
 #page-finance .fin-issue-ico {
   display: inline-flex;
@@ -127,7 +167,7 @@
   justify-content: center;
   width: 2.75rem;
   height: 2.75rem;
-  border-radius: 12px;
+  border-radius: var(--fin-card-radius);
   background: var(--ico-bg);
   color: var(--ico-ink);
   border: 1px solid var(--ico-line);
@@ -143,36 +183,73 @@
   flex: 0 0 auto;
 }
 #page-finance .fin-issue-name {
-  color: var(--hero-ink);
+  color: var(--fin-card-ink);
+  font-family: var(--fin-font);
   font-size: 1rem;
   font-weight: 600;
   letter-spacing: -0.01em;
   line-height: 1.35;
+  overflow-wrap: break-word;
+  min-width: 0;
+  text-wrap: balance;
 }
 #page-finance .fin-issue-hint {
-  color: var(--hero-sub);
+  color: var(--fin-card-muted);
+  font-family: var(--fin-font);
   font-size: 0.875rem;
   font-weight: 400;
   line-height: 1.5;
+  overflow-wrap: break-word;
+  min-width: 0;
 }
 #page-finance .fin-issue-go {
   background: transparent;
   padding: 0;
+  font-family: var(--fin-font);
   font-size: 0.8125rem;
   font-weight: 500;
   letter-spacing: 0;
-  color: var(--hero-sub);
+  color: var(--fin-card-muted);
   box-shadow: none;
   border: 0;
   border-radius: 0;
-  transition: color 0.15s ease;
+  transition: color var(--fin-dur) var(--fin-ease);
 }
 #page-finance .fin-issue-card.is-open .fin-issue-go {
   background: transparent;
-  color: #334155;
+  color: var(--fin-card-ink);
   border: 0;
 }
-
+#page-finance .fin-issue-card--hero:not(.is-open) > .fin-issue-head {
+  min-height: 0;
+  flex-direction: row;
+  align-items: center;
+  gap: 1.15rem;
+  padding: 1.35rem 1.5rem;
+}
+#page-finance .fin-issue-card--hero:not(.is-open) .fin-issue-ico {
+  width: 3.5rem;
+  height: 3.5rem;
+}
+#page-finance .fin-issue-card--hero:not(.is-open) .fin-issue-ico svg {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+#page-finance .fin-issue-card--hero:not(.is-open) .fin-issue-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+#page-finance .fin-issue-card--hero:not(.is-open) .fin-issue-name {
+  font-size: 1.28rem;
+}
+#page-finance .fin-issue-card--hero:not(.is-open) .fin-issue-hint {
+  font-size: 0.95rem;
+}
+#page-finance .fin-issue-card--hero:not(.is-open) .fin-issue-go {
+  margin-top: 0;
+  align-self: center;
+  font-size: 0.9375rem;
+}
 #page-finance .hr-shell {
   background: #fff;
   border: 1px solid var(--hr-line);
@@ -292,7 +369,7 @@
 
 #page-finance .fin-issue-stack {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
   margin-top: 0.85rem;
   padding: 0;
@@ -328,9 +405,6 @@
   display: inline-flex;
   margin-top: auto;
   align-self: flex-end;
-}
-#page-finance .fin-issue-card:not(.is-open) .fin-issue-go::after {
-  content: ' →';
 }
 #page-finance .fin-issue-card.is-open > .fin-issue-head {
   flex-direction: row;
@@ -371,7 +445,7 @@
   display: none;
   gap: 0.75rem;
   padding: 1rem 1.2rem 1.25rem;
-  background: #ffffff;
+  background: var(--fin-card-paper);
 }
 #page-finance .fin-issue-body.is-open {
   display: grid;
@@ -380,12 +454,40 @@
   #page-finance .fin-issue-head {
     min-height: 8.5rem;
   }
+  #page-finance .fin-issue-card--hero:not(.is-open) > .fin-issue-head {
+    padding: 1.1rem 1.15rem;
+    gap: 0.85rem;
+  }
+  #page-finance .fin-issue-card--hero:not(.is-open) .fin-issue-ico {
+    width: 3rem;
+    height: 3rem;
+  }
+  #page-finance .fin-issue-card--hero:not(.is-open) .fin-issue-ico svg {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+  #page-finance .fin-issue-card--hero:not(.is-open) .fin-issue-name {
+    font-size: 1.12rem;
+  }
+  #page-finance .fin-issue-card--hero:not(.is-open) .fin-issue-hint {
+    font-size: 0.875rem;
+  }
 }
 @media (max-width: 720px) {
   #page-finance .fin-issue-card.is-open > .fin-issue-head {
     flex-wrap: wrap;
   }
 }
+@media (prefers-reduced-motion: reduce) {
+  #page-finance .fin-issue-card,
+  #page-finance .fin-issue-go,
+  #page-finance .fin-issue-card:not(.is-open):active .fin-issue-head,
+  #page-finance .fin-issue-card:not(.is-open).is-active .fin-issue-head {
+    transition: none;
+    transform: none;
+  }
+}
+
 #page-finance .hr-panel-title {
   margin: 0;
   font-size: 0.95rem;
