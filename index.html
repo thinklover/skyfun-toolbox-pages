@@ -4673,7 +4673,7 @@
 <link rel="stylesheet" href="./css/biz-coverage.css?v=20261130-honest4">
 <link rel="stylesheet" href="./css/notice-ack.css?v=20261111-ackwm">
 <link rel="stylesheet" href="./css/biz-system-change.css?v=20261119-rentmgr-steps">
-<link rel="stylesheet" href="./css/service-star.css?v=20261202-star3">
+<link rel="stylesheet" href="./css/service-star.css?v=20261202-star4">
 <link rel="stylesheet" href="./css/hr-report.css?v=20261123-sop68">
 <link rel="stylesheet" href="./css/fin-report.css?v=20261201-catord1">
 <link rel="stylesheet" href="./css/fin-wizard.css?v=20261129-finauto7">
@@ -9599,6 +9599,24 @@
                     <p id="sf591-biz-desc" class="bz-sub">含房東／房客／新人入口。獎金辦法、租金水準、公證費、表單與考試。</p>
                 </header>
 
+                <!-- 服務之星入口橫幅 -->
+                <section class="ssb" id="service-star-banner" aria-labelledby="ssb-title">
+                    <div class="ssb-main">
+                        <h3 class="ssb-title" id="ssb-title">星鴻服務之星</h3>
+                        <p class="ssb-lead">房東給你 Google 五星好評，上傳截圖就能領獎勵。</p>
+                        <p class="ssb-mine" id="ssb-mine" hidden></p>
+                        <button type="button" class="ssb-go" onclick="showPage('business-service-star')">上傳我的好評證明</button>
+                    </div>
+                    <div class="ssb-facts">
+                        <p class="ssb-fig"><span>每筆合格好評</span><b>100</b><span>元，滿 2 筆起發放</span></p>
+                        <dl class="ssb-dl">
+                            <div><dt>活動期間</dt><dd>115/12 至 116/02 業績月</dd></div>
+                            <div><dt>最後收件</dt><dd>116/02/25（含）交處長</dd></div>
+                            <div><dt>加碼</dt><dd>滿 5 筆為服務之星，滿 15 筆再加發 500 元</dd></div>
+                        </dl>
+                    </div>
+                </section>
+
                 <!-- bz-size-20261110 -->
                 <p class="bz-sec">子專區</p>
                 <div class="bz-tools bz-tools--zones" role="navigation" aria-label="業務子專區">
@@ -9646,14 +9664,6 @@
 
                 <p class="bz-sec">常用工具</p>
                 <div class="bz-tools bz-tools--utils" role="navigation" aria-label="業務常用工具">
-                    <button type="button" id="service-star-entry-btn" class="bz-card bz-card--sm" onclick="showPage('business-service-star')">
-                        <span class="bz-ico" aria-hidden="true">⭐</span>
-                        <span class="bz-copy">
-                            <span class="bz-name">星鴻服務之星</span>
-                            <span class="bz-hint">上傳房東五星好評證明、看累計筆數與獎金試算</span>
-                        </span>
-                        <span class="bz-go" aria-hidden="true">進入 →</span>
-                    </button>
                     <button type="button" id="auto-filing-entry-btn" class="hidden bz-card bz-card--sm" onclick="showPage('business-auto-filing')">
                         <span class="bz-ico" aria-hidden="true">📥</span>
                         <span class="bz-copy">
@@ -14812,8 +14822,8 @@
         <script src="./js/biz-handover.js?v=20261123-sop-fix2"></script>
         <script src="./js/admin-handover.js?v=20261123-sop-fix2"></script>
         <script src="./js/biz-system-change.js?v=20261130-files10"></script>
-        <script src="./js/service-star-xlsx.js?v=20261202-star3"></script>
-        <script src="./js/service-star.js?v=20261202-star3"></script>
+        <script src="./js/service-star-xlsx.js?v=20261202-star4"></script>
+        <script src="./js/service-star.js?v=20261202-star4"></script>
         <script src="./js/biz-bonus-data.js?v=20261124-star2bb"></script>
         <script src="./js/biz-bonus.js?v=20261126-wm1"></script>
         <script src="./js/coverage-insured-data.js?v=20261130-honest4"></script>
@@ -17091,6 +17101,7 @@
             if (pageName === 'admin-points' && typeof window.adminPointsInit === 'function') window.adminPointsInit();
             if (pageName === 'business-auto-filing' && typeof window.autoFilingInit === 'function') window.autoFilingInit();
             if (pageName === 'business-service-star' && window.ServiceStar && typeof window.ServiceStar.onShow === 'function') window.ServiceStar.onShow();
+            if (pageName === 'business' && window.ServiceStar && typeof window.ServiceStar.refreshBanner === 'function') window.ServiceStar.refreshBanner();
             if (pageName === 'administration' && typeof window.petitionBadge === 'function') window.petitionBadge();
             if (pageName === 'petition' && typeof window.petitionInit === 'function') window.petitionInit();
             if (pageName === 'rentmanager') {

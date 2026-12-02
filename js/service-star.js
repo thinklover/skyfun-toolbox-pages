@@ -865,9 +865,22 @@
     else { paintAll(); }
     if (err) setFlash(err, 'err');
   }
+  /* 業務專區橫幅：登入者有上傳過，就顯示自己的合格筆數（只多一次 service_star_my） */
+  async function refreshBanner() {
+    const el = document.getElementById('ssb-mine');
+    if (!el) return;
+    el.hidden = true;
+    try {
+      const a = g.skyfunAuth;
+      if (!a || !a.getToken || !a.getToken()) return;
+      const rows = await api.mine();
+      if (!rows.length) return;
+      const c = countByStatus(rows);
+      el.textContent = '你目前合格 ' + c.qual + ' 筆，已上傳 ' + rows.length + ' 筆';
+      el.hidden = false;
+    } catch (e) { /* 橫幅的選填資訊，失敗就不顯示 */ }
+  }
   function initEntry() {
-    const btn = document.getElementById('service-star-entry-btn');
-    if (btn) btn.classList.remove('hidden');
     const add = function () {
       if (Array.isArray(g.SITE_SEARCH_INDEX) && !g.SITE_SEARCH_INDEX.some(function (x) { return x.page === 'business-service-star'; })) {
         g.SITE_SEARCH_INDEX.push({ page: 'business-service-star', title: '星鴻服務之星（上傳證明）', category: '業務專區', keywords: '服務之星 星鴻服務之星 五星好評 Google 評論 上傳 證明 獎勵 禮券 好評' });
@@ -876,6 +889,6 @@
     add();
     window.addEventListener('load', add);
   }
-  g.ServiceStar = { onShow: onShow, _state: S };
+  g.ServiceStar = { onShow: onShow, refreshBanner: refreshBanner, _state: S };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initEntry); else initEntry();
 })(typeof window !== 'undefined' ? window : globalThis);
