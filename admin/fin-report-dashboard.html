@@ -4,10 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>財務部問題回報後台 — 星鴻工具箱</title>
-  <!-- v=20261129-finauto5 一鍵打包下載＋公司系統比對預設收合 -->
+  <!-- v=20261202-officexlsx1 商辦部勾選多筆→一鍵下載「營登」xlsx（沿用 v=20261129-finauto5 一鍵打包下載＋公司系統比對預設收合） -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <script src="office-register-xlsx.js?v=20261202-officexlsx1"></script>
   <script src="../js/supabase-config.js"></script>
   <link rel="stylesheet" href="../css/admin-shell.css?v=20261013-1" />
   <style>
@@ -62,6 +64,16 @@
     .reject-reason { margin: 0.25rem 0 0; color: #7f1d1d; font-size: 0.8rem; white-space: pre-wrap; word-break: break-word; }
     .act-row button[data-fin-delete] { border-color: #b91c1c; color: #991b1b; background: #fff; }
     .act-row button[data-fin-delete]:hover { background: #fef2f2; }
+    .bulk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem 0.7rem; padding: 0.55rem 0.75rem; border: 1px solid #bae6fd; background: #f0f9ff; border-radius: 0.6rem; }
+    .bulk-bar b { color: #0369a1; font-size: 0.85rem; }
+    .bulk-bar .muted { margin: 0; }
+    .bulk-bar button { border: 1px solid #0284c7; background: #fff; color: #0369a1; border-radius: 0.45rem; padding: 0.3rem 0.7rem; font-weight: 800; font-size: 0.8rem; cursor: pointer; }
+    .bulk-bar button:hover { background: #e0f2fe; }
+    .bulk-bar button.is-primary { background: #0284c7; color: #fff; }
+    .bulk-bar button.is-primary:hover { background: #0369a1; }
+    .bulk-bar button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .sel-cell { width: 2rem; text-align: center; }
+    .sel-cell input { width: 1.05rem; height: 1.05rem; cursor: pointer; }
     .cmp-box { margin-top: 0.55rem; border-top: 1px dashed #cbd5e1; padding-top: 0.4rem; }
     .cmp-box > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.55rem; cursor: pointer; list-style: none; }
     .cmp-box > summary::-webkit-details-marker { display: none; }
@@ -145,10 +157,18 @@
         <button type="button" data-fin-type="office">商辦部</button>
       </div>
       <p id="msg" class="text-sm text-slate-500 min-h-[1.25rem]"></p>
+      <div id="bulk-bar" class="bulk-bar" hidden>
+        <b id="bulk-count">已選 0 筆</b>
+        <button type="button" id="bulk-all">全選可匯出的商辦案件</button>
+        <button type="button" id="bulk-clear">清除選取</button>
+        <button type="button" id="bulk-xlsx" class="is-primary" disabled>下載選取（商辦營登表 .xlsx）</button>
+        <p class="muted">只收「工商登記＋新合約／續約簽約」且有填合約資訊的案件；一個館別一張工作表，格式同商辦部現用營登表。</p>
+      </div>
       <div class="overflow-auto border border-slate-200 rounded-xl bg-white">
         <table>
           <thead>
             <tr>
+              <th class="sel-cell"><input type="checkbox" id="bulk-head" title="全選／取消目前清單中可匯出的案件" /></th>
               <th>時間</th>
               <th>序號</th>
               <th>狀態</th>
@@ -175,6 +195,10 @@
       let allLineItems = [];
       let statusFilter = 'all';
       let typeFilter = 'all';
+      const selected = new Set();
+      function canExport(r) {
+        return !!(window.OfficeRegisterXlsx && window.OfficeRegisterXlsx.eligibility(r).ok);
+      }
 
       const TYPE_META = {
         pkg: {
@@ -748,9 +772,15 @@
           btn.classList.toggle('is-on', typeFilter === key);
         });
         document.getElementById('msg').textContent = list.length ? '共 ' + list.length + ' 筆' : '沒有符合的回報';
+        const exportable = list.filter(canExport);
         document.getElementById('rows').innerHTML = list.map((r) => {
           const st = String(r.status || 'submitted');
+          const exp = canExport(r);
+          const selCell = exp
+            ? '<input type="checkbox" data-fin-sel="' + esc(r.id) + '"' + (selected.has(String(r.id)) ? ' checked' : '') + ' />'
+            : (typeKeyOf(r.issueType) === 'office' ? '<span class="muted" title="營登表只收工商登記＋新合約／續約簽約且有填合約資訊的案件">—</span>' : '');
           return '<tr>' +
+            '<td class="sel-cell">' + selCell + '</td>' +
             '<td class="whitespace-nowrap">' + esc(fmt(r.createdAt)) + '</td>' +
             '<td class="whitespace-nowrap"><b>#' + esc(r.id) + '</b></td>' +
             '<td>' + statusLabel(st) + '</td>' +
@@ -766,7 +796,69 @@
             '<td>' + actionHtml(r) + '</td>' +
             '</tr>';
         }).join('');
+        updateBulkBar(exportable);
       }
+      function updateBulkBar(exportable) {
+        exportable = exportable || filtered().filter(canExport);
+        const bar = document.getElementById('bulk-bar');
+        bar.hidden = !(exportable.length || selected.size);
+        const n = selected.size;
+        document.getElementById('bulk-count').textContent = '已選 ' + n + ' 筆（目前清單可匯出 ' + exportable.length + ' 筆）';
+        document.getElementById('bulk-xlsx').disabled = !n;
+        const head = document.getElementById('bulk-head');
+        const inList = exportable.filter((r) => selected.has(String(r.id))).length;
+        head.checked = exportable.length > 0 && inList === exportable.length;
+        head.indeterminate = inList > 0 && inList < exportable.length;
+        head.disabled = !exportable.length;
+      }
+      function setSelectAll(on) {
+        filtered().filter(canExport).forEach((r) => {
+          if (on) selected.add(String(r.id)); else selected.delete(String(r.id));
+        });
+        render();
+      }
+      document.getElementById('bulk-head').addEventListener('change', (e) => setSelectAll(!!e.target.checked));
+      document.getElementById('bulk-all').addEventListener('click', () => setSelectAll(true));
+      document.getElementById('bulk-clear').addEventListener('click', () => { selected.clear(); render(); });
+      document.getElementById('rows').addEventListener('change', (e) => {
+        const cb = e.target.closest('[data-fin-sel]');
+        if (!cb) return;
+        const id = String(cb.getAttribute('data-fin-sel'));
+        if (cb.checked) selected.add(id); else selected.delete(id);
+        updateBulkBar();
+      });
+      function twDateStamp() {
+        const d = new Date(Date.now() + 8 * 3600 * 1000);
+        return d.toISOString().slice(0, 10).replace(/-/g, '');
+      }
+      document.getElementById('bulk-xlsx').addEventListener('click', async () => {
+        const btn = document.getElementById('bulk-xlsx');
+        const msg = document.getElementById('msg');
+        const rows = allRows.filter((r) => selected.has(String(r.id)) && canExport(r));
+        if (!rows.length) { msg.textContent = '請先勾選要匯出的案件'; return; }
+        if (!window.ExcelJS) { msg.textContent = '表格元件尚未載入，請重新整理頁面'; return; }
+        const prev = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = '產生中…';
+        try {
+          const res = await fetch('templates/office-register-template.xlsx?v=20261202-officexlsx1');
+          if (!res.ok) throw new Error('讀不到營登表範本（HTTP ' + res.status + '）');
+          const tpl = await res.arrayBuffer();
+          const out = await window.OfficeRegisterXlsx.build(window.ExcelJS, tpl, rows);
+          const name = '商辦營登表_' + twDateStamp() + '_' + out.count + '筆.xlsx';
+          triggerDownload(new Blob([out.buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name);
+          let t = '已下載 ' + name + '（工作表：' + out.sheets.join('、') + '）';
+          if (out.warnings.length) {
+            t += '。注意：' + out.warnings.map((w) => '#' + w.id + ' ' + w.warn.join('、')).join('；') + '，請在表內補上';
+          }
+          msg.textContent = t;
+        } catch (err) {
+          msg.textContent = '匯出失敗：' + (err && err.message ? err.message : String(err));
+        } finally {
+          btn.textContent = prev;
+          updateBulkBar();
+        }
+      });
       async function load() {
         document.getElementById('msg').textContent = '載入中…';
         const data = await rpc('fin_report_admin_list', { p_secret: secret, p_limit: 300 });
