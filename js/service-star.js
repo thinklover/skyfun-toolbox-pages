@@ -876,7 +876,7 @@
       const rows = await api.mine();
       if (!rows.length) return;
       const c = countByStatus(rows);
-      el.textContent = '你目前合格 ' + c.qual + ' 筆，已上傳 ' + rows.length + ' 筆';
+      el.textContent = '合格 ' + c.qual + ' 筆';
       el.hidden = false;
     } catch (e) { /* 橫幅的選填資訊，失敗就不顯示 */ }
   }
