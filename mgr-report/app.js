@@ -1247,8 +1247,17 @@
     }
     return `${slash(state.start)} 至 ${slash(state.end)}`;
   }
+  function officeImpliesCity() {
+    const ids = state.offices || [];
+    return !!ids.length && !ids.includes('__ALL__') && ids.every(isSupportCityId);
+  }
   function filterScopeText() {
-    return [ddLabel('office'), ddLabel('city'), ddLabel('period'), ddLabel('type')].join(' ｜ ');
+    // 單位已是「業務支援管理部｜某縣市」時，縣市篩選若是全部就不再重複寫「全部縣市」。
+    const cityAll = (state.cities || []).length === CITIES.length;
+    const parts = [ddLabel('office')];
+    if (!(cityAll && officeImpliesCity())) parts.push(ddLabel('city'));
+    parts.push(ddLabel('period'), ddLabel('type'));
+    return parts.join(' ｜ ');
   }
   function isAllCaseTypesSelected() {
     const t = state.types || [];
@@ -3541,7 +3550,7 @@
       };
     }
     return {
-      id: '全公司', name: '全公司', kind: 'all', cities: null,
+      id: '全公司', name: officeFilterKind() === 'all' ? '全公司' : ddLabel('office'), kind: 'all', cities: null,
       kids: CITY_REGIONS.map(reg => {
         const cities = reg.cities.filter(c => allCities || allow.has(c));
         return {
@@ -14880,6 +14889,8 @@
     const lastEnd = isYear ? monthEnd(new Date(y - 1, viewM - 1, 1)) : monthEnd(lastStart);
     const days = settleDaysOf(y, viewM);
     const scope = state.sumScope || '全公司';
+    // 單位篩選不是全公司時，排名表的總計列改用篩選的單位名稱（數字不變）。
+    const coName = officeFilterKind() === 'all' ? '全公司' : ddLabel('office');
     const hideZero = state.sumHideZero !== false;
     const rnTgt = RENEW_TARGET_RATE;
     const tabs = { kpi: '關鍵指標總表', match: '新媒合', lease: '包租率', weak: '政策戶比率', new: '新件率', ref: '轉介比率', suite: '套房比率', fam: '婚育比', renew: '續約率', ar: '應收帳款比率' };
@@ -15107,7 +15118,7 @@
       if (showSupport) kids.push({ id: '業務支援管理部', name: '業務支援管理部', kind: 'support', kids: supportKids });
       if (showTel) kids.push({ id: '電服部', name: '電服部', kind: 'tel', kids: [] });
       if (showMulti) kids.push({ id: '多元開發部', name: '多元開發部', kind: 'dept', kids: multiKids });
-      root = { id: '全公司', name: '全公司', kind: 'co', kids };
+      root = { id: '全公司', name: coName, kind: 'co', kids };
     } else if (scope === '營業部') {
       root = { id: '營業部', name: '營業部', kind: 'dept', kids: buKids };
     } else if (scope === '業務支援管理部') {
@@ -15322,7 +15333,7 @@
       const arPair = (n, amt) => `${fmt(n)}／$${fmt(amt)}`;
       const rowOf = (leaf, tbl) => {
         const x = kpiOf(leaf.id);
-        const ow = leaf.id === '全公司' || leaf.id === '營業部' ? '營運部長' : (displayOwner(leaf.id, leaf.name) || '—');
+        const ow = leaf.id === '全公司' ? (coName === '全公司' ? '營運部長' : '—') : leaf.id === '營業部' ? '營運部長' : (displayOwner(leaf.id, leaf.name) || '—');
         const kpiMark = markOf(tbl);
         const marked = !!(kpiMark && leaf.id === kpiMark.id && leaf.kind === kpiMark.kind);
         let cls = clsOfK(leaf.kind);
@@ -15401,7 +15412,7 @@
       );
       const regionRows = [];
       if (scope === '全公司' || scope === '營業部') {
-        if (scope === '全公司') regionRows.push(nodeOf('全公司', '全公司', 'co', 0));
+        if (scope === '全公司') regionRows.push(nodeOf('全公司', coName, 'co', 0));
         regionRows.push(nodeOf('營業部', '營業部', 'dept', 0));
         const regs = Object.keys(REGIONS).filter(rid => regionShown(rid)).map(rid => nodeOf(rid, rid, 'region', 1));
         regionRows.push(...sortNodes(regs));
@@ -15685,7 +15696,7 @@
     const rowHtml = leaf => {
       const now = metricOf(leaf.id);
       const last = tab === 'ar' ? now : metricOf(leaf.id, 'last');
-      const ow = leaf.id === '全公司' || leaf.id === '營業部' ? '營運部長' : (displayOwner(leaf.id, leaf.name) || '—');
+      const ow = leaf.id === '全公司' ? (coName === '全公司' ? '營運部長' : '—') : leaf.id === '營業部' ? '營運部長' : (displayOwner(leaf.id, leaf.name) || '—');
       const cls = clsOf(leaf.kind);
       const pad = 6 + (leaf.depth || 0) * 14;
       const tog = leaf.hasKids
