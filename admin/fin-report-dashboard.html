@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>財務部問題回報後台 — 星鴻工具箱</title>
-  <!-- v=20261202-finbody1 內容欄預設只顯示重要欄位，其餘收合；沿用 v=20261202-officexlsx1 商辦部勾選多筆下載營登表 -->
+  <!-- v=20261202-finbody2 短欄位不換行、從內容欄挪空間；沿用 v=20261202-finbody1 重要欄位預設收合、v=20261202-officexlsx1 商辦營登表下載 -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
@@ -15,9 +15,19 @@
   <style>
     table { font-size: 0.85rem; }
     th, td { padding: 0.55rem 0.5rem; vertical-align: top; }
-    .body { word-break: break-word; max-width: 28rem; min-width: 16rem; }
+    .case-table { width: max-content; max-width: 100%; border-collapse: collapse; }
+    .case-table .col-nowr,
+    .case-table .col-nowr .muted,
+    .case-table .col-nowr .st {
+      white-space: nowrap;
+    }
+    .case-table .col-nowr { width: 1%; }
+    .case-table .col-files { width: 1%; }
+    .case-table .col-act { width: 14.8rem; }
+    .st { white-space: nowrap; }
+    .body { word-break: break-word; width: 20rem; max-width: 20rem; min-width: 12rem; }
     .body-dl { display: grid; gap: 0.28rem; margin: 0; }
-    .body-row { display: grid; grid-template-columns: 7.2rem minmax(0, 1fr); gap: 0.35rem 0.55rem; align-items: start; }
+    .body-row { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.2rem 0.5rem; align-items: start; }
     .body-k { color: #64748b; font-size: 0.75rem; font-weight: 800; line-height: 1.4; }
     .body-v { color: #0f172a; font-size: 0.82rem; font-weight: 700; line-height: 1.45; white-space: pre-wrap; }
     .body-empty { color: #94a3b8; font-size: 0.8rem; }
@@ -44,7 +54,7 @@
     .status-filters button.is-on { border-color: #059669; background: #ecfdf5; color: #047857; }
     .type-filters button.is-on { border-color: #0284c7; background: #e0f2fe; color: #0369a1; }
     .filter-label { margin: 0; font-size: 0.75rem; font-weight: 800; color: #64748b; }
-    .act-box { margin-top: 0.4rem; display: grid; gap: 0.35rem; max-width: 16rem; }
+    .act-box { margin-top: 0.4rem; display: grid; gap: 0.35rem; max-width: 14rem; }
     .act-row { display: flex; flex-wrap: wrap; gap: 0.35rem; }
     .act-row button {
       border: 1px solid #94a3b8; background: #fff; color: #0f172a;
@@ -56,7 +66,7 @@
     .act-row button[data-fin-zip]:hover { background: #d1fae5; }
     .act-row button:hover { background: #f8fafc; }
     .act-row button:disabled { opacity: 0.6; cursor: wait; }
-    .reject-box { margin-top: 0.15rem; display: grid; gap: 0.35rem; max-width: 16rem; }
+    .reject-box { margin-top: 0.15rem; display: grid; gap: 0.35rem; max-width: 14rem; }
     .reject-box textarea { width: 100%; min-height: 3.2rem; border: 1px solid #fecaca; border-radius: 0.45rem; padding: 0.35rem 0.45rem; font: inherit; font-size: 0.8rem; }
     .reject-box button { border: 1px solid #dc2626; background: #fff; color: #b91c1c; border-radius: 0.45rem; padding: 0.28rem 0.7rem; font-weight: 800; font-size: 0.78rem; cursor: pointer; }
     .reject-box button:hover { background: #fef2f2; }
@@ -183,19 +193,19 @@
         <p class="muted">只收「工商登記＋新合約／續約簽約」且有填合約資訊的案件；一個館別一張工作表，格式同商辦部現用營登表。</p>
       </div>
       <div class="overflow-auto border border-slate-200 rounded-xl bg-white">
-        <table>
+        <table class="case-table">
           <thead>
             <tr>
-              <th class="sel-cell"><input type="checkbox" id="bulk-head" title="全選／取消目前清單中可匯出的案件" /></th>
-              <th>時間</th>
-              <th>序號</th>
-              <th>狀態</th>
-              <th>類型</th>
-              <th>填表人</th>
-              <th>姓名／處所</th>
+              <th class="sel-cell col-nowr"><input type="checkbox" id="bulk-head" title="全選／取消目前清單中可匯出的案件" /></th>
+              <th class="col-nowr">時間</th>
+              <th class="col-nowr">序號</th>
+              <th class="col-nowr">狀態</th>
+              <th class="col-nowr">類型</th>
+              <th class="col-nowr">填表人</th>
+              <th class="col-nowr">姓名／處所</th>
               <th>內容</th>
-              <th>附件</th>
-              <th>LINE／退件／刪除</th>
+              <th class="col-files">附件</th>
+              <th class="col-act">LINE／退件／刪除</th>
             </tr>
           </thead>
           <tbody id="rows"></tbody>
@@ -866,20 +876,20 @@
             ? '<input type="checkbox" data-fin-sel="' + esc(r.id) + '"' + (selected.has(String(r.id)) ? ' checked' : '') + ' />'
             : (typeKeyOf(r.issueType) === 'office' ? '<span class="muted" title="營登表只收工商登記＋新合約／續約簽約且有填合約資訊的案件">—</span>' : '');
           return '<tr>' +
-            '<td class="sel-cell">' + selCell + '</td>' +
-            '<td class="whitespace-nowrap">' + esc(fmt(r.createdAt)) + '</td>' +
-            '<td class="whitespace-nowrap"><b>#' + esc(r.id) + '</b></td>' +
-            '<td>' + statusLabel(st) + '</td>' +
-            '<td class="type">' + esc(typeLabelOf(r.issueType)) +
+            '<td class="sel-cell col-nowr">' + selCell + '</td>' +
+            '<td class="col-nowr">' + esc(fmt(r.createdAt)) + '</td>' +
+            '<td class="col-nowr"><b>#' + esc(r.id) + '</b></td>' +
+            '<td class="col-nowr">' + statusLabel(st) + '</td>' +
+            '<td class="type col-nowr">' + esc(typeLabelOf(r.issueType)) +
               (String(r.issueType || '') !== typeLabelOf(r.issueType)
                 ? '<div class="muted">' + esc(r.issueType) + '</div>'
                 : '') +
             '</td>' +
-            '<td>' + esc(r.userName || '—') + '</td>' +
-            '<td>' + esc(r.fullName || '—') + '<div class="muted">' + esc(r.office || '') + '</div></td>' +
+            '<td class="col-nowr">' + esc(r.userName || '—') + '</td>' +
+            '<td class="col-nowr">' + esc(r.fullName || '—') + '<div class="muted">' + esc(r.office || '') + '</div></td>' +
             '<td class="body">' + payloadHtml(r) + '</td>' +
-            '<td>' + filesHtml(r.files) + '</td>' +
-            '<td>' + actionHtml(r) + '</td>' +
+            '<td class="col-files">' + filesHtml(r.files) + '</td>' +
+            '<td class="col-act">' + actionHtml(r) + '</td>' +
             '</tr>';
         }).join('');
         updateBulkBar(exportable);
