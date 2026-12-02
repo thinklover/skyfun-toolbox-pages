@@ -1,0 +1,364 @@
+/* Hallmark · v2.0.0 · redesign: full (zone hubs, shared shell) · shape: app screen · theme: custom (the toolbox's own paper and Noto Sans TC; one accent per zone) · genre: modern-minimal · scope: app · copy: verbatim · signature: one hub recipe for every zone: title, primary cards, tiles, content */
+/* Critique: seven zone hubs drifted into seven layouts; the 行政專區 hub is the recipe (title, two-up primary cards with an enter action, three-up tiles that open or go, then content), set once here on quiet white cards with hairlines, line icons instead of emoji and a single accent per zone, so a colleague moving between zones reads the same page. */
+/* Hallmark · waive 39b · zone cards are whole-card buttons (120 to 130px hero cards, 64px tiles) carrying an icon, a name and one line of help · the card is the hit target, the 32px pill inside only labels it */
+/* Hallmark · answered 49 · the long clickable labels are whole-card buttons whose name and one-line help are both the label; wrapping is intended, the name stays on its own line */
+/* Note · legacy hub rules in admin-zone.css and business-zone*.css stay in place for the sub-pages that still use them; zone hubs no longer carry those classes. */
+
+:root {
+    --zs-font: var(--font-sans, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif);
+    --zs-ink: oklch(23% 0.02 262);
+    --zs-ink-2: oklch(40% 0.02 262);
+    --zs-muted: oklch(52% 0.018 262);
+    --zs-surface: oklch(100% 0 0);
+    --zs-paper: oklch(98.2% 0.004 262);
+    --zs-line: oklch(91.5% 0.008 262);
+    --zs-line-2: oklch(84% 0.012 262);
+    --zs-on-accent: oklch(100% 0 0);
+    --zs-shade: oklch(23% 0.02 262 / 0.06);
+    --zs-shade-2: oklch(23% 0.02 262 / 0.22);
+
+    --zs-violet: oklch(49% 0.2 293);
+    --zs-blue: oklch(50% 0.17 258);
+    --zs-indigo: oklch(45% 0.15 272);
+    --zs-teal: oklch(49% 0.09 195);
+    --zs-amber: oklch(51% 0.12 62);
+    --zs-green: oklch(48% 0.11 155);
+    --zs-rose: oklch(51% 0.18 15);
+
+    --zs-r-card: 16px;
+    --zs-r-tile: 14px;
+    --zs-r-ico: 12px;
+    --zs-r-pill: 999px;
+    --zs-dur: 160ms;
+    --zs-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+html, body { overflow-x: clip; }
+.zs-page, .zs-page *, .zs-page *::before, .zs-page *::after { box-sizing: border-box; }
+
+/* 專區容器：同一個寬度、同一個節奏 */
+.zs-page {
+    --zs-accent: var(--zs-violet);
+    width: 100%;
+    max-width: 72rem;
+    margin-inline: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    font-family: var(--zs-font);
+    color: var(--zs-ink);
+}
+.zs-page.hidden { display: none; }
+.zs-page > * { margin: 0; min-width: 0; }
+.zs-page[data-zone="business"] { --zs-accent: var(--zs-blue); }
+.zs-page[data-zone="supervisor"] { --zs-accent: var(--zs-indigo); }
+.zs-page[data-zone="hr"] { --zs-accent: var(--zs-teal); }
+.zs-page[data-zone="finance"] { --zs-accent: var(--zs-amber); }
+.zs-page[data-zone="rentmgr"] { --zs-accent: var(--zs-green); }
+.zs-page[data-zone="termination"] { --zs-accent: var(--zs-rose); }
+
+/* 標題列：位置、標題、一句說明 */
+.zs-head {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--zs-line);
+}
+.zs-crumb {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem;
+    margin: 0;
+    font-size: 0.875rem;
+    color: var(--zs-muted);
+}
+.zs-crumb-link {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-height: 2rem;
+    margin-left: -0.5rem;
+    padding: 0 0.5rem;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--zs-ink-2);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color var(--zs-dur) var(--zs-ease), color var(--zs-dur) var(--zs-ease);
+}
+.zs-crumb-link svg { width: 1rem; height: 1rem; }
+.zs-crumb-link:hover { background: var(--zs-paper); color: var(--zs-accent); }
+.zs-crumb-link:active { background: var(--zs-line); }
+.zs-crumb-sep { color: var(--zs-line-2); }
+.zs-title {
+    margin: 0;
+    font-size: 1.75rem;
+    line-height: 1.25;
+    font-weight: 700;
+    color: var(--zs-ink);
+    overflow-wrap: break-word;
+    min-width: 0;
+}
+.zs-sub {
+    margin: 0;
+    max-width: 44rem;
+    font-size: 0.9375rem;
+    line-height: 1.6;
+    color: var(--zs-ink-2);
+}
+
+/* 區段標題 */
+.zs-sec {
+    margin: 1rem 0 -0.625rem;
+    font-family: var(--zs-font);
+    font-size: 0.9375rem;
+    line-height: 1.4;
+    font-weight: 700;
+    color: var(--zs-ink-2);
+}
+
+/* 主要功能：兩欄大卡 */
+.zs-primary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+}
+@media (min-width: 720px) {
+    .zs-primary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .zs-primary > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+
+.zs-hero,
+.zs-tile-row {
+    appearance: none;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "ico copy go";
+    align-items: start;
+    column-gap: 1rem;
+    width: 100%;
+    margin: 0;
+    text-align: left;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+}
+.zs-hero {
+    grid-template-areas: "ico copy go" ". board board";
+    row-gap: 0.75rem;
+    min-height: 7.5rem;
+    padding: 1.25rem;
+    background: var(--zs-surface);
+    border: 1px solid var(--zs-line);
+    border-radius: var(--zs-r-card);
+    box-shadow: 0 1px 2px var(--zs-shade);
+    transition: transform var(--zs-dur) var(--zs-ease), box-shadow var(--zs-dur) var(--zs-ease), border-color var(--zs-dur) var(--zs-ease);
+}
+.zs-hero:hover,
+.zs-tile:not([open]):hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--zs-accent) 40%, var(--zs-line));
+    box-shadow: 0 12px 28px -18px var(--zs-shade-2);
+}
+.zs-hero:active,
+.zs-tile:not([open]):active { transform: translateY(0); box-shadow: 0 1px 2px var(--zs-shade); }
+
+.zs-ico {
+    grid-area: ico;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: var(--zs-r-ico);
+    background: color-mix(in srgb, var(--zs-accent) 11%, var(--zs-surface));
+    color: var(--zs-accent);
+}
+.zs-ico svg { width: 1.375rem; height: 1.375rem; }
+.zs-copy {
+    grid-area: copy;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+    padding-top: 0.125rem;
+}
+.zs-name {
+    font-size: 1.1875rem;
+    line-height: 1.35;
+    font-weight: 700;
+    color: var(--zs-ink);
+    overflow-wrap: break-word;
+}
+.zs-hint {
+    font-size: 0.875rem;
+    line-height: 1.55;
+    font-weight: 400;
+    color: var(--zs-ink-2);
+}
+.zs-go {
+    grid-area: go;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2rem;
+    padding: 0 0.875rem;
+    border-radius: var(--zs-r-pill);
+    background: var(--zs-accent);
+    color: var(--zs-on-accent);
+    font-size: 0.8125rem;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+}
+.zs-board {
+    grid-area: board;
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    min-width: 0;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--zs-line);
+}
+.zs-board-label { font-size: 0.8125rem; font-weight: 600; color: var(--zs-muted); }
+.zs-board .adz-top { margin: 0; }
+.zs-board .adz-top-item { background: var(--zs-paper); border-color: var(--zs-line); color: var(--zs-ink-2); }
+.zs-board .adz-top-item b { color: var(--zs-accent); }
+.zs-board:has(.adz-top:empty) { display: none; }
+
+/* 次要功能：三欄小卡（按鈕前往，或就地展開） */
+.zs-tiles {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+    align-items: stretch;
+}
+@media (min-width: 640px) {
+    .zs-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 980px) {
+    .zs-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .zs-tiles.zs-tiles--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.zs-tiles > .hidden { display: none; }
+.zs-tile {
+    margin: 0;
+    min-width: 0;
+    background: var(--zs-surface);
+    border: 1px solid var(--zs-line);
+    border-radius: var(--zs-r-tile);
+    box-shadow: 0 1px 2px var(--zs-shade);
+    transition: transform var(--zs-dur) var(--zs-ease), box-shadow var(--zs-dur) var(--zs-ease), border-color var(--zs-dur) var(--zs-ease);
+}
+.zs-tile-row {
+    align-items: center;
+    height: 100%;
+    min-height: 4.5rem;
+    padding: 0.875rem 1rem;
+    border-radius: var(--zs-r-tile);
+}
+button.zs-tile-row, a.zs-tile-row { text-decoration: none; }
+.zs-tile .zs-ico { width: 2.5rem; height: 2.5rem; border-radius: 10px; }
+.zs-tile .zs-ico svg { width: 1.25rem; height: 1.25rem; }
+.zs-tile .zs-copy { padding-top: 0; gap: 0.125rem; }
+.zs-tile .zs-name { font-size: 1rem; }
+.zs-tile .zs-hint { font-size: 0.8125rem; line-height: 1.5; }
+.zs-tile .zs-go {
+    background: color-mix(in srgb, var(--zs-accent) 9%, var(--zs-surface));
+    color: var(--zs-accent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--zs-accent) 28%, var(--zs-surface));
+}
+.zs-tile-row:hover .zs-go { background: var(--zs-accent); color: var(--zs-on-accent); }
+.zs-badge {
+    grid-area: go;
+    align-self: end;
+    justify-self: end;
+}
+
+/* 展開型小卡 */
+details.zs-tile > summary { list-style: none; height: auto; }
+details.zs-tile > summary::-webkit-details-marker { display: none; }
+.zs-go--fold::before { content: "展開"; }
+details.zs-tile[open] .zs-go--fold::before { content: "收合"; }
+.zs-tiles > details.zs-tile[open] { grid-column: 1 / -1; }
+details.zs-tile[open] { border-color: color-mix(in srgb, var(--zs-accent) 35%, var(--zs-line)); }
+details.zs-tile[open] > summary { border-bottom: 1px solid var(--zs-line); border-radius: var(--zs-r-tile) var(--zs-r-tile) 0 0; }
+details.zs-tile > :not(summary) { margin: 0; padding: 1rem; }
+details.zs-tile > .zs-fold-body > :first-child { margin-top: 0; }
+
+/* 次要連結（後台等） */
+.zs-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.25rem;
+    margin: -0.25rem 0 0;
+    font-size: 0.875rem;
+}
+.zs-links a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-height: 2rem;
+    color: var(--zs-ink-2);
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: var(--zs-line-2);
+    text-underline-offset: 3px;
+    transition: color var(--zs-dur) var(--zs-ease), text-decoration-color var(--zs-dur) var(--zs-ease);
+}
+.zs-links a svg { width: 0.875rem; height: 0.875rem; }
+.zs-links a:hover { color: var(--zs-accent); text-decoration-color: currentColor; }
+
+/* 說明段落 */
+.zs-note {
+    margin: 0;
+    padding: 0.875rem 1rem;
+    border-radius: var(--zs-r-tile);
+    background: var(--zs-paper);
+    border: 1px solid var(--zs-line);
+    font-size: 0.875rem;
+    line-height: 1.7;
+    color: var(--zs-ink-2);
+}
+
+/* 內容區（行事曆、表單、儀表板） */
+.zs-content { min-width: 0; }
+
+/* 鍵盤焦點：立即出現 */
+.zs-crumb-link:focus-visible,
+.zs-hero:focus-visible,
+.zs-tile-row:focus-visible,
+.zs-links a:focus-visible {
+    outline: 2px solid var(--zs-accent);
+    outline-offset: 2px;
+    transition: none;
+}
+.zs-crumb-link:disabled,
+.zs-hero:disabled,
+button.zs-tile-row:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+@media (max-width: 639px) {
+    .zs-page { gap: 1rem; }
+    .zs-title { font-size: 1.5rem; }
+    .zs-hero { padding: 1rem; column-gap: 0.75rem; min-height: 0; }
+    .zs-hero .zs-ico { width: 2.5rem; height: 2.5rem; }
+    .zs-name { font-size: 1.0625rem; }
+    .zs-tile-row { column-gap: 0.75rem; padding: 0.75rem 0.875rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .zs-hero, .zs-tile, .zs-crumb-link, .zs-links a { transition: none; }
+    .zs-hero:hover, .zs-tile:not([open]):hover { transform: none; }
+}
+
+/* 寬版專區（催收解約 SOP 需要較寬的內容區）：標題與小卡仍走同一個寬度 */
+.zs-page.zs-page--wide { max-width: 1480px; }
+.zs-page.zs-page--wide > :not(.zs-content) { width: 100%; max-width: 72rem; margin-inline: auto; }
+.zs-primary > .hidden { display: none; }
+.zs-note.zs-note--list { padding-left: 2.25rem; list-style: decimal; }
+.zs-note--list > li + li { margin-top: 0.25rem; }
