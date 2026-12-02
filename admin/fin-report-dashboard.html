@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>財務部問題回報後台 — 星鴻工具箱</title>
-  <!-- v=20261202-officexlsx1 商辦部勾選多筆→一鍵下載「營登」xlsx（沿用 v=20261129-finauto5 一鍵打包下載＋公司系統比對預設收合） -->
+  <!-- v=20261202-finbody1 內容欄預設只顯示重要欄位，其餘收合；沿用 v=20261202-officexlsx1 商辦部勾選多筆下載營登表 -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
@@ -74,6 +74,20 @@
     .bulk-bar button:disabled { opacity: 0.5; cursor: not-allowed; }
     .sel-cell { width: 2rem; text-align: center; }
     .sel-cell input { width: 1.05rem; height: 1.05rem; cursor: pointer; }
+    .body-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.7rem; }
+    .body-toolbar #msg { margin: 0; }
+    .body-toggle-all {
+      border: 1px solid #cbd5e1; background: #fff; color: #334155;
+      border-radius: 999px; padding: 0.22rem 0.7rem; font-weight: 800; font-size: 0.76rem; cursor: pointer;
+    }
+    .body-toggle-all:hover { background: #f8fafc; }
+    .body-more { display: none; margin-top: 0.28rem; padding-top: 0.28rem; border-top: 1px dashed #e2e8f0; }
+    .body-wrap.is-open .body-more { display: block; }
+    .body-toggle {
+      margin-top: 0.4rem; border: 0; background: none; color: #0369a1;
+      font-weight: 800; font-size: 0.75rem; cursor: pointer; padding: 0;
+    }
+    .body-toggle:hover { text-decoration: underline; }
     .cmp-box { margin-top: 0.55rem; border-top: 1px dashed #cbd5e1; padding-top: 0.4rem; }
     .cmp-box > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.55rem; cursor: pointer; list-style: none; }
     .cmp-box > summary::-webkit-details-marker { display: none; }
@@ -156,7 +170,11 @@
         <button type="button" data-fin-type="gen">一般宅金流相關</button>
         <button type="button" data-fin-type="office">商辦部</button>
       </div>
-      <p id="msg" class="text-sm text-slate-500 min-h-[1.25rem]"></p>
+      <div class="body-toolbar">
+        <p id="msg" class="text-sm text-slate-500 min-h-[1.25rem]"></p>
+        <button type="button" id="btn-expand-all" class="body-toggle-all">全部展開明細</button>
+        <button type="button" id="btn-collapse-all" class="body-toggle-all">全部收起明細</button>
+      </div>
       <div id="bulk-bar" class="bulk-bar" hidden>
         <b id="bulk-count">已選 0 筆</b>
         <button type="button" id="bulk-all">全選可匯出的商辦案件</button>
@@ -196,6 +214,7 @@
       let statusFilter = 'all';
       let typeFilter = 'all';
       const selected = new Set();
+      const detailsOpen = new Set();
       function canExport(r) {
         return !!(window.OfficeRegisterXlsx && window.OfficeRegisterXlsx.eligibility(r).ok);
       }
@@ -504,16 +523,83 @@
         const rows = payloadEntries(p);
         return rows.length ? rows.map((r) => r.label + '：' + r.value).join('\n') : '—';
       }
-      function payloadHtml(p) {
+      const IMPORTANT_SHARED = ['address', 'landlord', 'tenant', 'note'];
+      const IMPORTANT_HOUSING = ['rent', 'managementFee', 'deposit', 'caseType'];
+      const IMPORTANT_BY_TYPE = {
+        pkg: IMPORTANT_HOUSING.concat([
+          'pkgItem', 'baoLeaseStart', 'baoLeaseEnd', 'zhuanLeaseStart', 'zhuanLeaseEnd',
+          'leaseStart', 'leaseEnd', 'refundDate', 'refundType', 'refundMethod',
+          'rematchType', 'oldTenant', 'newTenant', 'changeTarget', 'receivable'
+        ]),
+        pay: IMPORTANT_HOUSING.concat([
+          'payItem', 'amount', 'virtualAccount', 'payerName', 'txDate', 'reason',
+          'wrongAccount', 'correctAccount'
+        ]),
+        collect: IMPORTANT_HOUSING.concat([
+          'collectItem', 'amount', 'expectCancelDate', 'cancelTogether',
+          'adjustItem', 'feeChange', 'changedAmount', 'abnormalNote'
+        ]),
+        cashflow: IMPORTANT_HOUSING.concat([
+          'suppItem', 'originSerial', 'originAddress', 'originIssueType',
+          'missingItems', 'expectCancelDate'
+        ]),
+        stop: IMPORTANT_HOUSING.concat(['stopPayStart']),
+        gen: IMPORTANT_HOUSING.concat([
+          'genItem', 'genKind', 'genLeaseStart', 'genLeaseEnd',
+          'genCancelDate', 'genSettle', 'feeLandlord', 'feeTenant', 'managePct'
+        ]),
+        office: [
+          'venue', 'officeItem', 'bizCase', 'contractType', 'contractSerial',
+          'clientInfo', 'officeRoom', 'remitAmount', 'remitTotal', 'remitDate',
+          'contractStart', 'contractEnd', 'periodPrice', 'invoiceType'
+        ]
+      };
+      function importantKeysOf(issueType) {
+        const k = typeKeyOf(issueType);
+        return new Set(IMPORTANT_SHARED.concat(IMPORTANT_BY_TYPE[k] || IMPORTANT_HOUSING));
+      }
+      function fieldRowsHtml(list) {
+        return '<div class="body-dl">' + list.map((r) =>
+          '<div class="body-row"><div class="body-k">' + esc(r.label) + '</div><div class="body-v">' + esc(r.value) + '</div></div>'
+        ).join('') + '</div>';
+      }
+      function payloadHtml(r) {
+        const p = (r && r.payload) || {};
         const rows = payloadEntries(p);
-        const pending = !!(p && (p.systemDataPendingFix || (p.companyCompare && p.companyCompare.systemDataPendingFix)));
+        const pending = !!(p.systemDataPendingFix || (p.companyCompare && p.companyCompare.systemDataPendingFix));
         const badge = pending
           ? '<div style="margin:0 0 0.4rem;display:inline-block;padding:0.1rem 0.45rem;border-radius:999px;background:#ffedd5;color:#9a3412;font-size:0.72rem;font-weight:800">系統資料待更正</div>'
           : '';
-        if (!rows.length && !p?.companyCompare) return '<span class="body-empty">—</span>';
-        return badge + '<div class="body-dl">' + rows.map((r) =>
-          '<div class="body-row"><div class="body-k">' + esc(r.label) + '</div><div class="body-v">' + esc(r.value) + '</div></div>'
-        ).join('') + '</div>' + companyCompareHtml(p && p.companyCompare);
+        if (!rows.length && !p.companyCompare) return '<span class="body-empty">—</span>';
+        const important = importantKeysOf(r && r.issueType);
+        const main = rows.filter((x) => important.has(x.key));
+        const more = rows.filter((x) => !important.has(x.key));
+        const id = String((r && r.id) || '');
+        const open = detailsOpen.has(id);
+        let html = '<div class="body-wrap' + (open ? ' is-open' : '') + '" data-fin-body-wrap="' + esc(id) + '">';
+        html += badge;
+        html += fieldRowsHtml(main.length ? main : (more.length ? [] : rows));
+        if (more.length) {
+          html += '<div class="body-more">' + fieldRowsHtml(more) + '</div>';
+          html += '<button type="button" class="body-toggle" data-fin-body="' + esc(id) + '" data-fin-body-n="' + more.length + '">';
+          html += open ? '收起' : ('展開全部（另 ' + more.length + ' 項）');
+          html += '</button>';
+        }
+        html += companyCompareHtml(p.companyCompare);
+        html += '</div>';
+        return html;
+      }
+      function setBodyOpen(id, open) {
+        id = String(id);
+        if (open) detailsOpen.add(id); else detailsOpen.delete(id);
+        const wrap = document.querySelector('[data-fin-body-wrap="' + CSS.escape(id) + '"]');
+        if (!wrap) return;
+        wrap.classList.toggle('is-open', open);
+        const btn = wrap.querySelector('[data-fin-body]');
+        if (btn) {
+          const n = btn.getAttribute('data-fin-body-n');
+          btn.textContent = open ? '收起' : ('展開全部（另 ' + n + ' 項）');
+        }
       }
       function safePart(s, fallback, max) {
         let t = String(s == null ? '' : s)
@@ -791,7 +877,7 @@
             '</td>' +
             '<td>' + esc(r.userName || '—') + '</td>' +
             '<td>' + esc(r.fullName || '—') + '<div class="muted">' + esc(r.office || '') + '</div></td>' +
-            '<td class="body">' + payloadHtml(r.payload) + '</td>' +
+            '<td class="body">' + payloadHtml(r) + '</td>' +
             '<td>' + filesHtml(r.files) + '</td>' +
             '<td>' + actionHtml(r) + '</td>' +
             '</tr>';
@@ -820,6 +906,20 @@
       document.getElementById('bulk-head').addEventListener('change', (e) => setSelectAll(!!e.target.checked));
       document.getElementById('bulk-all').addEventListener('click', () => setSelectAll(true));
       document.getElementById('bulk-clear').addEventListener('click', () => { selected.clear(); render(); });
+      document.getElementById('btn-expand-all').addEventListener('click', () => {
+        filtered().forEach((r) => detailsOpen.add(String(r.id)));
+        render();
+      });
+      document.getElementById('btn-collapse-all').addEventListener('click', () => {
+        filtered().forEach((r) => detailsOpen.delete(String(r.id)));
+        render();
+      });
+      document.getElementById('rows').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-fin-body]');
+        if (!btn) return;
+        const id = String(btn.getAttribute('data-fin-body'));
+        setBodyOpen(id, !detailsOpen.has(id));
+      });
       document.getElementById('rows').addEventListener('change', (e) => {
         const cb = e.target.closest('[data-fin-sel]');
         if (!cb) return;
