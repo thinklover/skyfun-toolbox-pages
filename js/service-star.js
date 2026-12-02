@@ -126,19 +126,108 @@
     if (team === '總經理室') return { level: 'all', label: '總經理室', scopeTeam: '' };
     if (REGION_TITLES.indexOf(title) >= 0) return { level: 'all', label: '區協理', scopeTeam: '' };
     if (OFFICE_MGR_TITLES.indexOf(title) >= 0) return { level: 'office', label: '處經理（' + (team || '未填處別') + '）', scopeTeam: team };
+    /* 行政管理部：同一個後台，只能看與匯出，進入前要先輸入總管密碼（沿用工具箱的 toolbox_check_admin） */
+    if (team === '行政管理部' || title.indexOf('行政') >= 0) return { level: 'admin', label: '行政管理部', scopeTeam: '' };
     return { level: 'none', label: '', scopeTeam: '' };
   }
-  function csvCell(v) {
-    let s = v == null ? '' : String(v);
-    if (/^[=+\-@]/.test(s)) s = "'" + s;
-    return '"' + s.replace(/"/g, '""') + '"';
+  /** 只有這兩位能標記／撤銷「已發獎」 */
+  const PAYERS = ['簡為倢', '邱奕棋'];
+  function canMarkPaid(u) { return !!u && PAYERS.indexOf(String(u.name || '').trim()) >= 0; }
+  /** 能標合格／不合格：處經理（自己處）、區協理、總經理室、全區開通；行政只能看 */
+  function canReview(role) { return !!role && (role.level === 'all' || role.level === 'office'); }
+  /** 申請用清冊（xlsx）的內容模型。kind：office 處長彙整、region 區主管呈報、gm 總經理室申請。 */
+  const STAGES = {
+    office: { name: '處長彙整', sign: ['處長：', '日期：'] },
+    region: { name: '區主管呈報', sign: ['處長：', '區主管：', '日期：'] },
+    gm: { name: '總經理室申請', sign: ['處長：', '區主管：', '總經理室：', '日期：'] }
+  };
+  function buildReportModel(o) {
+    const st = STAGES[o.kind];
+    const gm = o.kind === 'gm';
+    const nc = gm ? 9 : 7;
+    const last = colLetter(nc - 1);
+    const bySalesMap = {};
+    o.list.forEach(function (e) { (bySalesMap[e.salesKey] = bySalesMap[e.salesKey] || { team: e.salesTeam, name: e.salesName, list: [] }).list.push(e); });
+    const people = Object.keys(bySalesMap).map(function (k) { return bySalesMap[k]; })
+      .filter(function (x) { return !o.team || x.team === o.team; })
+      .sort(function (a, b) { return a.team.localeCompare(b.team, 'zh-Hant') || a.name.localeCompare(b.name, 'zh-Hant'); });
+    const head = ['營業處', '業務', '合格筆數（累計）', '獎金試算（元）', '已發獎（元）', '本次待申請（元）', '服務之星資格'].concat(gm ? ['申請項目', '官網刊登同意（待本人確認）'] : []);
+    const rows = [];
+    rows.push([{ v: '星鴻服務之星獎勵　' + st.name + '清冊（測試資料）', s: 'title' }]);
+    rows.push([{ v: '範圍：' + o.scopeName + '　篩選：' + o.monthLabel + '　活動期間：' + PERIOD.label + '（評論時間 ' + rocDate(PERIOD.start) + ' 至 ' + rocDate(PERIOD.end) + '）', s: 'meta' }]);
+    rows.push([{ v: '產出時間：' + String(o.now).replace('T', ' ') + '（台北時間）', s: 'meta' }]);
+    rows.push([{ v: '說明：同一房東每位業務限計 1 筆；滿 2 筆起每筆 100 元，滿 5 筆為服務之星資格，滿 15 筆再加發 500 元。獎金為試算，以總經理室核發為準；已發獎的評論請勿重複請領。', s: 'note' }]);
+    rows.push(null);
+    rows.push(head.map(function (h) { return { v: h, s: 'head' }; }));
+    const first = rows.length + 1;
+    let shown = 0;
+    people.forEach(function (x) {
+      const p = prize(x.list);
+      if (o.kind === 'region' && p.counts.qual === 0) return;
+      if (gm && p.pending === 0 && !(p.star && p.counts.qualified > 0)) return;
+      const items = [];
+      if (p.pending > 0) items.push('獎勵金 ' + p.pending.toLocaleString('en-US') + ' 元');
+      if (p.star) items.push('服務之星資格');
+      const row = [{ v: x.team, s: 'text' }, { v: x.name, s: 'text' }, { v: p.counts.qual, s: 'int' }, { v: p.total, s: 'int' }, { v: p.paid, s: 'int' }, { v: p.pending, s: 'int' }, { v: p.star ? '是' : '否', s: 'text' }];
+      if (gm) { row.push({ v: items.join('＋'), s: 'text' }); row.push({ v: p.star ? '' : '—', s: 'text' }); }
+      rows.push(row);
+      shown += 1;
+    });
+    const lastRow = rows.length;
+    const sumCol = function (ci, key) {
+      const L = colLetter(ci);
+      let v = 0;
+      for (let r = first - 1; r < lastRow; r++) v += Number(rows[r][ci].v) || 0;
+      return shown ? { v: v, f: 'SUM(' + L + first + ':' + L + lastRow + ')', s: 'totalInt' } : { v: 0, s: 'totalInt' };
+    };
+    const starCount = rows.slice(first - 1, lastRow).filter(function (r) { return r[6].v === '是'; }).length;
+    const tot = [{ v: '合計（' + shown + ' 位）', s: 'totalLabel' }, { v: ' ', s: 'totalLabel' }, sumCol(2), sumCol(3), sumCol(4), sumCol(5),
+      shown ? { v: starCount, f: 'COUNTIF(G' + first + ':G' + lastRow + ',"是")', s: 'totalInt' } : { v: 0, s: 'totalInt' }];
+    if (gm) { tot.push({ v: ' ', s: 'totalLabel' }); tot.push({ v: ' ', s: 'totalLabel' }); }
+    rows.push(tot);
+    const totalRowNo = rows.length;
+    rows.push(null);
+    rows.push([{ v: st.sign.join('　　　　　　　　　　'), s: 'sign' }]);
+    const sheet1 = {
+      name: '彙整', cols: gm ? [12, 12, 16, 14, 12, 16, 14, 30, 22] : [12, 12, 16, 14, 12, 16, 14],
+      rows: rows, merges: ['A1:' + last + '1', 'A2:' + last + '2', 'A3:' + last + '3', 'A4:' + last + '4', 'A' + totalRowNo + ':B' + totalRowNo, 'A' + (rows.length) + ':' + last + (rows.length)],
+      freezeRow: 6, rowHeights: { 0: 30, 3: 44, 5: 36 }
+    };
+    // 明細
+    const det = [];
+    det.push([{ v: '案件明細　' + st.name + '（測試資料）', s: 'title' }]);
+    det.push(null);
+    const dh = ['營業處', '業務', '房東', '物件地址或案件', '服務類型', '評論時間', '業績月', '評論者', '截圖張數', '狀態', '發獎註記', '備註'];
+    det.push(dh.map(function (h) { return { v: h, s: 'head' }; }));
+    const dFirst = det.length + 1;
+    o.inScope.filter(function (e) {
+      if (o.kind === 'office') return true;
+      if (o.kind === 'region') return e.status === 'qualified' || e.status === 'paid';
+      return e.status === 'qualified';
+    }).sort(function (a, b) { return (a.salesTeam + a.salesName + a.reviewTime).localeCompare(b.salesTeam + b.salesName + b.reviewTime, 'zh-Hant'); }).forEach(function (e) {
+      const d = dupInfo(e, o.all);
+      det.push([{ v: e.salesTeam, s: 'text' }, { v: e.salesName, s: 'text' }, { v: e.landlordName, s: 'text' }, { v: e.address, s: 'wrap' }, { v: e.serviceType, s: 'text' },
+        { v: e.reviewTime.replace('T', ' '), s: 'text' }, { v: perfMonthOf(e.reviewTime.slice(0, 10)).label, s: 'text' }, { v: e.reviewerLabel || '', s: 'wrap' }, { v: e.shots.length, s: 'int' },
+        { v: STATUS[e.status], s: 'text' }, { v: e.status === 'paid' ? '已發獎　' + (e.paidNote || '') : '', s: 'wrap' }, { v: d.same.length ? '同人重複上傳' : '', s: 'text' }]);
+    });
+    const dLast = det.length;
+    const n = dLast - dFirst + 1;
+    const blank = function () { return { v: ' ', s: 'totalLabel' }; };
+    const shotSum = det.slice(dFirst - 1, dLast).reduce(function (a, r) { return a + r[8].v; }, 0);
+    const totRow = [{ v: '合計（筆）', s: 'totalLabel' }, n > 0 ? { v: n, f: 'COUNTA(C' + dFirst + ':C' + dLast + ')', s: 'totalInt' } : { v: 0, s: 'totalInt' }];
+    for (let k = 0; k < 6; k++) totRow.push(blank());
+    totRow.push(n > 0 ? { v: shotSum, f: 'SUM(I' + dFirst + ':I' + dLast + ')', s: 'totalInt' } : { v: 0, s: 'totalInt' });
+    for (let k = 0; k < 3; k++) totRow.push(blank());
+    det.push(totRow);
+    const sheet2 = { name: '案件明細', cols: [10, 10, 12, 38, 10, 18, 9, 20, 10, 9, 22, 14], rows: det, merges: ['A1:L1'], freezeRow: 3, filter: n > 0 ? 'A3:L' + dLast : null, rowHeights: { 0: 30, 2: 30 } };
+    return { sheets: [sheet1, sheet2], shown: shown, details: n };
   }
-  function toCsv(rows) { return '\ufeff' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n'); }
+  function colLetter(i) { let s = ''; i += 1; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; }
 
   g.ServiceStarCore = {
     PERIOD: PERIOD, PERF_MONTHS: PERF_MONTHS, STATUS: STATUS, perfMonthOf: perfMonthOf, perfMonthRange: perfMonthRange,
     checkReviewTime: checkReviewTime, uploadOpen: uploadOpen, bonusFor: bonusFor, isStar: isStar, nextStep: nextStep,
-    normLandlord: normLandlord, countByStatus: countByStatus, prize: prize, dupInfo: dupInfo, roleOf: roleOf, toCsv: toCsv, rocDate: rocDate
+    normLandlord: normLandlord, countByStatus: countByStatus, prize: prize, dupInfo: dupInfo, roleOf: roleOf, canMarkPaid: canMarkPaid, buildReportModel: buildReportModel, STAGES: STAGES, canReview: canReview, PAYERS: PAYERS, rocDate: rocDate
   };
 
   if (typeof document === 'undefined') return;
@@ -235,13 +324,15 @@
     { k: 'mgr', label: '處經理　林處長（北一處）', name: '林處長', team: '北一處', jobTitle: '營業處經理' },
     { k: 'mgr2', label: '處經理　周處長（北二處）', name: '周處長', team: '北二處', jobTitle: '營業處經理' },
     { k: 'region', label: '區協理（看全部）', name: '吳協理', team: '北區', jobTitle: '營業區協理' },
-    { k: 'gm', label: '總經理室（看全部）', name: '總經理室測試', team: '總經理室', jobTitle: '專員' }
+    { k: 'gm', label: '總經理室（看全部，不能標已發獎）', name: '總經理室測試', team: '總經理室', jobTitle: '專員' },
+    { k: 'admin', label: '行政管理部（要總管密碼，只能看）', name: '行政測試', team: '行政管理部', jobTitle: '行政專員' },
+    { k: 'payer', label: '發獎人：邱奕棋（能標已發獎）', name: '邱奕棋', team: '行政管理部', jobTitle: '經理', full: true }
   ];
   function currentUser() {
     let k = 'real';
     try { k = localStorage.getItem(ASAS_KEY) || 'real'; } catch (e) { /* ignore */ }
     const t = TEST_AS.filter(function (x) { return x.k === k; })[0];
-    if (t && t.k !== 'real') return { name: t.name, team: t.team, jobTitle: t.jobTitle, full: false, fake: true };
+    if (t && t.k !== 'real') return { name: t.name, team: t.team, jobTitle: t.jobTitle, full: !!t.full, fake: true };
     const a = g.skyfunAuth;
     const u = (a && a.getUser && a.getUser()) || null;
     if (!u) return { name: '', team: '', jobTitle: '', full: false };
@@ -250,7 +341,7 @@
 
   /* --- 狀態 --- */
   const S = {
-    mounted: false, tab: 'upload', all: [], me: null, role: null,
+    mounted: false, tab: 'upload', all: [], me: null, role: null, adminSecret: '',
     form: { landlord: '', address: '', type: '新媒合', time: '', by: '', confirm: false, shots: [] },
     flash: '', flashKind: '', busy: false,
     f: { month: '', team: '', status: '', q: '' }, sel: {}
@@ -388,8 +479,8 @@
       box.textContent = '你已經在 ' + rocDate(e.createdAt) + ' 上傳過房東「' + e.landlordName + '」（' + STATUS[e.status] + '）。同一房東限計 1 筆，不能重複送出。';
     } else if (d.other.length) {
       box.hidden = false;
-      box.className = 'ss-dupmsg is-warn';
-      box.textContent = '已有其他業務上傳過同一位房東，仍可送出，處經理會確認這筆評論算誰的。';
+      box.className = 'ss-dupmsg is-note';
+      box.textContent = '也有其他業務上傳過這位房東。同一房東每位業務各算 1 筆，不影響你，可以直接送出。';
     } else {
       box.hidden = true;
     }
@@ -449,12 +540,11 @@
         reviewTime: f.time, perfMonth: t.perfMonth.key, reviewerLabel: f.by.trim(), shots: f.shots.slice(), status: 'submitted',
         rejectReason: '', reviewedBy: '', reviewedAt: '', paidAt: '', paidNote: '', createdAt: now, history: [{ at: now, by: S.me.name, action: '上傳' }]
       });
-      const dupOther = d.other.length;
       S.form = { landlord: '', address: '', type: '新媒合', time: '', by: '', confirm: false, shots: [] };
       await load();
       S.tab = 'progress';
       paintAll();
-      setFlash('已送出。處經理審核後，結果會顯示在這裡。' + (dupOther ? '（另有其他業務上傳過同一位房東，處經理會確認歸屬。）' : ''), 'ok');
+      setFlash('已送出。處經理審核後，結果會顯示在這裡。', 'ok');
     } catch (e) {
       setFlash(e.message || '送出失敗', 'err');
     } finally { S.busy = false; }
@@ -493,10 +583,46 @@
     }).join('') + (e.shots.length > 3 ? '<em>+' + (e.shots.length - 3) + '</em>' : '') + '</span>';
   }
 
+  /* --- 行政管理部：進後台前要先輸入總管密碼（toolbox_check_admin，與其他後台同一把；密碼只留在這頁的記憶體，不寫入儲存空間、不顯示） --- */
+  function paintGate(el) {
+    el.innerHTML =
+      '<form class="ss-gate" id="ss-gate" novalidate>' +
+      '<h3>行政管理部進入彙整後台</h3>' +
+      '<p>請輸入總管密碼。進去後可以查看全部案件與匯出清冊，不能標記合格或已發獎。</p>' +
+      '<label class="ss-field"><span class="ss-lab req">總管密碼</span><input type="password" id="ss-gate-pw" autocomplete="off" maxlength="200"></label>' +
+      '<p class="ss-err" id="ss-gate-err" role="alert" hidden></p>' +
+      '<div class="ss-actions"><button type="submit" class="ss-btn" id="ss-gate-go">進入</button></div>' +
+      '</form>';
+  }
+  async function checkAdminSecret(pw) {
+    const a = g.skyfunAuth;
+    if (!a || typeof a.rpc !== 'function') throw new Error('目前無法驗證，請重新整理頁面再試');
+    let r;
+    try { r = await a.rpc('toolbox_check_admin', { p_secret: pw }); } catch (e) { throw new Error('連線失敗，無法驗證總管密碼，請稍後再試'); }
+    return r === true || (r && r.ok === true);
+  }
+  async function submitGate() {
+    const input = $('#ss-gate-pw');
+    const err = $('#ss-gate-err');
+    const btn = $('#ss-gate-go');
+    const pw = (input.value || '').trim();
+    const fail = function (m) { err.hidden = false; err.textContent = m; };
+    if (!pw) { fail('請輸入總管密碼'); return; }
+    btn.disabled = true;
+    try {
+      const ok = await checkAdminSecret(pw);
+      if (!ok) { fail('總管密碼不對'); input.value = ''; input.focus(); return; }
+      S.adminSecret = pw;
+      input.value = '';
+      paintAdmin();
+    } catch (e) { fail(e.message || '驗證失敗'); }
+    finally { btn.disabled = false; }
+  }
+
   /* --- 彙整後台 --- */
   function scoped() {
     const r = S.role;
-    return S.all.filter(function (e) { return r.level === 'all' || (r.level === 'office' && e.salesTeam === r.scopeTeam); });
+    return S.all.filter(function (e) { return r.level === 'all' || r.level === 'admin' || (r.level === 'office' && e.salesTeam === r.scopeTeam); });
   }
   function filtered(list) {
     const f = S.f;
@@ -527,7 +653,10 @@
   }
   function paintAdmin() {
     const el = panel('admin');
-    if (S.role.level === 'none') { el.innerHTML = '<p class="ss-empty">這個頁籤只給處經理、區協理與總經理室。</p>'; return; }
+    if (S.role.level === 'none') { el.innerHTML = '<p class="ss-empty">這個頁籤只給處經理、區協理、總經理室與行政管理部。</p>'; return; }
+    if (S.role.level === 'admin' && !S.adminSecret) { paintGate(el); return; }
+    const canRev = canReview(S.role);
+    const canPay = canMarkPaid(S.me);
     const allScoped = scoped();
     const teams = Array.from(new Set(allScoped.map(function (e) { return e.salesTeam; }))).sort(function (a, b) { return a.localeCompare(b, 'zh-Hant'); });
     const sum = summaryRows();
@@ -539,10 +668,10 @@
     const detail = filtered(allScoped).filter(function (e) { return !S.f.status || e.status === S.f.status; }).sort(function (a, b) { return (a.salesTeam + a.salesName).localeCompare(b.salesTeam + b.salesName, 'zh-Hant') || (a.reviewTime < b.reviewTime ? -1 : 1); });
     const f = S.f;
     el.innerHTML =
-      '<p class="ss-scope">你的身分：<b>' + esc(S.role.label) + '</b>，範圍：<b>' + esc(S.role.level === 'office' ? S.role.scopeTeam : '全部營業處') + '</b>。流程：處長彙整，呈報區主管，再統一向總經理室申請。</p>' +
+      '<p class="ss-scope">你的身分：<b>' + esc(S.role.label) + '</b>，範圍：<b>' + esc(S.role.level === 'office' ? S.role.scopeTeam : '全部營業處') + '</b>。' + (canRev ? '' : '這個身分只能查看與匯出。') + (canPay ? '你可以標記已發獎。' : '「已發獎」只有簡為倢、邱奕棋能標記。') + ' 流程：處長彙整，呈報區主管，再統一向總經理室申請。' + (S.role.level === 'admin' ? ' <button type="button" class="ss-link" data-ss="lock">重新鎖定</button>' : '') + '</p>' +
       '<div class="ss-filters">' +
       '<label>業績月<select data-ss-f="month"><option value="">全部</option>' + PERF_MONTHS.map(function (m) { return '<option value="' + m.key + '"' + (f.month === m.key ? ' selected' : '') + '>' + m.label + '（' + m.start.slice(5).replace('-', '/') + ' 至 ' + m.end.slice(5).replace('-', '/') + '）</option>'; }).join('') + '</select></label>' +
-      (S.role.level === 'all' ? '<label>營業處<select data-ss-f="team"><option value="">全部</option>' + teams.map(function (t) { return '<option' + (f.team === t ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + '</select></label>' : '') +
+      (S.role.level === 'all' || S.role.level === 'admin' ? '<label>營業處<select data-ss-f="team"><option value="">全部</option>' + teams.map(function (t) { return '<option' + (f.team === t ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + '</select></label>' : '') +
       '<label>狀態<select data-ss-f="status"><option value="">全部</option>' + STATUS_ORDER.map(function (k) { return '<option value="' + k + '"' + (f.status === k ? ' selected' : '') + '>' + STATUS[k] + '</option>'; }).join('') + '</select></label>' +
       '<label class="ss-grow">搜尋<input type="search" data-ss-f="q" value="' + esc(f.q) + '" placeholder="業務、房東或地址"></label>' +
       '</div>' +
@@ -563,7 +692,7 @@
       '<button type="button" class="ss-btn ss-btn-sec" data-ss="export" data-kind="region">2 區主管呈報清冊</button><span>只含合格與已發獎，附各人獎金試算</span></div><div>' +
       '<button type="button" class="ss-btn ss-btn-sec" data-ss="export" data-kind="gm">3 總經理室申請清冊</button><span>只含合格且未發獎，註明獎勵金與服務之星資格，已發獎的不再列入</span></div></div>' +
       '<h3 class="ss-h">案件明細<small>' + detail.length + ' 筆</small></h3>' +
-      '<div class="ss-bulk"><button type="button" class="ss-btn ss-btn-sec" data-ss="bulk-paid">勾選的合格案件標記已發獎</button></div>' +
+      (canPay ? '<div class="ss-bulk"><button type="button" class="ss-btn ss-btn-sec" data-ss="bulk-paid">勾選的合格案件標記已發獎</button></div>' : '') +
       '<div class="ss-tablewrap"><table class="ss-table ss-detail"><thead><tr><th><span class="ss-sr">選取</span></th><th>業務</th><th>房東與物件</th><th>類型</th><th>評論時間</th><th>截圖</th><th>狀態</th><th>操作</th></tr></thead><tbody>' +
       (detail.length ? detail.map(function (e) { return detailRow(e); }).join('') : '<tr><td colspan="8" class="ss-empty">這個篩選條件沒有案件</td></tr>') +
       '</tbody></table></div>';
@@ -573,19 +702,24 @@
     const own = S.me.name && e.salesName === S.me.name && e.salesTeam === S.me.team;
     const flags = [];
     if (d.same.length) flags.push('<span class="ss-flag is-same" title="同一業務重複上傳同一房東">同人重複</span>');
-    if (d.other.length) flags.push('<span class="ss-flag is-other" title="' + esc(d.other.map(function (o) { return o.salesTeam + ' ' + o.salesName; }).join('、')) + '">他人也上傳：' + esc(d.other.map(function (o) { return o.salesName; }).join('、')) + '</span>');
+    if (d.other.length) flags.push('<span class="ss-flag is-note" title="' + esc(d.other.map(function (o) { return o.salesTeam + ' ' + o.salesName; }).join('、')) + '">也有 ' + d.other.length + ' 位業務上傳同房東，各算各</span>');
     const st = e.status;
     const btn = function (a, label, cls) { return '<button type="button" class="ss-act ' + (cls || '') + '" data-ss="act" data-act="' + a + '" data-id="' + esc(e.id) + '">' + label + '</button>'; };
+    const canRev = canReview(S.role);
+    const canPay = canMarkPaid(S.me);
     let acts = '';
     if (own) acts = '<span class="ss-dim">自己的案件，請其他主管審</span>';
+    else if (!canRev && !canPay) acts = '<span class="ss-dim">只能查看</span>';
     else {
-      if (st === 'submitted') acts = btn('review', '開始審核') + btn('qualify', '合格', 'ok') + btn('reject', '不合格', 'bad');
-      else if (st === 'reviewing') acts = btn('qualify', '合格', 'ok') + btn('reject', '不合格', 'bad');
-      else if (st === 'qualified') acts = btn('pay', '已發獎', 'ok') + btn('reject', '改不合格', 'bad') + btn('review', '退回審核');
-      else if (st === 'rejected') acts = btn('review', '重新審核');
-      else if (st === 'paid') acts = S.role.level === 'all' ? btn('unpay', '撤銷發獎') : '<span class="ss-dim">已發獎</span>';
+      const rev = canRev && !(S.role.level === 'office' && e.salesTeam !== S.role.scopeTeam);
+      if (st === 'submitted') acts = rev ? btn('review', '開始審核') + btn('qualify', '合格', 'ok') + btn('reject', '不合格', 'bad') : '';
+      else if (st === 'reviewing') acts = rev ? btn('qualify', '合格', 'ok') + btn('reject', '不合格', 'bad') : '';
+      else if (st === 'qualified') acts = (canPay ? btn('pay', '已發獎', 'ok') : '<span class="ss-dim">待發獎</span>') + (rev ? btn('reject', '改不合格', 'bad') + btn('review', '退回審核') : '');
+      else if (st === 'rejected') acts = rev ? btn('review', '重新審核') : '';
+      else if (st === 'paid') acts = canPay ? btn('unpay', '撤銷發獎') : '<span class="ss-dim">已發獎</span>';
+      if (!acts) acts = '<span class="ss-dim">不在你的範圍</span>';
     }
-    return '<tr data-row="' + esc(e.id) + '"><td>' + (st === 'qualified' && !own ? '<input type="checkbox" data-ss-sel="' + esc(e.id) + '"' + (S.sel[e.id] ? ' checked' : '') + ' aria-label="選取 ' + esc(e.landlordName) + '">' : '') + '</td>' +
+    return '<tr data-row="' + esc(e.id) + '"><td>' + (st === 'qualified' && !own && canPay ? '<input type="checkbox" data-ss-sel="' + esc(e.id) + '"' + (S.sel[e.id] ? ' checked' : '') + ' aria-label="選取 ' + esc(e.landlordName) + '">' : '') + '</td>' +
       '<td class="ss-nw">' + esc(e.salesName) + '<small>' + esc(e.salesTeam) + '</small></td>' +
       '<td><b>' + esc(e.landlordName) + '</b><small class="ss-addr">' + esc(e.address) + '</small>' + (e.reviewerLabel ? '<small>評論者：' + esc(e.reviewerLabel) + '</small>' : '') + (flags.length ? '<span class="ss-flags">' + flags.join('') + '</span>' : '') + '</td>' +
       '<td>' + esc(e.serviceType) + '</td><td class="ss-nw">' + esc(rocDate(e.reviewTime)) + ' ' + esc(e.reviewTime.slice(11)) + '<small>' + esc(perfMonthOf(e.reviewTime.slice(0, 10)).label) + ' 業績月</small></td>' +
@@ -630,7 +764,9 @@
     const e = S.all.filter(function (x) { return x.id === id; })[0];
     if (!e) return;
     if (e.salesName === S.me.name && e.salesTeam === S.me.team) { setFlash('不能審核自己的案件。', 'err'); return; }
-    if (S.role.level === 'none') { setFlash('沒有審核權限。', 'err'); return; }
+    if (act === 'pay' || act === 'unpay') {
+      if (!canMarkPaid(S.me)) { setFlash('「已發獎」只有簡為倢、邱奕棋能標記。', 'err'); return; }
+    } else if (!canReview(S.role)) { setFlash('沒有審核權限。', 'err'); return; }
     if (S.role.level === 'office' && e.salesTeam !== S.role.scopeTeam) { setFlash('只能審核自己這一處的案件。', 'err'); return; }
     await store.patch([id], function (x) {
       x.history = x.history || [];
@@ -653,16 +789,6 @@
       const d = dupInfo(e, S.all);
       const sameQual = d.same.filter(function (o) { return o.status === 'qualified' || o.status === 'paid'; });
       if (sameQual.length) { setFlash('這位業務對房東「' + e.landlordName + '」已有合格的一筆，同一房東限計 1 筆，這筆請標不合格。', 'err'); return; }
-      const otherQual = d.other.filter(function (o) { return o.status === 'qualified' || o.status === 'paid'; });
-      if (otherQual.length) {
-        modal({
-          title: '同一位房東已有人算合格',
-          body: '<p>房東「' + esc(e.landlordName) + '」已經算在 ' + esc(otherQual.map(function (o) { return o.salesTeam + ' ' + o.salesName; }).join('、')) + ' 名下。辦法規定同一房東限計 1 筆，確定這筆也要標合格嗎？</p>',
-          confirmText: '仍標記合格',
-          onOk: function () { applyAct('qualify', id); return ''; }
-        });
-        return;
-      }
       applyAct('qualify', id);
     } else if (act === 'reject') {
       modal({
@@ -689,6 +815,7 @@
     }
   }
   function bulkPaid() {
+    if (!canMarkPaid(S.me)) { setFlash('「已發獎」只有簡為倢、邱奕棋能標記。', 'err'); return; }
     const ids = Object.keys(S.sel).filter(function (k) { return S.sel[k]; });
     const eligible = ids.filter(function (id) { const e = S.all.filter(function (x) { return x.id === id; })[0]; return e && e.status === 'qualified' && !(e.salesName === S.me.name && e.salesTeam === S.me.team); });
     if (!eligible.length) { setFlash('請先勾選要標記的合格案件。', 'err'); return; }
@@ -711,8 +838,8 @@
   }
 
   /* --- 匯出 --- */
-  function download(name, text) {
-    const blob = new Blob([text], { type: 'text/csv;charset=utf-8' });
+  function download(name, bytes) {
+    const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = name;
@@ -720,39 +847,15 @@
     a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   }
-  function exportCsv(kind) {
+  function exportXlsx(kind) {
+    if (!g.ServiceStarXlsx) { setFlash('匯出元件沒有載入，請重新整理頁面。', 'err'); return; }
     const list = scoped();
-    const stageName = { office: '處長彙整', region: '區主管呈報', gm: '總經理室申請' }[kind];
-    const scopeName = S.role.level === 'office' ? S.role.scopeTeam : '全公司';
-    const pm = S.f.month ? PERF_MONTHS.filter(function (m) { return m.key === S.f.month; })[0].label + '業績月' : PERIOD.label.replace(/\s/g, '');
-    const inScope = filtered(list);
-    const rows = [['星鴻服務之星獎勵 ' + stageName + '清冊（測試資料）'], ['範圍', scopeName + '　' + pm], ['產出時間', nowTaipeiLocal().replace('T', ' ')], ['備註', '同一房東限計 1 筆；已發獎的評論請勿重複請領。獎金為試算，以總經理室核發為準。'], []];
-    rows.push(['營業處', '業務', '合格筆數（累計）', '獎金試算', '已發獎', '本次待申請', '服務之星資格', '官網刊登同意（待本人確認）', '申請項目']);
-    const sales = bySales(list.filter(function (e) { return !S.f.team || e.salesTeam === S.f.team; }));
-    let nRows = 0;
-    sales.sort(function (a, b) { return a.team.localeCompare(b.team, 'zh-Hant') || a.name.localeCompare(b.name, 'zh-Hant'); }).forEach(function (s) {
-      const p = prize(s.list);
-      if (kind === 'region' && p.counts.qual === 0) return;
-      if (kind === 'gm' && p.pending === 0 && !(p.star && p.counts.qualified > 0)) return;
-      const items = [];
-      if (p.pending > 0) items.push('獎勵金 ' + p.pending + ' 元');
-      if (p.star) items.push('服務之星資格');
-      rows.push([s.team, s.name, p.counts.qual, p.total, p.paid, p.pending, p.star ? '是' : '否', p.star ? '' : '—', kind === 'gm' ? items.join('＋') : '']);
-      nRows += 1;
-    });
-    rows.push([]);
-    rows.push(['明細']);
-    rows.push(['營業處', '業務', '房東', '物件地址或案件', '服務類型', '評論時間', '業績月', '評論者', '截圖張數', '狀態', '發獎註記', '重複標記']);
-    inScope.filter(function (e) {
-      if (kind === 'office') return true;
-      if (kind === 'region') return e.status === 'qualified' || e.status === 'paid';
-      return e.status === 'qualified';
-    }).sort(function (a, b) { return (a.salesTeam + a.salesName + a.reviewTime).localeCompare(b.salesTeam + b.salesName + b.reviewTime, 'zh-Hant'); }).forEach(function (e) {
-      const d = dupInfo(e, S.all);
-      rows.push([e.salesTeam, e.salesName, e.landlordName, e.address, e.serviceType, e.reviewTime.replace('T', ' '), perfMonthOf(e.reviewTime.slice(0, 10)).label, e.reviewerLabel, e.shots.length, STATUS[e.status], e.status === 'paid' ? '已發獎 ' + (e.paidNote || '') : '', (d.same.length ? '同人重複 ' : '') + (d.other.length ? '他人也上傳' : '')]);
-    });
-    download('星鴻服務之星_' + stageName + '清冊_' + scopeName + '_' + todayIso() + '（測試）.csv', toCsv(rows));
-    setFlash('已匯出「' + stageName + '清冊」（' + nRows + ' 位業務）。', 'ok');
+    const stage = STAGES[kind];
+    const scopeName = S.role.level === 'office' ? S.role.scopeTeam : (S.f.team || '全公司');
+    const monthLabel = S.f.month ? PERF_MONTHS.filter(function (m) { return m.key === S.f.month; })[0].label + ' 業績月' : '全部業績月';
+    const model = buildReportModel({ kind: kind, list: list, all: S.all, inScope: filtered(list), team: S.f.team, scopeName: scopeName, monthLabel: monthLabel, now: nowTaipeiLocal() });
+    download('星鴻服務之星_' + stage.name + '清冊_' + scopeName + '_' + todayIso() + '（測試資料）.xlsx', g.ServiceStarXlsx.build(model));
+    setFlash('已匯出「' + stage.name + '清冊」xlsx：彙整 ' + model.shown + ' 位業務，明細 ' + model.details + ' 筆。', 'ok');
   }
 
   /* --- 事件 --- */
@@ -771,7 +874,8 @@
       }
       else if (a === 'act') actFlow(t.getAttribute('data-act'), t.getAttribute('data-id'));
       else if (a === 'bulk-paid') bulkPaid();
-      else if (a === 'export') exportCsv(t.getAttribute('data-kind'));
+      else if (a === 'lock') { S.adminSecret = ''; paintAdmin(); }
+      else if (a === 'export') exportXlsx(t.getAttribute('data-kind'));
       else if (a === 'reset') {
         modal({ title: '重設測試資料？', body: '<p>會清掉這台瀏覽器裡的測試上傳，換回預設的假資料。</p>', confirmText: '重設', onOk: function () { store.reset().then(load).then(function () { S.sel = {}; paintAll(); setFlash('已重設測試資料。', 'ok'); }); return ''; } });
       }
@@ -790,7 +894,7 @@
       const fl = t.getAttribute('data-ss-f');
       if (t.id === 'ss-test-as') {
         try { localStorage.setItem(ASAS_KEY, t.value); } catch (e) { /* ignore */ }
-        S.f = { month: '', team: '', status: '', q: '' }; S.sel = {};
+        S.f = { month: '', team: '', status: '', q: '' }; S.sel = {}; S.adminSecret = '';
         await load(); paintAll();
       } else if (t.name === 'ss-type') S.form.type = t.value;
       else if (t.id === 'ss-confirm') S.form.confirm = t.checked;
@@ -805,7 +909,10 @@
       } else if (fl && fl !== 'q') { S.f[fl] = t.value; paintAdmin(); }
       else if (t.getAttribute('data-ss-sel')) S.sel[t.getAttribute('data-ss-sel')] = t.checked;
     });
-    root.addEventListener('submit', function (ev) { ev.preventDefault(); submitForm(); });
+    root.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      if (ev.target.id === 'ss-gate') submitGate(); else submitForm();
+    });
   }
 
   /* --- 入口：只在測試站顯示按鈕；進頁時載入 --- */

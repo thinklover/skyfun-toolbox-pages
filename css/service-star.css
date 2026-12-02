@@ -64,6 +64,11 @@
 #page-business-service-star .ss-tiers b { color: var(--ss-accent); }
 #page-business-service-star .ss-tiers span { color: var(--ss-ink); }
 #page-business-service-star .ss-warn { color: var(--ss-bad); font-size: 0.85rem; }
+#page-business-service-star .ss-dupmsg.is-note { background: var(--ss-wash); color: var(--ss-muted); border: 1px solid var(--ss-line); font-weight: 500; }
+#page-business-service-star .ss-flag.is-note { background: var(--ss-wash); color: var(--ss-muted); font-weight: 500; }
+#page-business-service-star .ss-gate { display: grid; gap: var(--ss-3); max-width: 26rem; padding: var(--ss-4) 0; }
+#page-business-service-star .ss-gate h3 { font-size: 1.1rem; font-weight: 800; }
+#page-business-service-star .ss-gate p { color: var(--ss-muted); font-size: 0.9rem; }
 #page-business-service-star .ss-closed { background: var(--ss-bad-soft); color: var(--ss-bad); border-radius: var(--ss-radius); padding: var(--ss-3) var(--ss-4); font-weight: 700; }
 
 #page-business-service-star .ss-testbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ss-2) var(--ss-4); background: var(--ss-warn-soft); color: var(--ss-warn); border-radius: var(--ss-radius); padding: var(--ss-2) var(--ss-4); font-size: 0.85rem; }
