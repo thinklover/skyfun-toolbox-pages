@@ -61,14 +61,23 @@
   LOOKUP.owners = LOOKUP.owners || {};
   LOOKUP.owners['基一處'] = '張議陽';
   LOOKUP.owners['南二處'] = '葉建志';
+  LOOKUP.owners['北二處'] = '涂雅雯';
+  LOOKUP.owners['北三處'] = null;
+  LOOKUP.owners['雙北/基/宜'] = '王凱靖';
+  (LOOKUP.targets || []).forEach(t => {
+    if (Number(t.year) !== 2026) return;
+    if (t.office === '北二處') t.months = Object.assign({}, t.months || {}, { 12: 24, '12': 24 });
+    if (t.office === '北三處') t.months = Object.assign({}, t.months || {}, { 12: 0, '12': 0 });
+  });
   const FORECAST_SKIP = new Set(['電服部', '業務支援管理部', '電銷部']);
   const FORECAST = (() => {
     const raw = window.DASH_FORECAST || { rows: [] };
     const rows = (raw.rows || []).filter(t => t && t.office && !FORECAST_SKIP.has(t.office));
     rows.forEach(t => {
-      if (t.office === '北五處' && Number(t.year) === 2026) {
-        t.months = Object.assign({}, t.months || {}, { 10: 35, '10': 35 });
-      }
+      if (Number(t.year) !== 2026) return;
+      if (t.office === '北五處') t.months = Object.assign({}, t.months || {}, { 10: 35, '10': 35 });
+      if (t.office === '北二處') t.months = Object.assign({}, t.months || {}, { 12: 24, '12': 24 });
+      if (t.office === '北三處') t.months = Object.assign({}, t.months || {}, { 12: 0, '12': 0 });
     });
     return Object.assign({}, raw, { rows });
   })();
@@ -137,11 +146,30 @@
   }
   const monthStart = d => new Date(d.getFullYear(), d.getMonth(), 1);
   const monthEnd = d => new Date(d.getFullYear(), d.getMonth() + 1, 0);
-  const addMonths = (d, n) => new Date(d.getFullYear(), d.getMonth() + n, d.getDate());
-  const lastCompleteMonth = (today) => {
-    const d = new Date(today.getFullYear(), today.getMonth(), 0);
-    return { start: monthStart(d), end: d };
+  const addMonths = (d, n) => {
+    const y = d.getFullYear();
+    const m = d.getMonth() + n;
+    const last = new Date(y, m + 1, 0).getDate();
+    return new Date(y, m, Math.min(d.getDate(), last));
   };
+  const addYears = (d, n) => addMonths(d, n * 12);
+  function prevCalendarMonth(end) {
+    const d = addMonths(monthStart(end), -1);
+    return { start: monthStart(d), end: monthEnd(d) };
+  }
+  function lastFullMonthEnd(base) {
+    const d = base || (typeof state !== 'undefined' && state.end) || taiwanNow();
+    const e = monthEnd(d);
+    if (d.getTime() >= e.getTime()) return e;
+    return monthEnd(addMonths(monthStart(d), -1));
+  }
+  const lastCompleteMonth = (today) => {
+    const end = lastFullMonthEnd(today);
+    return { start: monthStart(end), end };
+  };
+  function queryMonthIndex() {
+    return (state && state.end ? state.end : taiwanNow()).getMonth();
+  }
 
   function taiwanNow() {
     const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
@@ -430,6 +458,9 @@
     rnConvStaffOpen: false,
     rnConvStaffSort: 'due',
     rnConvStaffDir: 'desc',
+    rnConvCaseBand: 'due',
+    rnConvCaseQ: '',
+    rnConvCaseAgent: '',
     rnConvHide: { 代轉包: false, 包轉代: false, 三年代管: false },
     rnConvMetric: 'month',
     rnConvOpen: ['全公司'],
@@ -460,6 +491,9 @@
     rnWatchStaffOpen: false,
     rnWatchStaffSort: 'd30',
     rnWatchStaffDir: 'desc',
+    rnWatchCaseBands: ['d30'],
+    rnWatchCaseAgent: '',
+    rnWatchCaseQ: '',
     rnWatchOpen: ['全公司'],
     rnWatchFocus: '全公司',
     rnWatchTblSort: '',
@@ -476,6 +510,9 @@
     rnProgStaffOpen: false,
     rnProgStaffSort: 'work',
     rnProgStaffDir: 'desc',
+    rnProgCaseBands: ['unassign', 'miss', 'early'],
+    rnProgCaseAgent: '',
+    rnProgCaseQ: '',
     rnProgHide: { 續約作業進行中: false, 到期未續約: false, 提前解約: false },
     orgGrain: 'month',
     orgPick: 0,
@@ -554,7 +591,7 @@
     const out = [];
     for (let i = 0; i < list.length; i++) {
       const r = list[i];
-      if (!officeSetHasRow(offices, r, r.so)) continue;
+      if (!officeSetHasRow(offices, r, contractPerfOffice(r))) continue;
       const t = r._lsT;
       if (t === t && t >= a && t <= b) out.push(r);
     }
@@ -563,6 +600,9 @@
   function clearDashCache() {
     rowPool = { sig: '', map: Object.create(null) };
     dashPaint.lease = dashPaint.weak = dashPaint.new = dashPaint.renew = '';
+    if (typeof RENEWALS !== 'undefined' && RENEWALS) {
+      for (let i = 0; i < RENEWALS.length; i++) delete RENEWALS[i]._rnSo;
+    }
   }
   const STAFF = (window.STAFF_META && window.STAFF_META.staff) || [];
   const STAFF_HR = (window.STAFF_HR && window.STAFF_HR.staff) || [];
@@ -868,8 +908,9 @@
   }
   function passFilters(r, opts = {}) {
     const offices = selectedOffices();
-    if (offices && !offices.has(r.so)) return false;
-    if (!passSupportCity(r, r.so)) return false;
+    const so = contractPerfOffice(r);
+    if (offices && !offices.has(so)) return false;
+    if (!passSupportCity(r, so)) return false;
     if (state.cities.length !== CITIES.length && !state.cities.includes(normCity(r.city))) return false;
     if (state.periods.length !== PERIODS.length && !state.periods.includes(r.p)) return false;
     if (!opts.ignoreType) {
@@ -1206,6 +1247,33 @@
     }
     return `${slash(state.start)} 至 ${slash(state.end)}`;
   }
+  function officeImpliesCity() {
+    const ids = state.offices || [];
+    return !!ids.length && !ids.includes('__ALL__') && ids.every(isSupportCityId);
+  }
+  function filterScopeText() {
+    // 單位已是「業務支援管理部｜某縣市」時，縣市篩選若是全部就不再重複寫「全部縣市」。
+    const cityAll = (state.cities || []).length === CITIES.length;
+    const parts = [ddLabel('office')];
+    if (!(cityAll && officeImpliesCity())) parts.push(ddLabel('city'));
+    parts.push(ddLabel('period'), ddLabel('type'));
+    return parts.join(' ｜ ');
+  }
+  function isAllCaseTypesSelected() {
+    const t = state.types || [];
+    return t.length === CASE_LEAVES.length && CASE_LEAVES.every(x => t.includes(x));
+  }
+  function dedupRangeNote() {
+    return '累計／年度按地址去重，不等於各月相加。';
+  }
+  function rnFilterFootnote() {
+    const bits = [' ' + dedupRangeNote()];
+    if (state.periods.length !== PERIODS.length) bits.push('已套用期數篩選；缺期數的案件不列入。');
+    if (!isAllCaseTypesSelected()) bits.push('已套用案件類型篩選；缺類型的案件不列入。');
+    const unk = rnCityUnknownNote();
+    if (unk) bits.push(unk);
+    return bits.join('');
+  }
   function showTarget() {
     return (state.types || []).some(t => String(t).includes('新媒合'));
   }
@@ -1505,6 +1573,7 @@
       if ($('page-perf')) $('page-perf').classList.toggle('hidden', !perf);
       $('page-placeholder').classList.toggle('hidden', cases || sum || org || lease || weak || fresh || renew || ar || perf);
       if ($('phTitle')) $('phTitle').textContent = n;
+      if (cases) renderCasesPage();
       if (sum) renderSumDash();
       if (org) renderOrgDash();
       if (lease) renderLeaseDash('lease');
@@ -1629,7 +1698,7 @@
     return perfRows(new Date(year, month - 1, 1), monthEnd(new Date(year, month - 1, 1)));
   }
   function forecastMeta() {
-    const lastFull = lastCompleteMonth(now).end;
+    const lastFull = lastCompleteMonth(state.end).end;
     const people = STAFF.filter(s => s.status === 'NORMAL' && ['30', '40', '50', '60'].includes(String(s.title))).length || 1;
     const last3 = [1, 2, 3].map(n => {
       const d = new Date(lastFull.getFullYear(), lastFull.getMonth() - n + 1, 1);
@@ -1637,7 +1706,7 @@
     });
     const perCap = (last3.reduce((a, b) => a + b, 0) / 3) / people;
     const pred = Math.round(perCap * people);
-    const curM = now.getMonth();
+    const curM = queryMonthIndex();
     const base = [curM, 10, 11].filter((m, i, arr) => m <= 11 && arr.indexOf(m) === i).filter(m => m >= curM);
     return { people, perCap, pred, lastFull, curM, base };
   }
@@ -1830,7 +1899,7 @@
 
   function renderMonthCmp() {
     const year = state.end.getFullYear();
-    const cur = now.getMonth();
+    const cur = queryMonthIndex();
     const ytd = cur + 1;
     const months = Array.from({ length: 12 }, (_, i) => i + 1);
     const targetN = months.map(m => scopedOffices().filter(o => officeMonthTarget(o, year, m) > 0).length);
@@ -1919,9 +1988,9 @@
   function officeCountList(rows) {
     const map = {};
     (rows || []).forEach(r => {
-      if (!(SALES_OFFICES.includes(r.so) || !selectedOffices())) return;
-      if (!r.so) return;
-      map[r.so] = (map[r.so] || 0) + 1;
+      const so = rnRankOfficeKey(r, contractPerfOffice(r));
+      if (!rnRankOfficeAllowed(so)) return;
+      map[so] = (map[so] || 0) + 1;
     });
     return Object.entries(map).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hant'));
   }
@@ -1958,10 +2027,10 @@
   function officeRateList(rows, kind) {
     const map = {};
     (rows || []).forEach(r => {
-      if (!(SALES_OFFICES.includes(r.so) || !selectedOffices())) return;
-      if (!r.so) return;
-      if (!map[r.so]) map[r.so] = [];
-      map[r.so].push(r);
+      const so = rnRankOfficeKey(r, contractPerfOffice(r));
+      if (!rnRankOfficeAllowed(so)) return;
+      if (!map[so]) map[so] = [];
+      map[so].push(r);
     });
     return Object.entries(map).map(([so, list]) => {
       const s = dashShare(list, kind);
@@ -2005,10 +2074,15 @@
     }
     return weeks;
   }
-  function monthLeaseRows(y, m) {
+  function monthLeaseRange(y, m) {
     const stl = settleOf(y, m);
-    const start = stl && stl.leaseStart ? parseIso(stl.leaseStart) : new Date(y, m - 1, 1);
-    const end = stl && stl.leaseEnd ? parseIso(stl.leaseEnd) : monthEnd(new Date(y, m - 1, 1));
+    return {
+      start: stl && stl.leaseStart ? parseIso(stl.leaseStart) : new Date(y, m - 1, 1),
+      end: stl && stl.leaseEnd ? parseIso(stl.leaseEnd) : monthEnd(new Date(y, m - 1, 1))
+    };
+  }
+  function monthLeaseRows(y, m) {
+    const { start, end } = monthLeaseRange(y, m);
     return uniqueByLeaseAddr(ROWS.filter(r => passFilters(r) && startIn(r, start, end) && isCasePerf(r)));
   }
   function bucketWeeks(rows, weeks) {
@@ -2024,6 +2098,13 @@
       counts[i >= 0 ? i : counts.length - 1] += 1;
     });
     return counts;
+  }
+  function alignWeekCounts(src, destLen) {
+    const out = Array.from({ length: destLen }, (_, i) => src[i] || 0);
+    if (destLen && src.length > destLen) {
+      out[destLen - 1] += src.slice(destLen).reduce((s, n) => s + n, 0);
+    }
+    return out;
   }
   function renderWeek() {
     const y = state.end.getFullYear(), m = state.end.getMonth() + 1;
@@ -2045,12 +2126,12 @@
     const actual = bucketWeeks(monthLeaseRows(y, m), weeks);
     const prevM = m === 1 ? 12 : m - 1;
     const prevY = m === 1 ? y - 1 : y;
+    const lastRows = monthLeaseRows(prevY, prevM);
     const lastWeeks = settleWeeks(prevY, prevM);
-    const lastCounts = bucketWeeks(monthLeaseRows(prevY, prevM), lastWeeks);
-    const lastM = weeks.map((_, i) => lastCounts[i] || 0);
+    const lastM = alignWeekCounts(bucketWeeks(lastRows, lastWeeks), weeks.length);
+    const yoyRows = monthLeaseRows(y - 1, m);
     const yoyWeeks = settleWeeks(y - 1, m);
-    const yoyCounts = bucketWeeks(monthLeaseRows(y - 1, m), yoyWeeks);
-    const yoy = weeks.map((_, i) => yoyCounts[i] || 0);
+    const yoy = alignWeekCounts(bucketWeeks(yoyRows, yoyWeeks), weeks.length);
     const chg = (a, b) => {
       if (!b) return '<span class="chg">—</span>';
       const p = (a - b) / b * 100;
@@ -2060,8 +2141,8 @@
     };
     const totT = targets.reduce((a, b) => a + b, 0);
     const totA = actual.reduce((a, b) => a + b, 0);
-    const totL = lastM.reduce((a, b) => a + b, 0);
-    const totY = yoy.reduce((a, b) => a + b, 0);
+    const totL = lastRows.length;
+    const totY = yoyRows.length;
     const rateCell = (a, t) => {
       const r = t ? Math.max(0, Math.min(100, a / t * 100)) : 0;
       return `<div class="rate-cell"><span class="rate-mini"><i style="width:${r}%"></i></span><span class="rate-pct">${t ? (a / t * 100).toFixed(1) : '0.0'}%</span></div>`;
@@ -2080,7 +2161,7 @@
     }).join('');
     const weekNote = $('weekNote');
     if (weekNote) {
-      weekNote.textContent = '週期實績：起租日落在該月租約區間（通常為1日至月底）才計入該月；週別依送審日期歸屬。第一週含結績起日以前送審、最後一週含結截日以後送審。新媒合案件狀態含已生效／已到期／已解約／審／產編即計入，已停用與暫存不算。包租成立後才有轉租，同一租賃地址只計1件。' +
+      weekNote.textContent = '週期實績：起租日落在該月租約區間（通常為1日至月底）才計入該月；週別依送審日期歸屬。第一週含結績起日以前送審、最後一週含結截日以後送審。上月／同期合計＝該月結績全月件數（與單位業績比較表相同）；對照週數較多時併入最後一週。新媒合案件狀態含已生效／已到期／已解約／審／產編即計入，已停用與暫存不算。包租成立後才有轉租，同一租賃地址只計1件。' +
         (withT ? '目標依結績天數比例分配：目標數／結績總天數×當週天數。' : '');
     }
     $('weekTable').innerHTML = `<table class="week-tbl"><thead><tr>
@@ -2214,7 +2295,7 @@
       const ranked = CITIES.map(normCity)
         .map(name => [name, counts[name] || 0])
         .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hant'));
-      $('twMapTitle').innerHTML = `營業據點全台分佈 <span class="tw-n">｜ ${fmt(CITIES.length)}處</span>`;
+      $('twMapTitle').innerHTML = `營業據點全台分佈 <span class="tw-n">｜ ${fmt(CITIES.length)}縣市</span>`;
       $('twRank').innerHTML = ranked.map((x, i) =>
         `<div class="tw-rank-row"><span class="tw-no">${i + 1}</span><span class="city">${x[0]}</span><span class="cnt">${fmt(x[1])}</span></div>`
       ).join('') || '<div class="empty">無符合條件的資料</div>';
@@ -2260,11 +2341,28 @@
     return STAFF.filter(s => s.status === 'NORMAL' && (!offices || offices.has(s.officeName)));
   }
   function cmpRange() {
+    const y = state.end.getFullYear();
+    const m = state.end.getMonth() + 1;
     if (state.cmpGrain === 'year') {
-      const y = state.end.getFullYear();
-      return { start: new Date(y, 0, 1), end: new Date(y, 11, 31) };
+      const jan = monthLeaseRange(y, 1);
+      const dec = monthLeaseRange(y, 12);
+      const pjan = monthLeaseRange(y - 1, 1);
+      const pdec = monthLeaseRange(y - 1, 12);
+      return {
+        start: jan.start, end: dec.end,
+        lastStart: pjan.start, lastEnd: pdec.end,
+        yoyStart: pjan.start, yoyEnd: pdec.end
+      };
     }
-    return { start: state.start, end: state.end };
+    const now = monthLeaseRange(y, m);
+    const prev = addMonths(new Date(y, m - 1, 1), -1);
+    const last = monthLeaseRange(prev.getFullYear(), prev.getMonth() + 1);
+    const yoy = monthLeaseRange(y - 1, m);
+    return {
+      start: now.start, end: now.end,
+      lastStart: last.start, lastEnd: last.end,
+      yoyStart: yoy.start, yoyEnd: yoy.end
+    };
   }
   function cmpChg(a, b) {
     if (!b) return '<span class="chg">—</span>';
@@ -2352,10 +2450,7 @@
   }
 
   function renderCmp() {
-    const { start, end } = cmpRange();
-    const lastStart = addMonths(start, -1), lastEnd = addMonths(end, -1);
-    const yoyStart = new Date(start.getFullYear() - 1, start.getMonth(), start.getDate());
-    const yoyEnd = new Date(end.getFullYear() - 1, end.getMonth(), end.getDate());
+    const { start, end, lastStart, lastEnd, yoyStart, yoyEnd } = cmpRange();
     const open = new Set(state.cmpOpen || []);
     const withT = showTarget();
     const cmpSort = $('cmpSort');
@@ -2936,9 +3031,11 @@
     if (gSort) {
       sortUnitTree(root, n => {
         if (gSort === 'name') return n.name;
+        if (gSort === 'tgt') return n.c.tgt;
         if (gSort === 'n') return n.c.n;
+        if (gSort === 'd') return n.c.n - n.c.tgt;
+        if (gSort === 'hit') return n.c.tgt ? n.c.n / n.c.tgt : 0;
         if (gSort === 'last') return n.c.last;
-        if (gSort === 'd') return n.c.n - n.c.last;
         if (gSort === 'lastP') return n.c.last ? (n.c.n - n.c.last) / n.c.last : 0;
         if (gSort === 'yoy') return n.c.yoy;
         if (gSort === 'yoyP') return n.c.yoy ? (n.c.n - n.c.yoy) / n.c.yoy : 0;
@@ -2981,7 +3078,7 @@
     if ($('growSeg')) $('growSeg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.g === grain));
     if ($('growStaffBtn')) $('growStaffBtn').classList.toggle('on', !!state.growStaffOpen);
     $('growTitle').textContent = `${typeLab}業績達成與成長分析`;
-    $('growMeta').textContent = `${rocY}年${viewM}月 ｜ ${officeLab} ｜ ${typeLab} ｜ 1–${viewM}月累計 ｜ 目前單位：${focusNode.name}｜${grain === 'day' ? '趨勢為當月逐日' : grain === 'week' ? '趨勢為當月週別' : '點柱切換月份'}`;
+    $('growMeta').textContent = `${rocY}年${viewM}月 ｜ ${officeLab} ｜ ${typeLab} ｜ 1–${viewM}月累計 ｜ 目前單位：${focusNode.name}｜目標＝預算（營業處目標）｜${grain === 'day' ? '趨勢為當月逐日' : grain === 'week' ? '趨勢為當月週別' : '點柱切換月份'}`;
     const lab = isYear ? `1–${viewM}月` : `${viewM}月`;
     const lastLab = `${pm}月`;
     const momTxt = crabMomTxt(cur.n, last.n);
@@ -3038,36 +3135,55 @@
     const dash = '—';
     const markDiff = (txt, n) => crabTd(txt, `${crabCls(n)} ${crabTint(n)}`.trim());
     const rateCell = v => `${(v * 100).toFixed(1)}%`;
+    const hitTd = (act, tgt) => tgt
+      ? crabTd(rateCell(act / tgt), crabCls(act / tgt - 1))
+      : `<td>${dash}</td>`;
+    const focusOffSet = unitOfficeSet(focusNode.id);
+    const salesInFocus = SALES_OFFICES.filter(o => !focusOffSet || focusOffSet.has(o));
+    const hasTgt = o => isYear
+      ? Array.from({ length: viewM }, (_, i) => officeMonthTarget(o, y, i + 1)).some(v => v > 0)
+      : officeMonthTarget(o, y, viewM) > 0;
+    const tgtOffN = salesInFocus.filter(hasTgt).length;
+    const tgtRound = Math.round(cur.tgt);
+    const dTgtN = cur.n - tgtRound;
+    const dOffTgt = cur.offN - tgtOffN;
+    const tgtAvg = tgtOffN ? cur.tgt / tgtOffN : 0;
+    const dTgtAvg = avg - tgtAvg;
     const cmpHead = isYear
-      ? `<th>比較項目</th><th>1–${viewM}月</th><th>累計差異</th><th>同期1–${viewM}月</th><th>同期比</th>`
-      : `<th>比較項目</th><th>${viewM}月</th><th>${pm}月</th><th>差異</th><th>上月比</th><th>同期</th><th>同期比</th>`;
+      ? `<th>比較項目</th><th>目標</th><th>實績</th><th>差異</th><th>達成率</th><th>同期</th><th>同期比</th>`
+      : `<th>比較項目</th><th>目標</th><th>實績</th><th>差異</th><th>達成率</th><th>上月</th><th>上月比</th><th>同期</th><th>同期比</th>`;
     const yearRows = `
-      <tr><td>有業績營業處數</td><td>${fmt(cur.offN)}</td>${crabTd(crabSigned(cur.offN - yoy.offN) + '處', crabCls(cur.offN - yoy.offN))}<td>${fmt(yoy.offN)}</td>${crabTd(yoy.offN ? crabPpTxt(yoyOffPct) : dash, crabCls(yoyOffPct))}</tr>
-      <tr class="mark"><td>${esc(typeLab)}件數</td><td>${fmt(cur.n)}</td>${markDiff(crabSigned(cur.n - yoy.n), cur.n - yoy.n)}<td>${fmt(yoy.n)}</td>${markDiff(yoy.n ? crabPpTxt(yoyNPct) : dash, yoyNPct)}</tr>
-      <tr><td>處均件數</td><td>${avg.toFixed(2)}</td>${crabTd(`${(avg - yoyAvg) >= 0 ? '+' : ''}${(avg - yoyAvg).toFixed(2)}`, crabCls(avg - yoyAvg))}<td>${yoyAvg.toFixed(2)}</td>${crabTd(yoyAvg ? crabPpTxt(yoyAvgPct) : dash, crabCls(yoyAvgPct))}</tr>
-      <tr><td>目標件數</td><td>${fmt(Math.round(cur.tgt))}</td><td>${dash}</td><td>${fmt(Math.round(ytdYoyTgt))}</td><td>${dash}</td></tr>
-      <tr><td>目標達成率</td><td>${rateCell(rate)}</td>${crabTd(ytdYoyTgt ? crabPpTxt((rate - ytdYoyRate) * 100) : dash, crabCls(rate - ytdYoyRate))}<td>${ytdYoyTgt ? rateCell(ytdYoyRate) : dash}</td><td>${dash}</td></tr>`;
+      <tr><td>有業績營業處數</td><td>${fmt(tgtOffN)}</td><td>${fmt(cur.offN)}</td>
+        ${crabTd(crabSigned(dOffTgt) + '處', crabCls(dOffTgt))}
+        ${hitTd(cur.offN, tgtOffN)}
+        <td>${fmt(yoy.offN)}</td>${crabTd(yoy.offN ? crabPpTxt(yoyOffPct) : dash, crabCls(yoyOffPct))}</tr>
+      <tr class="mark"><td>${esc(typeLab)}件數</td><td>${fmt(tgtRound)}</td><td>${fmt(cur.n)}</td>
+        ${markDiff(crabSigned(dTgtN), dTgtN)}
+        ${hitTd(cur.n, cur.tgt)}
+        <td>${fmt(yoy.n)}</td>${markDiff(yoy.n ? crabPpTxt(yoyNPct) : dash, yoyNPct)}</tr>
+      <tr><td>處均件數</td><td>${tgtAvg.toFixed(2)}</td><td>${avg.toFixed(2)}</td>
+        ${crabTd(`${dTgtAvg >= 0 ? '+' : ''}${dTgtAvg.toFixed(2)}`, crabCls(dTgtAvg))}
+        ${hitTd(avg, tgtAvg)}
+        <td>${yoyAvg.toFixed(2)}</td>${crabTd(yoyAvg ? crabPpTxt(yoyAvgPct) : dash, crabCls(yoyAvgPct))}</tr>`;
     const monthRowsHtml = `
-      <tr><td>有業績營業處數</td><td>${fmt(cur.offN)}</td><td>${fmt(last.offN)}</td>
-        ${crabTd(crabSigned(dOff) + '處', crabCls(dOff))}
+      <tr><td>有業績營業處數</td><td>${fmt(tgtOffN)}</td><td>${fmt(cur.offN)}</td>
+        ${crabTd(crabSigned(dOffTgt) + '處', crabCls(dOffTgt))}
+        ${hitTd(cur.offN, tgtOffN)}
+        <td>${fmt(last.offN)}</td>
         ${crabTd(crabMomTxt(cur.offN, last.offN), crabCls(dOff))}
         <td>${fmt(yoy.offN)}</td>${crabTd(yoy.offN ? crabPpTxt(yoyOffPct) : dash, crabCls(yoyOffPct))}</tr>
-      <tr class="mark"><td>${esc(typeLab)}件數</td><td>${fmt(cur.n)}</td><td>${fmt(last.n)}</td>
-        ${markDiff(crabSigned(dN), dN)}
+      <tr class="mark"><td>${esc(typeLab)}件數</td><td>${fmt(tgtRound)}</td><td>${fmt(cur.n)}</td>
+        ${markDiff(crabSigned(dTgtN), dTgtN)}
+        ${hitTd(cur.n, cur.tgt)}
+        <td>${fmt(last.n)}</td>
         ${markDiff(crabMomTxt(cur.n, last.n), dN)}
         <td>${fmt(yoy.n)}</td>${markDiff(yoy.n ? crabPpTxt(yoyNPct) : dash, yoyNPct)}</tr>
-      <tr><td>處均件數</td><td>${avg.toFixed(2)}</td><td>${lastAvg.toFixed(2)}</td>
-        ${crabTd(`${dAvg >= 0 ? '+' : ''}${dAvg.toFixed(2)}`, crabCls(dAvg))}
+      <tr><td>處均件數</td><td>${tgtAvg.toFixed(2)}</td><td>${avg.toFixed(2)}</td>
+        ${crabTd(`${dTgtAvg >= 0 ? '+' : ''}${dTgtAvg.toFixed(2)}`, crabCls(dTgtAvg))}
+        ${hitTd(avg, tgtAvg)}
+        <td>${lastAvg.toFixed(2)}</td>
         ${crabTd(crabMomTxt(avg, lastAvg), crabCls(dAvg))}
-        <td>${yoyAvg.toFixed(2)}</td>${crabTd(yoyAvg ? crabPpTxt(yoyAvgPct) : dash, crabCls(yoyAvgPct))}</tr>
-      <tr><td>目標件數</td><td>${fmt(Math.round(cur.tgt))}</td><td>${fmt(Math.round(last.tgt))}</td>
-        ${crabTd(crabSigned(dTgt), crabCls(dTgt))}
-        ${crabTd(crabMomTxt(cur.tgt, last.tgt), crabCls(dTgt))}
-        <td>${dash}</td><td>${dash}</td></tr>
-      <tr><td>目標達成率</td><td>${rateCell(rate)}</td><td>${rateCell(lastRate)}</td>
-        ${crabTd(crabPpTxt(dRate), crabCls(dRate))}
-        ${crabTd(crabPpTxt(dRate), crabCls(dRate))}
-        <td>${dash}</td><td>${dash}</td></tr>`;
+        <td>${yoyAvg.toFixed(2)}</td>${crabTd(yoyAvg ? crabPpTxt(yoyAvgPct) : dash, crabCls(yoyAvgPct))}</tr>`;
     $('growCmpTbl').innerHTML = `<table class="crab-tbl"><thead><tr>${cmpHead}</tr></thead><tbody>${isYear ? yearRows : monthRowsHtml}</tbody></table>`;
     const gapAbs = Math.abs(Math.round(cur.tgt - cur.n));
     const offNow = salesOfficeSet(cur.rows);
@@ -3118,12 +3234,6 @@
     const yoyBody = yoy.n
       ? `較${yoyLab}${pieceChg(cur.n, yoy.n)}${pctParen(cur.n, yoy.n)}，單位均件較去年${pieceChg(avg, yoyAvg)}(同期${avgTxt(yoyAvg)}件)。`
       : '去年同期基期尚缺，暫不列同期比。';
-    const focusOffSet = unitOfficeSet(focusNode.id);
-    const salesInFocus = SALES_OFFICES.filter(o => !focusOffSet || focusOffSet.has(o));
-    const hasTgt = o => isYear
-      ? Array.from({ length: viewM }, (_, i) => officeMonthTarget(o, y, i + 1)).some(v => v > 0)
-      : officeMonthTarget(o, y, viewM) > 0;
-    const tgtOffN = salesInFocus.filter(hasTgt).length;
     const countSo = rows => {
       const m = new Map();
       (rows || []).forEach(r => {
@@ -3141,7 +3251,7 @@
       return { o, n, tgt, rate: tgt ? n / tgt : 0 };
     }).filter(x => x.tgt > 0 && x.n >= x.tgt).sort((a, b) => (b.rate - a.rate) || (b.n - a.n) || a.o.localeCompare(b.o, 'zh-Hant'));
     const tgtGapTxt = !cur.tgt
-      ? '目標資料尚缺'
+      ? '預算資料尚缺'
       : (rate < 1 ? `低於目標 ${fmt(gapAbs)} 件` : (rate > 1 ? `高於目標 ${fmt(gapAbs)} 件` : '已達目標'));
     const expandTxt = tgtOffN && tgtOffN !== cur.offN
       ? `拓展營業處有業績${fmt(cur.offN)}處，較目標${fmt(tgtOffN)}處${cur.offN < tgtOffN ? '少' : '多'}${fmt(Math.abs(cur.offN - tgtOffN))}處。`
@@ -3214,8 +3324,8 @@
         ? `${viewM}月週別業績趨勢`
         : (isYear ? `1–${viewM}月累計趨勢` : '1–12月業績趨勢');
     $('growChartNote').textContent = fineGrain
-      ? `深藍柱為實績、綠線為去年同期、灰線為目標（依當月目標按天數比例）。`
-      : `深藍柱為實績、綠線為去年同期、灰線為目標；${filterM < 12 ? `${filterM + 1}–12月尚未結算` : '全年已列入'}。點柱切換月份。`;
+      ? `深藍柱為實績、綠線為去年同期、灰線為預算（依當月營業處目標按天數比例）。`
+      : `深藍柱為實績、綠線為去年同期、灰線為預算（Dashboard 營業處目標）；${filterM < 12 ? `${filterM + 1}–12月尚未結算` : '全年已列入'}。點柱切換月份。`;
     const bandPlugin = {
       id: 'growBand',
       beforeDraw(chart) {
@@ -3319,8 +3429,8 @@
       });
     }
     const unitHead = isYear
-      ? `${tblTh('grow', 'name', '單位／擔當者')}${tblTh('grow', 'n', `1–${viewM}月`)}${tblTh('grow', 'd', '累計差異')}${tblTh('grow', 'yoy', `同期1–${viewM}月`)}${tblTh('grow', 'yoyP', '同期比')}`
-      : `${tblTh('grow', 'name', '單位／擔當者')}${tblTh('grow', 'n', `${viewM}月`)}${tblTh('grow', 'last', `${pm}月`)}${tblTh('grow', 'd', '差異')}${tblTh('grow', 'lastP', '上月比')}${tblTh('grow', 'yoy', '同期')}${tblTh('grow', 'yoyP', '同期比')}`;
+      ? `${tblTh('grow', 'name', '單位／擔當者')}${tblTh('grow', 'tgt', '目標')}${tblTh('grow', 'n', '實績')}${tblTh('grow', 'd', '差異')}${tblTh('grow', 'hit', '達成率')}${tblTh('grow', 'yoy', '同期')}${tblTh('grow', 'yoyP', '同期比')}`
+      : `${tblTh('grow', 'name', '單位／擔當者')}${tblTh('grow', 'tgt', '目標')}${tblTh('grow', 'n', '實績')}${tblTh('grow', 'd', '差異')}${tblTh('grow', 'hit', '達成率')}${tblTh('grow', 'last', '上月')}${tblTh('grow', 'lastP', '上月比')}${tblTh('grow', 'yoy', '同期')}${tblTh('grow', 'yoyP', '同期比')}`;
     const html = [];
     const walk = (node, depth) => {
       const hasKids = node.kids && node.kids.length;
@@ -3329,34 +3439,45 @@
         ? `<button type="button" class="unit-tog" data-grow-open="${node.id}">${isOpen ? '▾' : '▸'}</button>`
         : `<span class="unit-tog-sp"></span>`;
       const on = node.id === focus ? ' on' : '';
-      const d = node.c.n - node.c.last;
+      const nTgt = Math.round(node.c.tgt || 0);
+      const dTgt = node.c.n - nTgt;
+      const hit = node.c.tgt ? node.c.n / node.c.tgt : null;
+      const momD = node.c.n - node.c.last;
       const yoyP = node.c.yoy ? (node.c.n - node.c.yoy) / node.c.yoy * 100 : null;
+      const tgtTd = `<td class="v">${fmt(nTgt)}</td>`;
+      const actTd = `<td class="v num-hit" data-grow-months="${node.id}">${fmt(node.c.n)}</td>`;
+      const hitTdU = hit == null ? `<td>${dash}</td>` : crabTd(rateCell(hit), crabCls(hit - 1));
       if (isYear) {
         html.push(`<tr class="${on}" data-grow-focus="${node.id}">
           ${unitCellHtml(node, depth, tog)}
-          <td class="v num-hit" data-grow-months="${node.id}">${fmt(node.c.n)}</td>
-          ${crabTd(crabSigned(d), crabCls(d))}
+          ${tgtTd}${actTd}
+          ${crabTd(crabSigned(dTgt), crabCls(dTgt))}
+          ${hitTdU}
           <td class="v num-hit" data-grow-months="${node.id}">${fmt(node.c.yoy)}</td>
           ${crabTd(yoyP == null ? dash : crabPpTxt(yoyP), crabCls(yoyP))}
         </tr>`);
       } else {
         html.push(`<tr class="${on}" data-grow-focus="${node.id}">
           ${unitCellHtml(node, depth, tog)}
-          <td class="v num-hit" data-grow-months="${node.id}">${fmt(node.c.n)}</td>
+          ${tgtTd}${actTd}
+          ${crabTd(crabSigned(dTgt), crabCls(dTgt))}
+          ${hitTdU}
           <td class="v num-hit" data-grow-months="${node.id}">${fmt(node.c.last)}</td>
-          ${crabTd(crabSigned(d), crabCls(d))}
-          ${crabTd(crabMomTxt(node.c.n, node.c.last), crabCls(d))}
+          ${crabTd(crabMomTxt(node.c.n, node.c.last), crabCls(momD))}
           <td class="v num-hit" data-grow-months="${node.id}">${fmt(node.c.yoy)}</td>
           ${crabTd(yoyP == null ? dash : crabPpTxt(yoyP), crabCls(yoyP))}
         </tr>`);
       }
       if (monthOpen.has(node.id)) {
-        html.push(`<tr class="crab-mdetail"><td colspan="${isYear ? 5 : 7}"><table class="crab-mini"><thead><tr>
-          <th>月</th><th>${esc(typeLab)}</th><th>去年同月</th><th>同期比</th>
+        html.push(`<tr class="crab-mdetail"><td colspan="${isYear ? 7 : 9}"><table class="crab-mini"><thead><tr>
+          <th>月</th><th>目標</th><th>實績</th><th>達成率</th><th>去年同月</th><th>同期比</th>
         </tr></thead><tbody>${node.months.map(x => {
           const yp = x.yoyN ? (x.n - x.yoyN) / x.yoyN * 100 : null;
+          const hr = x.tgt ? x.n / x.tgt : null;
           return `<tr class="${x.m === viewM ? 'on' : ''}">
-            <td>${x.m}月</td><td>${fmt(x.n)}</td><td>${fmt(x.yoyN)}</td>
+            <td>${x.m}月</td><td>${fmt(Math.round(x.tgt || 0))}</td><td>${fmt(x.n)}</td>
+            <td class="${hr == null ? '' : crabCls(hr - 1)}">${hr == null ? dash : rateCell(hr)}</td>
+            <td>${fmt(x.yoyN)}</td>
             <td class="${crabCls(yp)}">${yp == null ? dash : crabPpTxt(yp)}</td>
           </tr>`;
         }).join('')}</tbody></table></td></tr>`);
@@ -3366,8 +3487,8 @@
     walk(root, 0);
     if ($('growUnitNote')) {
       $('growUnitNote').textContent = isYear
-        ? `點單位查閱｜點數字展開月細｜1–${viewM}月對去年1–${viewM}月`
-        : `點單位查閱｜點數字展開月細｜上月為${pm}月`;
+        ? `點單位查閱｜點數字展開月細｜目標＝預算｜1–${viewM}月對去年1–${viewM}月`
+        : `點單位查閱｜點數字展開月細｜目標＝預算｜上月為${pm}月`;
     }
     if ($('growUnitTbl')) {
       $('growUnitTbl').innerHTML = `<table class="type-tbl ana-tbl"><thead><tr>${unitHead}</tr></thead><tbody>${html.join('')}</tbody></table>`;
@@ -3431,7 +3552,7 @@
       };
     }
     return {
-      id: '全公司', name: '全公司', kind: 'all', cities: null,
+      id: '全公司', name: officeFilterKind() === 'all' ? '全公司' : ddLabel('office'), kind: 'all', cities: null,
       kids: CITY_REGIONS.map(reg => {
         const cities = reg.cities.filter(c => allCities || allow.has(c));
         return {
@@ -7372,7 +7493,7 @@
       charts.chartTypePie.destroy();
       delete charts.chartTypePie;
     }
-    $('typePeriod').textContent = `統計期間：${slash(start)}～${slash(end)}　案件類型：全部案件類型`;
+    $('typePeriod').textContent = `統計期間：${slash(start)}～${slash(end)}　${filterScopeText()}`;
     const countsOf = (rows) => {
       const out = {};
       TYPE_COLS.forEach(c => { out[c.id] = rows.filter(r => c.match(r.ft)).length; });
@@ -8406,7 +8527,7 @@
   }
   function isRnCaseView() {
     const k = state.staffCase && state.staffCase.kind;
-    return k === 'rnGrow' || k === 'rnConv' || k === 'rnProg' || k === 'rnWatch' || k === 'rnYear' || !!state.rnProgCmpCase || !!state.rnConvCmpCase || !!state.rnWatchCmpCase;
+    return k === 'rnGrow' || k === 'rnConv' || k === 'rnProg' || k === 'rnWatch' || k === 'rnYear' || !!state.rnProgStaffOpen || !!state.rnConvStaffOpen || !!state.rnWatchStaffOpen || !!state.rnProgCmpCase || !!state.rnConvCmpCase || !!state.rnWatchCmpCase;
   }
   function caseMoney(v) {
     if (v == null || v === '') return '';
@@ -8712,7 +8833,14 @@
       if (id === 'n') return esc(r.n || (rnContract(r) || {}).n || '');
       if (id === 'ft') return esc(r.ft || (rnContract(r) || {}).ft || '');
       if (id === 'ct') return esc(r.ct || (rnContract(r) || {}).ct || '');
-      if (id === 'st') return esc(r.st || r.raw || '');
+      if (id === 'st') {
+        const txt = r.st || r.raw || '';
+        if (state.rnProgStaffOpen || state.rnConvStaffOpen || state.rnWatchStaffOpen) {
+          const tone = rnProgToneOf(r);
+          return tone ? `<span class="ar-warn ar-warn-${tone}">${esc(txt)}</span>` : esc(txt);
+        }
+        return esc(txt);
+      }
       if (id === 'rent' || id === 'll' || id === 'tn' || id === 'repair' || id === 'notary') {
         const p = casePartyOf(r);
         return id === 'll' || id === 'tn' ? esc(p[id] || '') : esc(caseMoney(p[id]));
@@ -8778,6 +8906,46 @@
     if (e.target.closest('[data-close-case]')) {
       if (state.staffCase && state.staffCase.kind === kind) state.staffCase = null;
       refreshStaffKind(kind);
+      return;
+    }
+    const progBand = e.target.closest('[data-rnprog-band]');
+    if (progBand && kind === 'rnProg') {
+      const id = progBand.getAttribute('data-rnprog-band');
+      const cur = new Set(state.rnProgCaseBands && state.rnProgCaseBands.length ? state.rnProgCaseBands : ['unassign', 'miss', 'early']);
+      if (cur.has(id)) {
+        if (cur.size > 1) cur.delete(id);
+      } else cur.add(id);
+      state.rnProgCaseBands = [...cur];
+      refreshStaffKind(kind);
+      return;
+    }
+    if (e.target.closest('[data-rnprog-snap]') && kind === 'rnProg') {
+      snapBlock(e.target.closest('.src-staff') || e.target.closest('.staff-case'), e.target.closest('button'));
+      return;
+    }
+    const convBand = e.target.closest('[data-rnconv-band]');
+    if (convBand && kind === 'rnConv') {
+      state.rnConvCaseBand = convBand.getAttribute('data-rnconv-band') || 'due';
+      refreshStaffKind(kind);
+      return;
+    }
+    if (e.target.closest('[data-rnconv-snap]') && kind === 'rnConv') {
+      snapBlock(e.target.closest('.src-staff') || e.target.closest('.staff-case'), e.target.closest('button'));
+      return;
+    }
+    const watchBand = e.target.closest('[data-rnwatch-band]');
+    if (watchBand && kind === 'rnWatch') {
+      const id = watchBand.getAttribute('data-rnwatch-band');
+      const cur = new Set(state.rnWatchCaseBands && state.rnWatchCaseBands.length ? state.rnWatchCaseBands : ['d30']);
+      if (cur.has(id)) {
+        if (cur.size > 1) cur.delete(id);
+      } else cur.add(id);
+      state.rnWatchCaseBands = [...cur];
+      refreshStaffKind(kind);
+      return;
+    }
+    if (e.target.closest('[data-rnwatch-snap]') && kind === 'rnWatch') {
+      snapBlock(e.target.closest('.src-staff') || e.target.closest('.staff-case'), e.target.closest('button'));
       return;
     }
     if (e.target.closest('[data-ar-snap]') && kind === 'ar') {
@@ -8881,6 +9049,48 @@
         if (scroll) scroll.innerHTML = arCaseRowsHtml(filterStaffCases(p, 'ar', c.key));
         const h4 = box.querySelector('.staff-case h4');
         if (h4) h4.textContent = `${c.name}（${c.office}）｜${c.label}　業務案件明細　共${fmt(rows.length)}筆`;
+      });
+    }
+    if (kind === 'rnConv') {
+      box.addEventListener('input', e => {
+        const inp = e.target.closest('[data-rnconv-case-q]');
+        if (!inp) return;
+        state.rnConvCaseQ = inp.value;
+        refreshStaffKind('rnConv');
+      });
+      box.addEventListener('change', e => {
+        const sel = e.target.closest('[data-rnconv-case-agent]');
+        if (!sel) return;
+        state.rnConvCaseAgent = sel.value || '';
+        refreshStaffKind('rnConv');
+      });
+    }
+    if (kind === 'rnProg') {
+      box.addEventListener('input', e => {
+        const inp = e.target.closest('[data-rnprog-case-q]');
+        if (!inp) return;
+        state.rnProgCaseQ = inp.value;
+        refreshStaffKind('rnProg');
+      });
+      box.addEventListener('change', e => {
+        const sel = e.target.closest('[data-rnprog-case-agent]');
+        if (!sel) return;
+        state.rnProgCaseAgent = sel.value || '';
+        refreshStaffKind('rnProg');
+      });
+    }
+    if (kind === 'rnWatch') {
+      box.addEventListener('input', e => {
+        const inp = e.target.closest('[data-rnwatch-case-q]');
+        if (!inp) return;
+        state.rnWatchCaseQ = inp.value;
+        refreshStaffKind('rnWatch');
+      });
+      box.addEventListener('change', e => {
+        const sel = e.target.closest('[data-rnwatch-case-agent]');
+        if (!sel) return;
+        state.rnWatchCaseAgent = sel.value || '';
+        refreshStaffKind('rnWatch');
       });
     }
   }
@@ -9814,13 +10024,53 @@
     r._leT = d ? d.getTime() : NaN;
     return r._leT;
   }
+  function isCompanyEu(r, extra, contract) {
+    const c = contract || {};
+    const x = extra || {};
+    const eu = String((r && (r.eu || r.ag)) || x.eu || c.eu || x.ag || '').trim();
+    return eu === '公司';
+  }
+  function contractPerfOffice(r) {
+    const extra = matchExtraOf(r) || {};
+    if (isCompanyEu(r, extra, r)) return '業務支援管理部';
+    return crabNormSo((r && (r.so || r.office)) || extra.so || '');
+  }
   function rnMgmtOffice(r) {
     if (r._rnSo) return r._rnSo;
     const c = rnContract(r) || {};
     const extra = matchExtraOf(c) || matchExtraOf(r) || {};
+    if (isCompanyEu(r, extra, c)) {
+      r._rnSo = '業務支援管理部';
+      return r._rnSo;
+    }
     const raw = r.of || extra.eo || r.eo || c.eo || extra.of || c.of || '';
-    r._rnSo = crabNormSo(raw);
+    let so = crabNormSo(raw);
+    if (so === '業務支援管理部') {
+      const sales = crabNormSo(c.so || extra.so || r.so || '');
+      if (sales && sales !== '—' && sales !== '業務支援管理部') so = sales;
+    }
+    r._rnSo = so;
     return r._rnSo;
+  }
+  function rnRankOfficeKey(r, so) {
+    const office = so || '';
+    if (office === '業務支援管理部') {
+      const selected = selectedOffices();
+      if (selected && selected.has('業務支援管理部')) {
+        const tagged = r.city ? r : ((rnContract(r) || r));
+        const city = normCity(cityOfLease(tagged) || (tagged && tagged.city) || '');
+        if (city) return '業務支援管理部｜' + city;
+      }
+    }
+    return office;
+  }
+  function rnRankOfficeAllowed(so) {
+    if (!so || so === '—') return false;
+    const selected = selectedOffices();
+    if (!selected) return true;
+    if (selected.has(so)) return true;
+    if (String(so).startsWith('業務支援管理部｜') && selected.has('業務支援管理部')) return true;
+    return false;
   }
   function rnMgmtAgent(r) {
     const c = rnContract(r) || {};
@@ -9845,20 +10095,73 @@
       notary: party.notary
     };
   }
+  function rnRowCity(r) {
+    const c = r.city ? r : (rnContract(r) || r);
+    return normCity((c && c.city) || cityOfLease(c) || '');
+  }
   function rnCityPeriodOk(r) {
     if (state.cities.length === CITIES.length) return true;
-    const c = r.city ? r : (rnContract(r) || r);
-    const city = normCity((c && c.city) || cityOfLease(c) || '');
-    if (!city) return true;
+    const city = rnRowCity(r);
+    // 有選縣市時，縣市不明（無租賃地址縣市）的案件不列入；件數另以「縣市不明 N 件」標示。
+    if (!city) return false;
     return state.cities.includes(city);
   }
+  function rnCityUnknownDue(start, end) {
+    if (state.cities.length === CITIES.length) return 0;
+    const top = selectedOffices();
+    const ck = 'rnUnk|' + start.getTime() + '|' + end.getTime() + '|' + (top ? [...top].sort().join('\0') : '*') + '|' + (state.offices || []).join('\0') + '|' + (state.periods || []).join('\0') + '|' + (state.types || []).join('\0');
+    return cachedPool(ck, () => ({ n: uniqueByRnAddr(RENEWALS.filter(r => {
+      if (!rnActiveRow(r)) return false;
+      if (!rnIsDueCt(r)) return false;
+      if (rnRowCity(r)) return false;
+      if (!rnRowScopeBase(r, top)) return false;
+      if (!rnInRangeT(rnLeTime(r), start, end)) return false;
+      if (rnSubletKeepOpen(r)) return false;
+      return true;
+    })).length })).n;
+  }
+  function rnCityUnknownNote() {
+    if (state.cities.length === CITIES.length) return '';
+    const y = state.end.getFullYear();
+    const yearN = rnCityUnknownDue(new Date(y, 0, 1), monthEnd(new Date(y, 11, 1)));
+    const rangeN = rnCityUnknownDue(state.start, state.end);
+    return `縣市不明 ${fmt(yearN)} 件（${y}年應續約，無租賃地址縣市）未列入所選縣市；查詢期間 ${fmt(rangeN)} 件。`;
+  }
+  function rnPeriodOf(r) {
+    if (r.p) return r.p;
+    const c = rnContract(r) || {};
+    return c.p || '';
+  }
+  function rnFtOf(r) {
+    if (r.ft) return r.ft;
+    const c = rnContract(r) || {};
+    const extra = matchExtraOf(c) || matchExtraOf(r) || {};
+    return c.ft || extra.ft || '';
+  }
+  function rnPassPeriod(r) {
+    if (state.periods.length === PERIODS.length) return true;
+    const p = rnPeriodOf(r);
+    return !!(p && state.periods.includes(p));
+  }
+  function rnPassType(r) {
+    if (isAllCaseTypesSelected()) return true;
+    const ft = rnFtOf(r);
+    if (isNewMatchAllSelected()) return isNewMatchFt(ft);
+    return (state.types || []).includes(ft);
+  }
   function rnRowScope(r, offices) {
+    if (!rnRowScopeBase(r, offices)) return false;
+    return rnCityPeriodOk(r);
+  }
+  function rnRowScopeBase(r, offices) {
     const set = offices === undefined ? selectedOffices() : offices;
     const so = rnMgmtOffice(r);
     const tagged = r.city ? r : Object.assign({}, r, { city: (rnContract(r) || {}).city || r.city });
     if (set && !officeSetHasRow(set, tagged, so) && !officeSetHasRow(set, tagged, crabNormSo(so))) return false;
     if (!passSupportCity(tagged, so)) return false;
-    return rnCityPeriodOk(r);
+    if (!rnPassPeriod(r)) return false;
+    if (!rnPassType(r)) return false;
+    return true;
   }
   function rnActiveRow(r) {
     return !/已停用|已刪除/.test(r.st || '');
@@ -9958,7 +10261,7 @@
   }
   function rnUniverse(start, end) {
     const top = selectedOffices();
-    const ck = 'rnU|' + start.getTime() + '|' + end.getTime() + '|' + (top ? [...top].sort().join('\0') : '*') + '|' + (state.cities || []).join('\0');
+    const ck = 'rnU|' + start.getTime() + '|' + end.getTime() + '|' + (top ? [...top].sort().join('\0') : '*') + '|' + (state.cities || []).join('\0') + '|' + (state.periods || []).join('\0') + '|' + (state.types || []).join('\0');
     return cachedPool(ck, () => {
       const due = uniqueByRnAddr(RENEWALS.filter(r => {
         if (!rnActiveRow(r)) return false;
@@ -10276,6 +10579,26 @@
     }
     return rnConvFromMap(rnConvMergeOfficeMaps(maps), offices);
   }
+  function rnRateOf(y, mFrom, mTo, metric, offices) {
+    if (mFrom === mTo) return rnMonthPack(y, mFrom, metric, offices);
+    if ((metric || 'month') === 'month') return rnPack(y, mFrom, mTo, offices);
+    const due = [], keep = [], valid = [];
+    for (let m = mFrom; m <= mTo; m++) {
+      const p = rnMonthPack(y, m, metric, offices);
+      due.push.apply(due, p.dueRows || []);
+      keep.push.apply(keep, p.keepRows || []);
+      valid.push.apply(valid, p.validRows || []);
+    }
+    return rnFinishPack(uniqueByRnAddr(due), uniqueByRnAddr(keep), uniqueByRnAddr(valid));
+  }
+  function rnMergeConvRate(conv, rate) {
+    return Object.assign({}, conv, {
+      den: rate.den, num: rate.num, rnRate: rate.rate,
+      keep: rate.keep, valid: rate.valid,
+      keepRows: rate.keepRows || [], validRows: rate.validRows || [],
+      rnDueRows: rate.dueRows || [], rnDoneRows: rate.doneRows || []
+    });
+  }
   function rnConvOfficeCounts(rows) {
     const allow = selectedOffices();
     const map = {};
@@ -10387,6 +10710,20 @@
   function rnProgLeafN(t, groupId, leafId) {
     return (((t || {}).leaves || {})[groupId] || {})[leafId] || 0;
   }
+  const RN_PROG_BAND_TONE = {
+    work: 'b17', review: 'b17', assign: 'b814',
+    unassign: 'b1529', miss: 'b30', early: 'b30'
+  };
+  function rnProgToneOf(r) {
+    const b = (rnProgOf(r) || {}).bucket;
+    if (b === 'review') return RN_PROG_BAND_TONE.review;
+    if (b === 'assign') return RN_PROG_BAND_TONE.assign;
+    if (b === 'unassign') return RN_PROG_BAND_TONE.unassign;
+    if (b === 'miss') return RN_PROG_BAND_TONE.miss;
+    if (b === 'early') return RN_PROG_BAND_TONE.early;
+    if (b === 'done' || b === 'other') return '';
+    return RN_PROG_BAND_TONE.work;
+  }
   function rnProgGroupKids(groupId) {
     const g = RN_PROG_GROUPS.find(x => x.id === groupId);
     return ((g && g.leaves) || []).map(l => ({
@@ -10421,7 +10758,7 @@
   function rnProgOf(r) {
     const s = String(r.st || '').trim();
     const ct = String(r.ct || '');
-    if (/^(已生效|已到期|已解約生效|暫存|尚未設定)$/.test(s)) {
+    if (rnDoneSt(s)) {
       return { bucket: 'done', group: '已續約', leaf: s };
     }
     if (/提前解約/.test(s) || s === '解約中') {
@@ -10486,7 +10823,8 @@
     });
     list.forEach(r => {
       const t = rnProgOf(r);
-      if (t.bucket === 'done' || t.bucket === 'other') { out.done += 1; return; }
+      if (t.bucket === 'done') { out.done += 1; return; }
+      if (t.bucket === 'other') return;
       if (t.bucket === 'miss') { out.miss += 1; out.missRows.push(r); }
       else if (t.bucket === 'early') { out.early += 1; out.earlyRows.push(r); }
       else {
@@ -10509,7 +10847,7 @@
     return m === 12 ? { y: y + 1, m: 1 } : { y, m: m + 1 };
   }
   function rnWatchOpenRows(rows) {
-    return (rows || []).filter(r => !rnEffSt(r.st || r.raw));
+    return (rows || []).filter(r => !rnDoneSt(r.st || r.raw));
   }
   function rnWatchPack(y, m, offices) {
     const p30 = rnPack(y, m, m, offices);
@@ -10623,10 +10961,8 @@
     const uni = rnUniverse(start, end);
     const map = {};
     const add = (r, key) => {
-      const so = rnMgmtOffice(r);
-      if (!so || so === '—') return;
-      if (selectedOffices() && !selectedOffices().has(so)) return;
-      if (!SALES_OFFICES.includes(so) && selectedOffices()) return;
+      const so = rnRankOfficeKey(r, rnMgmtOffice(r));
+      if (!rnRankOfficeAllowed(so)) return;
       if (!map[so]) map[so] = { due: [], keep: [], done: [], valid: [] };
       map[so][key].push(r);
     };
@@ -10667,7 +11003,7 @@
       <div class="card kpi">
         <div class="k">已完成續約</div>
         <div class="v">${fmt(monthP.done)}<span class="unit"> 件</span></div>
-        <div class="s">已生效續約案件數</div>
+        <div class="s">已續約（已生效／複審／產編）</div>
       </div>
       <div class="card kpi kpi-rate">
         <div class="main">
@@ -10701,9 +11037,9 @@
     const g = state.rnTrendGrain || 'month';
     const tgt = rnTgtOf(metric);
     const year = state.end.getFullYear();
-    const curM = now.getMonth();
+    const curM = queryMonthIndex();
     const metricLab = metric === 'lead1' ? '領先1M續約率' : (metric === 'lead2' ? '領先2M續約率' : '當月續約率');
-    if ($('rnTrendTitle')) $('rnTrendTitle').textContent = `全部案件類型 ${metricLab}趨勢圖`;
+    if ($('rnTrendTitle')) $('rnTrendTitle').textContent = `${filterScopeText()} ${metricLab}趨勢圖`;
     if ($('rnTrendMetric')) $('rnTrendMetric').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.m === metric));
     if ($('rnTrendSeg')) $('rnTrendSeg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.g === g));
     const lastFull = lastCompleteMonth(now).end;
@@ -10883,7 +11219,7 @@
   }
   function renderRnMonth() {
     const year = state.end.getFullYear();
-    const cur = now.getMonth();
+    const cur = queryMonthIndex();
     const ytd = cur + 1;
     const months = Array.from({ length: 12 }, (_, i) => i + 1);
     const pack = months.map(m => ({
@@ -10901,9 +11237,9 @@
       return `<td${n < 0 ? ' class="neg"' : ''}>${n > 0 ? '+' : ''}${n.toFixed(1)}</td>`;
     };
     const curS = pack[cur].s;
-    if ($('rnMonthTitle')) $('rnMonthTitle').textContent = '全部案件類型 續約率比較表';
+    if ($('rnMonthTitle')) $('rnMonthTitle').textContent = `${filterScopeText()} 續約率比較表`;
     if ($('rnMonthNote')) $('rnMonthNote').textContent =
-      `${cur + 1}月續約率 ${rateTxt(curS.num, curS.den, 1)}（${fmt(curS.num)}／${fmt(curS.den)}），目標 ${Math.round(tgt * 100)}%，差異 ${((curS.rate - tgt) * 100).toFixed(1)}%。`;
+      `${cur + 1}月續約率 ${rateTxt(curS.num, curS.den, 1)}（${fmt(curS.num)}／${fmt(curS.den)}），目標 ${Math.round(tgt * 100)}%，差異 ${((curS.rate - tgt) * 100).toFixed(1)}%。${rnFilterFootnote()}`;
     const col = (fn) => months.map((_, i) => fn(pack[i], i)).join('');
     if ($('rnMonthTable')) $('rnMonthTable').innerHTML = `<table class="month-cmp lz-month"><thead><tr><th></th><th>項目</th>${months.map((m, i) => `<th${i === cur ? ' class="cur"' : ''}>${m}月</th>`).join('')}<th>1~${ytd}月</th><th>年度</th></tr></thead><tbody>
       <tr><th rowspan="11">續約</th><td class="item">應續約</td>${col(p => `<td>${fmt(p.s.due)}</td>`)}<td>${fmt(ytdS.due)}</td><td>${fmt(yrS.due)}</td></tr>
@@ -10923,9 +11259,11 @@
     const rg = rnOverviewRange('month');
     const uni = rnUniverse(rg.start, rg.end);
     const groups = {};
+    const unknown = { due: 0, keep: 0 };
+    // 縣市口徑與篩選相同（rnRowCity）；縣市不明另計，地圖各縣市分母合計＋縣市不明＝左表。
     const put = (r, key) => {
-      const city = cityOfLease(rnContract(r) || r) || normCity(r.city);
-      if (!city) return;
+      const city = rnRowCity(r);
+      if (!city) { if (key in unknown) unknown[key] += 1; return; }
       if (!groups[city]) groups[city] = { due: [], keep: [], done: [], valid: [] };
       groups[city][key].push(r);
     };
@@ -10957,15 +11295,18 @@
         const sh = rates[f.name] || { n: 0, rate: 0 };
         const fill = !sh.n ? '#d7dee8' : mixBlue(0.28 + 0.72 * (sh.rate / max));
         const d = f.polys.map(poly => poly.map(ring => ringPath(ring, project)).join('')).join('');
-        return `<path fill="${fill}" fill-rule="evenodd" d="${d}"><title>${f.name} ${rateTxt(sh.lease || 0, sh.n, 1)}</title></path>`;
+        return `<path fill="${fill}" fill-rule="evenodd" d="${d}"><title>${f.name} ${sh.n ? rateTxt(sh.lease || 0, sh.n, 1) + '（' + fmt(sh.lease || 0) + '／' + fmt(sh.n) + '）' : '— 0 件'}</title></path>`;
       }).join('');
       if ($('rnMap')) $('rnMap').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="營業據點全台續約率">${paths}</svg>`;
       const ranked = CITIES.map(normCity)
         .map(name => [name, rates[name] || { n: 0, lease: 0, rate: 0 }])
-        .sort((a, b) => b[1].rate - a[1].rate || a[0].localeCompare(b[0], 'zh-Hant'));
-      if ($('rnMapTitle')) $('rnMapTitle').innerHTML = `營業據點全台續約率 <span class="tw-n">｜ ${fmt(CITIES.length)}處</span>`;
+        .sort((a, b) => (b[1].n ? 1 : 0) - (a[1].n ? 1 : 0) || b[1].rate - a[1].rate || a[0].localeCompare(b[0], 'zh-Hant'));
+      const unkN = unknown.due + unknown.keep;
+      const unkOut = state.cities.length === CITIES.length ? 0 : rnCityUnknownDue(rg.start, rg.end);
+      const unkTxt = unkN ? `縣市不明 ${fmt(unkN)} 件` : (unkOut ? `縣市不明 ${fmt(unkOut)} 件未列入` : '');
+      if ($('rnMapTitle')) $('rnMapTitle').innerHTML = `營業據點全台續約率 <span class="tw-n">｜ ${fmt(CITIES.length)}縣市</span>${unkTxt ? `<span class="tw-unk">${unkTxt}</span>` : ''}`;
       if ($('rnRank')) $('rnRank').innerHTML = ranked.map((x, i) =>
-        `<div class="tw-rank-row"><span class="tw-no">${i + 1}</span><span class="city">${x[0]}</span><span class="cnt">${(x[1].rate * 100).toFixed(1)}%</span></div>`
+        `<div class="tw-rank-row" title="${x[0]} ${x[1].n ? rateTxt(x[1].lease || 0, x[1].n, 1) + '（' + fmt(x[1].lease || 0) + '／' + fmt(x[1].n) + '）' : '0 件'}"><span class="tw-no">${i + 1}</span><span class="city">${x[0]}</span><span class="cnt">${x[1].n ? (x[1].rate * 100).toFixed(1) + '%' : '—'}</span></div>`
       ).join('');
     };
     loadTwMap().then(draw).catch(() => { if ($('rnMap')) $('rnMap').innerHTML = '<div class="empty">地圖資料載入失敗</div>'; });
@@ -10979,9 +11320,10 @@
     const y = state.end.getFullYear();
     const start = grain === 'year' ? new Date(y, 0, 1) : state.start;
     const end = grain === 'year' ? new Date(y, 11, 31) : state.end;
-    const lastStart = addMonths(start, -1), lastEnd = addMonths(end, -1);
-    const yoyStart = new Date(start.getFullYear() - 1, start.getMonth(), start.getDate());
-    const yoyEnd = new Date(end.getFullYear() - 1, end.getMonth(), end.getDate());
+    const lastMo = grain === 'year' ? { start: addYears(start, -1), end: addYears(end, -1) } : prevCalendarMonth(end);
+    const lastStart = lastMo.start, lastEnd = lastMo.end;
+    const yoyStart = addYears(start, -1);
+    const yoyEnd = addYears(end, -1);
     const open = new Set(state.rnCmpOpen || []);
     const tgt = RENEW_TARGET_RATE;
     const metrics = (id) => {
@@ -11157,8 +11499,8 @@
     walk(root, 0);
     if (note) {
       note.textContent = isYear
-        ? `點單位查閱｜點數字展開月細｜1–${viewM}月對去年1–${viewM}月｜數字為續約件數與續約率`
-        : `點單位查閱｜點數字展開月細｜上月為${pm}月｜數字為續約件數與續約率`;
+        ? `點選單位展開案件明細，再點一次關閉｜點數字展開月細｜1–${viewM}月對去年1–${viewM}月｜數字為續約件數與續約率`
+        : `點選單位展開案件明細，再點一次關閉｜點數字展開月細｜上月為${pm}月｜數字為續約件數與續約率`;
     }
     box.innerHTML = `<table class="type-tbl ana-tbl"><thead><tr>${unitHead}</tr></thead><tbody>${html.join('')}</tbody></table>`;
   }
@@ -11212,7 +11554,7 @@
     if ($('rnGrowSeg')) $('rnGrowSeg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.g === grain));
     if ($('rnGrowStaffBtn')) $('rnGrowStaffBtn').classList.toggle('on', !!state.rnGrowStaffOpen);
     $('rnGrowTitle').textContent = `${rnMetricPrefix(metric)}續約率達成與成長分析`;
-    $('rnGrowMeta').textContent = `${rocY}年${viewM}月 ｜ ${officeLab} ｜ 全部案件類型 ｜ 代管營業處 ｜ 目前單位：${focusName} ｜ 當月目標 ${(tgt * 100).toFixed(0)}% ｜ 領先1M目標 ${(RENEW_LEAD1_RATE * 100).toFixed(0)}% ｜ 點線切換月份`;
+    $('rnGrowMeta').textContent = `${rocY}年${viewM}月 ｜ ${officeLab} ｜ ${ddLabel('type')} ｜ ${ddLabel('period')} ｜ 代管營業處 ｜ 目前單位：${focusName} ｜ 當月目標 ${(tgt * 100).toFixed(0)}% ｜ 領先1M目標 ${(RENEW_LEAD1_RATE * 100).toFixed(0)}% ｜ 點線切換月份`;
     $('rnGrowKpis').innerHTML = `
       <div class="card kpi">
         <div class="k">${lab}續約率</div>
@@ -11524,21 +11866,30 @@
     const focusSet = unitOfficeSet(focusId);
     const focusName = (findUnitNode(tree0, focusId) || tree0).name || ddLabel('office');
     const officeLab = ddLabel('office');
-    const nowP = rnConvOf(y, isYear ? 1 : viewM, viewM, metric, focusSet);
-    const lastP = isYear ? rnConvOf(y - 1, 1, viewM, metric, focusSet) : rnConvOf(py, pm, pm, metric, focusSet);
-    const yoyP = isYear ? rnConvOf(y - 1, 1, viewM, metric, focusSet) : rnConvOf(y - 1, viewM, viewM, metric, focusSet);
+    const nowP = rnMergeConvRate(
+      rnConvOf(y, isYear ? 1 : viewM, viewM, metric, focusSet),
+      rnRateOf(y, isYear ? 1 : viewM, viewM, metric, focusSet)
+    );
+    const lastP = rnMergeConvRate(
+      isYear ? rnConvOf(y - 1, 1, viewM, metric, focusSet) : rnConvOf(py, pm, pm, metric, focusSet),
+      isYear ? rnRateOf(y - 1, 1, viewM, metric, focusSet) : rnRateOf(py, pm, pm, metric, focusSet)
+    );
+    const yoyP = rnMergeConvRate(
+      isYear ? rnConvOf(y - 1, 1, viewM, metric, focusSet) : rnConvOf(y - 1, viewM, viewM, metric, focusSet),
+      isYear ? rnRateOf(y - 1, 1, viewM, metric, focusSet) : rnRateOf(y - 1, viewM, viewM, metric, focusSet)
+    );
     const lab = isYear ? `1–${viewM}月` : `${viewM}月`;
     const pctOf = (n, d) => (d ? ((n / d) * 100).toFixed(2) : '0.00');
     if ($('rnConvMetric')) $('rnConvMetric').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.m === metric));
     if ($('rnConvSeg')) $('rnConvSeg').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.g === grain));
     if ($('rnConvStaffBtn')) $('rnConvStaffBtn').classList.toggle('on', !!state.rnConvStaffOpen);
     $('rnConvTitle').textContent = `${rnMetricPrefix(metric)}應續租約轉包租案件分析`;
-    $('rnConvMeta').textContent = `${rocY}年${viewM}月 ｜ ${officeLab} ｜ 包租、轉租、代管 ｜ 租賃地址不重複 ｜ 代管營業處 ｜ 目前單位：${focusName} ｜ 點線切換月份`;
+    $('rnConvMeta').textContent = `${rocY}年${viewM}月 ｜ ${officeLab} ｜ ${ddLabel('type')} ｜ ${ddLabel('period')} ｜ 租賃地址不重複 ｜ 代管營業處 ｜ 目前單位：${focusName} ｜ 點線切換月份`;
     $('rnConvKpis').innerHTML = `
       <div class="card kpi">
-        <div class="k">已續約</div>
-        <div class="v">${fmt(nowP.due)}<span class="unit"> 件</span></div>
-        <div class="s">應續${fmt(nowP.due)}，已續占${pctOf(nowP.done, nowP.due)}%</div>
+        <div class="k">已續約<span class="kpi-subk">／應續約</span></div>
+        <div class="v">${fmt(nowP.num)}／${fmt(nowP.den)}</div>
+        <div class="s">已續約＋包有效／應續約＋包應續｜續約率 ${pctOf(nowP.num, nowP.den)}%</div>
       </div>
       <div class="card kpi tone-blue">
         <div class="k">續約轉包租(代轉包)</div>
@@ -11570,18 +11921,36 @@
         ${crabTd(crabSigned(d), crabCls(d))}
         ${numTdCmp(c, id, 'yoy')}${crabTd(c ? crabPpTxt(yp) : dash, crabCls(yp))}`;
     };
+    const rateTxt = v => `${((Number(v) || 0) * 100).toFixed(1)}%`;
+    const rateCells = (a, b, c) => {
+      const d = (a - b) * 100, yp = (a - c) * 100;
+      return `<td>${rateTxt(a)}</td><td>${rateTxt(b)}</td>
+        ${crabTd(crabPpTxt(d), crabCls(d))}
+        ${crabTd(crabPpTxt(d), crabCls(d))}
+        <td>${rateTxt(c)}</td>${crabTd(c ? crabPpTxt(yp) : dash, crabCls(yp))}`;
+    };
+    const yRateCells = (a, c) => {
+      const d = (a - c) * 100;
+      return `<td>${rateTxt(a)}</td>${crabTd(crabPpTxt(d), crabCls(d))}<td>${rateTxt(c)}</td>${crabTd(c ? crabPpTxt(d) : dash, crabCls(d))}`;
+    };
     const cmpDefs = [
-      { id: 'due', lab: '應續約', val: p => p.due, rows: p => p.dueRows },
-      { id: 'done', lab: '已續約', val: p => p.done, rows: p => p.doneRows },
+      { id: 'den', lab: '應續約+包應續', val: p => p.den, rows: p => (p.rnDueRows || []).concat(p.keepRows || []) },
+      { id: 'num', lab: '已續約+包有效', val: p => p.num, rows: p => (p.rnDoneRows || []).concat(p.validRows || []) },
+      { id: 'rate', lab: '續約率', val: p => p.rnRate, kind: 'rate', rows: () => [] },
       { id: 'toLease', lab: '續約轉包租(代轉包)', val: p => p.toLease, rows: p => p.toLeaseRows },
       { id: 'toMgmt', lab: '續約轉代管(包轉代)', val: p => p.toMgmt, rows: p => p.toMgmtRows },
       { id: 'yr3', lab: '簽三年代管件數', val: p => p.yr3, rows: p => p.yr3Rows }
     ];
     const cmpFocus = state.rnConvCmpFocus || 'toLease';
-    const cmpRows = cmpDefs.map(d => `<tr class="${d.id === cmpFocus ? 'mark' : ''}" data-rncc-id="${d.id}">
+    const cmpRows = cmpDefs.map(d => {
+      const cells = d.kind === 'rate'
+        ? (isYear ? yRateCells(d.val(nowP), d.val(yoyP)) : rateCells(d.val(nowP), d.val(lastP), d.val(yoyP)))
+        : (isYear ? yCells(d.id, d.val(nowP), d.val(yoyP)) : countCells(d.id, d.val(nowP), d.val(lastP), d.val(yoyP)));
+      return `<tr class="${d.id === cmpFocus ? 'mark' : ''}" data-rncc-id="${d.id}">
       <td>${esc(d.lab)}</td>
-      ${isYear ? yCells(d.id, d.val(nowP), d.val(yoyP)) : countCells(d.id, d.val(nowP), d.val(lastP), d.val(yoyP))}
-    </tr>`).join('');
+      ${cells}
+    </tr>`;
+    }).join('');
     const caseInfo = state.rnConvCmpCase;
     const caseDef = caseInfo ? cmpDefs.find(d => d.id === caseInfo.id) : null;
     const caseP = caseInfo && caseInfo.src === 'last' ? lastP : (caseInfo && caseInfo.src === 'yoy' ? yoyP : nowP);
@@ -11598,7 +11967,7 @@
       ? `<table class="crab-tbl"><thead><tr><th>比較項目</th><th>1–${viewM}月</th><th>累計差異</th><th>同期1–${viewM}月</th><th>同期比</th></tr></thead><tbody>${cmpRows}</tbody></table>`
       : `<table class="crab-tbl"><thead><tr><th>比較項目</th><th>${viewM}月</th><th>${pm}月</th><th>差異</th><th>上月比</th><th>同期</th><th>同期比</th></tr></thead><tbody>${cmpRows}</tbody></table>`) + caseHtml;
     $('rnConvJudge').innerHTML = `<h4>管理結論（${esc(focusName)}）</h4>
-      <p>${esc(`${lab}應續約 ${fmt(nowP.due)} 件，已續約 ${fmt(nowP.done)} 件，續約率 ${rnPct2(nowP.rate)}。`)}</p>
+      <p>${esc(`${lab}應續約＋包應續 ${fmt(nowP.den)} 件，已續約＋包有效 ${fmt(nowP.num)} 件，續約率 ${rnPct2(nowP.rnRate)}。`)}</p>
       <p>${esc(`代管到期轉包租 ${fmt(nowP.toLease)} 件，占應續約 ${pctOf(nowP.toLease, nowP.due)}%；包租到期轉代管 ${fmt(nowP.toMgmt)} 件，占應續約 ${pctOf(nowP.toMgmt, nowP.due)}%。`)}</p>
       <p>${esc(`三年代管 ${fmt(nowP.yr3)} 件（包租到期改三年或代管一年改三年），占應續約 ${pctOf(nowP.yr3, nowP.due)}%。較${isYear ? '去年同期' : pm + '月'}代轉包 ${nowP.toLease - lastP.toLease >= 0 ? '增' : '減'}${fmt(Math.abs(nowP.toLease - lastP.toLease))} 件，包轉代 ${nowP.toMgmt - lastP.toMgmt >= 0 ? '增' : '減'}${fmt(Math.abs(nowP.toMgmt - lastP.toMgmt))} 件。`)}</p>`;
     const months = Array.from({ length: 12 }, (_, i) => i + 1);
@@ -11702,7 +12071,7 @@
       : rnMetricRange(metric, new Date(y, viewM - 1, 1), monthEnd(new Date(y, viewM - 1, 1)));
     renderRnConvRank($('rnConvOffRank'), state.rnConvRank, nowP.dueRows, nowP.toLeaseRows, rankRg.start, rankRg.end);
     renderRnConvUnits(y, viewM, metric, isYear, pm, py, filterM, focusId);
-    renderRnConvStaff(nowP);
+    renderRnConvStaff(nowP, focusName);
     if (!skipProg) renderRnProg();
   }
   function renderRnConvUnits(y, viewM, metric, isYear, pm, py, filterM, focusId) {
@@ -11715,8 +12084,9 @@
       const rg = rnMetricRange(metric, q1, monthEnd(q1));
       return rnConvSnap(rg.start, rg.end);
     };
-    const mm = months.map(m => ({ m, map: snapOf(y, m), yoyMap: snapOf(y - 1, m) }));
-    const lastMap = snapOf(py, pm);
+    const rateOfM = (yy, m) => rnMonthPack(yy, m, metric, null);
+    const mm = months.map(m => ({ m, map: snapOf(y, m), yoyMap: snapOf(y - 1, m), rate: rateOfM(y, m), yoyRate: rateOfM(y - 1, m) }));
+    const lastRateAll = rnMonthPack(py, pm, metric, null);
     const ytdMaps = mm.filter(x => x.m <= viewM).map(x => x.map);
     const ytdYoyMaps = mm.filter(x => x.m <= viewM).map(x => x.yoyMap);
     const ytdMap = (metric === 'month')
@@ -11725,22 +12095,36 @@
     const ytdYoyMap = (metric === 'month')
       ? rnConvSnap(new Date(y - 1, 0, 1), monthEnd(new Date(y - 1, viewM - 1, 1)))
       : rnConvMergeOfficeMaps(ytdYoyMaps);
+    const ytdRateAll = rnRateOf(y, 1, viewM, metric, null);
+    const ytdYoyRateAll = rnRateOf(y - 1, 1, viewM, metric, null);
+    const rateForSet = (pack, set) => {
+      if (!set) return pack;
+      const hit = r => officeSetHasRow(set, r.city ? r : Object.assign({}, r, { city: (rnContract(r) || {}).city || '' }), rnMgmtOffice(r));
+      return rnFinishPack((pack.dueRows || []).filter(hit), (pack.keepRows || []).filter(hit), (pack.validRows || []).filter(hit));
+    };
     const decorate = (node) => {
       const kids = (node.kids || []).map(decorate);
       const set = unitOfficeSet(node.id);
-      const monthPacks = mm.map(x => ({
-        m: x.m,
-        p: rnConvFromMap(x.map, set),
-        yoy: rnConvFromMap(x.yoyMap, set)
-      }));
-      const now = isYear ? rnConvFromMap(ytdMap, set) : monthPacks[viewM - 1].p;
-      const last = isYear ? rnConvFromMap(ytdYoyMap, set) : rnConvFromMap(lastMap, set);
+      const monthPacks = mm.map(x => {
+        const conv = rnConvFromMap(x.map, set);
+        const rate = rateForSet(x.rate, set);
+        return {
+          m: x.m,
+          p: conv,
+          rate,
+          yoy: rnConvFromMap(x.yoyMap, set),
+          yoyRate: rateForSet(x.yoyRate, set)
+        };
+      });
+      const nowC = isYear ? rnConvFromMap(ytdMap, set) : monthPacks[viewM - 1].p;
+      const nowR = isYear ? rateForSet(ytdRateAll, set) : monthPacks[viewM - 1].rate;
+      const lastR = isYear ? rateForSet(ytdYoyRateAll, set) : rateForSet(lastRateAll, set);
       return {
         ...node, kids, months: monthPacks,
         c: {
-          due: now.due, done: now.done, rate: now.rate,
-          toLease: now.toLease, toMgmt: now.toMgmt, yr3: now.yr3,
-          lastPp: (now.rate - last.rate) * 100
+          due: nowR.den, done: nowR.num, rate: nowR.rate,
+          toLease: nowC.toLease, toMgmt: nowC.toMgmt, yr3: nowC.yr3,
+          lastPp: (nowR.rate - lastR.rate) * 100
         }
       };
     };
@@ -11770,22 +12154,22 @@
       </tr>`);
       if (monthOpen.has(node.id)) {
         html.push(`<tr class="crab-mdetail"><td colspan="7"><table class="crab-mini"><thead><tr>
-          <th>月</th><th>應續約</th><th>已續約</th><th>續約率</th><th>代轉包</th><th>包轉代</th><th>三年代管</th>
+          <th>月</th><th>應續約+包應續</th><th>已續約+包有效</th><th>續約率</th><th>代轉包</th><th>包轉代</th><th>三年代管</th>
         </tr></thead><tbody>${node.months.map(x => `<tr class="${x.m === viewM ? 'on' : ''}">
-            <td>${x.m}月</td><td>${fmt(x.p.due)}</td><td>${fmt(x.p.done)}</td>
-            <td>${(x.p.rate * 100).toFixed(1)}%</td>
+            <td>${x.m}月</td><td>${fmt(x.rate.den)}</td><td>${fmt(x.rate.num)}</td>
+            <td>${(x.rate.rate * 100).toFixed(1)}%</td>
             <td>${fmt(x.p.toLease)}</td><td>${fmt(x.p.toMgmt)}</td><td>${fmt(x.p.yr3)}</td>
           </tr>`).join('')}</tbody></table></td></tr>`);
       }
       if (hasKids && isOpen) node.kids.forEach(k => walk(k, depth + 1));
     };
     walk(root, 0);
-    if (note) note.textContent = `點選單位看上月為${pm}月｜數字為簽約執行件數`;
+    if (note) note.textContent = `點選單位展開案件明細，再點一次關閉｜上月為${pm}月｜數字為簽約執行件數`;
     box.innerHTML = `<table class="type-tbl ana-tbl"><thead><tr>
-      ${tblTh('rnConv', 'name', '單位／擔當者')}${tblTh('rnConv', 'due', '應續約')}${tblTh('rnConv', 'done', '已續約')}${tblTh('rnConv', 'rate', '續約率')}${tblTh('rnConv', 'toLease', '續約代轉包')}${tblTh('rnConv', 'toMgmt', '續約包轉代')}${tblTh('rnConv', 'yr3', '三年代管')}
+      ${tblTh('rnConv', 'name', '單位／擔當者')}${tblTh('rnConv', 'due', '應續約+包應續')}${tblTh('rnConv', 'done', '已續約+包有效')}${tblTh('rnConv', 'rate', '續約率')}${tblTh('rnConv', 'toLease', '續約代轉包')}${tblTh('rnConv', 'toMgmt', '續約包轉代')}${tblTh('rnConv', 'yr3', '三年代管')}
     </tr></thead><tbody>${html.join('')}</tbody></table>`;
   }
-  function renderRnConvStaff(pack) {
+  function renderRnConvStaff(pack, scopeName) {
     const box = $('rnConvStaffBox');
     if (!box) return;
     bindStaffBox('rnConvStaffBox', 'rnConv');
@@ -11795,52 +12179,53 @@
       box.innerHTML = '';
       return;
     }
-    const tag = (r) => rnCaseTag(r);
-    const map = new Map();
-    const add = (r, key) => {
-      const row = tag(r);
-      const name = row.sl || '—';
-      const office = row.so || '—';
-      const k = office + '\t' + name;
-      if (!map.has(k)) map.set(k, { office, name, due: [], done: [], toLease: [], toMgmt: [], yr3: [] });
-      map.get(k)[key].push(row);
-    };
-    (pack.dueRows || []).forEach(r => add(r, 'due'));
-    (pack.doneRows || []).forEach(r => add(r, 'done'));
-    (pack.toLeaseRows || []).forEach(r => add(r, 'toLease'));
-    (pack.toMgmtRows || []).forEach(r => add(r, 'toMgmt'));
-    (pack.yr3Rows || []).forEach(r => add(r, 'yr3'));
-    const people = sortStaffPeople([...map.values()].map(p => {
-      const due = uniqueById(p.due);
-      const done = uniqueById(p.done);
-      const toLease = uniqueById(p.toLease);
-      const toMgmt = uniqueById(p.toMgmt);
-      const yr3 = uniqueById(p.yr3);
-      return {
-        office: p.office, name: p.name,
-        due: due.length, done: done.length, toLease: toLease.length, toMgmt: toMgmt.length, yr3: yr3.length,
-        rows: due, dueRows: due, doneRows: done, toLeaseRows: toLease, toMgmtRows: toMgmt, yr3Rows: yr3
-      };
-    }), state.rnConvStaffSort || 'due', state.rnConvStaffDir || 'desc');
-    staffPeople.rnConv = people;
+    const due = uniqueById((pack.rnDueRows || pack.dueRows || []).concat(pack.keepRows || []));
+    const done = uniqueById((pack.rnDoneRows || pack.doneRows || []).concat(pack.validRows || []));
+    const toLease = uniqueById(pack.toLeaseRows || []);
+    const toMgmt = uniqueById(pack.toMgmtRows || []);
+    const yr3 = uniqueById(pack.yr3Rows || []);
+    const all = uniqueById(due.concat(done, toLease, toMgmt, yr3));
+    const bands = [
+      { id: 'all', lab: '全部', rows: all, tone: '' },
+      { id: 'due', lab: '應續約+包應續', rows: due, tone: 'b30' },
+      { id: 'done', lab: '已續約+包有效', rows: done, tone: 'b17' },
+      { id: 'toLease', lab: '代轉包', rows: toLease, tone: 'b814' },
+      { id: 'toMgmt', lab: '包轉代', rows: toMgmt, tone: 'b1529' },
+      { id: 'yr3', lab: '簽三年代管', rows: yr3, tone: 'b814' }
+    ];
+    const bandId = bands.some(b => b.id === state.rnConvCaseBand) ? state.rnConvCaseBand : 'due';
+    state.rnConvCaseBand = bandId;
+    const band = bands.find(b => b.id === bandId) || bands[1];
+    const agentName = (r) => String(rnMgmtAgent(r) || r.eu || r.ag || r.sl || '').trim();
+    const agents = [...new Set(all.map(agentName).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+    if (state.rnConvCaseAgent && !agents.includes(state.rnConvCaseAgent)) state.rnConvCaseAgent = '';
+    const agent = String(state.rnConvCaseAgent || '').trim();
+    const q = String(state.rnConvCaseQ || '').trim().toLowerCase();
+    const tagged = (band.rows || []).map(r => rnCaseTag(r));
+    const rows = tagged.filter(r => {
+      const sl = agentName(r);
+      if (agent && sl !== agent) return false;
+      if (!q) return true;
+      const so = String(rnMgmtOffice(r) || r.so || '').toLowerCase();
+      const tn = String(r.tn || r.ln || '').toLowerCase();
+      return sl.toLowerCase().includes(q) || so.includes(q) || tn.includes(q);
+    });
+    staffPeople.rnConv = [];
     box.innerHTML = `
-      ${staffHead('應續租約轉包租 ｜ 案件明細')}
-      <p class="src-staff-k">應續約 ${fmt(people.reduce((s, p) => s + p.due, 0))} 件。點數字展開案件明細</p>
-      <div class="src-staff-scroll"><table class="src-combo"><thead><tr>
-        <th data-sort="office" class="${staffSortMark('rnConv', 'office')}">代管營業處</th>
-        <th data-sort="name" class="${staffSortMark('rnConv', 'name')}">代管人員</th>
-        <th data-sort="due" class="${staffSortMark('rnConv', 'due')}">應續約</th>
-        <th data-sort="done" class="${staffSortMark('rnConv', 'done')}">已續約</th>
-        <th data-sort="toLease" class="${staffSortMark('rnConv', 'toLease')}">代轉包</th>
-        <th data-sort="toMgmt" class="${staffSortMark('rnConv', 'toMgmt')}">包轉代</th>
-        <th data-sort="yr3" class="${staffSortMark('rnConv', 'yr3')}">簽三年</th>
-      </tr></thead><tbody>
-        ${people.map(p => `<tr>
-          <td>${esc(p.office)}</td><td class="name-hit">${esc(p.name)}</td>
-          ${numTd(p.due, 'due')}${numTd(p.done, 'done')}${numTd(p.toLease, 'toLease')}${numTd(p.toMgmt, 'toMgmt')}${numTd(p.yr3, 'yr3')}
-        </tr>`).join('') || '<tr><td colspan="7">無資料</td></tr>'}
-      </tbody></table></div>
-      ${staffCasePanel('rnConv')}`;
+      <div class="staff-case-head">
+        <h4>${esc(scopeName || '')} ｜ ${esc(band.lab)}　業務案件明細　共${fmt(rows.length)}筆</h4>
+        <select class="ar-case-q ar-case-agent" data-rnconv-case-agent>
+          <option value="">全部業務</option>
+          ${agents.map(n => `<option value="${esc(n)}"${n === agent ? ' selected' : ''}>${esc(n)}</option>`).join('')}
+        </select>
+        <input type="search" class="ar-case-q" data-rnconv-case-q placeholder="搜尋姓名" value="${esc(state.rnConvCaseQ || '')}" autocomplete="off" />
+        <div class="seg" id="rnConvCaseSeg">
+          ${bands.map(b => `<button type="button" data-rnconv-band="${b.id}" class="${b.id === bandId ? 'on' : ''}">${esc(b.lab)}</button>`).join('')}
+        </div>
+        <button type="button" class="snap-btn snap-btn-inline" data-rnconv-snap title="複製此區塊圖片，可貼到 PowerPoint">擷取</button>
+        <button type="button" class="tool-btn close-btn" data-close-staff>關閉</button>
+      </div>
+      <div class="staff-case-scroll">${caseRowsHtml(rows)}</div>`;
   }
   function renderRnProg() {
     if ($('page-renew') && $('page-renew').classList.contains('hidden')) return;
@@ -11884,7 +12269,7 @@
     $('rnProgTitle').textContent = `${rnMetricPrefix(metric)}續約執行進度分析`;
     const dueN = (packNow.dueRows || []).length;
     const effN = (packNow.dueRows || []).filter(r => rnEffSt(r.st)).length;
-    $('rnProgMeta').textContent = `${rocY}年${viewM}月 ｜ ${officeLab} ｜ 全部案件類型 ｜ 代管營業處 ｜ 目前單位：${focusName} ｜ 點線切換月份`;
+    $('rnProgMeta').textContent = `${rocY}年${viewM}月 ｜ ${officeLab} ｜ ${ddLabel('type')} ｜ ${ddLabel('period')} ｜ 代管營業處 ｜ 目前單位：${focusName} ｜ 點線切換月份`;
     $('rnProgKpis').innerHTML = `
       <div class="card kpi">
         <div class="k">應續約</div>
@@ -11894,7 +12279,7 @@
       <div class="card kpi">
         <div class="k">已續約</div>
         <div class="v">${fmt(effN)}<span class="unit"> 件</span></div>
-        <div class="s">已生效續約件數</div>
+        <div class="s">已續約（已生效／複審／產編）</div>
       </div>
       <div class="card kpi">
         <div class="k">${rateLab}</div>
@@ -12065,15 +12450,23 @@
     if ($('rnProgLegend')) {
       $('rnProgLegend').querySelectorAll('[data-rnprog-ds]').forEach(b => b.classList.toggle('off', !!hide[b.dataset.rnprogDs]));
     }
-    const distHtml = RN_PROG_GROUPS.map(g => {
-      const leaves = g.leaves.map(l => ({ lab: l.id, n: (nowT.leaves[g.id] || {})[l.id] || 0, color: l.color }));
+    const boxOf = g => {
+      const leaves = g.leaves
+        .map(l => ({ lab: l.id, n: (nowT.leaves[g.id] || {})[l.id] || 0, color: l.color }))
+        .filter(x => x.n > 0);
+      if (!leaves.length) return '';
       const sum = leaves.reduce((s, x) => s + x.n, 0);
-      const twoCol = leaves.length > 6;
-      return `<div class="rn-prog-box rev-panel${twoCol ? ' rn-prog-wide' : ''}"><h4>${esc(g.id)}</h4>
+      const twoCol = leaves.length > 4;
+      return `<div class="rn-prog-box rev-panel"><h4>${esc(g.id)}</h4>
         ${typeShareBars(leaves, sum, leaves.map(x => x.color), { twoCol })}
       </div>`;
-    }).join('');
-    $('rnProgDist').innerHTML = distHtml;
+    };
+    const topIds = ['審件中', '已派案', '未派案'];
+    const botIds = ['到期未續約', '提前解約'];
+    const byId = id => RN_PROG_GROUPS.find(g => g.id === id);
+    $('rnProgDist').innerHTML = `
+      <div class="rn-prog-row rn-prog-row-3">${topIds.map(id => boxOf(byId(id))).join('')}</div>
+      <div class="rn-prog-row rn-prog-row-2">${botIds.map(id => boxOf(byId(id))).join('')}</div>`;
     const monthMaps = months.map(m => rnBucketOffices(rnMonthPack(y, m, metric)));
     const lastMap = rnBucketOffices(rnMonthPack(py, pm, metric));
     const ytdMap = rnMergeMaps(monthMaps.filter((_, i) => i < viewM));
@@ -12106,7 +12499,7 @@
       if (hasKids && isOpen) node.kids.forEach(k => walk(k, depth + 1));
     };
     walk(root, 0);
-    if ($('rnProgUnitNote')) $('rnProgUnitNote').textContent = `點單位查閱｜上月為${pm}月｜數字為續約執行件數`;
+    if ($('rnProgUnitNote')) $('rnProgUnitNote').textContent = `點選單位展開案件明細，再點一次關閉｜上月為${pm}月｜數字為續約執行件數`;
     if ($('rnProgUnitTbl')) $('rnProgUnitTbl').innerHTML = `<table class="type-tbl ana-tbl"><thead><tr>
       ${tblTh('rnProg', 'name', '單位／擔當者')}${tblTh('rnProg', 'work', '續約進行中')}${tblTh('rnProg', 'review', '審件中')}${tblTh('rnProg', 'assign', '已派案')}${tblTh('rnProg', 'unassign', '未派案')}${tblTh('rnProg', 'miss', '到期未續')}${tblTh('rnProg', 'early', '提前解約')}
     </tr></thead><tbody>${html.join('')}</tbody></table>`;
@@ -12123,51 +12516,50 @@
       box.innerHTML = '';
       return;
     }
-    const tag = (r) => rnCaseTag(r);
-    const map = new Map();
-    const add = (r, key) => {
-      const row = tag(r);
-      const name = row.sl || '—';
-      const office = row.so || '—';
-      const k = office + '\t' + name;
-      if (!map.has(k)) map.set(k, { office, name, work: [], review: [], assign: [], unassign: [], miss: [], early: [] });
-      map.get(k)[key].push(row);
-    };
-    (tally.workRows || []).forEach(r => add(r, 'work'));
-    (tally.reviewRows || []).forEach(r => add(r, 'review'));
-    (tally.assignRows || []).forEach(r => add(r, 'assign'));
-    (tally.unassignRows || []).forEach(r => add(r, 'unassign'));
-    (tally.missRows || []).forEach(r => add(r, 'miss'));
-    (tally.earlyRows || []).forEach(r => add(r, 'early'));
-    const people = sortStaffPeople([...map.values()].map(p => ({
-      office: p.office, name: p.name,
-      work: p.work.length, review: p.review.length, assign: p.assign.length,
-      unassign: p.unassign.length, miss: p.miss.length, early: p.early.length,
-      total: p.work.length,
-      rows: p.work, workRows: p.work, reviewRows: p.review, assignRows: p.assign,
-      unassignRows: p.unassign, missRows: p.miss, earlyRows: p.early
-    })), state.rnProgStaffSort || 'work', state.rnProgStaffDir || 'desc');
-    staffPeople.rnProg = people;
+    const bands = [
+      { id: 'review', lab: '審件中', rows: tally.reviewRows || [] },
+      { id: 'assign', lab: '已派案', rows: tally.assignRows || [] },
+      { id: 'unassign', lab: '未派案', rows: tally.unassignRows || [] },
+      { id: 'miss', lab: '到期未續', rows: tally.missRows || [] },
+      { id: 'early', lab: '提前解約', rows: tally.earlyRows || [] }
+    ];
+    const rawBands = ((state.rnProgCaseBands && state.rnProgCaseBands.length) ? state.rnProgCaseBands : ['unassign', 'miss', 'early']).filter(id => id !== 'work');
+    const ids = new Set(rawBands.length ? rawBands : ['unassign', 'miss', 'early']);
+    state.rnProgCaseBands = [...ids];
+    const picked = bands.filter(b => ids.has(b.id));
+    const lab = picked.map(b => b.lab).join('、') || '未派案、到期未續、提前解約';
+    const merged = [];
+    picked.forEach(b => merged.push.apply(merged, b.rows || []));
+    const agentName = (r) => String(rnMgmtAgent(r) || r.eu || r.ag || r.sl || '').trim();
+    const allRows = uniqueById(bands.reduce((a, b) => a.concat(b.rows || []), []));
+    const agents = [...new Set(allRows.map(agentName).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+    if (state.rnProgCaseAgent && !agents.includes(state.rnProgCaseAgent)) state.rnProgCaseAgent = '';
+    const agent = String(state.rnProgCaseAgent || '').trim();
+    const q = String(state.rnProgCaseQ || '').trim().toLowerCase();
+    const rows = uniqueById(merged).map(r => rnCaseTag(r)).filter(r => {
+      const sl = agentName(r);
+      if (agent && sl !== agent) return false;
+      if (!q) return true;
+      const so = String(rnMgmtOffice(r) || r.so || '').toLowerCase();
+      const tn = String(r.tn || r.ln || '').toLowerCase();
+      return sl.toLowerCase().includes(q) || so.includes(q) || tn.includes(q);
+    });
+    staffPeople.rnProg = [];
     box.innerHTML = `
-      ${staffHead(esc(scopeName) + ' ｜ 續約執行進度明細')}
-      <p class="src-staff-k">進行中 ${fmt(people.reduce((s, p) => s + p.work, 0))} 件。點數字展開案件明細</p>
-      <div class="src-staff-scroll"><table class="src-combo"><thead><tr>
-        <th data-sort="office" class="${staffSortMark('rnProg', 'office')}">代管營業處</th>
-        <th data-sort="name" class="${staffSortMark('rnProg', 'name')}">代管人員</th>
-        <th data-sort="work" class="${staffSortMark('rnProg', 'work')}">續約進行中</th>
-        <th data-sort="review" class="${staffSortMark('rnProg', 'review')}">審件中</th>
-        <th data-sort="assign" class="${staffSortMark('rnProg', 'assign')}">已派案</th>
-        <th data-sort="unassign" class="${staffSortMark('rnProg', 'unassign')}">未派案</th>
-        <th data-sort="miss" class="${staffSortMark('rnProg', 'miss')}">到期未續</th>
-        <th data-sort="early" class="${staffSortMark('rnProg', 'early')}">提前解約</th>
-      </tr></thead><tbody>
-        ${people.map(p => `<tr>
-          <td>${esc(p.office)}</td><td class="name-hit">${esc(p.name)}</td>
-          ${numTd(p.work, 'work')}${numTd(p.review, 'review')}${numTd(p.assign, 'assign')}
-          ${numTd(p.unassign, 'unassign')}${numTd(p.miss, 'miss')}${numTd(p.early, 'early')}
-        </tr>`).join('') || '<tr><td colspan="8">無資料</td></tr>'}
-      </tbody></table></div>
-      ${staffCasePanel('rnProg')}`;
+      <div class="staff-case-head">
+        <h4>${esc(scopeName)} ｜ 續約執行進度明細　${esc(lab)}　共${fmt(rows.length)}筆</h4>
+        <select class="ar-case-q ar-case-agent" data-rnprog-case-agent>
+          <option value="">全部業務</option>
+          ${agents.map(n => `<option value="${esc(n)}"${n === agent ? ' selected' : ''}>${esc(n)}</option>`).join('')}
+        </select>
+        <input type="search" class="ar-case-q" data-rnprog-case-q placeholder="搜尋姓名" value="${esc(state.rnProgCaseQ || '')}" autocomplete="off" />
+        <div class="ar-case-tools">
+          ${bands.map(b => `<button type="button" class="ar-case-band ar-warn-${RN_PROG_BAND_TONE[b.id]}${ids.has(b.id) ? ' on' : ''}" data-rnprog-band="${b.id}">${esc(b.lab)}</button>`).join('')}
+        </div>
+        <button type="button" class="snap-btn snap-btn-inline" data-rnprog-snap title="複製此區塊圖片，可貼到 PowerPoint">擷取</button>
+        <button type="button" class="tool-btn close-btn" data-close-staff>關閉</button>
+      </div>
+      <div class="staff-case-scroll">${caseRowsHtml(rows)}</div>`;
   }
   function renderRnWatch() {
     if ($('page-renew') && $('page-renew').classList.contains('hidden')) return;
@@ -12330,7 +12722,7 @@
     const rankTitle = ({ d30: '倒數30天未續回單位件數', d60: '倒數60天未續回單位件數', miss: '到期未續單位件數', early: '提前解約單位件數' })[mode] || '倒數30天未續回單位件數';
     renderRnWatchRank($('rnWatchOffRank'), rnWatchRows(nowP, mode), rankTitle);
     renderRnWatchUnits(y, viewM, isYear, pm, py, filterM, focusId, nowP);
-    renderRnWatchStaff(nowP);
+    renderRnWatchStaff(nowP, focusName);
     renderRnYear();
   }
   function renderRnWatchUnits(y, viewM, isYear, pm, py, filterM, focusId) {
@@ -12373,7 +12765,7 @@
       ${tblTh('rnWatch', 'name', '單位／擔當者')}${tblTh('rnWatch', 'd30', '倒數30天')}${tblTh('rnWatch', 'd60', '倒數60天')}${tblTh('rnWatch', 'done', '續約')}${tblTh('rnWatch', 'miss', '到期未續')}${tblTh('rnWatch', 'early', '提前解約')}
     </tr></thead><tbody>${html.join('')}</tbody></table>`;
   }
-  function renderRnWatchStaff(pack) {
+  function renderRnWatchStaff(pack, scopeName) {
     const box = $('rnWatchStaffBox');
     if (!box) return;
     bindStaffBox('rnWatchStaffBox', 'rnWatch');
@@ -12383,47 +12775,48 @@
       box.innerHTML = '';
       return;
     }
-    const tag = (r) => rnCaseTag(r);
-    const map = new Map();
-    const add = (r, key) => {
-      const row = tag(r);
-      const name = row.sl || '—';
-      const office = row.so || '—';
-      const k = office + '\t' + name;
-      if (!map.has(k)) map.set(k, { office, name, d30: [], d60: [], done: [], miss: [], early: [] });
-      map.get(k)[key].push(row);
-    };
-    (pack.d30Rows || []).forEach(r => add(r, 'd30'));
-    (pack.d60Rows || []).forEach(r => add(r, 'd60'));
-    (pack.doneRows || []).forEach(r => add(r, 'done'));
-    (pack.missRows || []).forEach(r => add(r, 'miss'));
-    (pack.earlyRows || []).forEach(r => add(r, 'early'));
-    const people = sortStaffPeople([...map.values()].map(p => ({
-      office: p.office, name: p.name,
-      d30: uniqueById(p.d30).length, d60: uniqueById(p.d60).length, done: uniqueById(p.done).length,
-      miss: uniqueById(p.miss).length, early: uniqueById(p.early).length,
-      rows: uniqueById(p.d30), d30Rows: uniqueById(p.d30), d60Rows: uniqueById(p.d60),
-      doneRows: uniqueById(p.done), missRows: uniqueById(p.miss), earlyRows: uniqueById(p.early)
-    })), state.rnWatchStaffSort || 'd30', state.rnWatchStaffDir || 'desc');
-    staffPeople.rnWatch = people;
+    const bands = [
+      { id: 'd30', lab: '倒數30天', rows: pack.d30Rows || [], tone: 'b17' },
+      { id: 'd60', lab: '倒數60天', rows: pack.d60Rows || [], tone: 'b814' },
+      { id: 'done', lab: '續約', rows: pack.doneRows || [], tone: 'b1529' },
+      { id: 'miss', lab: '到期未續', rows: pack.missRows || [], tone: 'b30' },
+      { id: 'early', lab: '提前解約', rows: pack.earlyRows || [], tone: 'b30' }
+    ];
+    const ids = new Set((state.rnWatchCaseBands && state.rnWatchCaseBands.length) ? state.rnWatchCaseBands : ['d30']);
+    const picked = bands.filter(b => ids.has(b.id));
+    const lab = picked.map(b => b.lab).join('、') || '倒數30天';
+    const merged = [];
+    picked.forEach(b => merged.push.apply(merged, b.rows || []));
+    const agentName = (r) => String(rnMgmtAgent(r) || r.eu || r.ag || r.sl || '').trim();
+    const allRows = uniqueById(bands.reduce((a, b) => a.concat(b.rows || []), []));
+    const agents = [...new Set(allRows.map(agentName).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+    if (state.rnWatchCaseAgent && !agents.includes(state.rnWatchCaseAgent)) state.rnWatchCaseAgent = '';
+    const agent = String(state.rnWatchCaseAgent || '').trim();
+    const q = String(state.rnWatchCaseQ || '').trim().toLowerCase();
+    const rows = uniqueById(merged).map(r => rnCaseTag(r)).filter(r => {
+      const sl = agentName(r);
+      if (agent && sl !== agent) return false;
+      if (!q) return true;
+      const so = String(rnMgmtOffice(r) || r.so || '').toLowerCase();
+      const tn = String(r.tn || r.ln || '').toLowerCase();
+      return sl.toLowerCase().includes(q) || so.includes(q) || tn.includes(q);
+    });
+    staffPeople.rnWatch = [];
     box.innerHTML = `
-      ${staffHead('近三個月監控 ｜ 案件明細')}
-      <p class="src-staff-k">倒數30天 ${fmt(people.reduce((s, p) => s + p.d30, 0))} 件。點數字展開案件明細</p>
-      <div class="src-staff-scroll"><table class="src-combo"><thead><tr>
-        <th data-sort="office" class="${staffSortMark('rnWatch', 'office')}">代管營業處</th>
-        <th data-sort="name" class="${staffSortMark('rnWatch', 'name')}">代管人員</th>
-        <th data-sort="d30" class="${staffSortMark('rnWatch', 'd30')}">倒數30天</th>
-        <th data-sort="d60" class="${staffSortMark('rnWatch', 'd60')}">倒數60天</th>
-        <th data-sort="done" class="${staffSortMark('rnWatch', 'done')}">續約</th>
-        <th data-sort="miss" class="${staffSortMark('rnWatch', 'miss')}">到期未續</th>
-        <th data-sort="early" class="${staffSortMark('rnWatch', 'early')}">提前解約</th>
-      </tr></thead><tbody>
-        ${people.map(p => `<tr>
-          <td>${esc(p.office)}</td><td class="name-hit">${esc(p.name)}</td>
-          ${numTd(p.d30, 'd30')}${numTd(p.d60, 'd60')}${numTd(p.done, 'done')}${numTd(p.miss, 'miss')}${numTd(p.early, 'early')}
-        </tr>`).join('') || '<tr><td colspan="7">無資料</td></tr>'}
-      </tbody></table></div>
-      ${staffCasePanel('rnWatch')}`;
+      <div class="staff-case-head">
+        <h4>${esc(scopeName || '')} ｜ 近三個月監控明細　${esc(lab)}　共${fmt(rows.length)}筆</h4>
+        <select class="ar-case-q ar-case-agent" data-rnwatch-case-agent data-snap-label="${esc(agent || '全部業務')}">
+          <option value="">全部業務</option>
+          ${agents.map(n => `<option value="${esc(n)}"${n === agent ? ' selected' : ''}>${esc(n)}</option>`).join('')}
+        </select>
+        <input type="search" class="ar-case-q" data-rnwatch-case-q placeholder="搜尋姓名" value="${esc(state.rnWatchCaseQ || '')}" autocomplete="off" />
+        <div class="seg" id="rnWatchCaseSeg">
+          ${bands.map(b => `<button type="button" data-rnwatch-band="${b.id}" class="${ids.has(b.id) ? 'on' : ''}">${esc(b.lab)}</button>`).join('')}
+        </div>
+        <button type="button" class="snap-btn snap-btn-inline" data-rnwatch-snap title="複製此區塊圖片，可貼到 PowerPoint">擷取</button>
+        <button type="button" class="tool-btn close-btn" data-close-staff>關閉</button>
+      </div>
+      <div class="staff-case-scroll">${caseRowsHtml(rows)}</div>`;
   }
   function renderRnYear() {
     if ($('page-renew') && $('page-renew').classList.contains('hidden')) return;
@@ -13113,7 +13506,7 @@
       return dashShare(leaseNewRows(monthStart(d), monthEnd(d), null, kind), kind).rate * 100;
     });
     const pred = last3.reduce((a, b) => a + b, 0) / 3;
-    const curM = now.getMonth();
+    const curM = queryMonthIndex();
     const pctLabel = {
       id: pfx + 'PtLabels',
       afterDatasetsDraw(chart) {
@@ -13243,12 +13636,13 @@
     kind = dashKind(kind);
     const lab = dashLab(kind);
     if ($d(kind, 'RankTitle')) $d(kind, 'RankTitle').textContent = lab.rank;
-    if ($d(kind, 'RankNote')) $d(kind, 'RankNote').textContent = `依篩選單位轄下營業處${lab.rate}排名`;
+    if ($d(kind, 'RankNote')) $d(kind, 'RankNote').textContent = `依篩選單位（含業管部與縣市子項）${lab.rate}排名`;
     const map = {};
     (rows || []).forEach(r => {
-      if (!(SALES_OFFICES.includes(r.so) || !selectedOffices())) return;
-      if (!map[r.so]) map[r.so] = [];
-      map[r.so].push(r);
+      const so = rnRankOfficeKey(r, contractPerfOffice(r));
+      if (!rnRankOfficeAllowed(so)) return;
+      if (!map[so]) map[so] = [];
+      map[so].push(r);
     });
     const arr = Object.entries(map).map(([so, rows]) => {
       const s = dashShare(rows, kind);
@@ -13264,7 +13658,7 @@
     kind = dashKind(kind);
     const lab = dashLab(kind);
     const year = state.end.getFullYear();
-    const cur = now.getMonth();
+    const cur = queryMonthIndex();
     const ytd = cur + 1;
     const months = Array.from({ length: 12 }, (_, i) => i + 1);
     const pack = months.map(m => {
@@ -13285,7 +13679,7 @@
     const typeLab = leaseTypeFull();
     if ($d(kind, 'MonthTitle')) $d(kind, 'MonthTitle').textContent = `${typeLab} ${lab.month}`;
     $d(kind, 'MonthNote').textContent =
-      `${cur + 1}月${lab.rate} ${rateTxt(curS.lease, curS.n, 1)}（${fmt(curS.lease)}／${fmt(curS.n)}），目標 ${dashTgtLabel(kind)}，差異 ${((curS.rate - dashTarget(kind)) * 100).toFixed(1)}%。`;
+      `${cur + 1}月${lab.rate} ${rateTxt(curS.lease, curS.n, 1)}（${fmt(curS.lease)}／${fmt(curS.n)}），目標 ${dashTgtLabel(kind)}，差異 ${((curS.rate - dashTarget(kind)) * 100).toFixed(1)}%。 ${dedupRangeNote()}`;
     const col = (fn) => months.map((_, i) => fn(pack[i], i)).join('');
     const pieceLab = kind === 'new' ? '新件' : lab.piece.replace('件', '');
     const genRow = kind === 'new' ? '' : `<tr><td class="item">${lab.gen.replace('件', '')}</td>${col(p => `<td>${fmt(p.s.mgmt)}</td>`)}<td>${fmt(ytdS.mgmt)}</td><td>${fmt(yrS.mgmt)}</td></tr>`;
@@ -13338,7 +13732,7 @@
       const ranked = CITIES.map(normCity)
         .map(name => [name, rates[name] || { n: 0, lease: 0, rate: 0 }])
         .sort((a, b) => b[1].rate - a[1].rate || a[0].localeCompare(b[0], 'zh-Hant'));
-      $d(kind, 'MapTitle').innerHTML = `${lab.map} <span class="tw-n">｜ ${fmt(CITIES.length)}處</span>`;
+      $d(kind, 'MapTitle').innerHTML = `${lab.map} <span class="tw-n">｜ ${fmt(CITIES.length)}縣市</span>`;
       $d(kind, 'Rank').innerHTML = ranked.map((x, i) =>
         `<div class="tw-rank-row"><span class="tw-no">${i + 1}</span><span class="city">${x[0]}</span><span class="cnt">${(x[1].rate * 100).toFixed(1)}%</span></div>`
       ).join('');
@@ -13358,9 +13752,10 @@
     const y = state.end.getFullYear();
     const start = grain === 'year' ? new Date(y, 0, 1) : state.start;
     const end = grain === 'year' ? new Date(y, 11, 31) : state.end;
-    const lastStart = addMonths(start, -1), lastEnd = addMonths(end, -1);
-    const yoyStart = new Date(start.getFullYear() - 1, start.getMonth(), start.getDate());
-    const yoyEnd = new Date(end.getFullYear() - 1, end.getMonth(), end.getDate());
+    const lastMo = grain === 'year' ? { start: addYears(start, -1), end: addYears(end, -1) } : prevCalendarMonth(end);
+    const lastStart = lastMo.start, lastEnd = lastMo.end;
+    const yoyStart = addYears(start, -1);
+    const yoyEnd = addYears(end, -1);
     const open = new Set(state[pfx + 'CmpOpen'] || []);
     const metrics = (id) => {
       const offices = unitOfficeSet(id);
@@ -14530,6 +14925,8 @@
     const lastEnd = isYear ? monthEnd(new Date(y - 1, viewM - 1, 1)) : monthEnd(lastStart);
     const days = settleDaysOf(y, viewM);
     const scope = state.sumScope || '全公司';
+    // 單位篩選不是全公司時，排名表的總計列改用篩選的單位名稱（數字不變）。
+    const coName = officeFilterKind() === 'all' ? '全公司' : ddLabel('office');
     const hideZero = state.sumHideZero !== false;
     const rnTgt = RENEW_TARGET_RATE;
     const tabs = { kpi: '關鍵指標總表', match: '新媒合', lease: '包租率', weak: '政策戶比率', new: '新件率', ref: '轉介比率', suite: '套房比率', fam: '婚育比', renew: '續約率', ar: '應收帳款比率' };
@@ -14542,14 +14939,14 @@
       monSel.dataset.ready = '1';
     }
     if (monSel) monSel.value = String(viewM);
-    if ($('sumTitle')) $('sumTitle').textContent = '總表數據管理｜' + (tabs[tab] || '');
+    if ($('sumTitle')) $('sumTitle').textContent = '總表數據管理｜' + (tabs[tab] || '') + '｜' + filterScopeText();
     if ($('sumArCt')) {
       $('sumArCt').classList.toggle('hidden', tab !== 'ar' && tab !== 'kpi');
       $('sumArCt').value = state.sumArCt || '轉租';
     }
     if ($('sumArCtLab')) $('sumArCtLab').classList.toggle('hidden', tab !== 'ar' && tab !== 'kpi');
     const arCtLab = arCtName(state.sumArCt || '轉租');
-    if ($('sumMeta')) $('sumMeta').textContent = `${roc}年${isYear ? '1–' + viewM + '月累計' : viewM + '月'} ｜ ${scope}${tab === 'ar' || tab === 'kpi' ? ' ｜ ' + arCtLab : ''}${tab === 'fam' ? ' ｜ 歸屬業務營業處' : ''}${tab === 'kpi' ? ' ｜ 目標＝預估 ｜ 包租率＝轉租／新媒合' : ''} ｜ 結績總天數 ${days} 天 ｜ 點上方單位只看當區；負數紅字`;
+    if ($('sumMeta')) $('sumMeta').textContent = `${roc}年${isYear ? '1–' + viewM + '月累計' : viewM + '月'} ｜ ${filterScopeText()}${scope && scope !== '全公司' ? ' ｜ 目前單位：' + scope : ''}${tab === 'ar' || tab === 'kpi' ? ' ｜ ' + arCtLab : ''}${tab === 'fam' ? ' ｜ 歸屬業務營業處' : ''}${tab === 'kpi' ? ' ｜ 目標＝預估 ｜ 包租率＝轉租／新媒合' : ''} ｜ 結績總天數 ${days} 天 ｜ 點上方單位只看當區；負數紅字`;
     const rowCache = new Map();
     const rowsOf = (id, which, kind) => {
       const k = kind || tab;
@@ -14757,7 +15154,7 @@
       if (showSupport) kids.push({ id: '業務支援管理部', name: '業務支援管理部', kind: 'support', kids: supportKids });
       if (showTel) kids.push({ id: '電服部', name: '電服部', kind: 'tel', kids: [] });
       if (showMulti) kids.push({ id: '多元開發部', name: '多元開發部', kind: 'dept', kids: multiKids });
-      root = { id: '全公司', name: '全公司', kind: 'co', kids };
+      root = { id: '全公司', name: coName, kind: 'co', kids };
     } else if (scope === '營業部') {
       root = { id: '營業部', name: '營業部', kind: 'dept', kids: buKids };
     } else if (scope === '業務支援管理部') {
@@ -14972,7 +15369,7 @@
       const arPair = (n, amt) => `${fmt(n)}／$${fmt(amt)}`;
       const rowOf = (leaf, tbl) => {
         const x = kpiOf(leaf.id);
-        const ow = leaf.id === '全公司' || leaf.id === '營業部' ? '營運部長' : (displayOwner(leaf.id, leaf.name) || '—');
+        const ow = leaf.id === '全公司' ? (coName === '全公司' ? '營運部長' : '—') : leaf.id === '營業部' ? '營運部長' : (displayOwner(leaf.id, leaf.name) || '—');
         const kpiMark = markOf(tbl);
         const marked = !!(kpiMark && leaf.id === kpiMark.id && leaf.kind === kpiMark.kind);
         let cls = clsOfK(leaf.kind);
@@ -15051,7 +15448,7 @@
       );
       const regionRows = [];
       if (scope === '全公司' || scope === '營業部') {
-        if (scope === '全公司') regionRows.push(nodeOf('全公司', '全公司', 'co', 0));
+        if (scope === '全公司') regionRows.push(nodeOf('全公司', coName, 'co', 0));
         regionRows.push(nodeOf('營業部', '營業部', 'dept', 0));
         const regs = Object.keys(REGIONS).filter(rid => regionShown(rid)).map(rid => nodeOf(rid, rid, 'region', 1));
         regionRows.push(...sortNodes(regs));
@@ -15335,7 +15732,7 @@
     const rowHtml = leaf => {
       const now = metricOf(leaf.id);
       const last = tab === 'ar' ? now : metricOf(leaf.id, 'last');
-      const ow = leaf.id === '全公司' || leaf.id === '營業部' ? '營運部長' : (displayOwner(leaf.id, leaf.name) || '—');
+      const ow = leaf.id === '全公司' ? (coName === '全公司' ? '營運部長' : '—') : leaf.id === '營業部' ? '營運部長' : (displayOwner(leaf.id, leaf.name) || '—');
       const cls = clsOf(leaf.kind);
       const pad = 6 + (leaf.depth || 0) * 14;
       const tog = leaf.hasKids
@@ -15498,20 +15895,146 @@
     if ($('updateAt')) $('updateAt').textContent = twAt(latest || times[0] || '');
     if ($('dataHint')) $('dataHint').textContent = '';
   }
+  function renderCasesPage(c) {
+    const data = c || compute();
+    renderKpis(data); renderTrend(); renderMonthCmp(); renderRank(data); renderWeek(); renderMap(data); renderCmp(data); renderGrowAnalysis(); renderFcstAnalysis(); renderCityGrowAnalysis(); renderCrabImpact(); renderReviewAnalysis(); renderTypeAnalysis(); renderSourceAnalysis(); renderHouseAnalysis(); renderFamAnalysis(); renderSalesRanks();
+  }
+  function paintCurrentPage() {
+    if (window.__mgrForcePaintError) {
+      const msg = String(window.__mgrForcePaintError);
+      window.__mgrForcePaintError = null;
+      throw new Error(msg);
+    }
+    const n = state.nav;
+    const t0 = performance.now();
+    if (n === '案件管理') renderCasesPage();
+    else if (n === '總表數據管理') renderSumDash();
+    else if (n === '組織管理') renderOrgDash();
+    else if (n === '包租管理') renderLeaseDash('lease');
+    else if (n === '政策戶管理') renderLeaseDash('weak');
+    else if (n === '新件管理') renderLeaseDash('new');
+    else if (n === '續約管理') renderRnDash();
+    else if (n === '應收帳管理') renderArDash();
+    else if (n === '業務績效表') renderNatPerf(staffPeople.nat || []);
+    installSnapButtons();
+    window.__mgrPaintMs = Math.round(performance.now() - t0);
+    return window.__mgrPaintMs;
+  }
   function renderAll() {
     clearDashCache();
-    const c = compute();
     fillDataStamp();
-    renderKpis(c); renderTrend(); renderMonthCmp(); renderRank(c); renderWeek(); renderMap(c); renderCmp(c); renderGrowAnalysis(); renderFcstAnalysis(); renderCityGrowAnalysis(); renderCrabImpact(); renderReviewAnalysis(); renderTypeAnalysis(); renderSourceAnalysis(); renderHouseAnalysis(); renderFamAnalysis(); renderSalesRanks();
-    renderNatPerf(staffPeople.nat || []);
-    renderLeaseDash('lease');
-    renderLeaseDash('weak');
-    renderLeaseDash('new');
-    renderArDash();
-    renderRnDash();
-    renderOrgDash();
-    renderSumDash();
-    installSnapButtons();
+    paintCurrentPage();
+  }
+  function showQueryBusy(label) {
+    const text = label || '查詢中…';
+    const box = $('queryBusy');
+    const msg = $('queryBusyText');
+    if (msg) msg.textContent = text;
+    if (box) { box.hidden = false; box.classList.remove('hidden'); box.setAttribute('aria-busy', 'true'); }
+    document.body.classList.add('is-query-busy');
+    const q = $('btnQuery');
+    if (q) {
+      if (!q.dataset.prevLabel) q.dataset.prevLabel = q.textContent;
+      q.disabled = true;
+      q.textContent = text;
+    }
+  }
+  function hideQueryBusy() {
+    const box = $('queryBusy');
+    if (box) { box.hidden = true; box.classList.add('hidden'); box.setAttribute('aria-busy', 'false'); }
+    document.body.classList.remove('is-query-busy');
+    const q = $('btnQuery');
+    if (q) {
+      q.disabled = false;
+      q.textContent = q.dataset.prevLabel || '查詢';
+      delete q.dataset.prevLabel;
+    }
+  }
+
+  window.__mgrSetQuery = function (opts) {
+    opts = opts || {};
+    if (opts.offices) state.offices = opts.offices;
+    if (opts.cities) state.cities = opts.cities;
+    if (opts.periods) state.periods = opts.periods;
+    if (opts.types) state.types = opts.types;
+    if (opts.startY != null) state.start = new Date(opts.startY, opts.startM - 1, opts.startD || 1);
+    else if (opts.start) state.start = (opts.start instanceof Date) ? opts.start : new Date(opts.start);
+    if (opts.endY != null) state.end = new Date(opts.endY, opts.endM - 1, opts.endD || 1);
+    else if (opts.end) state.end = (opts.end instanceof Date) ? opts.end : new Date(opts.end);
+    if (typeof renderFilters === 'function') renderFilters();
+    if (opts.nav) {
+      state.nav = opts.nav;
+      const btn = document.querySelector('.nav-item[data-nav="' + opts.nav + '"]');
+      if (btn) btn.click();
+    }
+    if (typeof runFilteredQuery === 'function') runFilteredQuery();
+  };
+
+  window.__mgrAudit = function () {
+    const fmtD = d => d.getFullYear() + '/' + (d.getMonth() + 1) + '/' + d.getDate();
+    const lead = rnLeadWindow(state.end, 1);
+    const last = prevCalendarMonth(state.end);
+    const monthP = rnPackRange(state.start, state.end);
+    const y = state.end.getFullYear();
+    const packs = {};
+    for (let m = 1; m <= 12; m++) {
+      const p = rnMonthPack(y, m, 'month');
+      packs[m] = { due: p.due, done: p.done, rate: p.rate, num: p.num, den: p.den };
+    }
+    const ranks = rnOfficeRateList(state.start, state.end).slice(0, 16).map(x => ({ so: x[0], rate: x[1], den: x[2], num: x[3] }));
+    const ymY = state.end.getFullYear(), ymM = state.end.getMonth() + 1;
+    const watch = rnWatchPack(ymY, ymM);
+    const prog = rnProgTally(rnProgRowsOf(ymY, ymM, 'month'));
+    return {
+      offices: state.offices && state.offices.slice(),
+      cities: (state.cities || []).length === (typeof CITIES !== 'undefined' ? CITIES.length : 14) ? '全部縣市' : (state.cities || []).slice(),
+      periods: (state.periods || []).length === (typeof PERIODS !== 'undefined' ? PERIODS.length : 6) ? '全期' : (state.periods || []).slice(),
+      types: isAllCaseTypesSelected() ? '全部案件類型' : (isNewMatchAllSelected() ? '新媒合(全)' : (state.types || []).slice()),
+      nav: state.nav,
+      start: fmtD(state.start), end: fmtD(state.end),
+      lead: { start: fmtD(lead.start), end: fmtD(lead.end) },
+      last: { start: fmtD(last.start), end: fmtD(last.end) },
+      monthP: { due: monthP.due, done: monthP.done, keep: monthP.keep, valid: monthP.valid, rate: monthP.rate, num: monthP.num, den: monthP.den },
+      packs, ranks,
+      watch: { due: watch.due, done: watch.done, d30: watch.d30 },
+      prog: { done: prog.done, review: prog.review, work: prog.work, n: prog.n },
+      titles: {
+        sum: ($('sumTitle') || {}).textContent || '',
+        sumMeta: ($('sumMeta') || {}).textContent || '',
+        rnTrend: ($('rnTrendTitle') || {}).textContent || '',
+        rnMonth: ($('rnMonthTitle') || {}).textContent || '',
+        rnMonthNote: ($('rnMonthNote') || {}).textContent || ''
+      },
+      queryMonthHeader: (document.querySelector('#rnMonthTable th.cur') || {}).textContent || ''
+    };
+  };
+
+  window.mgrShowQueryBusy = showQueryBusy;
+  window.mgrHideQueryBusy = hideQueryBusy;
+  function runFilteredQuery() {
+    if (document.body.classList.contains('is-query-busy')) return;
+    showQueryBusy('查詢中…');
+    const t0 = performance.now();
+    const finish = (err) => {
+      window.__mgrQueryMs = Math.round(performance.now() - t0);
+      hideQueryBusy();
+      if (err) toast((err && err.message) || '查詢失敗', 4000);
+    };
+    const go = () => {
+      if (window.__mgrHoldPaint) {
+        requestAnimationFrame(() => setTimeout(go, 50));
+        return;
+      }
+      try {
+        clearDashCache();
+        fillDataStamp();
+        paintCurrentPage();
+        finish();
+      } catch (err) {
+        finish(err);
+      }
+    };
+    requestAnimationFrame(() => setTimeout(go, 0));
   }
 
   function snapToast(msg) {
@@ -15558,7 +16081,7 @@
         logging: false,
         imageTimeout: 4000,
         onclone: doc => {
-          doc.querySelectorAll('.snap-btn, [data-ar-snap], [data-ar-watch-snap], [data-ar-ag-snap], [data-ar-debt-snap]').forEach(b => { b.style.display = 'none'; });
+          doc.querySelectorAll('.snap-btn, [data-ar-snap], [data-ar-watch-snap], [data-ar-ag-snap], [data-ar-debt-snap], [data-rnprog-snap], [data-rnconv-snap], [data-rnwatch-snap]').forEach(b => { b.style.display = 'none'; });
           doc.querySelectorAll('select').forEach(sel => {
             const lab = doc.createElement('span');
             lab.className = 'snap-select';
@@ -16586,8 +17109,19 @@
     }
     const row = e.target.closest('[data-rngu-focus]');
     if (!row) return;
-    state.rnGrowFocus = row.dataset.rnguFocus;
+    const id = row.dataset.rnguFocus;
+    const same = (state.rnGrowFocus || '') === id;
+    if (same && state.rnGrowStaffOpen) {
+      state.rnGrowStaffOpen = false;
+    } else {
+      state.rnGrowFocus = id;
+      state.rnGrowStaffOpen = true;
+    }
     renderRnDash();
+    if (state.rnGrowStaffOpen) {
+      const box = $('rnGrowStaffBox');
+      if (box) box.scrollIntoView({ block: 'nearest' });
+    }
   };
   if ($('rnGrowSeg')) $('rnGrowSeg').onclick = e => {
     const g = e.target.dataset.g; if (!g) return;
@@ -16704,8 +17238,19 @@
     }
     const row = e.target.closest('[data-rnc-focus]');
     if (!row) return;
-    state.rnConvFocus = row.dataset.rncFocus;
+    const id = row.dataset.rncFocus;
+    const same = (state.rnConvFocus || '') === id;
+    if (same && state.rnConvStaffOpen) {
+      state.rnConvStaffOpen = false;
+    } else {
+      state.rnConvFocus = id;
+      state.rnConvStaffOpen = true;
+    }
     renderRnConv();
+    if (state.rnConvStaffOpen) {
+      const box = $('rnConvStaffBox');
+      if (box) box.scrollIntoView({ block: 'nearest' });
+    }
   };
   if ($('rnProgMetric')) $('rnProgMetric').onclick = e => {
     const m = e.target.dataset.m; if (!m) return;
@@ -16794,8 +17339,19 @@
     }
     const row = e.target.closest('[data-rnp-focus]');
     if (!row) return;
-    state.rnProgFocus = row.dataset.rnpFocus;
+    const id = row.dataset.rnpFocus;
+    const same = (state.rnProgFocus || '') === id;
+    if (same && state.rnProgStaffOpen) {
+      state.rnProgStaffOpen = false;
+    } else {
+      state.rnProgFocus = id;
+      state.rnProgStaffOpen = true;
+    }
     renderRnProg();
+    if (state.rnProgStaffOpen) {
+      const box = $('rnProgStaffBox');
+      if (box) box.scrollIntoView({ block: 'nearest' });
+    }
   };
   if ($('rnWatchMode')) $('rnWatchMode').onclick = e => {
     const w = e.target.dataset.w; if (!w) return;
@@ -16860,8 +17416,19 @@
     }
     const row = e.target.closest('[data-rnw-focus]');
     if (!row) return;
-    state.rnWatchFocus = row.dataset.rnwFocus;
+    const id = row.dataset.rnwFocus;
+    const same = (state.rnWatchFocus || '') === id;
+    if (same && state.rnWatchStaffOpen) {
+      state.rnWatchStaffOpen = false;
+    } else {
+      state.rnWatchFocus = id;
+      state.rnWatchStaffOpen = true;
+    }
     renderRnWatch();
+    if (state.rnWatchStaffOpen) {
+      const box = $('rnWatchStaffBox');
+      if (box) box.scrollIntoView({ block: 'nearest' });
+    }
   };
   if ($('rnYearQ')) $('rnYearQ').oninput = e => {
     state.rnYearQ = e.target.value || '';
@@ -17471,11 +18038,13 @@
       if (nEl) nEl.textContent = fmt(shown.length);
     });
   }
-  $('btnQuery').onclick = () => { state.page = 1; renderAll(); };
+  $('btnQuery').onclick = () => { state.page = 1; runFilteredQuery(); };
+  function isLocalDashHost() {
+    return /:8765|:8768/.test(location.host || '') || /:8765|:8768/.test(location.origin || '');
+  }
   function dashApiBases() {
-    const here = location.origin;
-    if (/:8765|:8768/.test(here)) return [here];
-    return [here, 'http://127.0.0.1:8765'];
+    if (isLocalDashHost()) return [location.origin];
+    return [];
   }
   function skyfunPullSnippet() {
     return "(function(){var a=['http://127.0.0.1:8765/skyfun-pull.js'];(function n(i){if(i>=a.length)return;fetch(a[i]+'?t='+Date.now()).then(function(r){if(!r.ok)throw 0;return r.text()}).then(function(t){eval(t)}).catch(function(){n(i+1)})})(0)})();";
@@ -17484,6 +18053,7 @@
     const o = opts || {};
     let last = null;
     const bases = dashApiBases();
+    if (!bases.length) throw new Error('儀表板服務未開啟');
     for (let i = 0; i < bases.length; i++) {
       try {
         const res = await fetch(bases[i] + path, o);
@@ -17555,6 +18125,7 @@
     btn.disabled = true;
     const prev = btn.textContent;
     btn.textContent = '更新中…';
+    showQueryBusy('更新中…');
     const t0 = Date.now();
     showUpdateProg({ stage: 'waiting', label: '等待星鴻開始擷取', pct: 0, detail: '還沒開始抓資料' }, t0);
     toast('正在重抓契約、續約、催收、員工與業績預估…請保持星鴻已登入', 4000);
@@ -17591,6 +18162,7 @@
       location.replace(url.toString());
     } catch (err) {
       hideUpdateProg();
+      hideQueryBusy();
       toast((err && err.message) || '更新失敗。請先登入星鴻合約頁，並用「啟動儀表板.bat」開啟本機服務', 6000);
       if (btn) { btn.disabled = false; btn.textContent = prev; }
     }
@@ -17600,6 +18172,7 @@
     $('btnUpdate').onclick = runDashUpdate;
   }
   (async function watchUpdateProg() {
+    if (!isLocalDashHost()) return;
     let sawPull = false;
     for (;;) {
       await new Promise(r => setTimeout(r, 1500));
@@ -17607,6 +18180,8 @@
       if (btn && btn.disabled) continue;
       try {
         const stRes = await dashApi('/api/skyfun-job', { cache: 'no-store' });
+        const ct = (stRes.headers.get('content-type') || '');
+        if (!/json/i.test(ct)) return;
         const job = await stRes.json();
         if (job && job.pull && !job.done) {
           sawPull = true;
@@ -17616,7 +18191,9 @@
           hideUpdateProg();
           if (job.jobOk !== false) location.reload();
         } else if (!sawPull) hideUpdateProg();
-      } catch (_) {}
+      } catch (_) {
+        return;
+      }
     }
   })();
   renderAll();
