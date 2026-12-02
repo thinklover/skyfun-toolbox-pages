@@ -4673,6 +4673,7 @@
 <link rel="stylesheet" href="./css/biz-coverage.css?v=20261130-honest4">
 <link rel="stylesheet" href="./css/notice-ack.css?v=20261111-ackwm">
 <link rel="stylesheet" href="./css/biz-system-change.css?v=20261119-rentmgr-steps">
+<link rel="stylesheet" href="./css/service-star.css?v=20261202-star1">
 <link rel="stylesheet" href="./css/hr-report.css?v=20261123-sop68">
 <link rel="stylesheet" href="./css/fin-report.css?v=20261201-catord1">
 <link rel="stylesheet" href="./css/fin-wizard.css?v=20261129-finauto7">
@@ -9645,6 +9646,14 @@
 
                 <p class="bz-sec">常用工具</p>
                 <div class="bz-tools bz-tools--utils" role="navigation" aria-label="業務常用工具">
+                    <button type="button" id="service-star-entry-btn" class="hidden bz-card bz-card--sm" onclick="showPage('business-service-star')">
+                        <span class="bz-ico" aria-hidden="true">⭐</span>
+                        <span class="bz-copy">
+                            <span class="bz-name">星鴻服務之星（測試版）</span>
+                            <span class="bz-hint">上傳房東五星好評證明、看累計筆數與獎金試算</span>
+                        </span>
+                        <span class="bz-go" aria-hidden="true">進入 →</span>
+                    </button>
                     <button type="button" id="auto-filing-entry-btn" class="hidden bz-card bz-card--sm" onclick="showPage('business-auto-filing')">
                         <span class="bz-ico" aria-hidden="true">📥</span>
                         <span class="bz-copy">
@@ -11752,6 +11761,14 @@
                     <div id="biz-guide-exam-board"></div>
                 </div>
             </div>
+        </div>
+
+        <!-- 業務專區：星鴻服務之星（測試版，資料只存本機） -->
+        <div id="page-business-service-star" class="hidden max-w-7xl mx-auto space-y-4">
+            <button type="button" onclick="showPage('business')" class="mb-2 btn btn-sm tone-slate-soft">
+                ← 返回業務專區
+            </button>
+            <div id="service-star-root" class="ss-root"></div>
         </div>
 
         <!-- 業務專區：離職交接 -->
@@ -14795,6 +14812,7 @@
         <script src="./js/biz-handover.js?v=20261123-sop-fix2"></script>
         <script src="./js/admin-handover.js?v=20261123-sop-fix2"></script>
         <script src="./js/biz-system-change.js?v=20261130-files10"></script>
+        <script src="./js/service-star.js?v=20261202-star1"></script>
         <script src="./js/biz-bonus-data.js?v=20261124-star2bb"></script>
         <script src="./js/biz-bonus.js?v=20261126-wm1"></script>
         <script src="./js/coverage-insured-data.js?v=20261130-honest4"></script>
@@ -16723,6 +16741,7 @@
             'business-receipt-print': 'page-business-receipt-print',
             'business-guide-exam': 'page-business-guide-exam',
             'business-handover': 'page-business-handover',
+            'business-service-star': 'page-business-service-star',
             'business-system-change': 'page-business-system-change',
             'business-auto-filing': 'page-business-auto-filing',
             'business-bonus': 'page-business-bonus',
@@ -16803,7 +16822,7 @@
             'page-newbie-roadmap', 'page-newbie-glossary', 'page-newbie-screening', 'page-newbie-quest', 'page-newbie-subsidy', 'page-newbie-transcript',
             'page-business', 'page-business-auto-filing', 'page-business-land-value-tax',
             'page-business-income-standards', 'page-business-notary-fee', 'page-business-591-listing', 'page-business-deposit-refund',
-            'page-business-bao-deposit-refund', 'page-business-forms', 'page-business-receipt-print', 'page-business-guide-exam', 'page-business-bonus', 'page-business-coverage', 'page-business-toolbox', 'page-biz-mgr-report', 'page-business-handover', 'page-business-system-change', 'page-termination',
+            'page-business-bao-deposit-refund', 'page-business-forms', 'page-business-receipt-print', 'page-business-guide-exam', 'page-business-bonus', 'page-business-coverage', 'page-business-toolbox', 'page-biz-mgr-report', 'page-business-handover', 'page-business-service-star', 'page-business-system-change', 'page-termination',
             'page-rentmanager', 'page-rentmanager-links', 'page-rentmanager-guide-exam', 'page-rentmanager-crossarea-bonus', 'page-rentmanager-perf', 'page-rentmanager-line-endorse', 'page-rentmanager-followup',
             'page-announcement', 'page-manager-bonus', 'page-administration', 'page-hr', 'page-hr-report', 'page-hr-onboard', 'page-hr-resign', 'page-finance', 'page-gm-office', 'page-meeting-scoreboard', 'page-biz-supervisor', 'page-admin-qa', 'page-ai-tingting', 'page-admin-points', 'page-petition', 'page-newbie', 'page-calculator', 'page-rent',
             'page-practice-timeline', 'page-collection-case', 'page-mediation-flow', 'page-equip-dep', 'page-practice-templates', 'page-practice-contacts', 'page-lal-generator', 'page-care-visit-notice'
@@ -16963,6 +16982,9 @@
             if (pageName === 'business-auto-filing' && !isSf591PreviewHost()) {
                 pageName = 'business';
             }
+            if (pageName === 'business-service-star' && !isSf591PreviewHost()) {
+                pageName = 'business';
+            }
             if (pageName === 'business-591-listing' && !isSf591PreviewHost()) {
                 pageName = 'business';
             }
@@ -17070,6 +17092,7 @@
             if (pageName === 'administration' && typeof window.adminPointsCardTop === 'function') window.adminPointsCardTop();
             if (pageName === 'admin-points' && typeof window.adminPointsInit === 'function') window.adminPointsInit();
             if (pageName === 'business-auto-filing' && typeof window.autoFilingInit === 'function') window.autoFilingInit();
+            if (pageName === 'business-service-star' && window.ServiceStar && typeof window.ServiceStar.onShow === 'function') window.ServiceStar.onShow();
             if (pageName === 'administration' && typeof window.petitionBadge === 'function') window.petitionBadge();
             if (pageName === 'petition' && typeof window.petitionInit === 'function') window.petitionInit();
             if (pageName === 'rentmanager') {
