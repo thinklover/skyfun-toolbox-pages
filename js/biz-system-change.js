@@ -716,7 +716,7 @@
         : (iHandled(r)
           ? `已由我修改完畢${doneAt}`
           : `已由${String(r.handledBy || r.modifierName || (rentCase ? '租管行政' : '處長')).trim()}完成${doneAt}`))
-      : `${levelMap[level] || level}${level === 'admin' && r.handlerAdminName ? `｜${r.handlerAdminName}` : ''}`;
+      : `${(level === 'manager' && !rentCase && String(r.modifierName || '').trim() === EXTRA_MODIFIER) ? '待行政 ' + EXTRA_MODIFIER : (levelMap[level] || level)}${level === 'admin' && r.handlerAdminName ? `｜${r.handlerAdminName}` : ''}`;
     const pendingTag = showPending
       ? (level === 'author' ? '待你修改' : '待處理')
       : tagText;
