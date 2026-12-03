@@ -237,10 +237,20 @@
       }
       function transferExtraHtml(r) {
         const x = r && r.transferExtra ? r.transferExtra : {};
-        if (!x.depositIssue && !x.robotIssue) return '';
+        const content = String(r && r.content || '');
+        const m = content.match(/^【系統問題｜契約狀態：([^｜\n]+)｜修改項目：([^\]]+)】/);
+        const sysOn = !!(x.systemIssue || m);
+        const status = String(x.contractStatus || (m ? m[1] : '') || '').trim();
+        const items = Array.isArray(x.modifyItems) && x.modifyItems.length
+          ? x.modifyItems
+          : (m ? String(m[2] || '').split('、').map(function (n) { return n.trim(); }).filter(Boolean) : []);
+        if (!x.depositIssue && !x.robotIssue && !sysOn) return '';
         const tags = [];
         if (x.depositIssue) tags.push('<span class="node-tag">租押金問題</span>');
         if (x.robotIssue) tags.push('<span class="node-tag">機器人問題</span>');
+        if (sysOn) tags.push('<span class="node-tag">系統問題</span>');
+        if (status) tags.push('<span class="node-tag">契約狀態：' + esc(status) + '</span>');
+        items.forEach(function (n) { tags.push('<span class="node-tag">' + esc(n) + '</span>'); });
         let body = '';
         if (x.robotIssue) {
           const mates = Array.isArray(x.roommates) ? x.roommates : [];
@@ -463,7 +473,7 @@
               '<span><em>附件</em>' + attsHtml(r.attachments) + '</span>' +
             '</div>' +
             transferExtraHtml(r) +
-            '<div class="case-body">' + esc(r.content || '（無內容）') + '</div>' +
+            '<div class="case-body">' + esc(String(r.content || '').replace(/^【系統問題｜契約狀態：[^｜\n]+｜修改項目：[^\]]+】\n?/, '') || '（無內容）') + '</div>' +
             history +
             '<div class="case-foot">' +
               '<input class="note-input" data-note placeholder="處理備註（轉單紀錄不重複顯示）" value="' + esc(userNote) + '" />' +

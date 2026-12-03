@@ -69,6 +69,13 @@
   const MAX_SIZE = 10 * 1024 * 1024;
   const RING_LEN = 2 * Math.PI * 42;
   const NODE_OPTIONS = ['物件', '安全檢核表', '房客', '合約'];
+  const CONTRACT_STATUSES = ['預審中', '預審通過', '預審退件', '複審中', '複審退件', '複審通過', '待產編', '已生效'];
+  const MODIFY_ITEMS = ['契約書內容', '物件資料（租金除外）', '安全檢核表', '房客相關資料'];
+  const SELF_EDIT_STATUSES = ['預審中', '預審通過', '預審退件', '複審中', '複審退件'];
+  const SELF_EDIT_MSG = '此情況行政、主管（含處長）可自行修改，不需送單';
+  const ADMIN_LEAD_TITLE = '行政專員組長';
+  const ADMIN_LEAD_NAMES = ['侯思廷', '童翊桓', '李芷琳'];
+  const SYS_PREFIX_RE = /^【系統問題｜契約狀態：([^｜\n]+)｜修改項目：([^\]]+)】\n?/;
   const STATUS_LABEL = { pending: '處理中', done: '已完成', rejected: '已退回' };
   const LEVEL_LABEL = {
     manager: '待營業處經理',
@@ -121,6 +128,7 @@
     editNewFiles: [],
     detailKey: '', // sales: sent | returned | done｜handler: sent | pending | done | transferred
     search: '',
+    month: '', // ''＝全部；YYYY-MM（台北時區、依送出時間）
     role: { name: '', team: '', title: '', role: 'guest' }
   };
 
@@ -140,6 +148,130 @@
     return String(s ?? '').replace(/[&<>"']/g, (c) => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     })[c]);
+  }
+
+  function isAdminLead(a) {
+    const title = String(a?.title || '').trim();
+    const name = String(a?.name || '').trim();
+    return title === ADMIN_LEAD_TITLE || ADMIN_LEAD_NAMES.includes(name);
+  }
+
+  function createdMonthKey(r) {
+    const d = new Date(r && r.createdAt ? r.createdAt : 0);
+    if (Number.isNaN(d.getTime()) || !r || !r.createdAt) return '';
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Taipei',
+      year: 'numeric',
+      month: '2-digit'
+    }).formatToParts(d);
+    const y = parts.find((x) => x.type === 'year')?.value;
+    const m = parts.find((x) => x.type === 'month')?.value;
+    return y && m ? `${y}-${m}` : '';
+  }
+
+  function monthLabel(key) {
+    const m = String(key || '').match(/^(\d{4})-(\d{2})$/);
+    if (!m) return '全部月份';
+    return `${Number(m[1]) - 1911}年${Number(m[2])}月`;
+  }
+
+  function matchMonth(r) {
+    if (!state.month) return true;
+    return createdMonthKey(r) === state.month;
+  }
+
+  function applyMonth(rows) {
+    return (rows || []).filter(matchMonth);
+  }
+
+  function stripSysPrefix(text) {
+    return String(text || '').replace(SYS_PREFIX_RE, '').trim();
+  }
+
+  function withSysPrefix(content, issue) {
+    const body = stripSysPrefix(content);
+    if (!issue || !issue.systemIssue) return body;
+    const status = String(issue.contractStatus || '').trim();
+    const items = (issue.modifyItems || []).filter((x) => MODIFY_ITEMS.includes(x));
+    if (!status || !items.length) return body;
+    return `【系統問題｜契約狀態：${status}｜修改項目：${items.join('、')}】\n` + body;
+  }
+
+  function parseSystemIssue(r) {
+    const x = (r && r.transferExtra) || {};
+    if (x.systemIssue) {
+      const items = Array.isArray(x.modifyItems) ? x.modifyItems : [];
+      return {
+        systemIssue: true,
+        contractStatus: String(x.contractStatus || '').trim(),
+        modifyItems: items.map((n) => String(n || '').trim()).filter((n) => MODIFY_ITEMS.includes(n))
+      };
+    }
+    const m = String(r && r.content || '').match(SYS_PREFIX_RE);
+    if (!m) return { systemIssue: false, contractStatus: '', modifyItems: [] };
+    return {
+      systemIssue: true,
+      contractStatus: String(m[1] || '').trim(),
+      modifyItems: String(m[2] || '').split('、').map((n) => n.trim()).filter((n) => MODIFY_ITEMS.includes(n))
+    };
+  }
+
+  function isSystemIssueCase(r) {
+    return !!(r && parseSystemIssue(r).systemIssue);
+  }
+
+  function isSelfEditableIssue(issue) {
+    if (!issue || !issue.systemIssue) return false;
+    if (!SELF_EDIT_STATUSES.includes(issue.contractStatus)) return false;
+    if (!issue.modifyItems.length) return true;
+    return issue.modifyItems.every((n) => MODIFY_ITEMS.includes(n));
+  }
+
+  function readSystemIssueFrom(prefix) {
+    const on = !!(document.getElementById(prefix ? 'bsc-edit-sysissue' : 'bsc-sysissue')?.checked);
+    const statusName = prefix ? 'bsc-edit-contract-status' : 'bsc-contract-status';
+    const itemName = prefix ? 'bsc-edit-modify-items' : 'bsc-modify-items';
+    const status = String(document.querySelector(`input[name="${statusName}"]:checked`)?.value || '').trim();
+    const items = Array.from(document.querySelectorAll(`input[name="${itemName}"]:checked`))
+      .map((el) => el.value)
+      .filter((v) => MODIFY_ITEMS.includes(v));
+    return { systemIssue: on, contractStatus: status, modifyItems: items };
+  }
+
+  function fillSystemIssueFields(prefix, issue) {
+    const on = !!(issue && issue.systemIssue);
+    const boxId = prefix ? 'bsc-edit-sysissue-box' : 'bsc-sysissue-box';
+    const chkId = prefix ? 'bsc-edit-sysissue' : 'bsc-sysissue';
+    const blockId = prefix ? 'bsc-edit-sysissue-block' : 'bsc-sysissue-block';
+    const chk = document.getElementById(chkId);
+    if (chk) chk.checked = on;
+    const box = document.getElementById(boxId);
+    if (box) box.hidden = !on;
+    const statusName = prefix ? 'bsc-edit-contract-status' : 'bsc-contract-status';
+    const itemName = prefix ? 'bsc-edit-modify-items' : 'bsc-modify-items';
+    document.querySelectorAll(`input[name="${statusName}"]`).forEach((el) => {
+      el.checked = on && el.value === (issue?.contractStatus || '');
+    });
+    document.querySelectorAll(`input[name="${itemName}"]`).forEach((el) => {
+      el.checked = on && (issue?.modifyItems || []).includes(el.value);
+    });
+    const block = document.getElementById(blockId);
+    const self = on && isSelfEditableIssue(on ? (issue || readSystemIssueFrom(prefix)) : null);
+    if (block) block.hidden = !self;
+    return self;
+  }
+
+  function syncSystemIssueUi(prefix) {
+    const issue = readSystemIssueFrom(prefix);
+    const box = document.getElementById(prefix ? 'bsc-edit-sysissue-box' : 'bsc-sysissue-box');
+    if (box) box.hidden = !issue.systemIssue;
+    const block = document.getElementById(prefix ? 'bsc-edit-sysissue-block' : 'bsc-sysissue-block');
+    const self = issue.systemIssue && isSelfEditableIssue(issue);
+    if (block) {
+      block.hidden = !self;
+      block.textContent = SELF_EDIT_MSG;
+    }
+    return issue;
   }
 
   function token() {
@@ -437,18 +569,48 @@
     if (isRentmgrEntry()) renderManagers();
   }
 
+  function xferAdminCandidates() {
+    const list = state.admins || [];
+    if (isSystemIssueCase(findCase(state.xferId))) return list.filter(isAdminLead);
+    return list;
+  }
+
+  function isXferSystemIssue() {
+    return isSystemIssueCase(findCase(state.xferId));
+  }
+
+  function syncXferSystemLabels() {
+    const sys = isXferSystemIssue();
+    const title = $('bsc-xfer-title');
+    const lead = document.querySelector('#bsc-xfer-modal .bsc-xfer-lead');
+    const lab = document.querySelector('label[for="bsc-xfer-admin"]');
+    if (title) title.textContent = sys ? '轉交行政小組長' : '轉交行政協辦';
+    if (lead) lead.textContent = sys
+      ? '此為系統問題，營業處經理只能轉給行政小組長（北區侯思廷、中區童翊桓、南區李芷琳）。'
+      : '請選擇要協助處理的行政同仁，確認後會通知對方。';
+    if (lab) lab.innerHTML = (sys ? '行政小組長' : '行政承辦人') + ' <span class="bsc-req">*</span>';
+  }
+
   function renderAdminSelect(keepValue) {
     const sel = $('bsc-xfer-admin');
     if (!sel) return;
+    syncXferSystemLabels();
     const prev = keepValue != null ? keepValue : sel.value;
-    const opts = ['<option value="">請選擇行政</option>'].concat(
-      state.admins.map((a) => {
+    const list = xferAdminCandidates();
+    const sys = isXferSystemIssue();
+    const placeholder = sys ? '請選擇行政小組長' : '請選擇行政';
+    const opts = [`<option value="">${esc(placeholder)}</option>`].concat(
+      list.map((a) => {
         const label = a.title ? `${a.name}（${a.title}）` : a.name;
         return `<option value="${esc(a.name)}">${esc(label)}</option>`;
       })
     );
     sel.innerHTML = opts.join('');
     if (prev && Array.from(sel.options).some((o) => o.value === prev)) sel.value = prev;
+    const hint = $('bsc-xfer-hint');
+    if (sys && !list.length && hint && !hint.classList.contains('is-err')) {
+      hint.textContent = '找不到行政小組長名單（職稱「行政專員組長」或侯思廷／童翊桓／李芷琳），請聯絡管理員';
+    }
     syncXferConfirm();
   }
 
@@ -736,7 +898,7 @@
       ${transferChainHtml(r, opts)}
       <div><span class="bsc-level bsc-level--${esc(showCompleted ? 'manager' : level)}">${esc(levelText)}</span></div>
       ${Array.isArray(r.nodes) && r.nodes.length ? `<div class="bsc-node-tags">${r.nodes.map((n) => `<span class="bsc-node-tag">${esc(n)}</span>`).join('')}</div>` : ''}
-      <div class="bsc-item-body">${esc(r.content)}</div>
+      <div class="bsc-item-body">${esc(stripSysPrefix(r.content))}</div>
       ${attsHtml(r.attachments)}
       ${transferExtraHtml(r)}
       ${r.adminNote ? notesHtml(r.adminNote) : ''}
@@ -780,16 +942,51 @@
     if (!q) return true;
     const tokens = q.split(/\s+/).filter(Boolean);
     if (!tokens.length) return true;
+    const sys = parseSystemIssue(r);
     const hay = [
       r.address, r.matchNo, r.content, r.authorName, r.team,
       r.modifierName, r.modifierTeam, r.handlerAdminName, r.adminNote, r.handledBy,
-      ...(Array.isArray(r.nodes) ? r.nodes : [])
+      ...(Array.isArray(r.nodes) ? r.nodes : []),
+      sys.systemIssue ? '系統問題' : '',
+      sys.contractStatus,
+      ...(sys.modifyItems || [])
     ].map((x) => String(x || '')).join(' ').toLowerCase();
     return tokens.every((t) => hay.includes(t));
   }
 
   function applySearch(rows) {
     return (rows || []).filter((r) => matchSearch(r, state.search));
+  }
+
+  function applyFilters(rows) {
+    return applySearch(applyMonth(rows));
+  }
+
+  function monthSourceRows() {
+    if (isSalesDash()) return state.rows.slice();
+    return searchableRows();
+  }
+
+  function availableMonths() {
+    const set = new Set();
+    monthSourceRows().forEach((r) => {
+      const k = createdMonthKey(r);
+      if (k) set.add(k);
+    });
+    return Array.from(set).sort().reverse();
+  }
+
+  function renderMonthFilter() {
+    const sel = $('bsc-month');
+    if (!sel) return;
+    const months = availableMonths();
+    if (state.month && !months.includes(state.month)) state.month = '';
+    const prev = state.month || '';
+    const opts = ['<option value="">全部月份</option>'].concat(
+      months.map((k) => `<option value="${esc(k)}">${esc(monthLabel(k))}</option>`)
+    );
+    sel.innerHTML = opts.join('');
+    sel.value = prev;
   }
 
   function syncSearchClear() {
@@ -818,18 +1015,21 @@
     if (state.detailKey === 'pending' && !isSalesDash()) {
       detailTitle = '待處理案件明細';
     }
+    const monthTxt = state.month ? monthLabel(state.month) : '';
     if (q && !state.detailKey) detailTitle = `搜尋結果「${q}」`;
     else if (q && state.detailKey) detailTitle = `${detailTitle}｜搜尋「${q}」`;
+    if (monthTxt) detailTitle = state.detailKey || q ? `${detailTitle}｜${monthTxt}` : `${monthTxt}案件`;
     if (title) title.textContent = detailTitle;
     if (!token()) {
       list.innerHTML = '<p class="bsc-hint">請先登入工具箱。</p>';
       return;
     }
     const base = state.detailKey ? detailRows(state.detailKey) : searchableRows();
-    const rows = applySearch(base);
+    const rows = applyFilters(base);
     if (!rows.length) {
       list.innerHTML = `<p class="bsc-hint">${
         q ? `找不到符合「${esc(q)}」的案件。`
+          : (state.month && !state.detailKey) ? `這個月份（${esc(monthLabel(state.month))}）尚無案件。`
           : state.detailKey === 'pending' ? '目前沒有待處理案件。'
           : state.detailKey === 'transferred' ? '尚無已轉出的案件。'
           : state.detailKey === 'returned' ? '尚無已退回的案件。'
@@ -864,9 +1064,9 @@
     box.classList.toggle('bsc-gauges--sales', false);
 
     if (isSalesDash()) {
-      const sent = mySentInProgress().length;
-      const returned = myReturnedRows().length;
-      const done = myCompletedRows().length;
+      const sent = applyMonth(mySentInProgress()).length;
+      const returned = applyMonth(myReturnedRows()).length;
+      const done = applyMonth(myCompletedRows()).length;
       box.classList.add('bsc-gauges--sales');
       box.innerHTML = [
         gaugeHtml('sent', '已送出案件', sent, sent || 1, sent ? 'is-doing' : '',
@@ -879,10 +1079,10 @@
       return;
     }
 
-    const sent = handlerOpenRows().length;
-    const pending = state.inbox.length;
-    const transferred = openTransferredRows().length;
-    const done = handlerDoneRows().length;
+    const sent = applyMonth(handlerOpenRows()).length;
+    const pending = applyMonth(state.inbox).length;
+    const transferred = applyMonth(openTransferredRows()).length;
+    const done = applyMonth(handlerDoneRows()).length;
     box.classList.add('bsc-gauges--xfer');
     box.innerHTML = [
       gaugeHtml('sent', '已送出案件', sent, sent || 1, sent ? 'is-done' : '',
@@ -897,6 +1097,7 @@
   }
 
   function renderLists() {
+    renderMonthFilter();
     renderGauges();
     renderDetail();
   }
@@ -1121,9 +1322,12 @@
     if (title) title.textContent = patchMode ? '編輯內容／補上傳' : '修改並重新送出';
     if (confirmBtn) confirmBtn.textContent = patchMode ? '儲存補件' : '確認重新送出';
     if (modWrap) modWrap.hidden = patchMode;
+    const sys = parseSystemIssue(row);
     if (addr) addr.value = row.address || '';
     if (match) match.value = row.matchNo || '';
-    if (content) content.value = row.content || '';
+    if (content) content.value = stripSysPrefix(row.content || '');
+    fillSystemIssueFields('edit', sys);
+    syncEditIssue();
     if (fileInput) fileInput.value = '';
     const nodes = Array.isArray(row.nodes) ? row.nodes : [];
     document.querySelectorAll('#bsc-edit-modal input[name="bsc-edit-nodes"]').forEach((el) => {
@@ -1241,6 +1445,16 @@
       }
       return;
     }
+    const sys = readSystemIssueFrom('edit');
+    const issueBlock = editIssueBlock();
+    if (issueBlock) {
+      if (hint) {
+        hint.textContent = issueBlock;
+        hint.classList.add('is-err');
+      }
+      return;
+    }
+    const contentOut = withSysPrefix(content, sys);
     if (state.editKept.length + state.editNewFiles.length > MAX_FILES) {
       if (hint) {
         hint.textContent = `最多上傳 ${MAX_FILES} 個檔案`;
@@ -1258,7 +1472,7 @@
         const res = await window.skyfunAuth.rpc('biz_system_change_handler_patch', {
           p_token: token(),
           p_id: Number(id),
-          p_data: { address, matchNo, content, nodes, attachments }
+          p_data: { address, matchNo, content: contentOut, nodes, attachments, systemIssue: !!sys.systemIssue, contractStatus: sys.systemIssue ? sys.contractStatus : '', modifyItems: sys.systemIssue ? sys.modifyItems : [] }
         });
         if (!res?.ok) throw new Error(res?.error || '補件儲存失敗');
         closeEditModal();
@@ -1271,11 +1485,14 @@
           p_data: {
             address,
             matchNo,
-            content,
+            content: contentOut,
             nodes,
             attachments,
             modifierName: mod.name,
             modifierTeam: mod.team,
+            systemIssue: !!sys.systemIssue,
+            contractStatus: sys.systemIssue ? sys.contractStatus : '',
+            modifyItems: sys.systemIssue ? sys.modifyItems : [],
             ...(rent ? { route: 'rentmgr' } : {})
           }
         });
@@ -1352,10 +1569,14 @@
 
   function transferExtraHtml(r) {
     const x = r && r.transferExtra ? r.transferExtra : {};
-    if (!x.depositIssue && !x.robotIssue) return '';
+    const sys = parseSystemIssue(r);
+    if (!x.depositIssue && !x.robotIssue && !sys.systemIssue) return '';
     const tags = [];
     if (x.depositIssue) tags.push('<span class="bsc-node-tag">租押金問題</span>');
     if (x.robotIssue) tags.push('<span class="bsc-node-tag">機器人問題</span>');
+    if (sys.systemIssue) tags.push('<span class="bsc-node-tag">系統問題</span>');
+    if (sys.contractStatus) tags.push(`<span class="bsc-node-tag">契約狀態：${esc(sys.contractStatus)}</span>`);
+    (sys.modifyItems || []).forEach((n) => tags.push(`<span class="bsc-node-tag">${esc(n)}</span>`));
     let body = '';
     if (x.robotIssue) {
       const mates = Array.isArray(x.roommates) ? x.roommates : [];
@@ -1404,7 +1625,9 @@
   }
 
   function xferBlockReason() {
-    if (!$('bsc-xfer-admin')?.value) return '請先選擇行政承辦人';
+    if (!$('bsc-xfer-admin')?.value) {
+      return isXferSystemIssue() ? '請先選擇行政小組長' : '請先選擇行政承辦人';
+    }
     return '';
   }
 
@@ -1438,6 +1661,21 @@
         return '共住人要同時填姓名與身分證字號';
       }
     }
+    const sys = readSystemIssueFrom('');
+    if (sys.systemIssue) {
+      if (isSelfEditableIssue(sys)) return SELF_EDIT_MSG;
+      if (!sys.contractStatus) return '請選擇契約狀態';
+      if (!sys.modifyItems.length) return '請至少勾選一個修改項目';
+    }
+    return '';
+  }
+
+  function editIssueBlock() {
+    const sys = readSystemIssueFrom('edit');
+    if (!sys.systemIssue) return '';
+    if (isSelfEditableIssue(sys)) return SELF_EDIT_MSG;
+    if (!sys.contractStatus) return '請選擇契約狀態';
+    if (!sys.modifyItems.length) return '請至少勾選一個修改項目';
     return '';
   }
 
@@ -1445,6 +1683,7 @@
     const on = !!$('bsc-robot')?.checked;
     const box = $('bsc-robot-box');
     if (box) box.hidden = !on;
+    syncSystemIssueUi('');
     const hint = $('bsc-file-hint');
     if (hint) {
       hint.textContent = $('bsc-deposit')?.checked
@@ -1452,7 +1691,24 @@
         : ('最多 ' + MAX_FILES + ' 個檔案，每個上限 10MB（圖片或 PDF）');
     }
     const btn = $('bsc-submit');
-    if (btn && !state.busy) btn.disabled = !!formIssueBlock();
+    if (btn && !state.busy) {
+      const sys = readSystemIssueFrom('');
+      const block = formIssueBlock();
+      // 系統問題且可自行修改時直接停用送出；缺欄位仍可按提交以顯示錯誤
+      btn.disabled = !!block && (isSelfEditableIssue(sys) || block.startsWith('租押金') || block.startsWith('機器人') || block.startsWith('共住人'));
+    }
+  }
+
+  function syncEditIssue() {
+    const issue = syncSystemIssueUi('edit');
+    const btn = $('bsc-edit-confirm');
+    const hint = $('bsc-edit-hint');
+    const block = editIssueBlock();
+    if (btn && !state.busy) btn.disabled = isSelfEditableIssue(issue);
+    if (hint && isSelfEditableIssue(issue)) {
+      hint.textContent = SELF_EDIT_MSG;
+      hint.classList.add('is-err');
+    }
   }
 
   function syncXferConfirm() {
@@ -1566,6 +1822,14 @@
     const adminName = String($('bsc-xfer-admin')?.value || '').trim();
     const hint = $('bsc-xfer-hint');
     if (!id) return;
+    if (isXferSystemIssue() && !xferAdminCandidates().some((a) => String(a?.name || '').trim() === adminName)) {
+      if (hint) {
+        hint.textContent = '系統問題只能轉交行政小組長';
+        hint.classList.add('is-err');
+      }
+      syncXferConfirm();
+      return;
+    }
     const block = xferBlockReason();
     if (block) {
       if (hint) {
@@ -1744,9 +2008,13 @@
     const issueBlock = formIssueBlock();
     if (issueBlock) { setMsg(issueBlock, 'err'); return; }
     const robot = !!$('bsc-robot')?.checked;
+    const sys = readSystemIssueFrom('');
     const issue = {
       depositIssue: !!$('bsc-deposit')?.checked,
-      robotIssue: robot
+      robotIssue: robot,
+      systemIssue: !!sys.systemIssue,
+      contractStatus: sys.systemIssue ? sys.contractStatus : '',
+      modifyItems: sys.systemIssue ? sys.modifyItems : []
     };
     if (robot) {
       issue.tenantName = $('bsc-tenant')?.value.trim() || '';
@@ -1758,7 +2026,7 @@
       address,
       matchNo,
       nodes,
-      content,
+      content: withSysPrefix(content, sys),
       modifierName: mod.name,
       modifierTeam: mod.team,
       ...(isRentmgrEntry() ? { route: 'rentmgr' } : {}),
@@ -1839,6 +2107,10 @@
       renderDetail();
       input?.focus();
     });
+    $('bsc-month')?.addEventListener('change', (e) => {
+      state.month = String(e.target.value || '');
+      renderLists();
+    });
     $('bsc-detail-close')?.addEventListener('click', () => {
       state.detailKey = '';
       if (!String(state.search || '').trim()) renderLists();
@@ -1888,6 +2160,20 @@
     $('bsc-robot')?.addEventListener('change', () => {
       setMsg('');
       syncFormIssue();
+    });
+    $('bsc-sysissue')?.addEventListener('change', () => {
+      setMsg('');
+      syncFormIssue();
+    });
+    document.querySelectorAll('input[name="bsc-contract-status"], input[name="bsc-modify-items"]').forEach((el) => {
+      el.addEventListener('change', () => {
+        setMsg('');
+        syncFormIssue();
+      });
+    });
+    $('bsc-edit-sysissue')?.addEventListener('change', () => syncEditIssue());
+    document.querySelectorAll('input[name="bsc-edit-contract-status"], input[name="bsc-edit-modify-items"]').forEach((el) => {
+      el.addEventListener('change', () => syncEditIssue());
     });
     ['bsc-tenant', 'bsc-tenant-id'].forEach((id) => {
       $(id)?.addEventListener('input', () => {

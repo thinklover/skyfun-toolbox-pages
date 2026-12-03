@@ -1235,3 +1235,92 @@ body > .bsc-modal .bsc-req {
   font-weight: 700;
   text-decoration: underline;
 }
+
+#page-business-system-change .bsc-search-bar #bsc-month {
+  flex: 0 0 auto;
+  min-width: 8.2rem;
+  max-width: 42%;
+  border: 1px solid #c4b5fd;
+  border-radius: 0.7rem;
+  padding: 0.55rem 0.7rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+  background: #fff;
+  color: #0f172a;
+}
+#page-business-system-change .bsc-search-bar #bsc-month:focus {
+  outline: 2px solid #a78bfa;
+  border-color: #8b5cf6;
+}
+#page-business-system-change .bsc-sysissue-box {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.85rem;
+  border: 1px solid #ddd6fe;
+  border-radius: 1rem;
+  background: #faf5ff;
+}
+#page-business-system-change .bsc-sysissue-box[hidden] {
+  display: none;
+}
+#page-business-system-change .bsc-status-opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+#page-business-system-change .bsc-status-opt {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+#page-business-system-change .bsc-status-opt input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+#page-business-system-change .bsc-status-opt span {
+  display: inline-block;
+  padding: 0.32rem 0.72rem;
+  border-radius: 999px;
+  border: 1px solid #c4b5fd;
+  background: #fff;
+  color: #5b21b6;
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+#page-business-system-change .bsc-status-opt:has(input:checked) span,
+#page-business-system-change .bsc-status-opt input:checked + span {
+  background: #6d28d9;
+  border-color: #6d28d9;
+  color: #fff;
+}
+#page-business-system-change .bsc-sysissue-block {
+  margin: 0;
+  padding: 0.65rem 0.8rem;
+  border-radius: 0.8rem;
+  background: #fef3c7;
+  border: 1px solid #f59e0b;
+  color: #92400e;
+  font-weight: 800;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+#page-business-system-change .bsc-sysissue-block[hidden] {
+  display: none;
+}
+#page-business-system-change #bsc-submit:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+#page-business-system-change .bsc-modal .bsc-sysissue-box {
+  margin: 0.2rem 0 0.6rem;
+}
+#page-business-system-change .bsc-modal .bsc-issue-check {
+  margin: 0.35rem 0 0.2rem;
+}
+#page-business-system-change .bsc-extra-sys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.35rem 0 0.15rem;
+}
