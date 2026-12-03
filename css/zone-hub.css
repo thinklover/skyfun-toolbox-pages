@@ -265,3 +265,28 @@
         font-size: 0.88rem;
     }
 }
+
+/* 租管師專區主要功能：桌機一列三張等寬大卡，手機單欄（20261203-zone5） */
+#page-rentmanager .adz-quick.adz-quick--featured.adz-quick--3up {
+    grid-template-columns: 1fr;
+}
+#page-rentmanager .adz-quick.adz-quick--featured.adz-quick--3up > .adz-hero {
+    height: 100%; margin: 0;
+    align-items: flex-start; align-content: flex-start;
+}
+#page-rentmanager .adz-quick.adz-quick--featured.adz-quick--3up > .adz-hero .apt-entry-text {
+    flex: 1 1 calc(100% - 4.6rem); min-width: 0;
+}
+#page-rentmanager .adz-quick.adz-quick--featured.adz-quick--3up > .adz-hero .apt-entry-arrow {
+    margin-left: auto;
+}
+@media (min-width: 720px) {
+    #page-rentmanager .adz-quick.adz-quick--featured.adz-quick--3up {
+        grid-template-columns: 1fr;
+    }
+}
+@media (min-width: 900px) {
+    #page-rentmanager .adz-quick.adz-quick--featured.adz-quick--3up {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
