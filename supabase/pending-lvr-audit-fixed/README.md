@@ -1,4 +1,4 @@
-# 複審稽核「確認已修改完畢」＋修改證明截圖 — 待為倢批准後才可套用共用資料庫
+# 複審稽核「確認已修改完畢」＋修改證明截圖 — 已套用（2026-12-03 10:5x 台北時間 UTC+8，為倢核准；migration `lvr_audit_fixed_proofs`）
 
 為倢要求在「複審稽核」最近紀錄每筆案件加「確認已修改完畢」：點擊後要跳出上傳框，至少 1 張截圖（可多張、可貼上或拖曳，手機可拍照或選圖）才能確認；確認後卡片變淡綠，並顯示修改證明縮圖（點開看大圖）、確認人與時間。再點一次可撤回。
 
@@ -29,3 +29,8 @@
 - 資料庫尚未核准前：狀態與壓縮小圖存在瀏覽器 `localStorage`（鍵 `skyfun-lvr-audit-fixed-v1`），頁面上會註明「僅此瀏覽器」
 - RPC 若已存在且清單有回 `fixedConfirmedAt`，改走資料庫與 Storage
 - 未部署正式版
+
+## 狀態更新
+
+- 已套用到共用 Supabase（migration 名稱 `lvr_audit_fixed_proofs`），撤銷用 `rollback.sql`。
+- 前端（快取 `20261203-lvrfix3`）已拿掉 localStorage 暫存，改走 RPC 與既有 bucket `admin-lvr-audit` 的 `{user_id}/fixed/{案件id}/`。
