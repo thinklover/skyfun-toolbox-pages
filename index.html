@@ -4658,7 +4658,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="./js/supabase-config.js"></script>
 <link rel="stylesheet" href="./css/admin-points.css?v=20261203-lvrfix3">
-<link rel="stylesheet" href="./css/spot-audit-log.css?v=20261203-inlineexpand">
+<link rel="stylesheet" href="./css/spot-audit-log.css?v=20261203-inlineexpand2">
 <link rel="stylesheet" href="./css/auto-filing.css?v=20261129-dedup1">
 <link rel="stylesheet" href="./css/admin-zone.css?v=20261203-zone3">
         <link rel="stylesheet" href="./css/rentmgr-followup.css?v=20261130-term1">
@@ -4672,7 +4672,7 @@
 <link rel="stylesheet" href="./css/biz-bonus.css?v=20261111-ackwm">
 <link rel="stylesheet" href="./css/biz-coverage.css?v=20261130-honest4">
 <link rel="stylesheet" href="./css/notice-ack.css?v=20261111-ackwm">
-<link rel="stylesheet" href="./css/biz-system-change.css?v=20261203-sysiss3">
+<link rel="stylesheet" href="./css/biz-system-change.css?v=20261203-sysiss4">
 <link rel="stylesheet" href="./css/service-star.css?v=20261202-star5">
 <link rel="stylesheet" href="./css/hr-report.css?v=20261123-sop68">
 <link rel="stylesheet" href="./css/fin-report.css?v=20261203-hmctr1">
@@ -12029,14 +12029,15 @@
                         <div class="bsc-field">
                             <span class="bsc-label">問題類型</span>
                             <div class="bsc-issue-checks">
-                                <label class="bsc-issue-check" for="bsc-deposit"><input id="bsc-deposit" type="checkbox">租押金問題</label>
-                                <label class="bsc-issue-check" for="bsc-robot"><input id="bsc-robot" type="checkbox">機器人問題</label>
-                                <label class="bsc-issue-check" for="bsc-sysissue"><input id="bsc-sysissue" type="checkbox">系統問題</label>
+                                <label class="bsc-issue-check"><input id="bsc-deposit" type="checkbox">租押金問題</label>
+                                <label class="bsc-issue-check"><input id="bsc-robot" type="checkbox">機器人問題</label>
+                                <label class="bsc-issue-check"><input id="bsc-sysissue" type="checkbox">系統問題</label>
                             </div>
+                            <p id="bsc-sysissue-hint" class="bsc-sysissue-hint" hidden>契約狀態請在上方「需修改節點」下方選擇。</p>
                             <div class="bsc-issue-more">
                                 <button type="button" class="bsc-issue-more-toggle" id="bsc-issue-more-toggle" aria-expanded="false" aria-controls="bsc-issue-more-box">更多選項</button>
                                 <div id="bsc-issue-more-box" class="bsc-issue-more-box" hidden>
-                                    <label class="bsc-issue-check" for="bsc-sysbug"><input id="bsc-sysbug" type="checkbox">系統修改BUG</label>
+                                    <label class="bsc-issue-check"><input id="bsc-sysbug" type="checkbox">系統修改BUG</label>
                                 </div>
                             </div>
                         </div>
@@ -12177,11 +12178,11 @@
                             <label class="bsc-status-opt"><input type="radio" name="bsc-edit-contract-status" value="已生效"><span>已生效</span></label>
                             </div>
                         </div>
-                        <label class="bsc-issue-check" for="bsc-edit-sysissue"><input id="bsc-edit-sysissue" type="checkbox">系統問題</label>
+                        <label class="bsc-issue-check"><input id="bsc-edit-sysissue" type="checkbox">系統問題</label>
                         <div class="bsc-issue-more">
                             <button type="button" class="bsc-issue-more-toggle" id="bsc-edit-issue-more-toggle" aria-expanded="false" aria-controls="bsc-edit-issue-more-box">更多選項</button>
                             <div id="bsc-edit-issue-more-box" class="bsc-issue-more-box" hidden>
-                                <label class="bsc-issue-check" for="bsc-edit-sysbug"><input id="bsc-edit-sysbug" type="checkbox">系統修改BUG</label>
+                                <label class="bsc-issue-check"><input id="bsc-edit-sysbug" type="checkbox">系統修改BUG</label>
                             </div>
                         </div>
                                                 <label class="bsc-xfer-label" for="bsc-edit-content">需修改內容 <span class="bsc-req">*</span></label>
@@ -14875,7 +14876,7 @@
         <script src="./js/handover-core.js?v=20261123-sop-fix2"></script>
         <script src="./js/biz-handover.js?v=20261123-sop-fix2"></script>
         <script src="./js/admin-handover.js?v=20261123-sop-fix2"></script>
-        <script src="./js/biz-system-change.js?v=20261203-sysiss3"></script>
+        <script src="./js/biz-system-change.js?v=20261203-sysiss4"></script>
         <script src="./js/service-star-xlsx.js?v=20261202-star5"></script>
         <script src="./js/service-star.js?v=20261202-star5"></script>
         <script src="./js/biz-bonus-data.js?v=20261124-star2bb"></script>
@@ -14893,7 +14894,7 @@
         <script src="./js/sim-practice.js?v=20261124-nosim"></script>
         <script src="./js/improve-plan.js?v=20261017-61"></script>
         <script src="./js/growth-compass.js?v=20261124-nosim"></script>
-        <script src="./js/spot-audit-log.js?v=20261203-inlineexpand"></script>
+        <script src="./js/spot-audit-log.js?v=20261203-inlineexpand2"></script>
         <script src="./js/admin-points.js?v=20261203-lvrfix3"></script>
         <script src="./js/auto-filing-rules.js?v=20261129-dedup1"></script>
         <script src="./js/auto-filing.js?v=20261129-dedup1"></script>

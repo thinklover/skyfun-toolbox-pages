@@ -640,7 +640,7 @@
 
   /** ctx: { me, staff } —— 自動化抽查整頁 */
   function page(ctx, rerender) {
-    st.rerender = rerender;
+    st.rerender = wrapRerender(rerender);
     window.__spotAuditStaff = ctx.staff || [];
     loadDb();
     loadDemo();
@@ -688,7 +688,7 @@
         : st.dateMode === 'range'
           ? '這個區間還沒有抽查紀錄'
           : '還沒有抽查紀錄';
-    return `<section class="sal" id="sal-root">
+    return `<section class="sal" id="sal-root" data-sal-build="20261203-inlineexpand2">
         <h4 class="apt-sec-title">自動化抽查<small>抽查小幫手每抽一件就留一筆：抽查時間、案件、每個檢查點與整體結果；與「小組長抽查」分開，不影響內部審件良率與點數</small></h4>
         ${TEST_SITE ? '<p class="sal-banner">🧪 測試版：紀錄讀寫資料庫的自動化抽查紀錄表（與小組長抽查、內部審件良率分開）；不發 LINE，只產通知草稿。「示範資料」是假資料，只在畫面上顯示、不寫入資料庫。</p>' : ''}
         ${st.dbLoading ? '<p class="apt-sub-note">讀取抽查紀錄中…</p>' : ''}
@@ -738,35 +738,81 @@
     if (sp) sp.scrollTop += delta;
     else window.scrollBy(0, delta);
   }
-  /** 在被點列後方插入／移除明細，不重繪整個列表，並補償捲動使該列畫面位置不變 */
+  function lockRowPosition(row, top, ms) {
+    if (!row || top == null) return;
+    const apply = () => keepRowInPlace(row, top);
+    apply();
+    const t0 = performance.now();
+    const tick = () => {
+      apply();
+      if (performance.now() - t0 < (ms || 500)) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+  function withAnchorOff(fn) {
+    const html = document.documentElement;
+    const body = document.body;
+    const prevH = html.style.overflowAnchor;
+    const prevB = body ? body.style.overflowAnchor : '';
+    html.style.overflowAnchor = 'none';
+    if (body) body.style.overflowAnchor = 'none';
+    try { return fn(); } finally {
+      requestAnimationFrame(() => {
+        html.style.overflowAnchor = prevH;
+        if (body) body.style.overflowAnchor = prevB;
+      });
+    }
+  }
+  /** 在被點列後方插入／移除明細，不重繪整個列表，並在數百毫秒內持續補償捲動，避免 scroll anchoring 把列往上推 */
   function setOpenRow(row, key) {
     const top = row ? row.getBoundingClientRect().top : null;
     const root = document.getElementById('sal-root');
-    if (row && root && document.activeElement && document.activeElement !== row && root.contains(document.activeElement)) {
+    if (row) {
       try { row.focus({ preventScroll: true }); } catch (_) { /* ignore */ }
     }
-    if (root) {
-      root.querySelectorAll('.sal-row.is-open').forEach((r) => r.classList.remove('is-open'));
-      root.querySelectorAll('tr.sal-detail-row').forEach((r) => r.remove());
-    }
-    st.open = key || '';
-    if (st.open && row) {
-      const g = findGroup(st.open);
-      if (g) {
-        const tr = document.createElement('tr');
-        tr.className = 'sal-detail-row';
-        const td = document.createElement('td');
-        td.colSpan = 10;
-        td.innerHTML = groupDetailHtml(g);
-        tr.appendChild(td);
-        row.classList.add('is-open');
-        row.after(tr);
+    withAnchorOff(() => {
+      if (root) {
+        root.querySelectorAll('.sal-row.is-open').forEach((r) => r.classList.remove('is-open'));
+        root.querySelectorAll('tr.sal-detail-row').forEach((r) => r.remove());
       }
-    }
-    keepRowInPlace(row, top);
+      st.open = key || '';
+      if (st.open && row) {
+        const g = findGroup(st.open);
+        if (g) {
+          const tr = document.createElement('tr');
+          tr.className = 'sal-detail-row';
+          const td = document.createElement('td');
+          td.colSpan = 10;
+          td.innerHTML = groupDetailHtml(g);
+          tr.appendChild(td);
+          row.classList.add('is-open');
+          row.after(tr);
+        }
+      }
+    });
+    lockRowPosition(row, top, 600);
+  }
+  function wrapRerender(fn) {
+    if (typeof fn !== 'function') return fn;
+    return () => {
+      const key = st.open;
+      const row = key ? [...document.querySelectorAll('#sal-root [data-sal-open]')].find((r) => r.dataset.salOpen === key) : null;
+      const top = row ? row.getBoundingClientRect().top : null;
+      withAnchorOff(() => fn());
+      const row2 = key ? [...document.querySelectorAll('#sal-root [data-sal-open]')].find((r) => r.dataset.salOpen === key) : null;
+      lockRowPosition(row2, top, 600);
+    };
   }
 
+  document.addEventListener('mousedown', (e) => {
+    const row = e.target?.closest?.('#sal-root [data-sal-open]');
+    if (row && !e.target.closest('a,button,input,textarea,label')) {
+      try { row.focus({ preventScroll: true }); } catch (_) { /* ignore */ }
+    }
+  }, true);
+
   document.addEventListener('click', (e) => {
+
     const t = e.target;
     if (!t.closest?.('#sal-root')) return;
     const f = t.closest('[data-sal-filter]');
@@ -869,6 +915,7 @@
   });
 
   window.SpotAuditLog = {
+    BUILD: '20261203-inlineexpand2',
     TEST_SITE,
     CASE_TYPES,
     page,

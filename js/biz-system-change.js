@@ -330,12 +330,31 @@
     return false;
   }
 
+  function revealContractStatus(box) {
+    if (!box || box.hidden) return;
+    try {
+      box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } catch (e) {
+      try { box.scrollIntoView(true); } catch (e2) { /* ignore */ }
+    }
+    box.classList.remove('is-reveal');
+    void box.offsetWidth;
+    box.classList.add('is-reveal');
+    window.setTimeout(() => box.classList.remove('is-reveal'), 1600);
+  }
+
   function syncSystemIssueUi(prefix) {
     const issue = readSystemIssueFrom(prefix);
     const box = document.getElementById(prefix ? 'bsc-edit-sysissue-box' : 'bsc-sysissue-box');
+    const wasHidden = !!(box && box.hidden);
     if (box) box.hidden = !issue.systemIssue;
     const block = document.getElementById(prefix ? 'bsc-edit-sysissue-block' : 'bsc-sysissue-block');
     if (block) block.hidden = true;
+    const hint = document.getElementById(prefix ? 'bsc-edit-sysissue-hint' : 'bsc-sysissue-hint');
+    if (hint) hint.hidden = !issue.systemIssue;
+    if (issue.systemIssue && box && wasHidden) {
+      window.requestAnimationFrame(() => revealContractStatus(box));
+    }
     return issue;
   }
 
