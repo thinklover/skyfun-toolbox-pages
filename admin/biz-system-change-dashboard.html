@@ -235,15 +235,17 @@
         }
         return '其他';
       }
+      function displayNode(n) {
+        const map = { '物件': '物件資料（租金除外）', '房客': '房客相關資料', '合約': '契約書內容' };
+        const v = String(n || '').trim();
+        return map[v] || v;
+      }
       function transferExtraHtml(r) {
         const x = r && r.transferExtra ? r.transferExtra : {};
         const content = String(r && r.content || '');
-        const m = content.match(/^【系統問題｜契約狀態：([^｜\n]+)｜修改項目：([^\]]+)】/);
+        const m = content.match(/^【系統問題｜契約狀態：([^｜\n]+)(?:｜修改項目：([^\]]+))?】/);
         const sysOn = !!(x.systemIssue || m);
         const status = String(x.contractStatus || (m ? m[1] : '') || '').trim();
-        const items = Array.isArray(x.modifyItems) && x.modifyItems.length
-          ? x.modifyItems
-          : (m ? String(m[2] || '').split('、').map(function (n) { return n.trim(); }).filter(Boolean) : []);
         const bugOn = !!(x.systemBug || /【系統修改BUG】/.test(content));
         if (!x.depositIssue && !x.robotIssue && !sysOn && !bugOn) return '';
         const tags = [];
@@ -252,7 +254,6 @@
         if (sysOn) tags.push('<span class="node-tag">系統問題</span>');
         if (bugOn) tags.push('<span class="node-tag">系統修改BUG</span>');
         if (status) tags.push('<span class="node-tag">契約狀態：' + esc(status) + '</span>');
-        items.forEach(function (n) { tags.push('<span class="node-tag">' + esc(n) + '</span>'); });
         let body = '';
         if (x.robotIssue) {
           const mates = Array.isArray(x.roommates) ? x.roommates : [];
@@ -453,7 +454,7 @@
             ? '<div class="case-history">' + esc(split.rejects.join('\n')) + '</div>'
             : '';
           const nodes = Array.isArray(r.nodes) && r.nodes.length
-            ? r.nodes.map((n) => '<span class="node-tag">' + esc(n) + '</span>').join('')
+            ? r.nodes.map((n) => '<span class="node-tag">' + esc(displayNode(n)) + '</span>').join('')
             : '—';
           return '<article class="case-card" data-id="' + r.id + '" data-admin-note="' + encodeURIComponent(r.adminNote || '') + '">' +
             '<div class="case-top">' +
@@ -475,7 +476,7 @@
               '<span><em>附件</em>' + attsHtml(r.attachments) + '</span>' +
             '</div>' +
             transferExtraHtml(r) +
-            '<div class="case-body">' + esc(String(r.content || '').replace(/^【系統問題｜契約狀態：[^｜\n]+｜修改項目：[^\]]+】\n?/, '') || '（無內容）') + '</div>' +
+            '<div class="case-body">' + esc(String(r.content || '').replace(/^【系統問題｜契約狀態：[^｜\n]+(?:｜修改項目：[^\]]+)?】\n?/, '') || '（無內容）') + '</div>' +
             history +
             '<div class="case-foot">' +
               '<input class="note-input" data-note placeholder="處理備註（轉單紀錄不重複顯示）" value="' + esc(userNote) + '" />' +

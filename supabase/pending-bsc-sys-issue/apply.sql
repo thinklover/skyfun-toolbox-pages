@@ -1,11 +1,32 @@
--- 系統欄位更改通報：系統問題（契約狀態／修改項目寫入 transfer_extra）
--- 業務可送任何狀態與項目；可自行修改的案件，處長與行政都不能轉管理員。系統修改BUG由處長轉給行政小組長。
+-- 系統欄位更改通報：系統問題（契約狀態寫入 transfer_extra；修改範圍讀需修改節點）
+-- 業務可送任何狀態與節點；可自行修改的案件，處長與行政都不能轉管理員。系統修改BUG由處長轉給行政小組長。
 -- 以 2026-12-03 已套用的 pending-bsc-hou-north 函數為底；整份在單一交易內套用。
 -- 不改資料表結構，新欄位寫進既有 transfer_extra JSON。
 begin;
 
+-- 需修改節點標準名稱；舊值 物件／房客／合約 對應到新名稱。
+create or replace function public.biz_system_change_normalize_node(p_node text)
+returns text
+language sql
+immutable
+as $function$
+  select case trim(coalesce(p_node, ''))
+    when '物件' then '物件資料（租金除外）'
+    when '物件資料（租金除外）' then '物件資料（租金除外）'
+    when '安全檢核表' then '安全檢核表'
+    when '房客' then '房客相關資料'
+    when '房客相關資料' then '房客相關資料'
+    when '合約' then '契約書內容'
+    when '契約書內容' then '契約書內容'
+    else null
+  end;
+$function$;
+
+revoke all on function public.biz_system_change_normalize_node(text) from public;
+grant execute on function public.biz_system_change_normalize_node(text) to anon, authenticated;
+
 -- 解析並檢查系統問題 payload。未勾選系統問題時直接放行。
--- 契約狀態與修改項目必填，任何組合都可送單（可自行修改的擋關改在轉管理員）。
+-- 勾選時契約狀態必填；修改範圍改讀需修改節點。任何狀態／節點都可送單（可自行修改的擋關改在轉管理員）。
 create or replace function public.biz_system_change_parse_system_issue(p_data jsonb)
 returns json
 language plpgsql
@@ -15,10 +36,6 @@ declare
   d jsonb := coalesce(p_data, '{}'::jsonb);
   v_on boolean := lower(trim(coalesce(d->>'systemIssue', ''))) in ('true', 't', '1');
   v_status text := trim(coalesce(d->>'contractStatus', ''));
-  v_items jsonb := '[]'::jsonb;
-  v_item jsonb;
-  v_txt text;
-  v_n int := 0;
 begin
   if not v_on then
     return json_build_object('ok', true, 'systemIssue', false);
@@ -26,28 +43,10 @@ begin
   if v_status not in ('預審中', '預審通過', '預審退件', '複審中', '複審退件', '複審通過', '待產編', '已生效') then
     return json_build_object('ok', false, 'error', '請選擇契約狀態');
   end if;
-  if jsonb_typeof(d->'modifyItems') = 'array' then
-    for v_item in select * from jsonb_array_elements(d->'modifyItems')
-    loop
-      v_txt := trim(both '"' from v_item::text);
-      if v_txt in ('契約書內容', '物件資料（租金除外）', '安全檢核表', '房客相關資料')
-         and not exists (
-           select 1 from jsonb_array_elements_text(v_items) t(x) where t.x = v_txt
-         )
-      then
-        v_items := v_items || jsonb_build_array(v_txt);
-        v_n := v_n + 1;
-      end if;
-    end loop;
-  end if;
-  if v_n = 0 then
-    return json_build_object('ok', false, 'error', '請至少勾選一個修改項目');
-  end if;
   return json_build_object(
     'ok', true,
     'systemIssue', true,
-    'contractStatus', v_status,
-    'modifyItems', v_items
+    'contractStatus', v_status
   );
 end;
 $function$;
@@ -56,8 +55,9 @@ revoke all on function public.biz_system_change_parse_system_issue(jsonb) from p
 grant execute on function public.biz_system_change_parse_system_issue(jsonb) to anon, authenticated;
 
 -- 系統問題且契約狀態屬預審中／預審通過／預審退件／複審中／複審退件，
--- 且修改項目都在主管可自行修改範圍時，不可轉管理員。
-create or replace function public.biz_system_change_is_self_editable(p_extra jsonb, p_content text)
+-- 且需修改節點都在主管可自行修改範圍時，不可轉管理員。舊節點值會先正規化。
+drop function if exists public.biz_system_change_is_self_editable(jsonb, text);
+create or replace function public.biz_system_change_is_self_editable(p_extra jsonb, p_content text, p_nodes jsonb)
 returns boolean
 language plpgsql
 immutable
@@ -66,26 +66,18 @@ declare
   x jsonb := coalesce(p_extra, '{}'::jsonb);
   v_on boolean := lower(trim(coalesce(x->>'systemIssue', ''))) in ('true', 't', '1');
   v_status text := trim(coalesce(x->>'contractStatus', ''));
-  v_items jsonb := '[]'::jsonb;
+  v_nodes jsonb := '[]'::jsonb;
   v_content text := coalesce(p_content, '');
   v_item text;
+  v_canon text;
   v_all_self boolean := true;
   v_n int := 0;
-  v_m text;
-  v_list text;
 begin
   if not v_on then
-    v_m := substring(v_content from '^【系統問題｜契約狀態：([^｜]+)｜修改項目：([^】]+)】');
     if v_content like '【系統問題｜%' then
       v_on := true;
-      v_status := trim(coalesce(substring(v_content from '^【系統問題｜契約狀態：([^｜]+)｜'), ''));
-      v_list := substring(v_content from '｜修改項目：([^】]+)】');
-      if coalesce(v_list, '') <> '' then
-        v_items := to_jsonb(string_to_array(v_list, '、'));
-      end if;
+      v_status := trim(coalesce(substring(v_content from '^【系統問題｜契約狀態：([^｜】]+)'), ''));
     end if;
-  elsif jsonb_typeof(x->'modifyItems') = 'array' then
-    v_items := x->'modifyItems';
   end if;
   if not v_on then
     return false;
@@ -93,11 +85,17 @@ begin
   if v_status not in ('預審中', '預審通過', '預審退件', '複審中', '複審退件') then
     return false;
   end if;
-  if jsonb_typeof(v_items) = 'array' then
-    for v_item in select jsonb_array_elements_text(v_items)
+  if jsonb_typeof(p_nodes) = 'array' and jsonb_array_length(p_nodes) > 0 then
+    v_nodes := p_nodes;
+  elsif jsonb_typeof(x->'modifyItems') = 'array' then
+    v_nodes := x->'modifyItems';
+  end if;
+  if jsonb_typeof(v_nodes) = 'array' then
+    for v_item in select jsonb_array_elements_text(v_nodes)
     loop
       v_n := v_n + 1;
-      if trim(v_item) not in ('契約書內容', '物件資料（租金除外）', '安全檢核表', '房客相關資料') then
+      v_canon := public.biz_system_change_normalize_node(v_item);
+      if v_canon is null or v_canon not in ('契約書內容', '物件資料（租金除外）', '安全檢核表', '房客相關資料') then
         v_all_self := false;
       end if;
     end loop;
@@ -109,8 +107,8 @@ begin
 end;
 $function$;
 
-revoke all on function public.biz_system_change_is_self_editable(jsonb, text) from public;
-grant execute on function public.biz_system_change_is_self_editable(jsonb, text) to anon, authenticated;
+revoke all on function public.biz_system_change_is_self_editable(jsonb, text, jsonb) from public;
+grant execute on function public.biz_system_change_is_self_editable(jsonb, text, jsonb) to anon, authenticated;
 
 
 -- 行政小組長：職稱為「行政專員組長」，或組織圖北／中／南區行政組組長侯思廷、童翊桓、李芷琳。
@@ -249,7 +247,8 @@ begin
     for v_item in select * from jsonb_array_elements(v_nodes_in)
     loop
       v_node := trim(both '"' from v_item::text);
-      if v_node in ('物件', '安全檢核表', '房客', '合約')
+      v_node := public.biz_system_change_normalize_node(v_node);
+      if v_node is not null
          and not exists (
            select 1 from jsonb_array_elements_text(v_nodes) t(x) where t.x = v_node
          )
@@ -331,14 +330,10 @@ begin
   if coalesce(v_sys->>'systemIssue', 'false') = 'true' then
     v_saved := v_saved || jsonb_build_object(
       'systemIssue', true,
-      'contractStatus', v_sys->>'contractStatus',
-      'modifyItems', coalesce(v_sys->'modifyItems', '[]'::jsonb)
+      'contractStatus', v_sys->>'contractStatus'
     );
     v_flags := v_flags || case when v_flags = '' then '' else '、' end
-      || '系統問題（契約狀態：' || (v_sys->>'contractStatus')
-      || '；修改項目：' || coalesce((
-        select string_agg(x, '、') from jsonb_array_elements_text(coalesce(v_sys->'modifyItems', '[]'::jsonb)) t(x)
-      ), '') || '）';
+      || '系統問題（契約狀態：' || (v_sys->>'contractStatus') || '）';
   end if;
 
   v_bug := lower(trim(coalesce(d->>'systemBug', ''))) in ('true', 't', '1')
@@ -478,7 +473,8 @@ begin
     for v_item in select * from jsonb_array_elements(v_nodes_in)
     loop
       v_node := trim(both '"' from v_item::text);
-      if v_node in ('物件', '安全檢核表', '房客', '合約')
+      v_node := public.biz_system_change_normalize_node(v_node);
+      if v_node is not null
          and not exists (
            select 1 from jsonb_array_elements_text(v_nodes) t(x) where t.x = v_node
          )
@@ -577,8 +573,7 @@ begin
          ) || case
            when coalesce(v_sys->>'systemIssue', 'false') = 'true' then jsonb_build_object(
              'systemIssue', true,
-             'contractStatus', v_sys->>'contractStatus',
-             'modifyItems', coalesce(v_sys->'modifyItems', '[]'::jsonb)
+             'contractStatus', v_sys->>'contractStatus'
            )
            else jsonb_build_object('systemIssue', false)
          end
@@ -806,7 +801,7 @@ begin
   else
     -- 承辦處長、被指為修改人的侯思廷、以及承辦行政／管理員，都可轉給管理員黃怡婷
     -- 但系統問題若屬主管可自行修改範圍，一律不可轉管理員
-    if public.biz_system_change_is_self_editable(v_row.transfer_extra, v_row.content) then
+    if public.biz_system_change_is_self_editable(v_row.transfer_extra, v_row.content, v_row.nodes) then
       return json_build_object('ok', false, 'error', '此情況行政、主管（含處長）可自行修改');
     end if;
     if not (

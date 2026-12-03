@@ -68,15 +68,49 @@
   const MAX_FILES = 10;
   const MAX_SIZE = 10 * 1024 * 1024;
   const RING_LEN = 2 * Math.PI * 42;
-  const NODE_OPTIONS = ['物件', '安全檢核表', '房客', '合約'];
+  const NODE_OPTIONS = ['物件資料（租金除外）', '安全檢核表', '房客相關資料', '契約書內容'];
+  const NODE_ALIASES = {
+    '物件': '物件資料（租金除外）',
+    '房客': '房客相關資料',
+    '合約': '契約書內容'
+  };
   const CONTRACT_STATUSES = ['預審中', '預審通過', '預審退件', '複審中', '複審退件', '複審通過', '待產編', '已生效'];
-  const MODIFY_ITEMS = ['契約書內容', '物件資料（租金除外）', '安全檢核表', '房客相關資料'];
   const SELF_EDIT_STATUSES = ['預審中', '預審通過', '預審退件', '複審中', '複審退件'];
   const SELF_EDIT_MSG = '此情況行政、主管（含處長）可自行修改';
-  const SYS_PREFIX_RE = /^【系統問題｜契約狀態：([^｜\n]+)｜修改項目：([^\]]+)】\n?/;
+  const SYS_PREFIX_RE = /^【系統問題｜契約狀態：([^｜\n]+)(?:｜修改項目：([^\]]+))?】\n?/;
   const BUG_PREFIX_RE = /^【系統修改BUG】\n?/;
   const ADMIN_LEAD_TITLE = '行政專員組長';
   const ADMIN_LEAD_NAMES = ['侯思廷', '童翊桓', '李芷琳'];
+
+  function normalizeNode(n) {
+    const v = String(n || '').trim();
+    return NODE_ALIASES[v] || v;
+  }
+
+  function displayNode(n) {
+    return normalizeNode(n) || String(n || '');
+  }
+
+  function isAllowedNode(n) {
+    return NODE_OPTIONS.includes(normalizeNode(n));
+  }
+
+  function readNodes(selector) {
+    const seen = [];
+    Array.from(document.querySelectorAll(selector))
+      .map((el) => normalizeNode(el.value))
+      .filter((v) => NODE_OPTIONS.includes(v))
+      .forEach((v) => { if (!seen.includes(v)) seen.push(v); });
+    return seen;
+  }
+
+  function setNodeChecks(scopeSel, nodes) {
+    const canon = (nodes || []).map(normalizeNode);
+    document.querySelectorAll(scopeSel).forEach((el) => {
+      el.checked = canon.includes(el.value);
+    });
+  }
+
   const STATUS_LABEL = { pending: '處理中', done: '已完成', rejected: '已退回' };
   const LEVEL_LABEL = {
     manager: '待營業處經理',
@@ -189,10 +223,7 @@
     const parts = [];
     if (issue && issue.systemIssue) {
       const status = String(issue.contractStatus || '').trim();
-      const items = (issue.modifyItems || []).filter((x) => MODIFY_ITEMS.includes(x));
-      if (status && items.length) {
-        parts.push(`【系統問題｜契約狀態：${status}｜修改項目：${items.join('、')}】`);
-      }
+      if (status) parts.push(`【系統問題｜契約狀態：${status}】`);
     }
     if (bug) parts.push('【系統修改BUG】');
     return parts.length ? parts.join('\n') + '\n' + body : body;
@@ -241,19 +272,16 @@
   function parseSystemIssue(r) {
     const x = (r && r.transferExtra) || {};
     if (x.systemIssue) {
-      const items = Array.isArray(x.modifyItems) ? x.modifyItems : [];
       return {
         systemIssue: true,
-        contractStatus: String(x.contractStatus || '').trim(),
-        modifyItems: items.map((n) => String(n || '').trim()).filter((n) => MODIFY_ITEMS.includes(n))
+        contractStatus: String(x.contractStatus || '').trim()
       };
     }
     const m = String(r && r.content || '').match(SYS_PREFIX_RE);
-    if (!m) return { systemIssue: false, contractStatus: '', modifyItems: [] };
+    if (!m) return { systemIssue: false, contractStatus: '' };
     return {
       systemIssue: true,
-      contractStatus: String(m[1] || '').trim(),
-      modifyItems: String(m[2] || '').split('、').map((n) => n.trim()).filter((n) => MODIFY_ITEMS.includes(n))
+      contractStatus: String(m[1] || '').trim()
     };
   }
 
@@ -261,22 +289,23 @@
     return !!(r && parseSystemIssue(r).systemIssue);
   }
 
-  function isSelfEditableIssue(issue) {
+  function isSelfEditableCase(r) {
+    return isSelfEditableIssue(parseSystemIssue(r), r && r.nodes);
+  }
+
+  function isSelfEditableIssue(issue, nodes) {
     if (!issue || !issue.systemIssue) return false;
     if (!SELF_EDIT_STATUSES.includes(issue.contractStatus)) return false;
-    if (!issue.modifyItems.length) return true;
-    return issue.modifyItems.every((n) => MODIFY_ITEMS.includes(n));
+    const list = (nodes || []).map(normalizeNode).filter(Boolean);
+    if (!list.length) return true;
+    return list.every((n) => NODE_OPTIONS.includes(n));
   }
 
   function readSystemIssueFrom(prefix) {
     const on = !!(document.getElementById(prefix ? 'bsc-edit-sysissue' : 'bsc-sysissue')?.checked);
     const statusName = prefix ? 'bsc-edit-contract-status' : 'bsc-contract-status';
-    const itemName = prefix ? 'bsc-edit-modify-items' : 'bsc-modify-items';
     const status = String(document.querySelector(`input[name="${statusName}"]:checked`)?.value || '').trim();
-    const items = Array.from(document.querySelectorAll(`input[name="${itemName}"]:checked`))
-      .map((el) => el.value)
-      .filter((v) => MODIFY_ITEMS.includes(v));
-    return { systemIssue: on, contractStatus: status, modifyItems: items };
+    return { systemIssue: on, contractStatus: status };
   }
 
   function fillSystemIssueFields(prefix, issue) {
@@ -289,12 +318,8 @@
     const box = document.getElementById(boxId);
     if (box) box.hidden = !on;
     const statusName = prefix ? 'bsc-edit-contract-status' : 'bsc-contract-status';
-    const itemName = prefix ? 'bsc-edit-modify-items' : 'bsc-modify-items';
     document.querySelectorAll(`input[name="${statusName}"]`).forEach((el) => {
       el.checked = on && el.value === (issue?.contractStatus || '');
-    });
-    document.querySelectorAll(`input[name="${itemName}"]`).forEach((el) => {
-      el.checked = on && (issue?.modifyItems || []).includes(el.value);
     });
     const block = document.getElementById(blockId);
     if (block) block.hidden = true;
@@ -759,7 +784,7 @@
       btns.push(`<button type="button" class="bsc-done-btn" data-bsc-done="${esc(r.id)}">已修改完畢</button>`);
       btns.push(`<button type="button" class="bsc-reject-btn" data-bsc-reject="${esc(r.id)}">退回修改</button>`);
     }
-    const selfEdit = isSelfEditableIssue(parseSystemIssue(r));
+    const selfEdit = isSelfEditableCase(r);
     const superBtn = selfEdit
       ? `<button type="button" class="bsc-xfer-btn is-disabled" disabled title="${esc(SELF_EDIT_MSG)}">轉交管理員</button>`
       : `<button type="button" class="bsc-xfer-btn" data-bsc-xfer="super" data-id="${esc(r.id)}">轉交管理員</button>`;
@@ -939,7 +964,7 @@
       }</div>
       ${transferChainHtml(r, opts)}
       <div><span class="bsc-level bsc-level--${esc(showCompleted ? 'manager' : level)}">${esc(levelText)}</span></div>
-      ${Array.isArray(r.nodes) && r.nodes.length ? `<div class="bsc-node-tags">${r.nodes.map((n) => `<span class="bsc-node-tag">${esc(n)}</span>`).join('')}</div>` : ''}
+      ${Array.isArray(r.nodes) && r.nodes.length ? `<div class="bsc-node-tags">${r.nodes.map((n) => `<span class="bsc-node-tag">${esc(displayNode(n))}</span>`).join('')}</div>` : ''}
       <div class="bsc-item-body">${esc(stripSysPrefix(r.content))}</div>
       ${attsHtml(r.attachments)}
       ${transferExtraHtml(r)}
@@ -991,7 +1016,7 @@
       ...(Array.isArray(r.nodes) ? r.nodes : []),
       sys.systemIssue ? '系統問題' : '',
       sys.contractStatus,
-      ...(sys.modifyItems || []),
+      ...((r.nodes || []).map(displayNode)),
       parseSystemBug(r) ? '系統修改BUG' : ''
     ].map((x) => String(x || '')).join(' ').toLowerCase();
     return tokens.every((t) => hay.includes(t));
@@ -1374,9 +1399,7 @@
     syncEditIssue();
     if (fileInput) fileInput.value = '';
     const nodes = Array.isArray(row.nodes) ? row.nodes : [];
-    document.querySelectorAll('#bsc-edit-modal input[name="bsc-edit-nodes"]').forEach((el) => {
-      el.checked = nodes.includes(el.value);
-    });
+    setNodeChecks('#bsc-edit-modal input[name="bsc-edit-nodes"]', nodes);
     if (hint) {
       hint.textContent = patchMode
         ? ('可修改內容與節點，並補上傳照片（最多 ' + MAX_FILES + ' 個）')
@@ -1469,9 +1492,7 @@
     const matchNo = String($('bsc-edit-match')?.value || '').trim();
     const content = String($('bsc-edit-content')?.value || '').trim();
     const mod = patchMode ? { name: '', team: '' } : parseMod($('bsc-edit-modifier')?.value);
-    const nodes = Array.from(document.querySelectorAll('#bsc-edit-modal input[name="bsc-edit-nodes"]:checked'))
-      .map((el) => el.value)
-      .filter((v) => NODE_OPTIONS.includes(v));
+    const nodes = readNodes('#bsc-edit-modal input[name="bsc-edit-nodes"]:checked');
     const hint = $('bsc-edit-hint');
     if (!patchMode && !mod.name) {
       if (hint) {
@@ -1517,7 +1538,7 @@
         const res = await window.skyfunAuth.rpc('biz_system_change_handler_patch', {
           p_token: token(),
           p_id: Number(id),
-          p_data: { address, matchNo, content: contentOut, nodes, attachments, systemIssue: !!sys.systemIssue, contractStatus: sys.systemIssue ? sys.contractStatus : '', modifyItems: sys.systemIssue ? sys.modifyItems : [], systemBug: !!bug }
+          p_data: { address, matchNo, content: contentOut, nodes, attachments, systemIssue: !!sys.systemIssue, contractStatus: sys.systemIssue ? sys.contractStatus : '', systemBug: !!bug }
         });
         if (!res?.ok) throw new Error(res?.error || '補件儲存失敗');
         closeEditModal();
@@ -1537,7 +1558,6 @@
             modifierTeam: mod.team,
             systemIssue: !!sys.systemIssue,
             contractStatus: sys.systemIssue ? sys.contractStatus : '',
-            modifyItems: sys.systemIssue ? sys.modifyItems : [],
             systemBug: !!bug,
             ...(rent ? { route: 'rentmgr' } : {})
           }
@@ -1624,7 +1644,6 @@
     if (sys.systemIssue) tags.push('<span class="bsc-node-tag">系統問題</span>');
     if (bug) tags.push('<span class="bsc-node-tag">系統修改BUG</span>');
     if (sys.contractStatus) tags.push(`<span class="bsc-node-tag">契約狀態：${esc(sys.contractStatus)}</span>`);
-    (sys.modifyItems || []).forEach((n) => tags.push(`<span class="bsc-node-tag">${esc(n)}</span>`));
     let body = '';
     if (x.robotIssue) {
       const mates = Array.isArray(x.roommates) ? x.roommates : [];
@@ -1712,7 +1731,6 @@
     const sys = readSystemIssueFrom('');
     if (sys.systemIssue) {
       if (!sys.contractStatus) return '請選擇契約狀態';
-      if (!sys.modifyItems.length) return '請至少勾選一個修改項目';
     }
     return '';
   }
@@ -1721,7 +1739,6 @@
     const sys = readSystemIssueFrom('edit');
     if (!sys.systemIssue) return '';
     if (!sys.contractStatus) return '請選擇契約狀態';
-    if (!sys.modifyItems.length) return '請至少勾選一個修改項目';
     return '';
   }
 
@@ -1826,7 +1843,7 @@
       return;
     }
     const row = findCase(id);
-    if (isSelfEditableIssue(parseSystemIssue(row))) {
+    if (isSelfEditableCase(row)) {
       setMsg(SELF_EDIT_MSG, 'err');
       return;
     }
@@ -2037,9 +2054,7 @@
     const matchNo = form.elements.matchNo.value.trim();
     const content = form.elements.content.value.trim();
     const mod = parseMod(form.elements.modifier.value);
-    const nodes = Array.from(form.querySelectorAll('input[name="nodes"]:checked'))
-      .map((el) => el.value)
-      .filter((v) => NODE_OPTIONS.includes(v));
+    const nodes = readNodes('#bsc-form input[name="nodes"]:checked');
     if (!form.elements.modifier.value) {
       setMsg(modifierPlaceholder(), 'err');
       form.elements.modifier.focus();
@@ -2060,7 +2075,6 @@
       robotIssue: robot,
       systemIssue: !!sys.systemIssue,
       contractStatus: sys.systemIssue ? sys.contractStatus : '',
-      modifyItems: sys.systemIssue ? sys.modifyItems : [],
       systemBug: !!bug
     };
     if (robot) {
@@ -2212,14 +2226,14 @@
       setMsg('');
       syncFormIssue();
     });
-    document.querySelectorAll('input[name="bsc-contract-status"], input[name="bsc-modify-items"]').forEach((el) => {
+    document.querySelectorAll('input[name="bsc-contract-status"]').forEach((el) => {
       el.addEventListener('change', () => {
         setMsg('');
         syncFormIssue();
       });
     });
     $('bsc-edit-sysissue')?.addEventListener('change', () => syncEditIssue());
-    document.querySelectorAll('input[name="bsc-edit-contract-status"], input[name="bsc-edit-modify-items"]').forEach((el) => {
+    document.querySelectorAll('input[name="bsc-edit-contract-status"]').forEach((el) => {
       el.addEventListener('change', () => syncEditIssue());
     });
     $('bsc-issue-more-toggle')?.addEventListener('click', () => toggleIssueMore(''));
