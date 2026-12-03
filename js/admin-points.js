@@ -7676,6 +7676,120 @@
 `;
   }
 
+
+  const LVR_FIXED_LS = 'skyfun-lvr-audit-fixed-v1';
+
+  function lvrFixedServerReady() {
+    const rows = state.lvrAuditTab?.rows || [];
+    return rows.some((r) => r && Object.prototype.hasOwnProperty.call(r, 'fixedConfirmedAt'));
+  }
+
+  function readLvrFixedLocal() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(LVR_FIXED_LS) || '{}');
+      return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function writeLvrFixedLocal(map) {
+    try {
+      localStorage.setItem(LVR_FIXED_LS, JSON.stringify(map || {}));
+    } catch {
+      /* ignore quota */
+    }
+  }
+
+  function lvrFixedInfo(r) {
+    if (r && Object.prototype.hasOwnProperty.call(r, 'fixedConfirmedAt')) {
+      if (r.fixedConfirmedAt) {
+        return { at: r.fixedConfirmedAt, by: String(r.fixedConfirmedBy || '').trim(), local: false };
+      }
+      return null;
+    }
+    const local = readLvrFixedLocal()[String(r?.id ?? '')];
+    if (local && local.at) {
+      return { at: local.at, by: String(local.by || '').trim(), local: true };
+    }
+    return null;
+  }
+
+  function lvrFixedMissingFn(err) {
+    const msg = String(err?.message || err || '');
+    return /admin_lvr_audit_confirm_fixed|schema cache|PGRST202|does not exist|function .* not found|找不到.*(函式|函數)/i.test(msg);
+  }
+
+  function lvrFixedBarHtml(r) {
+    const info = lvrFixedInfo(r);
+    const on = !!info;
+    const when = on ? lvrAuditWhen(info.at) : '';
+    const who = on ? (info.by || '未具名') : '';
+    const label = on ? '已確認修改完畢' : '確認已修改完畢';
+    const meta = on
+      ? `<span class="apt-lvr-fixed-meta">${esc(who)}${when ? ` · ${esc(when)}` : ''}${info.local ? '（僅此瀏覽器）' : ''}</span>`
+      : '';
+    return `<div class="apt-lvr-fixed-bar">
+      <button type="button" class="apt-lvr-fixed-btn" data-lvr-audit-fixed="${esc(String(r.id ?? ''))}" aria-pressed="${on ? 'true' : 'false'}">${label}</button>
+      ${meta}
+    </div>`;
+  }
+
+  async function toggleLvrFixed(btn) {
+    const id = String(btn.getAttribute('data-lvr-audit-fixed') || '');
+    if (!id) return;
+    if (!token()) {
+      window.alert('請先登入工具箱');
+      return;
+    }
+    const row = (state.lvrAuditTab?.rows || []).find((x) => String(x.id) === id);
+    const wantOn = !lvrFixedInfo(row || { id });
+    const name = myName() || '未具名';
+    btn.disabled = true;
+    try {
+      let savedOnServer = false;
+      if (state.lvrFixedUseRpc !== false) {
+        try {
+          const res = await window.skyfunAuth.rpc('admin_lvr_audit_confirm_fixed', {
+            p_token: token(),
+            p_id: Number(id),
+            p_confirmed: wantOn
+          });
+          if (res?.ok) {
+            state.lvrFixedUseRpc = true;
+            savedOnServer = true;
+            if (res.row && Array.isArray(state.lvrAuditTab?.rows)) {
+              const i = state.lvrAuditTab.rows.findIndex((x) => String(x.id) === id);
+              if (i >= 0) state.lvrAuditTab.rows[i] = { ...state.lvrAuditTab.rows[i], ...res.row };
+            }
+            const map = readLvrFixedLocal();
+            if (map[id]) {
+              delete map[id];
+              writeLvrFixedLocal(map);
+            }
+          } else if (lvrFixedMissingFn(res?.error)) {
+            state.lvrFixedUseRpc = false;
+          } else {
+            throw new Error(res?.error || '儲存失敗');
+          }
+        } catch (err) {
+          if (lvrFixedMissingFn(err)) state.lvrFixedUseRpc = false;
+          else throw err;
+        }
+      }
+      if (!savedOnServer) {
+        const map = readLvrFixedLocal();
+        if (wantOn) map[id] = { at: new Date().toISOString(), by: name };
+        else delete map[id];
+        writeLvrFixedLocal(map);
+      }
+      refreshLvrAuditAnalysis();
+    } catch (err) {
+      btn.disabled = false;
+      window.alert(String(err.message || err));
+    }
+  }
+
   function lvrAuditRecordsHtml() {
     const tab = state.lvrAuditTab || { loading: false, loaded: false, rows: [], error: '' };
     const allRows = tab.rows || [];
@@ -7706,7 +7820,7 @@
         <span class="apt-sub-note">${total ? `${Math.min(total, 50)}／${total} 筆 · ${esc(monthLabel(selMonth))} · 勾選要放進簡報的案件` : esc(monthLabel(selMonth))}</span>
       </div>
       ${monthPick}
-    </div>`;
+    </div>${lvrFixedServerReady() ? '' : '<p class="apt-lvr-fixed-note">確認狀態目前暫存在這個瀏覽器，重新整理還在；等共用資料庫核准後，別人才看得到綠色。</p>'}`;
     if (tab.loading && !tab.loaded) return `${head}<p class="apt-empty">讀取中…</p>`;
     if (tab.error) return `${head}<p class="apt-empty">${esc(tab.error)}</p>`;
     if (!allRows.length) return `${head}<p class="apt-empty">尚無紀錄，填寫送出後會出現在這裡</p>`;
@@ -7723,13 +7837,15 @@
         const faultTags = faults
           .map((f) => `<span class="apt-lvr-node-tag">${esc(f.node)}｜${esc(f.person || '未填')}</span>${f.mismatch ? `<span class="apt-lvr-node-tag apt-lvr-node-tag--warn">${LVR_PAPER_MISMATCH}</span>` : ''}`)
           .join('');
-        return `<article class="apt-lvr-audit-card">
+        const fixed = lvrFixedInfo(r);
+        return `<article class="apt-lvr-audit-card${fixed ? ' is-fixed' : ''}">
           ${lvrPickLabel(r)}
           <h4>${esc(r.address || '')}<span class="apt-lvr-status ${st[0]}">${st[1]}</span><span class="apt-lvr-month-tag">${esc(lvrAuditRowMonth(r))}</span>${faultTags}</h4>
           <p class="apt-lvr-audit-meta">填寫人 <b>${esc(r.authorName || '')}</b> · ${esc(when)} · ${esc(lvrSignMeta(r))} · ${esc(r.office || '')}｜處經理 ${esc(r.officeManager || '')} · 業務 ${esc(r.salesName || '')}${r.reviewStatus === 'approved' ? ` · 獎金 ${Number(r.rewardAmount) || 300} 元` : ''}</p>
           <p class="apt-lvr-audit-reason">${esc(r.errorReason || '')}</p>
           ${r.adminNote ? `<p class="apt-lvr-admin-note">後台意見：${esc(r.adminNote)}</p>` : ''}
           ${lvrAuditAttachmentHtml(r.attachments)}
+          ${lvrFixedBarHtml(r)}
           ${canDel ? `<div class="apt-lvr-audit-del"><button type="button" class="apt-btn-lite" data-lvr-audit-del="${r.id}">刪除</button></div>` : ''}
         </article>`;
       })
@@ -9109,6 +9225,11 @@
         refreshLvrAuditAnalysis();
         const drill = document.querySelector('.apt-lvr-office-drill');
         drill?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        return;
+      }
+      const fixedBtn = e.target.closest('[data-lvr-audit-fixed]');
+      if (fixedBtn) {
+        toggleLvrFixed(fixedBtn);
         return;
       }
       const del = e.target.closest('[data-lvr-audit-del]');
