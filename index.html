@@ -4660,7 +4660,7 @@
 <link rel="stylesheet" href="./css/admin-points.css?v=20261203-lvrfix2">
 <link rel="stylesheet" href="./css/spot-audit-log.css?v=20261129-spotgroup4">
 <link rel="stylesheet" href="./css/auto-filing.css?v=20261129-dedup1">
-<link rel="stylesheet" href="./css/admin-zone.css?v=20261130-novisit">
+<link rel="stylesheet" href="./css/admin-zone.css?v=20261203-zone3">
         <link rel="stylesheet" href="./css/rentmgr-followup.css?v=20261130-term1">
 <link rel="stylesheet" href="./css/ai-tingting.css?v=20261125-prod3x">
 <link rel="stylesheet" href="./css/newbie-ui.css?v=20261016-2">
@@ -4678,7 +4678,7 @@
 <link rel="stylesheet" href="./css/fin-report.css?v=20261203-hmtype1">
 <link rel="stylesheet" href="./css/fin-wizard.css?v=20261129-finauto7">
 <link rel="stylesheet" href="./css/meeting-scoreboard.css?v=20261123-bonus-rank">
-<link rel="stylesheet" href="./css/zone-hub.css?v=20261203-zone2">
+<link rel="stylesheet" href="./css/zone-hub.css?v=20261203-zone3">
 <!-- cover-deploy 20261107-escrow-staff -->
 </head>
 <body data-pages-static="1" class="min-h-screen py-6 md:py-10 toolbox-auth-pending" data-layout="desktop">
@@ -9621,16 +9621,6 @@
 
             <h3 class="adz-sec">主要功能</h3>
             <div class="adz-quick adz-quick--solo">
-            <button type="button" class="apt-entry adz-hero adz-hero--gold" onclick="showPage('business-bonus')">
-                <span class="apt-entry-icon" aria-hidden="true">💰</span>
-                <span class="apt-entry-text">
-                    <strong>業務獎金辦法</strong>
-                    <small>辦法知悉、各處完成率；並含原簽呈公告與公司公告列表</small>
-                </span>
-                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
-            </button>
-            </div>
-            <div class="adz-quick adz-quick--featured adz-quick--2x2">
             <button type="button" class="apt-entry adz-hero adz-hero--sys" onclick="sessionStorage.setItem('bsc-back','business'); showPage('business-system-change')">
                 <span class="apt-entry-icon" aria-hidden="true">🛠️</span>
                 <span class="apt-entry-text">
@@ -9639,11 +9629,21 @@
                 </span>
                 <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
             </button>
+            </div>
+            <div class="adz-quick adz-quick--featured adz-quick--2x2">
+            <button type="button" class="apt-entry adz-hero adz-hero--gold" onclick="showPage('business-bonus')">
+                <span class="apt-entry-icon" aria-hidden="true">💰</span>
+                <span class="apt-entry-text">
+                    <strong>業務獎金辦法</strong>
+                    <small>辦法知悉、各處完成率；並含原簽呈公告與公司公告列表</small>
+                </span>
+                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
             <button type="button" class="apt-entry adz-hero adz-hero--points" onclick="showPage('rent')">
                 <span class="apt-entry-icon" aria-hidden="true">📈</span>
                 <span class="apt-entry-text">
                     <strong>租金水準試算</strong>
-                    <small>坪數行情、收件上限、屋齡評定</small>
+                    <small>依建物型態、坪數、行政區、屋齡與裝修／區位，推算合理租金與收件上限</small>
                 </span>
                 <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
             </button>
@@ -9663,7 +9663,7 @@
                 <span class="apt-entry-icon" aria-hidden="true">🏠</span>
                 <span class="apt-entry-text">
                     <strong>房東專區</strong>
-                    <small>稅務試算、房屋稅級距</small>
+                    <small>稅務試算、房屋稅級距與土地增值稅重點整理</small>
                 </span>
                 <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
             </button>
