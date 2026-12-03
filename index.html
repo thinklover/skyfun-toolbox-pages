@@ -4658,7 +4658,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="./js/supabase-config.js"></script>
 <link rel="stylesheet" href="./css/admin-points.css?v=20261125-bonusdtl">
-<link rel="stylesheet" href="./css/admin-zone.css?v=20261123-exam3">
+<link rel="stylesheet" href="./css/admin-zone.css?v=20261203-zone3">
 <link rel="stylesheet" href="./css/ai-tingting.css?v=20261125-prod3x">
 <link rel="stylesheet" href="./css/newbie-ui.css?v=20261016-2">
 <link rel="stylesheet" href="./css/growth-compass.css?v=20261011-8">
@@ -4675,6 +4675,7 @@
 <link rel="stylesheet" href="./css/fin-report.css?v=20261203-hmctr1">
 <link rel="stylesheet" href="./css/fin-wizard.css?v=20261129-finauto7">
 <link rel="stylesheet" href="./css/meeting-scoreboard.css?v=20261123-bonus-rank">
+<link rel="stylesheet" href="./css/zone-hub.css?v=20261203-zone5">
 <!-- cover-deploy 20261107-escrow-staff -->
 </head>
 <body data-pages-static="1" class="min-h-screen py-6 md:py-10 toolbox-auth-pending" data-layout="desktop">
@@ -6060,43 +6061,44 @@
         </div>
 
         <!-- 專區頁面：人資 -->
-        <div id="page-hr" class="hidden max-w-4xl mx-auto space-y-6">
-            <button type="button" onclick="showPage('home')" class="mb-4 btn btn-sm tone-slate-soft">← 返回首頁</button>
-            <div class="bz-shell">
-                <header class="bz-head">
-                    <div class="bz-kicker">HR</div>
-                    <h2 class="bz-title">👥 人資專區</h2>
-                    <p class="bz-sub">出勤相關回報（延展休假、加班、報到離職、資遣、調班）。</p>
-                </header>
-                <div class="hr-quick" role="navigation" aria-label="報到離職入口">
-                    <button type="button" class="apt-entry hr-hero hr-hero--onboard" onclick="showPage('hr-onboard')">
-                        <span class="apt-entry-icon" aria-hidden="true">📥</span>
-                        <span class="apt-entry-text">
-                            <strong>內勤報到通知</strong>
-                            <small>有底薪人員報到；上傳入職人事表單、簽署信任租、試用期協議書</small>
-                        </span>
-                        <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
-                    </button>
-                    <button type="button" class="apt-entry hr-hero hr-hero--resign" onclick="showPage('hr-resign')">
-                        <span class="apt-entry-icon" aria-hidden="true">📤</span>
-                        <span class="apt-entry-text">
-                            <strong>內勤離職通知</strong>
-                            <small>有底薪人員離職通報；上傳離職文件並通知財務部會計</small>
-                        </span>
-                        <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
-                    </button>
+        <div id="page-hr" class="hidden max-w-6xl mx-auto space-y-5 adz-hub">
+            <button type="button" onclick="showPage('home')" class="mb-2 btn btn-sm tone-slate-soft">
+                ← 返回首頁
+            </button>
+
+            <header class="adz-head">
+                <div>
+                    <p class="adz-kicker">星鴻社宅工具箱</p>
+                    <h2 class="adz-title">👥 人資專區</h2>
+                    <p class="adz-sub">出勤相關回報（延展休假、加班、報到離職、資遣、調班）。</p>
                 </div>
-                <p class="bz-sec">常用工具</p>
-                <div class="hr-home-tools" role="navigation" aria-label="人資常用工具">
-                    <button type="button" class="bz-card hr-home-main" onclick="showPage('hr-report')">
-                        <span class="bz-ico" aria-hidden="true">📝</span>
-                        <span class="bz-copy">
-                            <span class="bz-name">人資問題回報</span>
-                            <span class="bz-hint">延展休假、加班、資遣、調班；送出後通知財務部會計</span>
-                        </span>
-                        <span class="bz-go" aria-hidden="true">進入</span>
-                    </button>
-                </div>
+            </header>
+
+            <h3 class="adz-sec">主要功能</h3>
+            <div class="adz-quick adz-quick--featured adz-quick--2x2">
+            <button type="button" class="apt-entry adz-hero adz-hero--green" onclick="showPage('hr-onboard')">
+                <span class="apt-entry-icon" aria-hidden="true">📥</span>
+                <span class="apt-entry-text">
+                    <strong>內勤報到通知</strong>
+                    <small>有底薪人員報到；上傳入職人事表單、簽署信任租、試用期協議書</small>
+                </span>
+                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
+            <button type="button" class="apt-entry adz-hero adz-hero--rose" onclick="showPage('hr-resign')">
+                <span class="apt-entry-icon" aria-hidden="true">📤</span>
+                <span class="apt-entry-text">
+                    <strong>內勤離職通知</strong>
+                    <small>有底薪人員離職通報；上傳離職文件並通知財務部會計</small>
+                </span>
+                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
+            </div>
+
+            <h3 class="adz-sec">常用工具</h3>
+            <div class="adz-folds adz-folds--two">
+            <button type="button" class="af-fold adz-go-card adz-tone-amber" onclick="showPage('hr-report')">
+                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">📝</i>人資問題回報</span><span class="af-summary-hint">延展休假、加班、資遣、調班；送出後通知財務部會計</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
+            </button>
             </div>
         </div>
 
@@ -6554,11 +6556,13 @@
         <div id="page-finance" class="hidden max-w-4xl mx-auto space-y-6">
             <button type="button" onclick="showPage('home')" class="mb-4 btn btn-sm tone-slate-soft">← 返回首頁</button>
             <div class="bz-shell fin-home-shell">
-                <header class="bz-head">
-                    <div class="bz-kicker">FINANCE</div>
-                    <h2 class="bz-title">📒 財會專區</h2>
-                    <p class="bz-sub">上方儀表板可看案件進度；下方點卡片展開後繼續填單。</p>
-                </header>
+            <header class="adz-head">
+                <div>
+                    <p class="adz-kicker">星鴻社宅工具箱</p>
+                    <h2 class="adz-title">📒 財會專區</h2>
+                    <p class="adz-sub">上方儀表板可看案件進度；下方點卡片展開後繼續填單。</p>
+                </div>
+            </header>
                 <p class="fin-home-lead">1. 填單後預計三個工作天完成。<br>2. 財務退件會退回填寫人（並 LINE 通知）；請至「補件與資料查詢」重新送件後，案件會回到財務「待處理」。<br>3. 北五處未提供六個月繳租證明不需要簽呈；若未走正常兩押一租，仍需提供領款收據，但不需要照會。<br>4. 送出後會 LINE 通知財務部已綁定的會計；附件請至後台下載。</p>
                 <p class="hr-admin-link">
                     <a class="hr-admin-btn" href="./admin/fin-report-dashboard.html?v=20261129-finauto5" target="_blank" rel="noopener">財務部問題回報後台 →</a>
@@ -7940,70 +7944,75 @@
         </div>
 
         <!-- 專區頁面：業務主管 -->
-        <div id="page-biz-supervisor" class="hidden max-w-5xl mx-auto space-y-6">
-            <button type="button" onclick="showPage('home')" class="mb-4 btn btn-sm tone-slate-soft">← 返回首頁</button>
-            <div class="bz-shell bz-shell--supervisor">
-                <header class="bz-head bz-head--sup">
-                    <div class="bz-kicker">SALES LEAD</div>
-                    <h2 class="bz-title">業務主管專區</h2>
-                    <p class="bz-sub">誠實險、工具箱綁定、管報與主管工具，一次掌握營業處狀態。</p>
-                </header>
-                <p class="bz-sec">核心工作台</p>
-                <div class="bz-quick bz-quick--sup">
-                    <button type="button" class="apt-entry adz-hero bz-hero bz-hero--ait-top ait-entry" id="bz-ai-tingting-hero" onclick="window.aiTingtingOpen && window.aiTingtingOpen('supervisor')">
-                        <span class="apt-entry-icon" aria-hidden="true">AI</span>
-                        <span class="apt-entry-text">
-                            <strong>AI婷婷 問答</strong>
-                            <small>行政規定、進件、期數、獎金補助；特殊個案仍請找婷婷本人確認</small>
-                        </span>
-                        <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
-                    </button>
-                    <div class="bz-sup-row" role="navigation" aria-label="業務主管快捷">
-                    <button type="button" class="apt-entry adz-hero bz-hero bz-hero--sup-cover" onclick="showPage('business-coverage')">
-                        <span class="apt-entry-icon" aria-hidden="true">保</span>
-                        <span class="apt-entry-text">
-                            <strong>誠實險</strong>
-                            <small>各營業處投保率；點未投保名單看新媒合與處長電訪</small>
-                        </span>
-                        <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
-                    </button>
-                    <button type="button" class="apt-entry adz-hero bz-hero bz-hero--sup-bind" onclick="showPage('business-toolbox')">
-                        <span class="apt-entry-icon" aria-hidden="true">綁</span>
-                        <span class="apt-entry-text">
-                            <strong>工具箱綁定</strong>
-                            <small>各營業處綁定率，掌握尚未使用工具箱的同仁</small>
-                        </span>
-                        <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
-                    </button>
-                    <button type="button" class="apt-entry adz-hero bz-hero bz-hero--sup-mgr" onclick="showPage('biz-mgr-report')">
-                        <span class="apt-entry-icon" aria-hidden="true">報</span>
-                        <span class="apt-entry-text">
-                            <strong>社宅管報儀表板</strong>
-                            <small>業績、包租率、政策戶、新件、續約與應收帳款</small>
-                        </span>
-                        <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
-                    </button>
-                    </div>
+        <div id="page-biz-supervisor" class="hidden max-w-6xl mx-auto space-y-5 adz-hub">
+            <button type="button" onclick="showPage('home')" class="mb-2 btn btn-sm tone-slate-soft">
+                ← 返回首頁
+            </button>
+
+            <header class="adz-head">
+                <div>
+                    <p class="adz-kicker">星鴻社宅工具箱</p>
+                    <h2 class="adz-title">👔 業務主管專區</h2>
+                    <p class="adz-sub">誠實險、工具箱綁定、管報與主管工具，一次掌握營業處狀態。</p>
                 </div>
-                <p class="bz-sec">常用工具</p>
-                <div class="bz-tools" role="navigation" aria-label="業務主管常用工具">
-                    <button type="button" class="bz-card" onclick="showPage('manager-bonus')">
-                        <span class="bz-ico" aria-hidden="true">獎</span>
-                        <span class="bz-copy">
-                            <span class="bz-name">主管獎金專區</span>
-                            <span class="bz-hint">主管獎金、津貼、考核辦法</span>
-                        </span>
-                        <span class="bz-go" aria-hidden="true">進入</span>
-                    </button>
-                    <button type="button" class="bz-card" onclick="showPage('meeting-scoreboard')">
-                        <span class="bz-ico" aria-hidden="true">分</span>
-                        <span class="bz-copy">
-                            <span class="bz-name">會議計分中心</span>
-                            <span class="bz-hint">每月分數、獎金與會議加減分</span>
-                        </span>
-                        <span class="bz-go" aria-hidden="true">進入</span>
-                    </button>
-                </div>
+            </header>
+
+            <h3 class="adz-sec">主要功能</h3>
+            <div class="adz-quick adz-quick--solo">
+            <button type="button" class="apt-entry adz-hero adz-hero--indigo" onclick="showPage('biz-mgr-report')">
+                <span class="apt-entry-icon" aria-hidden="true">📊</span>
+                <span class="apt-entry-text">
+                    <strong>社宅管報儀表板</strong>
+                    <small>業績、包租率、政策戶、新件、續約與應收帳款</small>
+                </span>
+                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
+            </div>
+            <div class="adz-quick adz-quick--featured adz-quick--2x2">
+            <button type="button" class="apt-entry adz-hero adz-hero--teal" onclick="showPage('business-coverage')">
+                <span class="apt-entry-icon" aria-hidden="true">🛡️</span>
+                <span class="apt-entry-text">
+                    <strong>誠實險</strong>
+                    <small>各營業處投保率；點未投保名單看新媒合與處長電訪</small>
+                </span>
+                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
+            <button type="button" class="apt-entry adz-hero adz-hero--violet" onclick="showPage('business-toolbox')">
+                <span class="apt-entry-icon" aria-hidden="true">📱</span>
+                <span class="apt-entry-text">
+                    <strong>工具箱綁定</strong>
+                    <small>各營業處綁定率，掌握尚未使用工具箱的同仁</small>
+                </span>
+                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
+            </div>
+
+            <h3 class="adz-sec">其他工具</h3>
+            <div class="adz-quick adz-quick--mid adz-quick--3">
+            <button type="button" class="apt-entry adz-hero adz-hero--ait adz-hero--mid" id="bz-ai-tingting-hero" onclick="window.aiTingtingOpen && window.aiTingtingOpen('supervisor')">
+                <span class="apt-entry-icon" aria-hidden="true">🤖</span>
+                <span class="apt-entry-text">
+                    <strong>AI婷婷 問答</strong>
+                    <small>行政規定、進件、期數、獎金補助；特殊個案仍請找婷婷本人確認</small>
+                </span>
+                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
+            <button type="button" class="apt-entry adz-hero adz-hero--gold adz-hero--mid" onclick="showPage('manager-bonus')">
+                <span class="apt-entry-icon" aria-hidden="true">🏆</span>
+                <span class="apt-entry-text">
+                    <strong>主管獎金專區</strong>
+                    <small>主管獎金、津貼、考核辦法</small>
+                </span>
+                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
+            <button type="button" class="apt-entry adz-hero adz-hero--violet adz-hero--mid" onclick="showPage('meeting-scoreboard')">
+                <span class="apt-entry-icon" aria-hidden="true">📈</span>
+                <span class="apt-entry-text">
+                    <strong>會議計分中心</strong>
+                    <small>每月分數、獎金與會議加減分</small>
+                </span>
+                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
             </div>
         </div>
 
@@ -9583,178 +9592,160 @@
         </div>
 
         <!-- 專區頁面：業務（入口不含業務周會檔案；周會改由頂部／首頁連結） -->
-        <div id="page-business" class="hidden max-w-4xl mx-auto">
-            <button onclick="showPage('home')" class="mb-4 btn btn-sm tone-slate-soft">
+        <div id="page-business" class="hidden max-w-6xl mx-auto space-y-5 adz-hub">
+            <button type="button" onclick="showPage('home')" class="mb-2 btn btn-sm tone-slate-soft">
                 ← 返回首頁
             </button>
-            <div class="bz-shell">
-                <header class="bz-head">
-                    <div class="bz-kicker">BUSINESS</div>
-                    <h2 class="bz-title">💼 業務專區</h2>
-                    <p id="sf591-biz-desc" class="bz-sub">含房東／房客／新人入口。獎金辦法、租金水準、公證費、表單與考試。</p>
-                </header>
 
-                <!-- 服務之星入口橫幅 -->
-                <section class="ssb" id="service-star-banner" aria-labelledby="ssb-title">
-                    <div class="ssb-copy">
-                        <h3 class="ssb-title" id="ssb-title">星鴻服務之星</h3>
-                        <p class="ssb-lead"><span class="ssb-fact">每筆合格 100 元，截止 116/02/25</span><span class="ssb-mine" id="ssb-mine" hidden></span></p>
-                    </div>
-                    <button type="button" class="ssb-go" onclick="showPage('business-service-star')">上傳證明</button>
-                </section>
-
-                <!-- bz-size-20261110 -->
-                <p class="bz-sec">子專區</p>
-                <div class="bz-tools bz-tools--zones" role="navigation" aria-label="業務子專區">
-                    <button type="button" class="bz-card bz-card--md bz-card--span bz-card--newbie" onclick="showPage('newbie')">
-                        <span class="bz-ico" aria-hidden="true">🚀</span>
-                        <span class="bz-copy">
-                            <span class="bz-name">新人專區</span>
-                            <span class="bz-hint">專線、路線圖、詞典與快篩</span>
-                        </span>
-                        <span class="bz-go" aria-hidden="true">進入 →</span>
-                    </button>
-                    <button type="button" class="bz-card bz-card--lg bz-card--bonus" onclick="showPage('business-bonus')">
-                        <span class="bz-ico" aria-hidden="true">💰</span>
-                        <span class="bz-copy">
-                            <span class="bz-name">業務獎金辦法</span>
-                            <span class="bz-hint">辦法知悉、各處完成率；並含原簽呈公告與公司公告列表</span>
-                        </span>
-                        <span class="bz-go" aria-hidden="true">進入 →</span>
-                    </button>
-                    <button type="button" class="bz-card bz-card--lg bz-card--sys" onclick="sessionStorage.setItem('bsc-back','business'); showPage('business-system-change')">
-                        <span class="bz-ico" aria-hidden="true">🛠️</span>
-                        <span class="bz-copy">
-                            <span class="bz-name">系統欄位更改通報</span>
-                            <span class="bz-hint">系統資料有誤時通報處經理或行政；地址、媒合編號、節點與內容，可附圖片</span>
-                        </span>
-                        <span class="bz-go" aria-hidden="true">進入 →</span>
-                    </button>
-                    <button type="button" class="bz-card bz-card--ll" onclick="showPage('landlord')">
-                        <span class="bz-ico" aria-hidden="true">🏠</span>
-                        <span class="bz-copy">
-                            <span class="bz-name">房東專區</span>
-                            <span class="bz-hint">稅務試算、房屋稅級距</span>
-                        </span>
-                        <span class="bz-go" aria-hidden="true">進入 →</span>
-                    </button>
-                    <button type="button" class="bz-card bz-card--tn" onclick="showPage('tenant')">
-                        <span class="bz-ico" aria-hidden="true">🏃</span>
-                        <span class="bz-copy">
-                            <span class="bz-name">房客專區</span>
-                            <span class="bz-hint">承租資格、條件與通訊錄</span>
-                        </span>
-                        <span class="bz-go" aria-hidden="true">進入 →</span>
-                    </button>
+            <header class="adz-head">
+                <div>
+                    <p class="adz-kicker">星鴻社宅工具箱</p>
+                    <h2 class="adz-title">💼 業務專區</h2>
+                    <p id="sf591-biz-desc" class="adz-sub">含房東／房客／新人入口。獎金辦法、租金水準、公證費、表單與考試。</p>
                 </div>
+            </header>
 
-                <p class="bz-sec">常用工具</p>
-                <div class="bz-tools bz-tools--utils" role="navigation" aria-label="業務常用工具">
-                    <button type="button" class="bz-card bz-card--sm" onclick="showPage('rent')">
-                        <span class="bz-ico" aria-hidden="true">📈</span>
-                        <span class="bz-copy">
-                            <span class="bz-name">租金水準試算</span>
-                            <span class="bz-hint">坪數行情、收件上限、屋齡評定</span>
-                        </span>
-                        <span class="bz-go" aria-hidden="true">進入 →</span>
-                    </button>
-                    <button type="button" class="bz-card bz-card--sm" onclick="showPage('business-notary-fee')">
-                        <span class="bz-ico" aria-hidden="true">📜</span>
-                        <span class="bz-copy">
-                            <span class="bz-name">公證費試算</span>
-                            <span class="bz-hint">依公證法第 119 條粗估費用</span>
-                        </span>
-                        <span class="bz-go" aria-hidden="true">進入 →</span>
-                    </button>
-                    <button type="button" class="bz-card bz-card--sm" onclick="showPage('business-receipt-print')">
-                        <span class="bz-ico" aria-hidden="true">🧾</span>
-                        <span class="bz-copy">
-                            <span class="bz-name">領款收據套印</span>
-                            <span class="bz-hint">媒合編號帶入；星鴻／星華自動選</span>
-                        </span>
-                        <span class="bz-go" aria-hidden="true">進入 →</span>
-                    </button>
-                    <button type="button" class="bz-card bz-card--sm" onclick="showPage('business-forms')">
-                        <span class="bz-ico" aria-hidden="true">📋</span>
-                        <span class="bz-copy">
-                            <span class="bz-name">各式表單</span>
-                            <span class="bz-hint">場勘、切結、領款收據下載</span>
-                        </span>
-                        <span class="bz-go" aria-hidden="true">進入 →</span>
-                    </button>
-                    <button type="button" class="bz-card bz-card--sm" onclick="showPage('business-guide-exam')">
-                        <span class="bz-ico" aria-hidden="true">📝</span>
-                        <span class="bz-copy">
-                            <span class="bz-name">執行要點考試</span>
-                            <span class="bz-hint">20 題、補考到滿分、成績公開</span>
-                        </span>
-                        <span class="bz-go" aria-hidden="true">進入 →</span>
-                    </button>
-                    <button type="button" class="bz-card bz-card--sm" onclick="showPage('business-handover')">
-                        <span class="bz-ico" aria-hidden="true">🤝</span>
-                        <span class="bz-copy">
-                            <span class="bz-name">離職交接</span>
-                            <span class="bz-hint">經手案件、進度勾選、匯出 CSV</span>
-                        </span>
-                        <span class="bz-go" aria-hidden="true">進入 →</span>
-                    </button>
+            <!-- 服務之星入口橫幅 -->
+            <section class="ssb" id="service-star-banner" aria-labelledby="ssb-title">
+                <div class="ssb-copy">
+                    <h3 class="ssb-title" id="ssb-title">星鴻服務之星</h3>
+                    <p class="ssb-lead"><span class="ssb-fact">每筆合格 100 元，截止 116/02/25</span><span class="ssb-mine" id="ssb-mine" hidden></span></p>
                 </div>
+                <button type="button" class="ssb-go" onclick="showPage('business-service-star')">上傳證明</button>
+            </section>
 
-                <section class="bz-forms" aria-label="線上表單與後台">
-                    <h3>🔗 線上表單與後台</h3>
-                    <div class="af-grid af-grid--2">
-                        <div class="af-col af-col--system">
-                            <div class="af-col-title">系統</div>
-                            <div class="af-item">
-                                <div class="af-item-name"><span aria-hidden="true">🐞</span>專案1－系統 BUG 問題</div>
-                                <div class="af-links">
-                                    <a class="af-link" href="https://forms.gle/EA13qmjAsXshzYh49" target="_blank" rel="noopener noreferrer">表單 ↗</a>
-                                </div>
-                            </div>
-                            <div class="af-item">
-                                <div class="af-item-name"><span aria-hidden="true">📝</span>專案2－審件要點優化</div>
-                                <div class="af-links">
-                                    <a class="af-link" href="https://docs.google.com/forms/d/e/1FAIpQLSeNDdksZFlySxXophr8Lj95nzRyN97iXrNZu9IjuazRHi1E3w/viewform" target="_blank" rel="noopener noreferrer">表單 ↗</a>
-                                </div>
-                            </div>
-                            <div class="af-item">
-                                <div class="af-item-name"><span aria-hidden="true">🏷️</span>專案3－實價登錄與系統代入問題</div>
-                                <div class="af-links">
-                                    <a class="af-link" href="https://forms.gle/zT126Vt2pcMk1F4DA" target="_blank" rel="noopener noreferrer">表單 ↗</a>
-                                </div>
-                            </div>
-                            <div class="af-item">
-                                <div class="af-item-name"><span aria-hidden="true">📊</span>後台報表</div>
-                                <div class="af-links">
-                                    <a class="af-link af-link--sheet" href="https://docs.google.com/spreadsheets/d/1VU1X_WN3g4mVleGqmoE1tRTaT333cLraBGQiG3yLBMs/edit?usp=sharing" target="_blank" rel="noopener noreferrer">後台報表 ↗</a>
-                                </div>
+            <h3 class="adz-sec">主要功能</h3>
+            <div class="adz-quick adz-quick--solo">
+            <button type="button" class="apt-entry adz-hero adz-hero--sys adz-hero--lead" onclick="sessionStorage.setItem('bsc-back','business'); showPage('business-system-change')">
+                <span class="apt-entry-icon" aria-hidden="true">🛠️</span>
+                <span class="apt-entry-text">
+                    <strong>系統欄位更改通報</strong>
+                    <small>系統資料有誤時通報處經理或行政<br>可通報欄位：地址、媒合編號、節點、內容，可附圖片</small>
+                </span>
+                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
+            </div>
+            <div class="adz-quick adz-quick--featured adz-quick--2x2">
+            <button type="button" class="apt-entry adz-hero adz-hero--gold" onclick="showPage('business-bonus')">
+                <span class="apt-entry-icon" aria-hidden="true">💰</span>
+                <span class="apt-entry-text">
+                    <strong>業務獎金辦法</strong>
+                    <small>辦法知悉、各處完成率；並含原簽呈公告與公司公告列表</small>
+                </span>
+                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
+            <button type="button" class="apt-entry adz-hero adz-hero--points" onclick="showPage('rent')">
+                <span class="apt-entry-icon" aria-hidden="true">📈</span>
+                <span class="apt-entry-text">
+                    <strong>租金水準試算</strong>
+                    <small>依建物型態、坪數、行政區、屋齡與裝修／區位，推算合理租金與收件上限</small>
+                </span>
+                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
+            </div>
+
+            <h3 class="adz-sec">子專區</h3>
+            <div class="adz-quick adz-quick--mid adz-quick--3">
+            <button type="button" class="apt-entry adz-hero adz-hero--violet adz-hero--mid" onclick="showPage('newbie')">
+                <span class="apt-entry-icon" aria-hidden="true">🚀</span>
+                <span class="apt-entry-text">
+                    <strong>新人專區</strong>
+                    <small>專線、路線圖、詞典與快篩</small>
+                </span>
+                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
+            <button type="button" class="apt-entry adz-hero adz-hero--green adz-hero--mid" onclick="showPage('landlord')">
+                <span class="apt-entry-icon" aria-hidden="true">🏠</span>
+                <span class="apt-entry-text">
+                    <strong>房東專區</strong>
+                    <small>稅務試算、房屋稅級距與土地增值稅重點整理</small>
+                </span>
+                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
+            <button type="button" class="apt-entry adz-hero adz-hero--qa adz-hero--mid" onclick="showPage('tenant')">
+                <span class="apt-entry-icon" aria-hidden="true">🏃</span>
+                <span class="apt-entry-text">
+                    <strong>房客專區</strong>
+                    <small>承租資格、條件與通訊錄</small>
+                </span>
+                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
+            </div>
+
+            <h3 class="adz-sec">常用工具</h3>
+            <div class="adz-folds adz-folds--row3">
+            <button type="button" class="af-fold adz-go-card adz-tone-amber" onclick="showPage('business-notary-fee')">
+                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">📜</i>公證費試算</span><span class="af-summary-hint">依公證法第 119 條粗估費用</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
+            </button>
+            <button type="button" class="af-fold adz-go-card adz-tone-cyan" onclick="showPage('business-receipt-print')">
+                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">🧾</i>領款收據套印</span><span class="af-summary-hint">媒合編號帶入；星鴻／星華自動選</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
+            </button>
+            <button type="button" class="af-fold adz-go-card adz-tone-amber" onclick="showPage('business-forms')">
+                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">📋</i>各式表單</span><span class="af-summary-hint">場勘、切結、領款收據下載</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
+            </button>
+            <button type="button" class="af-fold adz-go-card adz-tone-violet" onclick="showPage('business-guide-exam')">
+                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">📝</i>執行要點考試</span><span class="af-summary-hint">20 題、補考到滿分、成績公開</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
+            </button>
+            <button type="button" class="af-fold adz-go-card adz-tone-slate" onclick="showPage('business-handover')">
+                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">🤝</i>離職交接</span><span class="af-summary-hint">經手案件、進度勾選、匯出 CSV</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
+            </button>
+            <details class="admin-tools-card admin-tools-card--compact af-fold adz-tone-blue" id="biz-forms-zone">
+                <summary class="admin-tools-title af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">🔗</i>線上表單與後台</span><span class="af-summary-hint">系統問題、業務表單、照會登記與後台報表</span><span class="af-chevron" aria-hidden="true">▾</span></summary>
+                <div class="bz-forms">
+                <div class="af-grid af-grid--2">
+                    <div class="af-col af-col--system">
+                        <div class="af-col-title">系統</div>
+                        <div class="af-item">
+                            <div class="af-item-name"><span aria-hidden="true">🐞</span>專案1－系統 BUG 問題</div>
+                            <div class="af-links">
+                                <a class="af-link" href="https://forms.gle/EA13qmjAsXshzYh49" target="_blank" rel="noopener noreferrer">表單 ↗</a>
                             </div>
                         </div>
-                        <div class="af-col af-col--biz">
-                            <div class="af-col-title">業務</div>
-                            <div class="af-item">
-                                <div class="af-item-name"><span aria-hidden="true">🔧</span>到期合約一個月內申請修繕方法</div>
-                                <div class="af-links">
-                                    <a class="af-link" href="https://forms.gle/cTwQeci1UA5sF3sU7" target="_blank" rel="noopener noreferrer">業務線上表單申請 ↗</a>
-                                </div>
+                        <div class="af-item">
+                            <div class="af-item-name"><span aria-hidden="true">📝</span>專案2－審件要點優化</div>
+                            <div class="af-links">
+                                <a class="af-link" href="https://docs.google.com/forms/d/e/1FAIpQLSeNDdksZFlySxXophr8Lj95nzRyN97iXrNZu9IjuazRHi1E3w/viewform" target="_blank" rel="noopener noreferrer">表單 ↗</a>
                             </div>
-                            <div class="af-item">
-                                <div class="af-item-name"><span aria-hidden="true">🧾</span>星鴻／星華領款收據處長照會登記表</div>
-                                <div class="af-links">
-                                    <a class="af-link" href="https://forms.gle/V34gXUqmG9KzYSBA8" target="_blank" rel="noopener noreferrer">登記表 ↗</a>
-                                    <a class="af-link af-link--sheet" href="https://docs.google.com/spreadsheets/d/1COcpC8UMpiyKOV6Ccgae6xZDSWoqQluJM6ADdwnvfN0/edit?usp=sharing" target="_blank" rel="noopener noreferrer">登記表後台 ↗</a>
-                                </div>
+                        </div>
+                        <div class="af-item">
+                            <div class="af-item-name"><span aria-hidden="true">🏷️</span>專案3－實價登錄與系統代入問題</div>
+                            <div class="af-links">
+                                <a class="af-link" href="https://forms.gle/zT126Vt2pcMk1F4DA" target="_blank" rel="noopener noreferrer">表單 ↗</a>
                             </div>
-                            <div class="af-item">
-                                <div class="af-item-name"><span aria-hidden="true">🗺️</span>跨區派案請填表單回報避免漏件</div>
-                                <div class="af-links">
-                                    <a class="af-link" href="https://forms.gle/ZFwBJa2ps6TK2RCv5" target="_blank" rel="noopener noreferrer">回報表單 ↗</a>
-                                    <a class="af-link af-link--sheet" href="https://docs.google.com/spreadsheets/d/12l-Il_Sw268H4IKW4CSsHtrz9hiKbejZsUHCNNTzeW0/edit?usp=sharing" target="_blank" rel="noopener noreferrer">後台報表 ↗</a>
-                                </div>
+                        </div>
+                        <div class="af-item">
+                            <div class="af-item-name"><span aria-hidden="true">📊</span>後台報表</div>
+                            <div class="af-links">
+                                <a class="af-link af-link--sheet" href="https://docs.google.com/spreadsheets/d/1VU1X_WN3g4mVleGqmoE1tRTaT333cLraBGQiG3yLBMs/edit?usp=sharing" target="_blank" rel="noopener noreferrer">後台報表 ↗</a>
                             </div>
                         </div>
                     </div>
-                </section>
+                    <div class="af-col af-col--biz">
+                        <div class="af-col-title">業務</div>
+                        <div class="af-item">
+                            <div class="af-item-name"><span aria-hidden="true">🔧</span>到期合約一個月內申請修繕方法</div>
+                            <div class="af-links">
+                                <a class="af-link" href="https://forms.gle/cTwQeci1UA5sF3sU7" target="_blank" rel="noopener noreferrer">業務線上表單申請 ↗</a>
+                            </div>
+                        </div>
+                        <div class="af-item">
+                            <div class="af-item-name"><span aria-hidden="true">🧾</span>星鴻／星華領款收據處長照會登記表</div>
+                            <div class="af-links">
+                                <a class="af-link" href="https://forms.gle/V34gXUqmG9KzYSBA8" target="_blank" rel="noopener noreferrer">登記表 ↗</a>
+                                <a class="af-link af-link--sheet" href="https://docs.google.com/spreadsheets/d/1COcpC8UMpiyKOV6Ccgae6xZDSWoqQluJM6ADdwnvfN0/edit?usp=sharing" target="_blank" rel="noopener noreferrer">登記表後台 ↗</a>
+                            </div>
+                        </div>
+                        <div class="af-item">
+                            <div class="af-item-name"><span aria-hidden="true">🗺️</span>跨區派案請填表單回報避免漏件</div>
+                            <div class="af-links">
+                                <a class="af-link" href="https://forms.gle/ZFwBJa2ps6TK2RCv5" target="_blank" rel="noopener noreferrer">回報表單 ↗</a>
+                                <a class="af-link af-link--sheet" href="https://docs.google.com/spreadsheets/d/12l-Il_Sw268H4IKW4CSsHtrz9hiKbejZsUHCNNTzeW0/edit?usp=sharing" target="_blank" rel="noopener noreferrer">後台報表 ↗</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                    </div>
+            </details>
             </div>
         </div>
 
@@ -9953,10 +9944,20 @@
 
         
         <!-- 專區頁面：催收解約（首屏＝完整 SOP 圖卡；小工具在 SOP 下方） -->
-        <div id="page-termination" class="hidden max-w-[1480px] mx-auto term-zone">
-            <button onclick="showPage('home')" class="mb-4 btn btn-sm tone-slate-soft">
+        <div id="page-termination" class="hidden max-w-6xl mx-auto space-y-5 adz-hub term-zone">
+            <button type="button" onclick="showPage('home')" class="mb-2 btn btn-sm tone-slate-soft">
                 ← 返回首頁
             </button>
+
+            <header class="adz-head">
+                <div>
+                    <p class="adz-kicker">星鴻社宅工具箱</p>
+                    <h2 class="adz-title">⚖️ 催收解約專區</h2>
+                    <p class="adz-sub">催收、調解、強制執行到解約點交的完整 SOP，文件產生器與期程試算在下方工具。</p>
+                </div>
+            </header>
+
+            <h3 class="adz-sec">完整 SOP</h3>
             <div class="term-zone-shell rounded-[1.25rem] border border-slate-200 shadow-lg overflow-hidden">
                 <iframe
                     id="term-cf-frame"
@@ -9965,11 +9966,14 @@
                     src="./docs/collection-flow/?embed=1&v=20261019-9"
                     loading="eager"
                 ></iframe>
+            </div>
 
-                <div class="term-below">
-                <h3 class="term-below-title">其他小工具</h3>
-                <details class="term-fold">
-                    <summary>🛠️ 催收工具（文件產生器・期程）</summary>
+            <h3 class="adz-sec">工具與文件</h3>
+            <div class="adz-folds adz-folds--two">
+            <details class="admin-tools-card admin-tools-card--compact af-fold adz-tone-cyan" id="term-tools-zone">
+                <summary class="admin-tools-title af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">🧰</i>催收工具</span><span class="af-summary-hint">文件產生器 · 期程試算</span><span class="af-chevron" aria-hidden="true">▾</span></summary>
+                <div class="term-fold-body">
+                <div class="zs-fold-body term-fold-body">
                     <div class="term-fold-body pt-3 space-y-4">
                     <div>
                         <p class="text-sm font-bold text-violet-800/90 mb-2">文件產生器</p>
@@ -10025,10 +10029,13 @@
                         </div>
                     </div>
                     </div>
-                </details>
-
-                <details class="term-fold mb-4">
-                    <summary>📦 包租約解約文件（清單＋點交流程）</summary>
+                </div>
+                            </div>
+            </details>
+            <details class="admin-tools-card admin-tools-card--compact af-fold adz-tone-rose" id="term-docs-zone">
+                <summary class="admin-tools-title af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">📦</i>包租約解約文件</span><span class="af-summary-hint">清單與點交流程</span><span class="af-chevron" aria-hidden="true">▾</span></summary>
+                <div class="term-fold-body">
+                <div class="zs-fold-body term-fold-body">
                     <div class="term-fold-body pt-3 text-slate-700 leading-relaxed space-y-4 text-sm">
                             <div class="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
                                 <div class="font-black text-slate-900">《包租約 解約文件》</div>
@@ -10082,9 +10089,11 @@
                                 </div>
                             </div>
                     </div>
-                </details>
                 </div>
+                            </div>
+            </details>
             </div>
+
         </div>
 
         <!-- 催收解約專區：解約點交設備損壞賠償試算 -->
@@ -11724,74 +11733,77 @@
         </div>
 
         <!-- 專區頁面：租管師 -->
-        <div id="page-rentmanager" class="hidden max-w-6xl mx-auto space-y-5">
-            <button onclick="showPage('home')" class="mb-2 btn btn-sm tone-slate-soft">
+        <div id="page-rentmanager" class="hidden max-w-6xl mx-auto space-y-5 adz-hub">
+            <button type="button" onclick="showPage('home')" class="mb-2 btn btn-sm tone-slate-soft">
                 ← 返回首頁
             </button>
 
             <header class="adz-head">
                 <div>
+                    <p class="adz-kicker">星鴻社宅工具箱</p>
                     <h2 class="adz-title">🧑 租管師專區</h2>
                     <p class="adz-sub">績效中心、會議表單、獎金辦法與日常流程</p>
                 </div>
             </header>
 
+            <h3 class="adz-sec">主要功能</h3>
             <div class="adz-quick adz-quick--featured adz-quick--3up">
-                <button type="button" class="apt-entry adz-hero adz-hero--points rdz-hero--perf" onclick="showPage('rentmanager-perf')">
-                    <span class="apt-entry-icon" aria-hidden="true">📊</span>
-                    <span class="apt-entry-text">
-                        <strong>租管師績效中心</strong>
-                        <small>各地區 KPI、續約週表、不續約明細、催收與組織人力</small>
-                    </span>
-                    <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
-                </button>
-                <button type="button" class="apt-entry adz-hero rdz-hero--sys" onclick="sessionStorage.setItem('bsc-back','rentmanager'); showPage('business-system-change')">
-                    <span class="apt-entry-icon" aria-hidden="true">🛠️</span>
-                    <span class="apt-entry-text">
-                        <strong>系統欄位更改通報</strong>
-                        <small>發現系統資料有誤時提出申請，送交營業處經理處理</small>
-                    </span>
-                    <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
-                </button>
-                <button type="button" class="apt-entry adz-hero rdz-hero--exam" onclick="showPage('rentmanager-guide-exam')">
-                    <span class="apt-entry-icon" aria-hidden="true">📝</span>
-                    <span class="apt-entry-text">
-                        <strong>執行要點考試</strong>
-                        <small>196 題全部考完、補考到滿分、成績公開</small>
-                    </span>
-                    <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
-                </button>
-            </div>
-            <div class="adz-quick adz-quick--3">
-                <button type="button" class="apt-entry adz-hero rdz-hero--bonus" onclick="showPage('rentmanager-crossarea-bonus')">
-                    <span class="apt-entry-icon" aria-hidden="true">🏆</span>
-                    <span class="apt-entry-text">
-                        <strong>租賃管理部獎金辦法</strong>
-                        <small>KPI、考核與續轉包獎金說明</small>
-                    </span>
-                    <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
-                </button>
-                <button type="button" class="apt-entry adz-hero adz-hero--qa rdz-hero--links" onclick="showPage('rentmanager-links')">
-                    <span class="apt-entry-icon" aria-hidden="true">🔗</span>
-                    <span class="apt-entry-text">
-                        <strong>會議表單連結</strong>
-                        <small>續約明細、星鴻系統與會議表單入口</small>
-                    </span>
-                    <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
-                </button>
-                <button type="button" class="apt-entry ait-entry adz-hero adz-hero--ait rdz-hero--ait" onclick="window.aiTingtingOpen && window.aiTingtingOpen('rentmgr')">
-                    <span class="apt-entry-icon" aria-hidden="true">🤖</span>
-                    <span class="apt-entry-text">
-                        <strong>AI婷婷 問答</strong>
-                        <small>行政規定、進件、期數、獎金補助；特殊個案仍請找婷婷本人確認</small>
-                    </span>
-                    <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
-                </button>
+            <button type="button" class="apt-entry adz-hero adz-hero--points" onclick="showPage('rentmanager-perf')">
+                <span class="apt-entry-icon" aria-hidden="true">📊</span>
+                <span class="apt-entry-text">
+                    <strong>租管師績效中心</strong>
+                    <small>各地區 KPI、續約週表、不續約明細、催收與組織人力</small>
+                </span>
+                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
+            <button type="button" class="apt-entry adz-hero adz-hero--sys" onclick="sessionStorage.setItem('bsc-back','rentmanager'); showPage('business-system-change')">
+                <span class="apt-entry-icon" aria-hidden="true">🛠️</span>
+                <span class="apt-entry-text">
+                    <strong>系統欄位更改通報</strong>
+                    <small>發現系統資料有誤時提出申請，送交營業處經理處理</small>
+                </span>
+                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
+            <button type="button" class="apt-entry adz-hero adz-hero--ait" onclick="window.aiTingtingOpen && window.aiTingtingOpen('rentmgr')">
+                <span class="apt-entry-icon" aria-hidden="true">🤖</span>
+                <span class="apt-entry-text">
+                    <strong>AI婷婷 問答</strong>
+                    <small>行政規定、進件、期數、獎金補助；特殊個案仍請找婷婷本人確認</small>
+                </span>
+                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
             </div>
 
+            <h3 class="adz-sec">其他工具</h3>
+            <div class="adz-quick adz-quick--mid adz-quick--3">
+            <button type="button" class="apt-entry adz-hero adz-hero--indigo adz-hero--mid" onclick="showPage('rentmanager-guide-exam')">
+                <span class="apt-entry-icon" aria-hidden="true">📝</span>
+                <span class="apt-entry-text">
+                    <strong>執行要點考試</strong>
+                    <small>196 題全部考完、補考到滿分、成績公開</small>
+                </span>
+                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
+            <button type="button" class="apt-entry adz-hero adz-hero--gold adz-hero--mid" onclick="showPage('rentmanager-crossarea-bonus')">
+                <span class="apt-entry-icon" aria-hidden="true">🏆</span>
+                <span class="apt-entry-text">
+                    <strong>租賃管理部獎金辦法</strong>
+                    <small>KPI、考核與續轉包獎金說明</small>
+                </span>
+                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
+            <button type="button" class="apt-entry adz-hero adz-hero--cyan adz-hero--mid" onclick="showPage('rentmanager-links')">
+                <span class="apt-entry-icon" aria-hidden="true">🔗</span>
+                <span class="apt-entry-text">
+                    <strong>會議表單連結</strong>
+                    <small>續約明細、星鴻系統與會議表單入口</small>
+                </span>
+                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
+            </div>
             <div class="adz-folds adz-folds--two">
-                    <details class="admin-tools-card admin-tools-card--compact af-fold" id="rentmgr-flow-zone">
-                        <summary class="admin-tools-title af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">📋</i>一般流程</span><span class="af-summary-hint">續約 · 徵信 · 範本</span><span class="af-chevron" aria-hidden="true">▾</span></summary>
+            <details class="admin-tools-card admin-tools-card--compact af-fold adz-tone-rose" id="rentmgr-flow-zone">
+                <summary class="admin-tools-title af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">📋</i>一般流程</span><span class="af-summary-hint">續約 · 徵信 · 範本</span><span class="af-chevron" aria-hidden="true">▾</span></summary>
                         <div class="rentmgr-major-body af-panel space-y-4">
                         <div class="space-y-4">
 <details class="toolbox-details bg-white p-5 rounded-xl border border-rose-200 open:border-rose-500 open:bg-rose-50 cursor-pointer group transition-all duration-200">
@@ -12356,10 +12368,9 @@
                     </details>
                         </div>
                         </div>
-                    </details>
-
-                    <details class="admin-tools-card admin-tools-card--compact af-fold" id="rentmgr-line-zone">
-                        <summary class="admin-tools-title af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">💬</i>官方 LINE · 包租領款收據</span><span class="af-summary-hint">文字範本 · 收據照會</span><span class="af-chevron" aria-hidden="true">▾</span></summary>
+                                </details>
+            <details class="admin-tools-card admin-tools-card--compact af-fold adz-tone-cyan" id="rentmgr-line-zone">
+                <summary class="admin-tools-title af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">💬</i>官方 LINE · 包租領款收據</span><span class="af-summary-hint">文字範本 · 收據照會</span><span class="af-chevron" aria-hidden="true">▾</span></summary>
                         <div class="rentmgr-major-body af-panel space-y-4">
                         <div class="space-y-4">
 <details class="toolbox-details bg-white p-5 rounded-xl border border-rose-200 open:border-rose-500 open:bg-rose-50 cursor-pointer group transition-all duration-200">
@@ -12548,10 +12559,8 @@
                     </details>
                         </div>
                         </div>
-                    </details>
+                                </details>
             </div>
-
-            <!-- LINE 照會：固定在一般流程／官方 LINE 兩個摺疊區下方的留白 -->
             <section id="rentmgr-line-endorse-slot" class="rdz-line-slot" aria-label="LINE 照會">
                 <div id="receipt-endorse-form-root" class="rounded-xl border-2 border-sky-300 bg-sky-50 p-4 space-y-3 shadow-sm">
                     <div class="flex flex-wrap items-center justify-between gap-2">
