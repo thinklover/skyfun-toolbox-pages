@@ -4678,7 +4678,7 @@
 <link rel="stylesheet" href="./css/fin-report.css?v=20261203-hmtype1">
 <link rel="stylesheet" href="./css/fin-wizard.css?v=20261129-finauto7">
 <link rel="stylesheet" href="./css/meeting-scoreboard.css?v=20261123-bonus-rank">
-<link rel="stylesheet" href="./css/zone-hub.css?v=20261203-zone3">
+<link rel="stylesheet" href="./css/zone-hub.css?v=20261203-zone4">
 <!-- cover-deploy 20261107-escrow-staff -->
 </head>
 <body data-pages-static="1" class="min-h-screen py-6 md:py-10 toolbox-auth-pending" data-layout="desktop">
@@ -9621,11 +9621,11 @@
 
             <h3 class="adz-sec">主要功能</h3>
             <div class="adz-quick adz-quick--solo">
-            <button type="button" class="apt-entry adz-hero adz-hero--sys" onclick="sessionStorage.setItem('bsc-back','business'); showPage('business-system-change')">
+            <button type="button" class="apt-entry adz-hero adz-hero--sys adz-hero--lead" onclick="sessionStorage.setItem('bsc-back','business'); showPage('business-system-change')">
                 <span class="apt-entry-icon" aria-hidden="true">🛠️</span>
                 <span class="apt-entry-text">
                     <strong>系統欄位更改通報</strong>
-                    <small>系統資料有誤時通報處經理或行政；地址、媒合編號、節點與內容，可附圖片</small>
+                    <small>系統資料有誤時通報處經理或行政<br>可通報欄位：地址、媒合編號、節點、內容，可附圖片</small>
                 </span>
                 <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
             </button>
@@ -9968,6 +9968,17 @@
                 </div>
             </header>
 
+            <h3 class="adz-sec">完整 SOP</h3>
+            <div class="term-zone-shell rounded-[1.25rem] border border-slate-200 shadow-lg overflow-hidden">
+                <iframe
+                    id="term-cf-frame"
+                    class="term-cf-frame"
+                    title="催收解約專區 · 完整 SOP"
+                    src="./docs/collection-flow/?embed=1&v=20261019-9"
+                    loading="eager"
+                ></iframe>
+            </div>
+
             <h3 class="adz-sec">工具與文件</h3>
             <div class="adz-folds adz-folds--two">
             <details class="admin-tools-card admin-tools-card--compact af-fold adz-tone-cyan" id="term-tools-zone">
@@ -10094,16 +10105,6 @@
             </details>
             </div>
 
-            <h3 class="adz-sec">完整 SOP</h3>
-            <div class="term-zone-shell rounded-[1.25rem] border border-slate-200 shadow-lg overflow-hidden">
-                <iframe
-                    id="term-cf-frame"
-                    class="term-cf-frame"
-                    title="催收解約專區 · 完整 SOP"
-                    src="./docs/collection-flow/?embed=1&v=20261019-9"
-                    loading="eager"
-                ></iframe>
-            </div>
         </div>
 
         <!-- 催收解約專區：解約點交設備損壞賠償試算 -->
