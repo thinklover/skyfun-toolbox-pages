@@ -4672,7 +4672,7 @@
 <link rel="stylesheet" href="./css/biz-system-change.css?v=20261119-rentmgr-steps">
 <link rel="stylesheet" href="./css/service-star.css?v=20261202-star5">
 <link rel="stylesheet" href="./css/hr-report.css?v=20261123-sop68">
-<link rel="stylesheet" href="./css/fin-report.css?v=20261201-arhint1">
+<link rel="stylesheet" href="./css/fin-report.css?v=20261203-hmctr1">
 <link rel="stylesheet" href="./css/fin-wizard.css?v=20261129-finauto7">
 <link rel="stylesheet" href="./css/meeting-scoreboard.css?v=20261123-bonus-rank">
 <!-- cover-deploy 20261107-escrow-staff -->
@@ -6700,10 +6700,10 @@
                         </div>
                     </div>
                     <div class="fin-issue-stack">
-                    <div class="fin-issue-card" data-fin-card="社宅包租金流相關(進件、解約或資料異動)">
+                    <div class="fin-issue-card fin-issue-card--hero" data-fin-card="社宅包租金流相關(進件、解約或資料異動)">
                     <label class="fin-issue-head" for="fin-issue-pkg">
                     <input id="fin-issue-pkg" type="radio" name="fin-issue" value="社宅包租金流相關(進件、解約或資料異動)" required>
-                    <span class="fin-issue-ico" aria-hidden="true">💰</span>
+                    <span class="fin-issue-ico" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg></span>
                     <span class="fin-issue-copy">
                     <strong class="fin-issue-name">社宅包租金流相關</strong>
                     <small class="fin-issue-hint">進件、解約或資料異動</small>
@@ -7053,274 +7053,10 @@
                     </div>
                     </div>
                     </div>
-                    <div class="fin-issue-card" data-fin-card="社宅租金及款項處理">
-                    <label class="fin-issue-head" for="fin-issue-pay">
-                    <input id="fin-issue-pay" type="radio" name="fin-issue" value="社宅租金及款項處理">
-                    <span class="fin-issue-ico" aria-hidden="true">💳</span>
-                    <span class="fin-issue-copy">
-                    <strong class="fin-issue-name">社宅租金及款項處理</strong>
-                    <small class="fin-issue-hint">補匯、退款、更正</small>
-                    </span>
-                    <span class="fin-issue-go" aria-hidden="true">進入</span>
-                    </label>
-                    <div class="fin-issue-body" data-fin-panel="社宅租金及款項處理">
-                    <h3 class="hr-panel-title">租金及款項處理</h3>
-                    <div class="hr-field">
-                    <span class="hr-label hr-req">租金及款項項目</span>
-                    <div class="hr-radios">
-                    <label class="hr-radio"><input type="radio" name="fin-pay-item" value="租金補匯款/重匯款申請"> 租金補匯款/重匯款申請</label>
-                    <label class="hr-radio"><input type="radio" name="fin-pay-item" value="取消包租/退款訂金申請"> 取消包租/退款訂金申請</label>
-                    <label class="hr-radio"><input type="radio" name="fin-pay-item" value="房東/房客匯款錯誤更正申請"> 房東/房客匯款錯誤更正申請</label>
-                    <label class="hr-radio"><input type="radio" name="fin-pay-item" value="溢繳租金/重複付款退款申請"> 溢繳租金/重複付款退款申請</label>
-                    </div>
-                    </div>
-                    <div class="hr-panel" data-fin-when="pay:取消包租/退款訂金申請">
-                    <div class="fin-grid-2">
-                    <div class="hr-field"><label class="hr-req" for="fin-virtual-account">匯款虛擬帳號</label><input id="fin-virtual-account" type="text" maxlength="40" placeholder="必填"></div>
-                    <div class="hr-field"><label class="hr-req" for="fin-payer-name">匯款人姓名</label><input id="fin-payer-name" type="text" maxlength="40" placeholder="必填"></div>
-                    </div>
-                    </div>
-                    <div class="hr-panel" data-fin-when="pay:房東/房客匯款錯誤更正申請">
-                    <div class="fin-grid-2">
-                    <div class="hr-field"><label class="hr-req" for="fin-wrong-account">錯誤虛擬帳號</label><input id="fin-wrong-account" type="text" maxlength="40" placeholder="必填"></div>
-                    <div class="hr-field"><label class="hr-req" for="fin-correct-account">正確虛擬帳號</label><input id="fin-correct-account" type="text" maxlength="40" placeholder="必填"></div>
-                    </div>
-                    </div>
-                    <div class="hr-field" data-fin-when="pay-tx-date">
-                    <label class="hr-req" for="fin-tx-date">交易日期</label>
-                    <input id="fin-tx-date" type="date">
-                    </div>
-                    <div class="fin-grid-2">
-                    <div class="hr-field"><label class="hr-req" for="fin-amount">金額</label><input id="fin-amount" type="text" maxlength="40" placeholder="必填"></div>
-                    </div>
-                    <div class="hr-field"><label class="hr-req" for="fin-reason">原因</label><textarea id="fin-reason" maxlength="500" placeholder="必填"></textarea></div>
-                    <div class="hr-panel" data-fin-when="pay-passbook">
-                    <p class="hr-hint" data-fin-when="pay:租金補匯款/重匯款申請">註記：退款只能退表1帳號。</p>
-                    <p class="hr-hint" data-fin-when="pay:取消包租/退款訂金申請">註記：退款只能退原匯款帳號。</p>
-                    <div class="hr-field hr-files">
-                    <label class="hr-req" for="fin-files-pay-passbook">匯款人存摺封面上傳</label>
-                    <p class="hr-hint">請上傳匯款人存摺封面（圖片／PDF／Word／Excel）。</p>
-                    <input id="fin-files-pay-passbook" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,image/*">
-                    <ul class="hr-file-list" data-fin-file-list="payPassbook"></ul>
-                    </div>
-                    <div class="hr-field hr-files">
-                    <label class="hr-req" for="fin-files-pay-origin">原匯款明細上傳</label>
-                    <p class="hr-hint">請上傳原匯款明細（圖片／PDF／Word／Excel）。</p>
-                    <input id="fin-files-pay-origin" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,image/*">
-                    <ul class="hr-file-list" data-fin-file-list="payOrigin"></ul>
-                    </div>
-                    </div>
-                    <div class="hr-panel" data-fin-when="pay-overpay">
-                    <p class="hr-hint">註記：退款只能退原匯款帳號。</p>
-                    <div class="hr-field hr-files">
-                    <label class="hr-req" for="fin-files-pay-passbook-over">匯款人存摺封面上傳</label>
-                    <p class="hr-hint">請上傳匯款人存摺封面（圖片／PDF／Word／Excel）。</p>
-                    <input id="fin-files-pay-passbook-over" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,image/*">
-                    <ul class="hr-file-list" data-fin-file-list="payPassbook"></ul>
-                    </div>
-                    <div class="hr-field hr-files">
-                    <label class="hr-req" for="fin-files-pay-origin-over">原匯款明細上傳</label>
-                    <p class="hr-hint">請上傳原匯款明細（圖片／PDF／Word／Excel）。</p>
-                    <input id="fin-files-pay-origin-over" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,image/*">
-                    <ul class="hr-file-list" data-fin-file-list="payOrigin"></ul>
-                    </div>
-                    </div>
-                    </div>
-                    </div>
-                    <div class="fin-issue-card" data-fin-card="社宅催收管理相關問題">
-                    <label class="fin-issue-head" for="fin-issue-collect">
-                    <input id="fin-issue-collect" type="radio" name="fin-issue" value="社宅催收管理相關問題">
-                    <span class="fin-issue-ico" aria-hidden="true">📋</span>
-                    <span class="fin-issue-copy">
-                    <strong class="fin-issue-name">社宅催收管理相關問題</strong>
-                    <small class="fin-issue-hint">應收調整與異常</small>
-                    </span>
-                    <span class="fin-issue-go" aria-hidden="true">進入</span>
-                    </label>
-                    <div class="fin-issue-body" data-fin-panel="社宅催收管理相關問題">
-                    <h3 class="hr-panel-title">催收管理相關問題</h3>
-                    <div class="hr-field">
-                    <span class="hr-label hr-req">催收管理項目</span>
-                    <div class="hr-radios">
-                    <label class="hr-radio"><input type="radio" name="fin-collect-item" value="金流應收調整"> 金流應收調整</label>
-                    <label class="hr-radio"><input type="radio" name="fin-collect-item" value="應收款項異常問題回報"> 應收款項異常問題回報</label>
-                    </div>
-                    </div>
-                    <div class="hr-panel" data-fin-when="collect:金流應收調整">
-                    <div class="hr-field">
-                    <span class="hr-label hr-req">包租案件應收調整項目</span>
-                    <div class="hr-radios">
-                    <label class="hr-radio"><input type="radio" name="fin-adjust-item" value="管理費"> 管理費</label>
-                    <label class="hr-radio"><input type="radio" name="fin-adjust-item" value="網路費"> 網路費</label>
-                    <label class="hr-radio"><input type="radio" name="fin-adjust-item" value="其他費用"> 其他費用</label>
-                    </div>
-                    </div>
-                    <div class="hr-field">
-                    <span class="hr-label hr-req">新增減少或改變費用</span>
-                    <div class="hr-radios">
-                    <label class="hr-radio"><input type="radio" name="fin-fee-change" value="改成要入應收"> 改成要入應收</label>
-                    <label class="hr-radio"><input type="radio" name="fin-fee-change" value="改成不入應收"> 改成不入應收</label>
-                    <label class="hr-radio"><input type="radio" name="fin-fee-change" value="改變費用"> 改變費用</label>
-                    </div>
-                    </div>
-                    <div class="hr-panel" data-fin-when="fee-change">
-                    <div class="fin-grid-2">
-                    <div class="hr-field"><label class="hr-req" for="fin-changed-amount">變更後金額</label><input id="fin-changed-amount" type="text" maxlength="40" placeholder="必填"></div>
-                    <div class="hr-field"><label class="hr-req" for="fin-sub-change-start">轉租變更起始日</label><input id="fin-sub-change-start" type="date"></div>
-                    <div class="hr-field"><label class="hr-req" for="fin-pkg-change-start">包租變更起始日</label><input id="fin-pkg-change-start" type="date"></div>
-                    </div>
-                    <div class="hr-field hr-files">
-                    <label class="hr-req" for="fin-files-fee">費用改變相關檔案佐證</label>
-                    <input id="fin-files-fee" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,image/*">
-                    <ul class="hr-file-list" data-fin-file-list="fee"></ul>
-                    </div>
-                    </div>
-                    </div>
-                    <div class="hr-panel" data-fin-when="collect:應收款項異常問題回報">
-                    <div class="hr-field"><label class="hr-req" for="fin-abnormal-note">應收款項異常回報</label><textarea id="fin-abnormal-note" maxlength="800" placeholder="必填"></textarea></div>
-                    <div class="hr-field hr-files">
-                    <label class="hr-req" for="fin-files-collect">相關資料</label>
-                    <input id="fin-files-collect" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,image/*">
-                    <ul class="hr-file-list" data-fin-file-list="collect"></ul>
-                    </div>
-                    </div>
-                    </div>
-                    </div>
-                    <div class="fin-issue-card" data-fin-card="金流明細表調閱申請">
-                    <label class="fin-issue-head" for="fin-issue-supp">
-                    <input id="fin-issue-supp" type="radio" name="fin-issue" value="金流明細表調閱申請">
-                    <span class="fin-issue-ico" aria-hidden="true">📎</span>
-                    <span class="fin-issue-copy">
-                    <strong class="fin-issue-name">金流明細表調閱申請</strong>
-                    <small class="fin-issue-hint">預計解約與明細調閱</small>
-                    </span>
-                    <span class="fin-issue-go" aria-hidden="true">進入</span>
-                    </label>
-                    <div class="fin-issue-body" data-fin-panel="金流明細表調閱申請">
-                    <h3 class="hr-panel-title">金流明細表調閱申請</h3>
-                    </div>
-                    </div>
-                    <div class="fin-issue-card" data-fin-card="止付通知">
-                    <label class="fin-issue-head" for="fin-issue-stop">
-                    <input id="fin-issue-stop" type="radio" name="fin-issue" value="止付通知">
-                    <span class="fin-issue-ico" aria-hidden="true">🛑</span>
-                    <span class="fin-issue-copy">
-                    <strong class="fin-issue-name">止付通知</strong>
-                    <small class="fin-issue-hint">停止付款與簽呈</small>
-                    </span>
-                    <span class="fin-issue-go" aria-hidden="true">進入</span>
-                    </label>
-                    <div class="fin-issue-body" data-fin-panel="止付通知">
-                    <h3 class="hr-panel-title">止付通知</h3>
-                    <div class="hr-field"><label class="hr-req" for="fin-stop-start">包租契約停止付款起始日</label><input id="fin-stop-start" type="date"></div>
-                    <div class="hr-field hr-files">
-                    <label class="hr-req" for="fin-files-stop">止付通知簽呈</label>
-                    <input id="fin-files-stop" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,image/*">
-                    <ul class="hr-file-list" data-fin-file-list="stop"></ul>
-                    </div>
-                    </div>
-                    </div>
-                    <div class="fin-issue-card" data-fin-card="一般宅金流相關(進件、解約)">
-                    <label class="fin-issue-head" for="fin-issue-gen">
-                    <input id="fin-issue-gen" type="radio" name="fin-issue" value="一般宅金流相關(進件、解約)">
-                    <span class="fin-issue-ico" aria-hidden="true">🏠</span>
-                    <span class="fin-issue-copy">
-                    <strong class="fin-issue-name">一般宅金流相關</strong>
-                    <small class="fin-issue-hint">一般宅進件／解約</small>
-                    </span>
-                    <span class="fin-issue-go" aria-hidden="true">進入</span>
-                    </label>
-                    <div class="fin-issue-body" data-fin-panel="一般宅金流相關(進件、解約)">
-                    <h3 class="hr-panel-title">一般宅金流相關</h3>
-                    <div class="hr-field">
-                    <span class="hr-label hr-req">一般宅金流項目</span>
-                    <div class="hr-radios">
-                    <label class="hr-radio"><input type="radio" name="fin-gen-item" value="新媒合申請"> 新媒合申請</label>
-                    <label class="hr-radio"><input type="radio" name="fin-gen-item" value="續約申請"> 續約申請</label>
-                    <label class="hr-radio"><input type="radio" name="fin-gen-item" value="再媒合申請"> 再媒合申請</label>
-                    <label class="hr-radio"><input type="radio" name="fin-gen-item" value="解約申請"> 解約申請</label>
-                    </div>
-                    </div>
-                    <div class="fin-grid-2">
-                    <div class="hr-field"><label class="hr-req" for="fin-gen-lease-start">租約開始日期</label><input id="fin-gen-lease-start" type="date"></div>
-                    <div class="hr-field"><label class="hr-req" for="fin-gen-lease-end">租約到期日期</label><input id="fin-gen-lease-end" type="date"></div>
-                    </div>
-                    <div class="hr-panel" data-fin-when="gen-intake">
-                    <div class="hr-field">
-                    <span class="hr-label hr-req">一般宅項目</span>
-                    <div class="hr-radios">
-                    <label class="hr-radio"><input type="radio" name="fin-gen-kind" value="單純代租"> 單純代租</label>
-                    <label class="hr-radio"><input type="radio" name="fin-gen-kind" value="代租代管"> 代租代管</label>
-                    </div>
-                    </div>
-                    <div class="hr-panel" data-fin-when="gen-lease-docs">
-                    <div class="hr-field hr-files">
-                    <label class="hr-req" for="fin-files-gen-lease-auth">委託租賃</label>
-                    <input id="fin-files-gen-lease-auth" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,image/*">
-                    <ul class="hr-file-list" data-fin-file-list="genLeaseAuth"></ul>
-                    </div>
-                    <div class="hr-field hr-files">
-                    <label class="hr-req" for="fin-files-gen-lease-contract">租賃契約</label>
-                    <input id="fin-files-gen-lease-contract" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,image/*">
-                    <ul class="hr-file-list" data-fin-file-list="genLeaseContract"></ul>
-                    </div>
-                    <div class="hr-field hr-files" data-fin-when="gen-manage-doc">
-                    <label class="hr-req" for="fin-files-gen-manage-auth">委託管理</label>
-                    <input id="fin-files-gen-manage-auth" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,image/*">
-                    <ul class="hr-file-list" data-fin-file-list="genManageAuth"></ul>
-                    </div>
-                    </div>
-                    <div class="hr-field">
-                    <span class="hr-label hr-req">服務費確認-房東方</span>
-                    <div class="hr-radios">
-                    <label class="hr-radio"><input type="radio" name="fin-fee-landlord" value="1個月"> 1個月</label>
-                    <label class="hr-radio"><input type="radio" name="fin-fee-landlord" value="0.5個月"> 0.5個月</label>
-                    <label class="hr-radio"><input type="radio" name="fin-fee-landlord" value="不收費"> 不收費</label>
-                    </div>
-                    </div>
-                    <div class="hr-field">
-                    <span class="hr-label hr-req">服務費確認-房客方</span>
-                    <div class="hr-radios">
-                    <label class="hr-radio"><input type="radio" name="fin-fee-tenant" value="1個月"> 1個月</label>
-                    <label class="hr-radio"><input type="radio" name="fin-fee-tenant" value="0.5個月"> 0.5個月</label>
-                    <label class="hr-radio"><input type="radio" name="fin-fee-tenant" value="不收費"> 不收費</label>
-                    </div>
-                    </div>
-                    <div class="hr-panel" data-fin-when="gen-manage">
-                    <div class="hr-field">
-                    <span class="hr-label hr-req">代管費百分比</span>
-                    <div class="hr-radios">
-                    <label class="hr-radio"><input type="radio" name="fin-manage-pct" value="10%"> 10%</label>
-                    <label class="hr-radio"><input type="radio" name="fin-manage-pct" value="15%"> 15%</label>
-                    </div>
-                    </div>
-                    </div>
-                    </div>
-                    <div class="hr-panel" data-fin-when="gen:解約申請">
-                    <div class="fin-grid-2">
-                    <div class="hr-field"><label class="hr-req" for="fin-gen-cancel-date">解約日期</label><input id="fin-gen-cancel-date" type="date"></div>
-                    </div>
-                    <div class="hr-field">
-                    <span class="hr-label hr-req">退押相關費用結清人員</span>
-                    <div class="hr-radios">
-                    <label class="hr-radio"><input type="radio" name="fin-gen-settle" value="房客自行結清"> 房客自行結清</label>
-                    <label class="hr-radio"><input type="radio" name="fin-gen-settle" value="房東代墊"> 房東代墊</label>
-                    <label class="hr-radio"><input type="radio" name="fin-gen-settle" value="業務代墊"> 業務代墊</label>
-                    <label class="hr-radio"><input type="radio" name="fin-gen-settle" value="房東客自行約定結清"> 房東客自行約定結清</label>
-                    </div>
-                    </div>
-                    <div class="hr-field hr-files">
-                    <label class="hr-req" for="fin-files-gen-cancel">解約單</label>
-                    <input id="fin-files-gen-cancel" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,image/*">
-                    <ul class="hr-file-list" data-fin-file-list="genCancel"></ul>
-                    </div>
-                    </div>
-                    </div>
-                    </div>
                     <div class="fin-issue-card" data-fin-card="商辦部">
                     <label class="fin-issue-head" for="fin-issue-biz">
                     <input id="fin-issue-biz" type="radio" name="fin-issue" value="商辦部">
-                    <span class="fin-issue-ico" aria-hidden="true">🏢</span>
+                    <span class="fin-issue-ico" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12h4"/><path d="M10 8h4"/><path d="M14 21v-3a2 2 0 0 0-4 0v3"/><path d="M6 10H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2"/><path d="M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/></svg></span>
                     <span class="fin-issue-copy">
                     <strong class="fin-issue-name">商辦部</strong>
                     <small class="fin-issue-hint">商辦合約與費用</small>
@@ -7512,6 +7248,270 @@
                     <div class="hr-field"><label for="fin-biz-refund-note">備註</label><textarea id="fin-biz-refund-note" maxlength="500" placeholder="選填"></textarea></div>
                     </div>
 
+                    </div>
+                    </div>
+                    <div class="fin-issue-card" data-fin-card="止付通知">
+                    <label class="fin-issue-head" for="fin-issue-stop">
+                    <input id="fin-issue-stop" type="radio" name="fin-issue" value="止付通知">
+                    <span class="fin-issue-ico" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></svg></span>
+                    <span class="fin-issue-copy">
+                    <strong class="fin-issue-name">止付通知</strong>
+                    <small class="fin-issue-hint">停止付款與簽呈</small>
+                    </span>
+                    <span class="fin-issue-go" aria-hidden="true">進入</span>
+                    </label>
+                    <div class="fin-issue-body" data-fin-panel="止付通知">
+                    <h3 class="hr-panel-title">止付通知</h3>
+                    <div class="hr-field"><label class="hr-req" for="fin-stop-start">包租契約停止付款起始日</label><input id="fin-stop-start" type="date"></div>
+                    <div class="hr-field hr-files">
+                    <label class="hr-req" for="fin-files-stop">止付通知簽呈</label>
+                    <input id="fin-files-stop" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,image/*">
+                    <ul class="hr-file-list" data-fin-file-list="stop"></ul>
+                    </div>
+                    </div>
+                    </div>
+                    <div class="fin-issue-card" data-fin-card="社宅租金及款項處理">
+                    <label class="fin-issue-head" for="fin-issue-pay">
+                    <input id="fin-issue-pay" type="radio" name="fin-issue" value="社宅租金及款項處理">
+                    <span class="fin-issue-ico" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg></span>
+                    <span class="fin-issue-copy">
+                    <strong class="fin-issue-name">社宅租金及款項處理</strong>
+                    <small class="fin-issue-hint">補匯、退款、更正</small>
+                    </span>
+                    <span class="fin-issue-go" aria-hidden="true">進入</span>
+                    </label>
+                    <div class="fin-issue-body" data-fin-panel="社宅租金及款項處理">
+                    <h3 class="hr-panel-title">租金及款項處理</h3>
+                    <div class="hr-field">
+                    <span class="hr-label hr-req">租金及款項項目</span>
+                    <div class="hr-radios">
+                    <label class="hr-radio"><input type="radio" name="fin-pay-item" value="租金補匯款/重匯款申請"> 租金補匯款/重匯款申請</label>
+                    <label class="hr-radio"><input type="radio" name="fin-pay-item" value="取消包租/退款訂金申請"> 取消包租/退款訂金申請</label>
+                    <label class="hr-radio"><input type="radio" name="fin-pay-item" value="房東/房客匯款錯誤更正申請"> 房東/房客匯款錯誤更正申請</label>
+                    <label class="hr-radio"><input type="radio" name="fin-pay-item" value="溢繳租金/重複付款退款申請"> 溢繳租金/重複付款退款申請</label>
+                    </div>
+                    </div>
+                    <div class="hr-panel" data-fin-when="pay:取消包租/退款訂金申請">
+                    <div class="fin-grid-2">
+                    <div class="hr-field"><label class="hr-req" for="fin-virtual-account">匯款虛擬帳號</label><input id="fin-virtual-account" type="text" maxlength="40" placeholder="必填"></div>
+                    <div class="hr-field"><label class="hr-req" for="fin-payer-name">匯款人姓名</label><input id="fin-payer-name" type="text" maxlength="40" placeholder="必填"></div>
+                    </div>
+                    </div>
+                    <div class="hr-panel" data-fin-when="pay:房東/房客匯款錯誤更正申請">
+                    <div class="fin-grid-2">
+                    <div class="hr-field"><label class="hr-req" for="fin-wrong-account">錯誤虛擬帳號</label><input id="fin-wrong-account" type="text" maxlength="40" placeholder="必填"></div>
+                    <div class="hr-field"><label class="hr-req" for="fin-correct-account">正確虛擬帳號</label><input id="fin-correct-account" type="text" maxlength="40" placeholder="必填"></div>
+                    </div>
+                    </div>
+                    <div class="hr-field" data-fin-when="pay-tx-date">
+                    <label class="hr-req" for="fin-tx-date">交易日期</label>
+                    <input id="fin-tx-date" type="date">
+                    </div>
+                    <div class="fin-grid-2">
+                    <div class="hr-field"><label class="hr-req" for="fin-amount">金額</label><input id="fin-amount" type="text" maxlength="40" placeholder="必填"></div>
+                    </div>
+                    <div class="hr-field"><label class="hr-req" for="fin-reason">原因</label><textarea id="fin-reason" maxlength="500" placeholder="必填"></textarea></div>
+                    <div class="hr-panel" data-fin-when="pay-passbook">
+                    <p class="hr-hint" data-fin-when="pay:租金補匯款/重匯款申請">註記：退款只能退表1帳號。</p>
+                    <p class="hr-hint" data-fin-when="pay:取消包租/退款訂金申請">註記：退款只能退原匯款帳號。</p>
+                    <div class="hr-field hr-files">
+                    <label class="hr-req" for="fin-files-pay-passbook">匯款人存摺封面上傳</label>
+                    <p class="hr-hint">請上傳匯款人存摺封面（圖片／PDF／Word／Excel）。</p>
+                    <input id="fin-files-pay-passbook" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,image/*">
+                    <ul class="hr-file-list" data-fin-file-list="payPassbook"></ul>
+                    </div>
+                    <div class="hr-field hr-files">
+                    <label class="hr-req" for="fin-files-pay-origin">原匯款明細上傳</label>
+                    <p class="hr-hint">請上傳原匯款明細（圖片／PDF／Word／Excel）。</p>
+                    <input id="fin-files-pay-origin" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,image/*">
+                    <ul class="hr-file-list" data-fin-file-list="payOrigin"></ul>
+                    </div>
+                    </div>
+                    <div class="hr-panel" data-fin-when="pay-overpay">
+                    <p class="hr-hint">註記：退款只能退原匯款帳號。</p>
+                    <div class="hr-field hr-files">
+                    <label class="hr-req" for="fin-files-pay-passbook-over">匯款人存摺封面上傳</label>
+                    <p class="hr-hint">請上傳匯款人存摺封面（圖片／PDF／Word／Excel）。</p>
+                    <input id="fin-files-pay-passbook-over" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,image/*">
+                    <ul class="hr-file-list" data-fin-file-list="payPassbook"></ul>
+                    </div>
+                    <div class="hr-field hr-files">
+                    <label class="hr-req" for="fin-files-pay-origin-over">原匯款明細上傳</label>
+                    <p class="hr-hint">請上傳原匯款明細（圖片／PDF／Word／Excel）。</p>
+                    <input id="fin-files-pay-origin-over" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,image/*">
+                    <ul class="hr-file-list" data-fin-file-list="payOrigin"></ul>
+                    </div>
+                    </div>
+                    </div>
+                    </div>
+                    <div class="fin-issue-card" data-fin-card="社宅催收管理相關問題">
+                    <label class="fin-issue-head" for="fin-issue-collect">
+                    <input id="fin-issue-collect" type="radio" name="fin-issue" value="社宅催收管理相關問題">
+                    <span class="fin-issue-ico" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg></span>
+                    <span class="fin-issue-copy">
+                    <strong class="fin-issue-name">社宅催收管理相關問題</strong>
+                    <small class="fin-issue-hint">應收調整與異常</small>
+                    </span>
+                    <span class="fin-issue-go" aria-hidden="true">進入</span>
+                    </label>
+                    <div class="fin-issue-body" data-fin-panel="社宅催收管理相關問題">
+                    <h3 class="hr-panel-title">催收管理相關問題</h3>
+                    <div class="hr-field">
+                    <span class="hr-label hr-req">催收管理項目</span>
+                    <div class="hr-radios">
+                    <label class="hr-radio"><input type="radio" name="fin-collect-item" value="金流應收調整"> 金流應收調整</label>
+                    <label class="hr-radio"><input type="radio" name="fin-collect-item" value="應收款項異常問題回報"> 應收款項異常問題回報</label>
+                    </div>
+                    </div>
+                    <div class="hr-panel" data-fin-when="collect:金流應收調整">
+                    <div class="hr-field">
+                    <span class="hr-label hr-req">包租案件應收調整項目</span>
+                    <div class="hr-radios">
+                    <label class="hr-radio"><input type="radio" name="fin-adjust-item" value="管理費"> 管理費</label>
+                    <label class="hr-radio"><input type="radio" name="fin-adjust-item" value="網路費"> 網路費</label>
+                    <label class="hr-radio"><input type="radio" name="fin-adjust-item" value="其他費用"> 其他費用</label>
+                    </div>
+                    </div>
+                    <div class="hr-field">
+                    <span class="hr-label hr-req">新增減少或改變費用</span>
+                    <div class="hr-radios">
+                    <label class="hr-radio"><input type="radio" name="fin-fee-change" value="改成要入應收"> 改成要入應收</label>
+                    <label class="hr-radio"><input type="radio" name="fin-fee-change" value="改成不入應收"> 改成不入應收</label>
+                    <label class="hr-radio"><input type="radio" name="fin-fee-change" value="改變費用"> 改變費用</label>
+                    </div>
+                    </div>
+                    <div class="hr-panel" data-fin-when="fee-change">
+                    <div class="fin-grid-2">
+                    <div class="hr-field"><label class="hr-req" for="fin-changed-amount">變更後金額</label><input id="fin-changed-amount" type="text" maxlength="40" placeholder="必填"></div>
+                    <div class="hr-field"><label class="hr-req" for="fin-sub-change-start">轉租變更起始日</label><input id="fin-sub-change-start" type="date"></div>
+                    <div class="hr-field"><label class="hr-req" for="fin-pkg-change-start">包租變更起始日</label><input id="fin-pkg-change-start" type="date"></div>
+                    </div>
+                    <div class="hr-field hr-files">
+                    <label class="hr-req" for="fin-files-fee">費用改變相關檔案佐證</label>
+                    <input id="fin-files-fee" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,image/*">
+                    <ul class="hr-file-list" data-fin-file-list="fee"></ul>
+                    </div>
+                    </div>
+                    </div>
+                    <div class="hr-panel" data-fin-when="collect:應收款項異常問題回報">
+                    <div class="hr-field"><label class="hr-req" for="fin-abnormal-note">應收款項異常回報</label><textarea id="fin-abnormal-note" maxlength="800" placeholder="必填"></textarea></div>
+                    <div class="hr-field hr-files">
+                    <label class="hr-req" for="fin-files-collect">相關資料</label>
+                    <input id="fin-files-collect" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,image/*">
+                    <ul class="hr-file-list" data-fin-file-list="collect"></ul>
+                    </div>
+                    </div>
+                    </div>
+                    </div>
+                    <div class="fin-issue-card" data-fin-card="金流明細表調閱申請">
+                    <label class="fin-issue-head" for="fin-issue-supp">
+                    <input id="fin-issue-supp" type="radio" name="fin-issue" value="金流明細表調閱申請">
+                    <span class="fin-issue-ico" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"/></svg></span>
+                    <span class="fin-issue-copy">
+                    <strong class="fin-issue-name">金流明細表調閱申請</strong>
+                    <small class="fin-issue-hint">預計解約與明細調閱</small>
+                    </span>
+                    <span class="fin-issue-go" aria-hidden="true">進入</span>
+                    </label>
+                    <div class="fin-issue-body" data-fin-panel="金流明細表調閱申請">
+                    <h3 class="hr-panel-title">金流明細表調閱申請</h3>
+                    </div>
+                    </div>
+                    <div class="fin-issue-card" data-fin-card="一般宅金流相關(進件、解約)">
+                    <label class="fin-issue-head" for="fin-issue-gen">
+                    <input id="fin-issue-gen" type="radio" name="fin-issue" value="一般宅金流相關(進件、解約)">
+                    <span class="fin-issue-ico" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>
+                    <span class="fin-issue-copy">
+                    <strong class="fin-issue-name">一般宅金流相關</strong>
+                    <small class="fin-issue-hint">一般宅進件／解約</small>
+                    </span>
+                    <span class="fin-issue-go" aria-hidden="true">進入</span>
+                    </label>
+                    <div class="fin-issue-body" data-fin-panel="一般宅金流相關(進件、解約)">
+                    <h3 class="hr-panel-title">一般宅金流相關</h3>
+                    <div class="hr-field">
+                    <span class="hr-label hr-req">一般宅金流項目</span>
+                    <div class="hr-radios">
+                    <label class="hr-radio"><input type="radio" name="fin-gen-item" value="新媒合申請"> 新媒合申請</label>
+                    <label class="hr-radio"><input type="radio" name="fin-gen-item" value="續約申請"> 續約申請</label>
+                    <label class="hr-radio"><input type="radio" name="fin-gen-item" value="再媒合申請"> 再媒合申請</label>
+                    <label class="hr-radio"><input type="radio" name="fin-gen-item" value="解約申請"> 解約申請</label>
+                    </div>
+                    </div>
+                    <div class="fin-grid-2">
+                    <div class="hr-field"><label class="hr-req" for="fin-gen-lease-start">租約開始日期</label><input id="fin-gen-lease-start" type="date"></div>
+                    <div class="hr-field"><label class="hr-req" for="fin-gen-lease-end">租約到期日期</label><input id="fin-gen-lease-end" type="date"></div>
+                    </div>
+                    <div class="hr-panel" data-fin-when="gen-intake">
+                    <div class="hr-field">
+                    <span class="hr-label hr-req">一般宅項目</span>
+                    <div class="hr-radios">
+                    <label class="hr-radio"><input type="radio" name="fin-gen-kind" value="單純代租"> 單純代租</label>
+                    <label class="hr-radio"><input type="radio" name="fin-gen-kind" value="代租代管"> 代租代管</label>
+                    </div>
+                    </div>
+                    <div class="hr-panel" data-fin-when="gen-lease-docs">
+                    <div class="hr-field hr-files">
+                    <label class="hr-req" for="fin-files-gen-lease-auth">委託租賃</label>
+                    <input id="fin-files-gen-lease-auth" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,image/*">
+                    <ul class="hr-file-list" data-fin-file-list="genLeaseAuth"></ul>
+                    </div>
+                    <div class="hr-field hr-files">
+                    <label class="hr-req" for="fin-files-gen-lease-contract">租賃契約</label>
+                    <input id="fin-files-gen-lease-contract" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,image/*">
+                    <ul class="hr-file-list" data-fin-file-list="genLeaseContract"></ul>
+                    </div>
+                    <div class="hr-field hr-files" data-fin-when="gen-manage-doc">
+                    <label class="hr-req" for="fin-files-gen-manage-auth">委託管理</label>
+                    <input id="fin-files-gen-manage-auth" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,image/*">
+                    <ul class="hr-file-list" data-fin-file-list="genManageAuth"></ul>
+                    </div>
+                    </div>
+                    <div class="hr-field">
+                    <span class="hr-label hr-req">服務費確認-房東方</span>
+                    <div class="hr-radios">
+                    <label class="hr-radio"><input type="radio" name="fin-fee-landlord" value="1個月"> 1個月</label>
+                    <label class="hr-radio"><input type="radio" name="fin-fee-landlord" value="0.5個月"> 0.5個月</label>
+                    <label class="hr-radio"><input type="radio" name="fin-fee-landlord" value="不收費"> 不收費</label>
+                    </div>
+                    </div>
+                    <div class="hr-field">
+                    <span class="hr-label hr-req">服務費確認-房客方</span>
+                    <div class="hr-radios">
+                    <label class="hr-radio"><input type="radio" name="fin-fee-tenant" value="1個月"> 1個月</label>
+                    <label class="hr-radio"><input type="radio" name="fin-fee-tenant" value="0.5個月"> 0.5個月</label>
+                    <label class="hr-radio"><input type="radio" name="fin-fee-tenant" value="不收費"> 不收費</label>
+                    </div>
+                    </div>
+                    <div class="hr-panel" data-fin-when="gen-manage">
+                    <div class="hr-field">
+                    <span class="hr-label hr-req">代管費百分比</span>
+                    <div class="hr-radios">
+                    <label class="hr-radio"><input type="radio" name="fin-manage-pct" value="10%"> 10%</label>
+                    <label class="hr-radio"><input type="radio" name="fin-manage-pct" value="15%"> 15%</label>
+                    </div>
+                    </div>
+                    </div>
+                    </div>
+                    <div class="hr-panel" data-fin-when="gen:解約申請">
+                    <div class="fin-grid-2">
+                    <div class="hr-field"><label class="hr-req" for="fin-gen-cancel-date">解約日期</label><input id="fin-gen-cancel-date" type="date"></div>
+                    </div>
+                    <div class="hr-field">
+                    <span class="hr-label hr-req">退押相關費用結清人員</span>
+                    <div class="hr-radios">
+                    <label class="hr-radio"><input type="radio" name="fin-gen-settle" value="房客自行結清"> 房客自行結清</label>
+                    <label class="hr-radio"><input type="radio" name="fin-gen-settle" value="房東代墊"> 房東代墊</label>
+                    <label class="hr-radio"><input type="radio" name="fin-gen-settle" value="業務代墊"> 業務代墊</label>
+                    <label class="hr-radio"><input type="radio" name="fin-gen-settle" value="房東客自行約定結清"> 房東客自行約定結清</label>
+                    </div>
+                    </div>
+                    <div class="hr-field hr-files">
+                    <label class="hr-req" for="fin-files-gen-cancel">解約單</label>
+                    <input id="fin-files-gen-cancel" type="file" multiple accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,image/*">
+                    <ul class="hr-file-list" data-fin-file-list="genCancel"></ul>
+                    </div>
+                    </div>
                     </div>
                     </div>
                     </div>
