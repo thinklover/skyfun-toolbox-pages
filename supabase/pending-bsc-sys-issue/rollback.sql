@@ -667,5 +667,6 @@ $function$
 
 drop function if exists public.biz_system_change_parse_system_issue(jsonb);
 drop function if exists public.biz_system_change_is_admin_lead(text);
+drop function if exists public.biz_system_change_is_self_editable(jsonb, text);
 
 commit;

@@ -1324,3 +1324,49 @@ body > .bsc-modal .bsc-req {
   gap: 0.35rem;
   margin: 0.35rem 0 0.15rem;
 }
+
+#page-business-system-change .bsc-self-edit-tip {
+  flex: 1 1 100%;
+  margin: 0.15rem 0 0;
+  padding: 0.5rem 0.7rem;
+  border-radius: 0.7rem;
+  background: #fef3c7;
+  border: 1px solid #f59e0b;
+  color: #92400e;
+  font-weight: 800;
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+#page-business-system-change .bsc-xfer-btn.is-disabled,
+#page-business-system-change .bsc-xfer-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: grayscale(0.25);
+}
+
+#page-business-system-change .bsc-issue-more {
+  margin-top: 0.45rem;
+}
+#page-business-system-change .bsc-issue-more-toggle {
+  border: 0;
+  background: transparent;
+  color: #6d28d9;
+  font-weight: 800;
+  font-size: 0.86rem;
+  padding: 0.15rem 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 0.18rem;
+}
+#page-business-system-change .bsc-issue-more-toggle:hover {
+  color: #5b21b6;
+}
+#page-business-system-change .bsc-issue-more-box {
+  margin-top: 0.45rem;
+}
+#page-business-system-change .bsc-issue-more-box[hidden] {
+  display: none;
+}
+#page-business-system-change .bsc-modal .bsc-issue-more {
+  margin: 0.25rem 0 0.45rem;
+}

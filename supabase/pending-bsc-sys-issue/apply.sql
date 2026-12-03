@@ -1,10 +1,11 @@
--- 系統欄位更改通報：系統問題（契約狀態／修改項目、自行修改不可送單、處經理只能轉行政小組長）
+-- 系統欄位更改通報：系統問題（契約狀態／修改項目寫入 transfer_extra）
+-- 業務可送任何狀態與項目；可自行修改的案件，處長與行政都不能轉管理員。系統修改BUG由處長轉給行政小組長。
 -- 以 2026-12-03 已套用的 pending-bsc-hou-north 函數為底；整份在單一交易內套用。
 -- 不改資料表結構，新欄位寫進既有 transfer_extra JSON。
 begin;
 
 -- 解析並檢查系統問題 payload。未勾選系統問題時直接放行。
--- 契約狀態屬預審中／預審通過／預審退件／複審中／複審退件，且修改項目皆為主管可自行修改的項目時，拒絕送單。
+-- 契約狀態與修改項目必填，任何組合都可送單（可自行修改的擋關改在轉管理員）。
 create or replace function public.biz_system_change_parse_system_issue(p_data jsonb)
 returns json
 language plpgsql
@@ -42,9 +43,6 @@ begin
   if v_n = 0 then
     return json_build_object('ok', false, 'error', '請至少勾選一個修改項目');
   end if;
-  if v_status in ('預審中', '預審通過', '預審退件', '複審中', '複審退件') then
-    return json_build_object('ok', false, 'error', '此情況行政、主管（含處長）可自行修改，不需送單');
-  end if;
   return json_build_object(
     'ok', true,
     'systemIssue', true,
@@ -56,6 +54,64 @@ $function$;
 
 revoke all on function public.biz_system_change_parse_system_issue(jsonb) from public;
 grant execute on function public.biz_system_change_parse_system_issue(jsonb) to anon, authenticated;
+
+-- 系統問題且契約狀態屬預審中／預審通過／預審退件／複審中／複審退件，
+-- 且修改項目都在主管可自行修改範圍時，不可轉管理員。
+create or replace function public.biz_system_change_is_self_editable(p_extra jsonb, p_content text)
+returns boolean
+language plpgsql
+immutable
+as $function$
+declare
+  x jsonb := coalesce(p_extra, '{}'::jsonb);
+  v_on boolean := lower(trim(coalesce(x->>'systemIssue', ''))) in ('true', 't', '1');
+  v_status text := trim(coalesce(x->>'contractStatus', ''));
+  v_items jsonb := '[]'::jsonb;
+  v_content text := coalesce(p_content, '');
+  v_item text;
+  v_all_self boolean := true;
+  v_n int := 0;
+  v_m text;
+  v_list text;
+begin
+  if not v_on then
+    v_m := substring(v_content from '^【系統問題｜契約狀態：([^｜]+)｜修改項目：([^】]+)】');
+    if v_content like '【系統問題｜%' then
+      v_on := true;
+      v_status := trim(coalesce(substring(v_content from '^【系統問題｜契約狀態：([^｜]+)｜'), ''));
+      v_list := substring(v_content from '｜修改項目：([^】]+)】');
+      if coalesce(v_list, '') <> '' then
+        v_items := to_jsonb(string_to_array(v_list, '、'));
+      end if;
+    end if;
+  elsif jsonb_typeof(x->'modifyItems') = 'array' then
+    v_items := x->'modifyItems';
+  end if;
+  if not v_on then
+    return false;
+  end if;
+  if v_status not in ('預審中', '預審通過', '預審退件', '複審中', '複審退件') then
+    return false;
+  end if;
+  if jsonb_typeof(v_items) = 'array' then
+    for v_item in select jsonb_array_elements_text(v_items)
+    loop
+      v_n := v_n + 1;
+      if trim(v_item) not in ('契約書內容', '物件資料（租金除外）', '安全檢核表', '房客相關資料') then
+        v_all_self := false;
+      end if;
+    end loop;
+  end if;
+  if v_n = 0 then
+    return true;
+  end if;
+  return v_all_self;
+end;
+$function$;
+
+revoke all on function public.biz_system_change_is_self_editable(jsonb, text) from public;
+grant execute on function public.biz_system_change_is_self_editable(jsonb, text) to anon, authenticated;
+
 
 -- 行政小組長：職稱為「行政專員組長」，或組織圖北／中／南區行政組組長侯思廷、童翊桓、李芷琳。
 create or replace function public.biz_system_change_is_admin_lead(p_name text)
@@ -89,6 +145,8 @@ $function$;
 
 revoke all on function public.biz_system_change_is_admin_lead(text) from public;
 grant execute on function public.biz_system_change_is_admin_lead(text) to anon, authenticated;
+
+
 
 CREATE OR REPLACE FUNCTION public.biz_system_change_submit(p_token text, p_data jsonb)
  RETURNS json
@@ -131,6 +189,7 @@ declare
   v_mid text;
   v_flags text := '';
   v_sys json;
+  v_bug boolean := false;
   v_level text := 'manager';
   v_handler_admin text := '';
 begin
@@ -282,6 +341,13 @@ begin
       ), '') || '）';
   end if;
 
+  v_bug := lower(trim(coalesce(d->>'systemBug', ''))) in ('true', 't', '1')
+    or coalesce(d->>'content', '') like '%【系統修改BUG】%';
+  if v_bug then
+    v_saved := v_saved || jsonb_build_object('systemBug', true);
+    v_flags := v_flags || case when v_flags = '' then '' else '、' end || '系統修改BUG';
+  end if;
+
   insert into public.biz_system_change (
     user_id, author_name, team, modifier_name, modifier_team, handler_level, handler_admin_name,
     address, match_no, nodes, content, attachments, transfer_extra
@@ -363,6 +429,7 @@ declare
   v_rentmgr boolean := false;
   v_handler_admin text := '';
   v_sys json;
+  v_bug boolean := false;
 begin
   if v_uid is null then
     return json_build_object('ok', false, 'error', '請先登入工具箱');
@@ -514,7 +581,11 @@ begin
              'modifyItems', coalesce(v_sys->'modifyItems', '[]'::jsonb)
            )
            else jsonb_build_object('systemIssue', false)
-         end,
+         end
+         || jsonb_build_object(
+           'systemBug', lower(trim(coalesce(d->>'systemBug', ''))) in ('true', 't', '1')
+             or coalesce(d->>'content', '') like '%【系統修改BUG】%'
+         ),
          status = 'pending',
          handler_level = v_return,
          reject_return_level = null,
@@ -632,12 +703,12 @@ begin
       return json_build_object('ok', false, 'error', '所選行政不在可轉交名單');
     end if;
     if (
-         lower(trim(coalesce(v_row.transfer_extra->>'systemIssue', ''))) in ('true', 't', '1')
-         or v_row.content like '【系統問題｜%'
+         lower(trim(coalesce(v_row.transfer_extra->>'systemBug', ''))) in ('true', 't', '1')
+         or v_row.content like '%【系統修改BUG】%'
        )
        and not public.biz_system_change_is_admin_lead(v_admin)
     then
-      return json_build_object('ok', false, 'error', '系統問題只能轉交行政小組長');
+      return json_build_object('ok', false, 'error', '系統修改BUG只能轉交行政小組長');
     end if;
 
     v_deposit := lower(trim(coalesce(v_extra->>'depositIssue', ''))) in ('true', 't', '1');
@@ -733,13 +804,15 @@ begin
     );
     v_line := public.admin_points_line_push(v_admin, v_msg);
   else
-    -- 南二處葉建志：承辦處長可在處長層級直接轉給管理員黃怡婷
-    -- 行政管理部侯思廷：被指為修改人（處長層級）時，可直接轉給管理員黃怡婷
+    -- 承辦處長、被指為修改人的侯思廷、以及承辦行政／管理員，都可轉給管理員黃怡婷
+    -- 但系統問題若屬主管可自行修改範圍，一律不可轉管理員
+    if public.biz_system_change_is_self_editable(v_row.transfer_extra, v_row.content) then
+      return json_build_object('ok', false, 'error', '此情況行政、主管（含處長）可自行修改');
+    end if;
     if not (
          (v_role_key in ('admin', 'super') and v_row.handler_level = 'admin')
       or (
-           v_name = '葉建志'
-           and v_role_key = 'manager'
+           v_role_key = 'manager'
            and v_row.handler_level = 'manager'
            and trim(v_row.modifier_name) = v_name
          )
@@ -750,7 +823,7 @@ begin
            and trim(v_row.modifier_name) = v_name
          )
     ) then
-      return json_build_object('ok', false, 'error', '僅行政可轉給管理員');
+      return json_build_object('ok', false, 'error', '僅承辦處長或行政可轉給管理員');
     end if;
     if v_role_key = 'admin'
        and trim(coalesce(v_row.handler_admin_name, '')) <> ''

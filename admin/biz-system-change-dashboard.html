@@ -244,11 +244,13 @@
         const items = Array.isArray(x.modifyItems) && x.modifyItems.length
           ? x.modifyItems
           : (m ? String(m[2] || '').split('、').map(function (n) { return n.trim(); }).filter(Boolean) : []);
-        if (!x.depositIssue && !x.robotIssue && !sysOn) return '';
+        const bugOn = !!(x.systemBug || /【系統修改BUG】/.test(content));
+        if (!x.depositIssue && !x.robotIssue && !sysOn && !bugOn) return '';
         const tags = [];
         if (x.depositIssue) tags.push('<span class="node-tag">租押金問題</span>');
         if (x.robotIssue) tags.push('<span class="node-tag">機器人問題</span>');
         if (sysOn) tags.push('<span class="node-tag">系統問題</span>');
+        if (bugOn) tags.push('<span class="node-tag">系統修改BUG</span>');
         if (status) tags.push('<span class="node-tag">契約狀態：' + esc(status) + '</span>');
         items.forEach(function (n) { tags.push('<span class="node-tag">' + esc(n) + '</span>'); });
         let body = '';
