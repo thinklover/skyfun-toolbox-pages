@@ -1,0 +1,195 @@
+/* 各專區頁面比照業務專區：展開寬度、拿掉外層框／底色／陰影、卡片放大（20261203-zonewide1）
+   只做版面：不改功能、權限、流程。業務／業務主管／人資／租管師／催收／行政本來就是此版型，不動。 */
+
+/* ---------- 共用：寬度同業務專區（max-w-6xl） ---------- */
+#page-finance,
+#page-landlord,
+#page-tenant,
+#page-manager-bonus {
+    max-width: 72rem;
+}
+#page-finance,
+#page-landlord,
+#page-tenant,
+#page-manager-bonus {
+    --zw-ink: #1e293b;
+    --zw-sub: #64748b;
+}
+
+/* ====================================================================
+   財會專區
+   ==================================================================== */
+#page-finance .bz-shell.fin-home-shell {
+    border: 0; border-radius: 0; background: none; box-shadow: none; padding: 0; overflow: visible;
+    display: grid; gap: 1.25rem;
+}
+#page-finance .fin-home-shell > * { margin-top: 0; margin-bottom: 0; }
+#page-finance .fin-home-shell .adz-title { font-size: 1.7rem; letter-spacing: 0.03em; color: var(--zw-ink); }
+#page-finance .fin-home-shell .adz-sub { color: var(--zw-sub); font-size: 0.9rem; }
+#page-finance .fin-home-lead { margin: 0; font-size: 1rem; line-height: 1.8; color: #475569; }
+#page-finance .hr-admin-link { margin: 0; }
+#page-finance .hr-admin-btn { font-size: 0.95rem; padding: 0.5rem 1.1rem; }
+#page-finance .fin-home-form { margin-top: 0; }
+
+/* 案件儀表板：功能不變，只放大 */
+#page-finance .fin-block { margin: 0; padding: 1.35rem 1.5rem 1.5rem; border-radius: 22px; }
+#page-finance .fin-sec-title { font-size: 1.45rem; margin-bottom: 1.1rem; }
+#page-finance .fin-sec-title::before { width: 2.7rem; height: 2.7rem; border-radius: 14px; font-size: 1.35rem; }
+#page-finance .fin-sec-title small { font-size: 0.95rem; }
+#page-finance .fin-dash-view-bar { padding: 0.85rem 1.1rem; margin-bottom: 0.9rem; }
+#page-finance .fin-dash-switch-lab { font-size: 1.02rem; }
+#page-finance .fin-dash-seg { font-size: 1.05rem; padding: 0.5rem 1.3rem; min-width: 6.5rem; }
+#page-finance .fin-dash-switch-hint { font-size: 0.92rem; }
+#page-finance .fin-search-bar { margin-bottom: 0.9rem; }
+#page-finance .fin-search-bar input[type="search"] { font-size: 1.02rem; padding: 0.7rem 1rem; border-radius: 0.85rem; }
+#page-finance .fin-gauges { gap: 0.9rem; }
+#page-finance .fin-gauge { padding: 1rem 1.1rem; gap: 0.95rem; border-radius: 1.15rem; }
+#page-finance .fin-gauge-ring { width: 5.6rem; height: 5.6rem; }
+#page-finance .fin-gauge-ring b { font-size: 1.6rem; }
+#page-finance .fin-gauge-ring b small { font-size: 0.78rem; }
+#page-finance .fin-gauge-label { font-size: 1.1rem; }
+#page-finance .fin-gauge-meta { font-size: 0.88rem; }
+#page-finance .fin-detail-row { padding: 0.75rem 0.9rem; }
+#page-finance .fin-detail-title { font-size: 1rem; }
+
+/* 分類卡（收合時）：放大，尺寸對齊業務專區的中卡／主卡 */
+#page-finance .fin-issue-stack:not(.fin-wiz-active) { gap: 1.1rem; }
+#page-finance .fin-issue-stack .fin-issue-card {
+    border-radius: 20px;
+    border-color: #e2e8f0;
+    box-shadow: 0 10px 24px -18px rgba(15, 23, 42, 0.28), 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+#page-finance .fin-issue-stack .fin-issue-card:not(.is-open):hover {
+    transform: translateY(-2px);
+    box-shadow: 0 18px 34px -20px rgba(15, 23, 42, 0.32), 0 1px 3px rgba(15, 23, 42, 0.06);
+}
+#page-finance .fin-issue-stack .fin-issue-card:not(.is-open) > .fin-issue-head {
+    height: auto;
+    min-height: 7.25rem;
+    gap: 1.05rem;
+    padding: 1.2rem 1.35rem;
+}
+#page-finance .fin-issue-stack .fin-issue-card:not(.is-open) .fin-issue-ico {
+    width: 3.5rem; height: 3.5rem; border-radius: 16px; font-size: 1.5rem;
+}
+#page-finance .fin-issue-stack .fin-issue-card:not(.is-open) .fin-issue-ico svg { width: 1.8rem; height: 1.8rem; }
+#page-finance .fin-issue-stack .fin-issue-card:not(.is-open) .fin-issue-copy { gap: 0.3rem; }
+#page-finance .fin-issue-stack .fin-issue-card:not(.is-open) .fin-issue-name {
+    font-size: 1.3rem; line-height: 1.3; white-space: normal; overflow: visible; text-overflow: clip;
+}
+#page-finance .fin-issue-stack .fin-issue-card:not(.is-open) .fin-issue-hint {
+    font-size: 0.98rem; line-height: 1.5; white-space: normal; overflow: visible; text-overflow: clip;
+}
+/* 主卡（社宅包租金流相關）：整列大卡，圖示在上、置中 */
+#page-finance .fin-issue-stack .fin-issue-card--hero:not(.is-open) {
+    border-radius: 24px;
+    border-color: #a7f3d0;
+    background: linear-gradient(145deg, #ffffff 0%, #ecfdf5 52%, #d1fae5 100%);
+}
+#page-finance .fin-issue-stack .fin-issue-card--hero:not(.is-open) > .fin-issue-head {
+    flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    min-height: 0; gap: 0.8rem; padding: 1.9rem 1.6rem 1.8rem;
+}
+#page-finance .fin-issue-stack .fin-issue-card--hero:not(.is-open) .fin-issue-ico {
+    width: 5rem; height: 5rem; border-radius: 22px;
+}
+#page-finance .fin-issue-stack .fin-issue-card--hero:not(.is-open) .fin-issue-ico svg { width: 2.5rem; height: 2.5rem; }
+#page-finance .fin-issue-stack .fin-issue-card--hero:not(.is-open) .fin-issue-copy { justify-items: center; text-align: center; gap: 0.4rem; }
+#page-finance .fin-issue-stack .fin-issue-card--hero:not(.is-open) .fin-issue-name { font-size: 2rem; }
+#page-finance .fin-issue-stack .fin-issue-card--hero:not(.is-open) .fin-issue-hint { font-size: 1.15rem; }
+
+@media (max-width: 799px) {
+    #page-finance .fin-issue-stack:not(.fin-wiz-active) { grid-template-columns: minmax(0, 1fr); }
+    #page-finance .fin-block { padding: 1.1rem 1rem 1.2rem; }
+    #page-finance .fin-issue-stack .fin-issue-card:not(.is-open) > .fin-issue-head { min-height: 6.25rem; padding: 1.05rem 1.1rem; }
+    #page-finance .fin-issue-stack .fin-issue-card:not(.is-open) .fin-issue-name { font-size: 1.22rem; }
+    #page-finance .fin-issue-stack .fin-issue-card--hero:not(.is-open) > .fin-issue-head { padding: 1.5rem 1.1rem 1.4rem; }
+    #page-finance .fin-issue-stack .fin-issue-card--hero:not(.is-open) .fin-issue-name { font-size: 1.65rem; }
+    #page-finance .fin-issue-stack .fin-issue-card--hero:not(.is-open) .fin-issue-hint { font-size: 1.05rem; }
+    #page-finance .fin-issue-stack .fin-issue-card--hero:not(.is-open) .fin-issue-ico { width: 4.2rem; height: 4.2rem; }
+    #page-finance .fin-issue-stack .fin-issue-card--hero:not(.is-open) .fin-issue-ico svg { width: 2.1rem; height: 2.1rem; }
+    #page-finance .fin-sec-title { font-size: 1.25rem; }
+}
+
+/* ====================================================================
+   房東專區／房客專區
+   ==================================================================== */
+:is(#page-landlord, #page-tenant) .bz-shell {
+    border: 0; border-radius: 0; background: none; box-shadow: none; padding: 0; overflow: visible;
+    display: grid; gap: 1.25rem;
+}
+:is(#page-landlord, #page-tenant) .bz-shell::before { display: none; }
+:is(#page-landlord, #page-tenant) .bz-shell > * { margin: 0; }
+:is(#page-landlord, #page-tenant) .bz-head {
+    text-align: left; margin: 0;
+    padding: 1rem 1.1rem; border-radius: 1.15rem; border: 1px solid #e9e5ff;
+    background: linear-gradient(135deg, #f5f3ff 0%, #eef2ff 55%, #f8fafc 100%);
+}
+:is(#page-landlord, #page-tenant) .bz-kicker {
+    display: block; margin: 0; padding: 0; background: none; border-radius: 0;
+    font-size: 0.72rem; font-weight: 800; letter-spacing: 0.12em; color: #7c3aed;
+}
+:is(#page-landlord, #page-tenant) .bz-title { margin: 0.2rem 0 0; font-size: 1.7rem; letter-spacing: 0.03em; color: var(--zw-ink); }
+:is(#page-landlord, #page-tenant) .bz-sub { margin: 0.15rem 0 0; max-width: none; font-size: 0.9rem; font-weight: 500; color: var(--zw-sub); }
+:is(#page-landlord, #page-tenant) .bz-sec { margin: 0; font-size: 0.8rem; font-weight: 800; color: #64748b; }
+:is(#page-landlord, #page-tenant) .bz-tools {
+    display: grid; gap: 1rem; margin: 0;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+}
+:is(#page-landlord, #page-tenant) .bz-card {
+    min-height: 7.5rem;
+    padding: 1.2rem 1.35rem;
+    gap: 1.05rem;
+    border-radius: 22px;
+    box-shadow: 0 16px 36px -22px rgba(15, 23, 42, 0.28), 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+:is(#page-landlord, #page-tenant) .bz-ico {
+    width: 3.4rem; height: 3.4rem; border-radius: 16px; font-size: 1.7rem;
+}
+:is(#page-landlord, #page-tenant) .bz-copy { gap: 0.3rem; }
+:is(#page-landlord, #page-tenant) .bz-name { font-size: 1.3rem; letter-spacing: 0.03em; }
+:is(#page-landlord, #page-tenant) .bz-hint { font-size: 0.95rem; line-height: 1.5; }
+:is(#page-landlord, #page-tenant) .bz-go {
+    min-width: 3.6rem; height: auto; padding: 0.5rem 1.15rem; font-size: 0.9rem;
+}
+@media (max-width: 639px) {
+    :is(#page-landlord, #page-tenant) .bz-card { min-height: 6.5rem; padding: 1.05rem 1.1rem; gap: 0.85rem; }
+    :is(#page-landlord, #page-tenant) .bz-ico { width: 3rem; height: 3rem; font-size: 1.5rem; }
+    :is(#page-landlord, #page-tenant) .bz-name { font-size: 1.2rem; }
+}
+
+/* ====================================================================
+   主管獎金專區（文件清單）
+   ==================================================================== */
+#page-manager-bonus > .space-y-5 {
+    border: 0; border-radius: 0; background: none; box-shadow: none; padding: 0;
+    display: grid; gap: 1.25rem;
+}
+#page-manager-bonus > .space-y-5 > * { margin: 0; }
+#page-manager-bonus > .space-y-5 > .text-center {
+    text-align: left; padding: 1rem 1.1rem; border-radius: 1.15rem; border: 1px solid #e9e5ff;
+    background: linear-gradient(135deg, #f5f3ff 0%, #eef2ff 55%, #f8fafc 100%);
+}
+#page-manager-bonus > .space-y-5 > .text-center h2 { font-size: 1.7rem; letter-spacing: 0.03em; margin: 0; color: var(--zw-ink); }
+#page-manager-bonus > .space-y-5 > .text-center p { margin: 0.15rem 0 0; font-size: 0.9rem; color: var(--zw-sub); }
+#mb-content > div {
+    padding: 1.35rem 1.5rem; border-radius: 22px;
+    box-shadow: 0 16px 36px -24px rgba(15, 23, 42, 0.22), 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+#mb-content > div > div:first-child { font-size: 1.3rem; letter-spacing: 0.02em; }
+#mb-content > div > div:last-child { font-size: 1.02rem; }
+#mb-content > div > div:last-child > div { padding: 1.1rem 1.25rem; }
+#mb-content .btn { font-size: 0.95rem; padding: 0.55rem 1.1rem; }
+
+/* ====================================================================
+   新人專區：拿掉外層框／網格底
+   ==================================================================== */
+#page-newbie.nb-magic-page {
+    border: 0; border-radius: 0; background: none; box-shadow: none; padding: 0;
+}
+#page-newbie.nb-magic-page::before { display: none; }
+#page-newbie .nb-ui-beams { display: none; }
+
+@media (max-width: 639px) {
+    #page-finance .fin-home-lead { font-size: 0.95rem; line-height: 1.7; }
+}
