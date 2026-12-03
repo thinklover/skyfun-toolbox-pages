@@ -243,11 +243,20 @@
       function transferExtraHtml(r) {
         const x = r && r.transferExtra ? r.transferExtra : {};
         const content = String(r && r.content || '');
-        const m = content.match(/^【系統問題｜契約狀態：([^｜\n]+)(?:｜修改項目：([^\]]+))?】/);
+        const m = content.match(/^【系統問題｜契約狀態：([^｜\n】]+)(?:｜修改項目：([^｜】]+))?(?:｜細項：([^】]+))?】/);
         const sysOn = !!(x.systemIssue || m);
         const status = String(x.contractStatus || (m ? m[1] : '') || '').trim();
         const bugOn = !!(x.systemBug || /【系統修改BUG】/.test(content));
-        if (!x.depositIssue && !x.robotIssue && !sysOn && !bugOn) return '';
+        const nfLines = [];
+        if (m && m[3]) {
+          String(m[3]).split('；').forEach((part) => {
+            const i = part.indexOf('：');
+            if (i > 0 && part.slice(i + 1).trim()) {
+              nfLines.push('<div>' + esc(displayNode(part.slice(0, i))) + '細項：' + esc(part.slice(i + 1).trim()) + '</div>');
+            }
+          });
+        }
+        if (!x.depositIssue && !x.robotIssue && !sysOn && !bugOn && !nfLines.length) return '';
         const tags = [];
         if (x.depositIssue) tags.push('<span class="node-tag">租押金問題</span>');
         if (x.robotIssue) tags.push('<span class="node-tag">機器人問題</span>');
@@ -261,7 +270,7 @@
             '<div>房客：' + esc(x.tenantName || '') + '　身分證字號：' + esc(x.tenantId || '') + '</div>' +
             mates.map((m) => '<div>共住人：' + esc(m.name || '') + '　身分證字號：' + esc(m.idNo || '') + '</div>').join('');
         }
-        return '<div class="xfer-extra">' + tags.join('') + body + '</div>';
+        return '<div class="xfer-extra">' + tags.join('') + nfLines.join('') + body + '</div>';
       }
       function attsHtml(atts) {
         const list = Array.isArray(atts) ? atts : [];
@@ -476,7 +485,7 @@
               '<span><em>附件</em>' + attsHtml(r.attachments) + '</span>' +
             '</div>' +
             transferExtraHtml(r) +
-            '<div class="case-body">' + esc(String(r.content || '').replace(/^【系統問題｜契約狀態：[^｜\n]+(?:｜修改項目：[^\]]+)?】\n?/, '') || '（無內容）') + '</div>' +
+            '<div class="case-body">' + esc(String(r.content || '').replace(/^【系統問題｜契約狀態：[^｜\n】]+(?:｜修改項目：[^｜】]+)?(?:｜細項：[^】]+)?】\n?/, '') || '（無內容）') + '</div>' +
             history +
             '<div class="case-foot">' +
               '<input class="note-input" data-note placeholder="處理備註（轉單紀錄不重複顯示）" value="' + esc(userNote) + '" />' +

@@ -17,3 +17,10 @@
 ## 回滾
 
 跑 `rollback.sql`，會回到 2026-12-03 已套用的侯思廷版本（submit／resubmit／transfer），並刪掉新函式。既有案件的 `transfer_extra` 與已寫入的新節點名稱不會自動還原。
+
+## 需修改節點的細項（快取 sysiss6，只改前端，SQL 不需變動）
+
+- 四個節點下的細項（例如物件資料的「地址」「層數」、安全檢核表的「格局」、契約書內容的「押金金額」）不是資料庫欄位值，只寫在內容開頭的細項段落：`【系統問題｜契約狀態：預審中｜細項：物件資料：地址、層數；安全檢核表：格局（房，廳，衛）】`。這是既有「系統問題前綴」的延伸，RPC 一律存進 `content`，所以 `biz_system_change_submit`、`biz_system_change_resubmit` 與現行的補件 RPC 都不用改。
+- SQL 內寫死的標籤只有 `物件資料／安全檢核表／房客相關資料／契約書內容` 與 `物件租金`（`biz_system_change_normalize_node`、`biz_system_change_is_self_editable`），沒有寫死其他細項名稱。細項不影響可自行修改判斷；只有勾「物件租金」會讓案件不可自行修改、轉管理員可點。
+- `biz_system_change_is_self_editable` 讀契約狀態時用 `'^【系統問題｜契約狀態：([^｜】]+)'`，遇到後面接「｜細項：…」仍能正確取到狀態。
+- 細項清單來源與名稱見 `js/biz-system-change-fields.js`（逐字取自公司系統頁面）。
