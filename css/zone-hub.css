@@ -1,0 +1,214 @@
+/* 各專區首頁：沿用行政專區既有的彩色漸層主卡與白底小卡（20261203-zone2）
+   行政專區本身仍走 admin-zone.css，不改它的規則。 */
+
+.adz-hub {
+    --az-ink: #1e293b;
+    --az-sub: #64748b;
+    --az-line: #e8ecf4;
+    --az-soft: #f8faff;
+    --az-muted: #f1f4fa;
+    --az-accent: #6366f1;
+}
+.adz-hub .adz-title { font-size: 1.7rem; letter-spacing: 0.03em; color: var(--az-ink); }
+.adz-hub .adz-sub { color: var(--az-sub); }
+.adz-hub .adz-quick { gap: 1rem; }
+.adz-sec {
+    margin: 0.1rem 0 -0.15rem;
+    font-size: 0.8rem;
+    font-weight: 800;
+    color: #64748b;
+}
+
+/* 主卡（大卡）與中卡共用漸層、圖示方塊、深色「進入 →」 */
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero {
+    position: relative; overflow: hidden; isolation: isolate;
+    flex-wrap: wrap; align-items: flex-start; align-content: space-between; gap: 1rem 1.1rem;
+    min-height: 13.5rem; padding: 1.5rem 1.6rem 1.4rem;
+    border: 1px solid var(--hero-line); border-radius: 22px; color: var(--hero-ink, #0f172a);
+    box-shadow: 0 16px 36px -22px var(--hero-shadow), 0 1px 3px rgba(15, 23, 42, 0.05);
+    transition: transform 0.18s, box-shadow 0.18s;
+    --hero-ink: #0f172a;
+    --hero-sub: #64748b;
+}
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero--mid {
+    min-height: 8.25rem;
+    padding: 1.2rem 1.25rem 1.15rem;
+}
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-quick--solo > .adz-hero { min-height: 13.5rem; }
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero:hover {
+    transform: translateY(-2px); border-color: var(--hero-line);
+    box-shadow: 0 22px 44px -22px var(--hero-shadow), 0 1px 3px rgba(15, 23, 42, 0.06);
+}
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero::before {
+    content: ''; position: absolute; z-index: -1; width: 20rem; height: 20rem; right: -7rem; top: -9rem; border-radius: 50%;
+    background: radial-gradient(circle, var(--hero-glow, rgba(255, 255, 255, 0.9)), rgba(255, 255, 255, 0) 70%);
+}
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero::after {
+    content: ''; position: absolute; z-index: -1; inset: 0;
+    background-image: radial-gradient(rgba(148, 163, 184, 0.1) 1px, transparent 1px); background-size: 16px 16px;
+    -webkit-mask-image: linear-gradient(115deg, transparent 45%, #000 100%); mask-image: linear-gradient(115deg, transparent 45%, #000 100%);
+}
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero .apt-entry-icon {
+    display: inline-grid; place-items: center; flex-shrink: 0; width: 3.4rem; height: 3.4rem; border-radius: 16px; font-size: 1.7rem;
+    background: #fff; box-shadow: inset 0 0 0 1px var(--hero-line), 0 6px 14px -8px var(--hero-shadow);
+}
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero--mid .apt-entry-icon { width: 2.9rem; height: 2.9rem; font-size: 1.45rem; border-radius: 14px; }
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero .apt-entry-text { gap: 0.3rem; }
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero .apt-entry-text strong { color: var(--hero-ink); font-size: 1.45rem; letter-spacing: 0.03em; }
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero--mid .apt-entry-text strong { font-size: 1.22rem; }
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero .apt-entry-text small { color: var(--hero-sub); font-size: 0.86rem; line-height: 1.55; }
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero .apt-entry-arrow {
+    flex-shrink: 0; padding: 0.42rem 1rem; border-radius: 999px; font-size: 0.8rem; font-weight: 800; white-space: nowrap;
+    background: var(--hero-accent); color: #fff; box-shadow: 0 6px 14px -6px var(--hero-shadow); transition: transform 0.15s;
+}
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero:hover .apt-entry-arrow { transform: translateX(2px); color: #fff; background: var(--hero-accent); }
+
+/* 配色：柔和漸層底＋同色邊框＋同色系深色按鈕 */
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero--points {
+    --hero-accent: #0f766e; --hero-line: #99f6e4; --hero-shadow: rgba(15, 118, 110, 0.32); --hero-num: #115e59;
+    --hero-glow: rgba(45, 212, 191, 0.38);
+    background: linear-gradient(145deg, #ffffff 0%, #ecfdf8 48%, #d1fae5 100%);
+}
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero--points::after { background-image: radial-gradient(rgba(15, 118, 110, 0.12) 1px, transparent 1px); }
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero--ait {
+    --hero-accent: #0369a1; --hero-line: #7dd3fc; --hero-shadow: rgba(3, 105, 161, 0.3); --hero-num: #075985;
+    --hero-glow: rgba(56, 189, 248, 0.4);
+    background: linear-gradient(145deg, #ffffff 0%, #e0f2fe 48%, #bae6fd 100%);
+}
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero--ait::after { background-image: radial-gradient(rgba(3, 105, 161, 0.12) 1px, transparent 1px); }
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero--sys {
+    --hero-accent: #b45309; --hero-line: #fdba74; --hero-shadow: rgba(180, 83, 9, 0.28); --hero-num: #9a3412;
+    --hero-glow: rgba(251, 146, 60, 0.36);
+    background: linear-gradient(145deg, #ffffff 0%, #fff7ed 48%, #ffedd5 100%);
+}
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero--sys::after { background-image: radial-gradient(rgba(180, 83, 9, 0.12) 1px, transparent 1px); }
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero--qa {
+    --hero-accent: #be185d; --hero-line: #f9a8d4; --hero-shadow: rgba(190, 24, 93, 0.28); --hero-num: #9d174d;
+    --hero-glow: rgba(244, 114, 182, 0.36);
+    background: linear-gradient(145deg, #ffffff 0%, #fdf2f8 48%, #fce7f3 100%);
+}
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero--qa::after { background-image: radial-gradient(rgba(190, 24, 93, 0.12) 1px, transparent 1px); }
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero--gold {
+    --hero-accent: #b45309; --hero-line: #fde68a; --hero-shadow: rgba(217, 119, 6, 0.32); --hero-num: #92400e;
+    --hero-glow: rgba(252, 211, 77, 0.45);
+    background: linear-gradient(145deg, #ffffff 0%, #fffbeb 48%, #fef3c7 100%);
+}
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero--gold::after { background-image: radial-gradient(rgba(180, 83, 9, 0.12) 1px, transparent 1px); }
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero--indigo {
+    --hero-accent: #4338ca; --hero-line: #c7d2fe; --hero-shadow: rgba(67, 56, 202, 0.32); --hero-num: #3730a3;
+    --hero-glow: rgba(165, 180, 252, 0.5);
+    background: linear-gradient(145deg, #ffffff 0%, #eef2ff 48%, #e0e7ff 100%);
+}
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero--indigo::after { background-image: radial-gradient(rgba(67, 56, 202, 0.12) 1px, transparent 1px); }
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero--violet {
+    --hero-accent: #6d28d9; --hero-line: #ddd6fe; --hero-shadow: rgba(109, 40, 217, 0.3); --hero-num: #5b21b6;
+    --hero-glow: rgba(167, 139, 250, 0.45);
+    background: linear-gradient(145deg, #ffffff 0%, #f5f3ff 48%, #ede9fe 100%);
+}
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero--violet::after { background-image: radial-gradient(rgba(109, 40, 217, 0.12) 1px, transparent 1px); }
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero--teal {
+    --hero-accent: #0f766e; --hero-line: #99f6e4; --hero-shadow: rgba(13, 148, 136, 0.3); --hero-num: #115e59;
+    --hero-glow: rgba(45, 212, 191, 0.4);
+    background: linear-gradient(145deg, #ffffff 0%, #f0fdfa 48%, #ccfbf1 100%);
+}
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero--teal::after { background-image: radial-gradient(rgba(13, 148, 136, 0.12) 1px, transparent 1px); }
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero--green {
+    --hero-accent: #047857; --hero-line: #a7f3d0; --hero-shadow: rgba(5, 150, 105, 0.3); --hero-num: #065f46;
+    --hero-glow: rgba(52, 211, 153, 0.4);
+    background: linear-gradient(145deg, #ffffff 0%, #ecfdf5 48%, #d1fae5 100%);
+}
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero--green::after { background-image: radial-gradient(rgba(5, 150, 105, 0.12) 1px, transparent 1px); }
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero--rose {
+    --hero-accent: #be123c; --hero-line: #fda4af; --hero-shadow: rgba(225, 29, 72, 0.28); --hero-num: #9f1239;
+    --hero-glow: rgba(251, 113, 133, 0.4);
+    background: linear-gradient(145deg, #ffffff 0%, #fff1f2 48%, #ffe4e6 100%);
+}
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero--rose::after { background-image: radial-gradient(rgba(190, 18, 60, 0.12) 1px, transparent 1px); }
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero--cyan {
+    --hero-accent: #0e7490; --hero-line: #a5f3fc; --hero-shadow: rgba(8, 145, 178, 0.28); --hero-num: #155e75;
+    --hero-glow: rgba(34, 211, 238, 0.4);
+    background: linear-gradient(145deg, #ffffff 0%, #ecfeff 48%, #cffafe 100%);
+}
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero--cyan::after { background-image: radial-gradient(rgba(14, 116, 144, 0.12) 1px, transparent 1px); }
+
+.adz-quick.adz-quick--mid { display: grid; grid-template-columns: 1fr; gap: 1rem; }
+@media (min-width: 720px) {
+    .adz-quick.adz-quick--mid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1100px) {
+    .adz-quick.adz-quick--mid.adz-quick--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.adz-quick.adz-quick--mid > .adz-hero,
+.adz-quick.adz-quick--solo > .adz-hero { height: 100%; margin: 0; }
+
+/* 次要小卡：白底、彩色淡底 emoji 圖示、淡灰「展開／前往」 */
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-folds { gap: 1rem; }
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-folds > .af-fold {
+    --tone: #6366f1; --tone-soft: #eef0ff; --ico-bg: linear-gradient(135deg, #f5f3ff, #e4e1ff); --ico-ring: #d4cffd;
+    --f-ink: var(--tone); --f-bg: #fff; --f-line: var(--az-line);
+    padding: 1.05rem 1.15rem; background: #fff; border: 1px solid var(--az-line); border-radius: 18px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 16px rgba(15, 23, 42, 0.04);
+    transition: box-shadow 0.15s, transform 0.15s, border-color 0.15s;
+}
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-folds > .af-fold:not([open]):hover {
+    border-color: var(--ico-ring); transform: translateY(-2px); box-shadow: 0 14px 30px -14px rgba(15, 23, 42, 0.18);
+}
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-folds > .af-fold .af-title { display: flex; align-items: center; gap: 0.7rem; font-size: 1.05rem; color: var(--az-ink); }
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-ico,
+.adz-hub .adz-ico {
+    display: inline-grid; place-items: center; flex-shrink: 0; width: 2.6rem; height: 2.6rem; border-radius: 13px;
+    font-style: normal; font-size: 1.25rem; background: var(--ico-bg, linear-gradient(135deg, #f5f3ff, #e4e1ff));
+    box-shadow: inset 0 0 0 1px var(--ico-ring, #d4cffd);
+}
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-folds > .af-fold .af-summary-hint {
+    background: none; border: 0; padding: 0 0 0 3.3rem; color: var(--az-sub); font-weight: 600;
+}
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-folds > .af-fold .af-chevron {
+    background: var(--az-muted); color: var(--az-ink); box-shadow: none; filter: none;
+}
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-folds > .af-fold .af-summary:hover .af-chevron,
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-folds > .af-fold[open] .af-chevron,
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-folds > .af-fold[open] .af-summary:hover .af-chevron {
+    background: var(--tone-soft); color: var(--tone); box-shadow: inset 0 0 0 1px var(--ico-ring); filter: none;
+}
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-folds > .af-fold[open] { border-top: 4px solid var(--tone); }
+:is(.adz-hub, #page-rentmanager.adz-hub) .adz-folds > .af-fold[open] > .af-summary { border-bottom: 1px solid var(--az-line); }
+
+/* 小卡圖示色（依 id 或 tone class） */
+.adz-hub .adz-folds > .adz-tone-amber,
+.adz-hub .adz-folds > #biz-forms-page,
+.adz-hub .adz-folds > #biz-forms-zone { --tone: #d97706; --tone-soft: #fff7e6; --ico-bg: linear-gradient(135deg, #fffaeb, #ffe8b3); --ico-ring: #fcd98a; }
+.adz-hub .adz-folds > .adz-tone-rose,
+.adz-hub .adz-folds > #term-docs-zone,
+#page-rentmanager.adz-hub .adz-folds > #rentmgr-flow-zone { --tone: #e11d48; --tone-soft: #fff1f3; --ico-bg: linear-gradient(135deg, #fff1f3, #ffd6de); --ico-ring: #fdb4c2; }
+.adz-hub .adz-folds > .adz-tone-cyan,
+.adz-hub .adz-folds > #term-tools-zone,
+#page-rentmanager.adz-hub .adz-folds > #rentmgr-line-zone { --tone: #0891b2; --tone-soft: #ecfeff; --ico-bg: linear-gradient(135deg, #ecfeff, #c9f1f8); --ico-ring: #a5e3ef; }
+.adz-hub .adz-folds > .adz-tone-violet { --tone: #7c3aed; --tone-soft: #f5f0ff; --ico-bg: linear-gradient(135deg, #f7f3ff, #e6dcff); --ico-ring: #d3c4fd; }
+.adz-hub .adz-folds > .adz-tone-green { --tone: #059669; --tone-soft: #ecfdf5; --ico-bg: linear-gradient(135deg, #ecfdf5, #bbf7d0); --ico-ring: #86efac; }
+.adz-hub .adz-folds > .adz-tone-blue { --tone: #2563eb; --tone-soft: #eff6ff; --ico-bg: linear-gradient(135deg, #eff6ff, #bfdbfe); --ico-ring: #93c5fd; }
+.adz-hub .adz-folds > .adz-tone-gold { --tone: #b45309; --tone-soft: #fff7ed; --ico-bg: linear-gradient(135deg, #fff7ed, #fed7aa); --ico-ring: #fdba74; }
+.adz-hub .adz-folds > .adz-tone-pink { --tone: #be185d; --tone-soft: #fdf2f8; --ico-bg: linear-gradient(135deg, #fdf2f8, #fbcfe8); --ico-ring: #f9a8d4; }
+.adz-hub .adz-folds > .adz-tone-slate { --tone: #475569; --tone-soft: #f1f5f9; --ico-bg: linear-gradient(135deg, #f8fafc, #e2e8f0); --ico-ring: #cbd5e1; }
+
+.adz-hub .adz-folds > .hidden { display: none; }
+
+@media (max-width: 979px) {
+    :is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero .apt-entry-text strong { font-size: 1.28rem; }
+    :is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero--mid .apt-entry-text strong { font-size: 1.15rem; }
+}
+@media (max-width: 639px) {
+    :is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero { min-height: 0; padding: 1.2rem 1.1rem; gap: 0.8rem; }
+    :is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero--mid { padding: 1.05rem 1rem; }
+    :is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero .apt-entry-icon { width: 2.8rem; height: 2.8rem; font-size: 1.4rem; }
+    :is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero .apt-entry-text strong { font-size: 1.25rem; }
+    .adz-hub { overflow-x: clip; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero,
+    :is(.adz-hub, #page-rentmanager.adz-hub) .adz-folds > .af-fold,
+    :is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero .apt-entry-arrow { transition: none; }
+    :is(.adz-hub, #page-rentmanager.adz-hub) .adz-hero:hover,
+    :is(.adz-hub, #page-rentmanager.adz-hub) .adz-folds > .af-fold:not([open]):hover { transform: none; }
+}
