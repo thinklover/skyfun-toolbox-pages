@@ -7677,7 +7677,10 @@
   }
 
 
+
   const LVR_FIXED_LS = 'skyfun-lvr-audit-fixed-v1';
+  const LVR_FIXED_MAX = 8;
+  const LVR_FIXED_MAX_BYTES = 12 * 1024 * 1024;
 
   function lvrFixedServerReady() {
     const rows = state.lvrAuditTab?.rows || [];
@@ -7696,28 +7699,57 @@
   function writeLvrFixedLocal(map) {
     try {
       localStorage.setItem(LVR_FIXED_LS, JSON.stringify(map || {}));
+      return true;
     } catch {
-      /* ignore quota */
+      return false;
     }
+  }
+
+  function lvrFixedProofList(raw) {
+    const list = Array.isArray(raw) ? raw : [];
+    return list
+      .map((x) => ({
+        url: String(x?.url || x?.dataUrl || '').trim(),
+        name: String(x?.name || '修改證明').trim() || '修改證明',
+        path: String(x?.path || '').trim(),
+        kind: 'image'
+      }))
+      .filter((x) => x.url);
   }
 
   function lvrFixedInfo(r) {
     if (r && Object.prototype.hasOwnProperty.call(r, 'fixedConfirmedAt')) {
       if (r.fixedConfirmedAt) {
-        return { at: r.fixedConfirmedAt, by: String(r.fixedConfirmedBy || '').trim(), local: false };
+        const proofs = lvrFixedProofList(r.fixedProofs);
+        if (!proofs.length) return null;
+        return { at: r.fixedConfirmedAt, by: String(r.fixedConfirmedBy || '').trim(), proofs, local: false };
       }
       return null;
     }
     const local = readLvrFixedLocal()[String(r?.id ?? '')];
     if (local && local.at) {
-      return { at: local.at, by: String(local.by || '').trim(), local: true };
+      const proofs = lvrFixedProofList(local.proofs);
+      if (!proofs.length) return null;
+      return { at: local.at, by: String(local.by || '').trim(), proofs, local: true };
     }
     return null;
   }
 
   function lvrFixedMissingFn(err) {
     const msg = String(err?.message || err || '');
-    return /admin_lvr_audit_confirm_fixed|schema cache|PGRST202|does not exist|function .* not found|找不到.*(函式|函數)/i.test(msg);
+    return /admin_lvr_audit_confirm_fixed|admin_lvr_audit_prepare_fixed_upload|schema cache|PGRST202|does not exist|function .* not found|找不到.*(函式|函數)/i.test(msg);
+  }
+
+  function lvrFixedProofsHtml(r, info) {
+    const proofs = info?.proofs || [];
+    if (!proofs.length) return '';
+    const id = esc(String(r.id ?? ''));
+    const items = proofs
+      .map((p, i) => `<button type="button" class="apt-lvr-fixed-proof" data-lvr-fixed-proof="${id}" data-lvr-fixed-proof-i="${i}" aria-label="查看修改證明 ${i + 1}">
+        <img src="${esc(p.url)}" alt="${esc(p.name || `修改證明 ${i + 1}`)}">
+      </button>`)
+      .join('');
+    return `<div class="apt-lvr-fixed-proofs"><span class="apt-lvr-fixed-proof-kicker">修改證明</span><div class="apt-lvr-fixed-proof-list">${items}</div></div>`;
   }
 
   function lvrFixedBarHtml(r) {
@@ -7729,13 +7761,366 @@
     const meta = on
       ? `<span class="apt-lvr-fixed-meta">${esc(who)}${when ? ` · ${esc(when)}` : ''}${info.local ? '（僅此瀏覽器）' : ''}</span>`
       : '';
-    return `<div class="apt-lvr-fixed-bar">
+    return `${lvrFixedProofsHtml(r, info)}<div class="apt-lvr-fixed-bar">
       <button type="button" class="apt-lvr-fixed-btn" data-lvr-audit-fixed="${esc(String(r.id ?? ''))}" aria-pressed="${on ? 'true' : 'false'}">${label}</button>
       ${meta}
     </div>`;
   }
 
-  async function toggleLvrFixed(btn) {
+  function closeLvrFixedDialog() {
+    document.getElementById('apt-lvr-fixed-dlg')?.remove();
+    document.removeEventListener('paste', onLvrFixedPaste, true);
+    document.removeEventListener('keydown', onLvrFixedDlgKey, true);
+  }
+
+  function closeLvrFixedLightbox() {
+    document.getElementById('apt-lvr-fixed-lightbox')?.remove();
+  }
+
+  function openLvrFixedLightbox(urls, index) {
+    const list = (urls || []).filter(Boolean);
+    if (!list.length) return;
+    closeLvrFixedLightbox();
+    let i = Math.max(0, Math.min(list.length - 1, Number(index) || 0));
+    const root = document.createElement('div');
+    root.id = 'apt-lvr-fixed-lightbox';
+    root.className = 'apt-lvr-fixed-lightbox';
+    const paint = () => {
+      root.querySelector('img').src = list[i];
+      root.querySelector('[data-lvr-lb-no]').textContent = String(i + 1);
+      root.querySelector('[data-lvr-lb-prev]').disabled = list.length < 2;
+      root.querySelector('[data-lvr-lb-next]').disabled = list.length < 2;
+    };
+    root.innerHTML = `<div class="apt-lvr-fixed-lightbox-backdrop" data-lvr-lb-close></div>
+      <button type="button" class="apt-lvr-fixed-lightbox-nav" data-lvr-lb-prev aria-label="上一張">‹</button>
+      <figure class="apt-lvr-fixed-lightbox-stage">
+        <img src="${esc(list[i])}" alt="修改證明">
+        <figcaption><span data-lvr-lb-no>${i + 1}</span>／${list.length}</figcaption>
+      </figure>
+      <button type="button" class="apt-lvr-fixed-lightbox-nav" data-lvr-lb-next aria-label="下一張">›</button>
+      <button type="button" class="apt-lvr-fixed-lightbox-close" data-lvr-lb-close aria-label="關閉">關閉</button>`;
+    document.body.appendChild(root);
+    root.addEventListener('click', (e) => {
+      if (e.target.closest('[data-lvr-lb-close]')) {
+        closeLvrFixedLightbox();
+        return;
+      }
+      if (e.target.closest('[data-lvr-lb-prev]')) {
+        i = (i - 1 + list.length) % list.length;
+        paint();
+        return;
+      }
+      if (e.target.closest('[data-lvr-lb-next]')) {
+        i = (i + 1) % list.length;
+        paint();
+      }
+    });
+  }
+
+  function onLvrFixedDlgKey(e) {
+    if (e.key === 'Escape') {
+      if (document.getElementById('apt-lvr-fixed-lightbox')) {
+        closeLvrFixedLightbox();
+        e.preventDefault();
+        return;
+      }
+      if (document.getElementById('apt-lvr-fixed-dlg')) {
+        closeLvrFixedDialog();
+        e.preventDefault();
+      }
+    }
+  }
+
+  function lvrFixedIsImageFile(file) {
+    if (!file) return false;
+    if (String(file.type || '').startsWith('image/')) return true;
+    return isLvrImageExt(lvrAuditFileExt(file.name, file.type));
+  }
+
+  function compressLvrFixedImage(file, maxEdge, quality) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const src = URL.createObjectURL(file);
+      img.onload = () => {
+        try {
+          const scale = Math.min(1, (maxEdge || 1200) / Math.max(img.width || 1, img.height || 1));
+          const w = Math.max(1, Math.round((img.width || 1) * scale));
+          const h = Math.max(1, Math.round((img.height || 1) * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          URL.revokeObjectURL(src);
+          resolve({
+            name: String(file.name || '修改證明.jpg').slice(0, 120),
+            url: canvas.toDataURL('image/jpeg', quality || 0.7),
+            kind: 'image'
+          });
+        } catch (err) {
+          URL.revokeObjectURL(src);
+          reject(err);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(src);
+        reject(new Error(`無法讀取「${file.name || '圖片'}」，請改用 JPG 或 PNG`));
+      };
+      img.src = src;
+    });
+  }
+
+  async function uploadLvrFixedProofs(id, files) {
+    const sb = lvrAuditSbClient();
+    const out = [];
+    for (const file of files) {
+      const ext = lvrAuditFileExt(file.name, file.type) || 'jpg';
+      if (!isLvrImageExt(ext)) throw new Error(`「${file.name || '檔案'}」不是圖片`);
+      const prep = await window.skyfunAuth.rpc('admin_lvr_audit_prepare_fixed_upload', {
+        p_token: token(),
+        p_id: Number(id),
+        p_ext: ext
+      });
+      if (!prep?.ok) throw new Error(prep?.error || '無法準備上傳證明');
+      const { error } = await sb.storage.from('admin-lvr-audit').upload(prep.path, file, {
+        contentType: file.type || 'image/jpeg',
+        upsert: false
+      });
+      if (error) throw new Error(error.message || '上傳失敗');
+      out.push({
+        url: prep.publicUrl,
+        name: String(file.name || prep.path).slice(0, 120),
+        path: prep.path,
+        kind: 'image'
+      });
+    }
+    return out;
+  }
+
+  function onLvrFixedPaste(e) {
+    const dlg = document.getElementById('apt-lvr-fixed-dlg');
+    if (!dlg || dlg._adding) return;
+    const items = Array.from(e.clipboardData?.items || []);
+    const files = items.map((it) => (it.type?.startsWith('image/') ? it.getAsFile() : null)).filter(Boolean);
+    if (!files.length) return;
+    e.preventDefault();
+    dlg._addFiles?.(files);
+  }
+
+  function openLvrFixedDialog(id) {
+    const row = (state.lvrAuditTab?.rows || []).find((x) => String(x.id) === String(id));
+    closeLvrFixedDialog();
+    closeLvrFixedLightbox();
+    const files = [];
+    const root = document.createElement('div');
+    root.id = 'apt-lvr-fixed-dlg';
+    root.className = 'apt-lvr-fixed-dlg';
+    root.innerHTML = `<div class="apt-lvr-fixed-dlg-backdrop" data-lvr-fixed-dlg-close></div>
+      <div class="apt-lvr-fixed-dlg-panel" role="dialog" aria-modal="true" aria-labelledby="apt-lvr-fixed-dlg-title" tabindex="-1">
+        <h3 id="apt-lvr-fixed-dlg-title">上傳修改證明</h3>
+        <p class="apt-lvr-fixed-dlg-lead">請至少上傳 1 張截圖，證明這件已修改完成。可一次選多張、拖曳進來，或直接貼上（Ctrl+V／Cmd+V）。手機可拍照或從相簿選圖。</p>
+        ${row?.address ? `<p class="apt-lvr-fixed-dlg-addr">${esc(row.address)}</p>` : ''}
+        <label class="apt-lvr-fixed-drop" data-lvr-fixed-drop>
+          <input type="file" accept="image/*" multiple data-lvr-fixed-pick>
+          <strong>＋ 點此選圖、拖曳到這裡，或直接貼上</strong>
+          <small>JPG／PNG，最多 ${LVR_FIXED_MAX} 張，單張 12MB 內</small>
+        </label>
+        <div class="apt-lvr-fixed-dlg-picks">
+          <label class="apt-btn"><input type="file" accept="image/*" multiple data-lvr-fixed-pick hidden>選取圖片</label>
+          <label class="apt-btn"><input type="file" accept="image/*" capture="environment" data-lvr-fixed-pick hidden>拍照</label>
+        </div>
+        <div class="apt-lvr-fixed-dlg-preview" data-lvr-fixed-preview></div>
+        <p class="apt-lvr-fixed-dlg-msg" data-lvr-fixed-msg role="status" aria-live="polite"></p>
+        <div class="apt-lvr-fixed-dlg-actions">
+          <button type="button" class="apt-btn" data-lvr-fixed-dlg-close>取消</button>
+          <button type="button" class="apt-op-save" data-lvr-fixed-submit disabled>確認已修改完畢</button>
+        </div>
+      </div>`;
+    document.body.appendChild(root);
+    const preview = root.querySelector('[data-lvr-fixed-preview]');
+    const msg = root.querySelector('[data-lvr-fixed-msg]');
+    const submit = root.querySelector('[data-lvr-fixed-submit]');
+    const drop = root.querySelector('[data-lvr-fixed-drop]');
+    const setMsg = (text, isErr) => {
+      msg.textContent = text || '';
+      msg.classList.toggle('is-err', !!isErr);
+    };
+    const paint = () => {
+      preview.innerHTML = files
+        .map((f, i) => `<figure class="apt-lvr-fixed-dlg-thumb">
+          <img src="${esc(f._preview)}" alt="${esc(f.name || '修改證明')}">
+          <button type="button" class="apt-lvr-fixed-dlg-remove" data-lvr-fixed-remove="${i}" aria-label="移除">×</button>
+          <figcaption>${esc((f.name || '截圖').slice(0, 18))}</figcaption>
+        </figure>`)
+        .join('');
+      submit.disabled = files.length < 1 || root._saving;
+      if (files.length) setMsg(`已選 ${files.length}／${LVR_FIXED_MAX} 張`, false);
+    };
+    const addFiles = (list) => {
+      setMsg('');
+      for (const file of list || []) {
+        if (files.length >= LVR_FIXED_MAX) {
+          setMsg(`最多上傳 ${LVR_FIXED_MAX} 張`, true);
+          break;
+        }
+        if (!lvrFixedIsImageFile(file)) {
+          setMsg(`「${file.name || '檔案'}」不是圖片，請用 JPG 或 PNG`, true);
+          continue;
+        }
+        if (file.size > LVR_FIXED_MAX_BYTES) {
+          setMsg(`「${file.name || '圖片'}」超過 12MB`, true);
+          continue;
+        }
+        file._preview = URL.createObjectURL(file);
+        files.push(file);
+      }
+      paint();
+    };
+    root._addFiles = addFiles;
+    root.querySelectorAll('[data-lvr-fixed-pick]').forEach((input) => {
+      input.addEventListener('change', () => {
+        addFiles(Array.from(input.files || []));
+        input.value = '';
+      });
+    });
+    ;['dragenter', 'dragover'].forEach((ev) => {
+      drop.addEventListener(ev, (e) => {
+        e.preventDefault();
+        drop.classList.add('is-over');
+      });
+    });
+    drop.addEventListener('dragleave', () => drop.classList.remove('is-over'));
+    drop.addEventListener('drop', (e) => {
+      e.preventDefault();
+      drop.classList.remove('is-over');
+      addFiles(Array.from(e.dataTransfer?.files || []));
+    });
+    root.addEventListener('click', (e) => {
+      if (e.target.closest('[data-lvr-fixed-dlg-close]')) {
+        closeLvrFixedDialog();
+        return;
+      }
+      const rm = e.target.closest('[data-lvr-fixed-remove]');
+      if (rm) {
+        const i = Number(rm.getAttribute('data-lvr-fixed-remove'));
+        const gone = files.splice(i, 1)[0];
+        if (gone?._preview) URL.revokeObjectURL(gone._preview);
+        paint();
+        if (!files.length) setMsg('');
+      }
+    });
+    submit.addEventListener('click', async () => {
+      if (files.length < 1) {
+        setMsg('請至少上傳 1 張修改證明截圖', true);
+        return;
+      }
+      root._saving = true;
+      submit.disabled = true;
+      setMsg('正在確認…', false);
+      try {
+        await saveLvrFixedConfirm(id, files);
+        closeLvrFixedDialog();
+      } catch (err) {
+        root._saving = false;
+        submit.disabled = files.length < 1;
+        setMsg(String(err.message || err), true);
+      }
+    });
+    document.addEventListener('paste', onLvrFixedPaste, true);
+    document.addEventListener('keydown', onLvrFixedDlgKey, true);
+    root.querySelector('.apt-lvr-fixed-dlg-panel')?.focus();
+  }
+
+  async function saveLvrFixedConfirm(id, files) {
+    const name = myName() || '未具名';
+    let savedOnServer = false;
+    let proofs = [];
+    if (state.lvrFixedUseRpc !== false) {
+      try {
+        proofs = await uploadLvrFixedProofs(id, files);
+        const res = await window.skyfunAuth.rpc('admin_lvr_audit_confirm_fixed', {
+          p_token: token(),
+          p_id: Number(id),
+          p_confirmed: true,
+          p_proofs: proofs
+        });
+        if (res?.ok) {
+          state.lvrFixedUseRpc = true;
+          savedOnServer = true;
+          if (res.row && Array.isArray(state.lvrAuditTab?.rows)) {
+            const i = state.lvrAuditTab.rows.findIndex((x) => String(x.id) === String(id));
+            if (i >= 0) state.lvrAuditTab.rows[i] = { ...state.lvrAuditTab.rows[i], ...res.row };
+          }
+          const map = readLvrFixedLocal();
+          if (map[id]) {
+            delete map[id];
+            writeLvrFixedLocal(map);
+          }
+        } else if (lvrFixedMissingFn(res?.error)) {
+          state.lvrFixedUseRpc = false;
+        } else {
+          throw new Error(res?.error || '儲存失敗');
+        }
+      } catch (err) {
+        if (lvrFixedMissingFn(err)) state.lvrFixedUseRpc = false;
+        else throw err;
+      }
+    }
+    if (!savedOnServer) {
+      const packed = [];
+      for (const file of files) packed.push(await compressLvrFixedImage(file, 1200, 0.68));
+      const map = readLvrFixedLocal();
+      map[id] = { at: new Date().toISOString(), by: name, proofs: packed };
+      if (!writeLvrFixedLocal(map)) {
+        throw new Error('這個瀏覽器暫存空間不足，請減少張數或改用較小的截圖（共用資料庫核准後即可上傳原圖）');
+      }
+    }
+    refreshLvrAuditAnalysis();
+  }
+
+  async function withdrawLvrFixed(id) {
+    if (!window.confirm('確定撤回這筆「已確認修改完畢」？卡片會恢復原色，修改證明也會從這筆紀錄拿掉；之後若再確認，需要重新上傳截圖。')) return;
+    let savedOnServer = false;
+    if (state.lvrFixedUseRpc !== false) {
+      try {
+        const res = await window.skyfunAuth.rpc('admin_lvr_audit_confirm_fixed', {
+          p_token: token(),
+          p_id: Number(id),
+          p_confirmed: false,
+          p_proofs: []
+        });
+        if (res?.ok) {
+          state.lvrFixedUseRpc = true;
+          savedOnServer = true;
+          if (res.row && Array.isArray(state.lvrAuditTab?.rows)) {
+            const i = state.lvrAuditTab.rows.findIndex((x) => String(x.id) === String(id));
+            if (i >= 0) state.lvrAuditTab.rows[i] = { ...state.lvrAuditTab.rows[i], ...res.row };
+          }
+        } else if (lvrFixedMissingFn(res?.error)) {
+          state.lvrFixedUseRpc = false;
+        } else {
+          throw new Error(res?.error || '撤回失敗');
+        }
+      } catch (err) {
+        if (lvrFixedMissingFn(err)) state.lvrFixedUseRpc = false;
+        else throw err;
+      }
+    }
+    if (!savedOnServer) {
+      const map = readLvrFixedLocal();
+      delete map[id];
+      writeLvrFixedLocal(map);
+    } else {
+      const map = readLvrFixedLocal();
+      if (map[id]) {
+        delete map[id];
+        writeLvrFixedLocal(map);
+      }
+    }
+    refreshLvrAuditAnalysis();
+  }
+
+  async function onLvrFixedButtonClick(btn) {
     const id = String(btn.getAttribute('data-lvr-audit-fixed') || '');
     if (!id) return;
     if (!token()) {
@@ -7743,51 +8128,18 @@
       return;
     }
     const row = (state.lvrAuditTab?.rows || []).find((x) => String(x.id) === id);
-    const wantOn = !lvrFixedInfo(row || { id });
-    const name = myName() || '未具名';
-    btn.disabled = true;
-    try {
-      let savedOnServer = false;
-      if (state.lvrFixedUseRpc !== false) {
-        try {
-          const res = await window.skyfunAuth.rpc('admin_lvr_audit_confirm_fixed', {
-            p_token: token(),
-            p_id: Number(id),
-            p_confirmed: wantOn
-          });
-          if (res?.ok) {
-            state.lvrFixedUseRpc = true;
-            savedOnServer = true;
-            if (res.row && Array.isArray(state.lvrAuditTab?.rows)) {
-              const i = state.lvrAuditTab.rows.findIndex((x) => String(x.id) === id);
-              if (i >= 0) state.lvrAuditTab.rows[i] = { ...state.lvrAuditTab.rows[i], ...res.row };
-            }
-            const map = readLvrFixedLocal();
-            if (map[id]) {
-              delete map[id];
-              writeLvrFixedLocal(map);
-            }
-          } else if (lvrFixedMissingFn(res?.error)) {
-            state.lvrFixedUseRpc = false;
-          } else {
-            throw new Error(res?.error || '儲存失敗');
-          }
-        } catch (err) {
-          if (lvrFixedMissingFn(err)) state.lvrFixedUseRpc = false;
-          else throw err;
-        }
+    if (lvrFixedInfo(row || { id })) {
+      btn.disabled = true;
+      try {
+        await withdrawLvrFixed(id);
+      } catch (err) {
+        window.alert(String(err.message || err));
+      } finally {
+        btn.disabled = false;
       }
-      if (!savedOnServer) {
-        const map = readLvrFixedLocal();
-        if (wantOn) map[id] = { at: new Date().toISOString(), by: name };
-        else delete map[id];
-        writeLvrFixedLocal(map);
-      }
-      refreshLvrAuditAnalysis();
-    } catch (err) {
-      btn.disabled = false;
-      window.alert(String(err.message || err));
+      return;
     }
+    openLvrFixedDialog(id);
   }
 
   function lvrAuditRecordsHtml() {
@@ -7820,7 +8172,7 @@
         <span class="apt-sub-note">${total ? `${Math.min(total, 50)}／${total} 筆 · ${esc(monthLabel(selMonth))} · 勾選要放進簡報的案件` : esc(monthLabel(selMonth))}</span>
       </div>
       ${monthPick}
-    </div>${lvrFixedServerReady() ? '' : '<p class="apt-lvr-fixed-note">確認狀態目前暫存在這個瀏覽器，重新整理還在；等共用資料庫核准後，別人才看得到綠色。</p>'}`;
+    </div>${lvrFixedServerReady() ? '' : '<p class="apt-lvr-fixed-note">確認狀態與修改證明目前暫存在這個瀏覽器，重新整理還在；等共用資料庫與雲端空間核准後，別人才看得到綠色與截圖。</p>'}`;
     if (tab.loading && !tab.loaded) return `${head}<p class="apt-empty">讀取中…</p>`;
     if (tab.error) return `${head}<p class="apt-empty">${esc(tab.error)}</p>`;
     if (!allRows.length) return `${head}<p class="apt-empty">尚無紀錄，填寫送出後會出現在這裡</p>`;
@@ -9227,9 +9579,18 @@
         drill?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
         return;
       }
+      const proofBtn = e.target.closest('[data-lvr-fixed-proof]');
+      if (proofBtn) {
+        const pid = String(proofBtn.getAttribute('data-lvr-fixed-proof') || '');
+        const row = (state.lvrAuditTab?.rows || []).find((x) => String(x.id) === pid);
+        const info = lvrFixedInfo(row || { id: pid });
+        const urls = (info?.proofs || []).map((p) => p.url).filter(Boolean);
+        openLvrFixedLightbox(urls, Number(proofBtn.getAttribute('data-lvr-fixed-proof-i') || 0));
+        return;
+      }
       const fixedBtn = e.target.closest('[data-lvr-audit-fixed]');
       if (fixedBtn) {
-        toggleLvrFixed(fixedBtn);
+        onLvrFixedButtonClick(fixedBtn);
         return;
       }
       const del = e.target.closest('[data-lvr-audit-del]');
