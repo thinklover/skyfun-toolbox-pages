@@ -1,5 +1,5 @@
 /* Hallmark · v2.0.0 · build: new page in an existing app · shape: app screen · theme: custom (toolbox violet, matches 業務專區 tokens) · genre: modern-minimal · scope: app · copy: verbatim (policy figures from the 115/11/20 簽呈) · signature: the reward meter at 2 / 5 / 15 */
-/* Critique: P4 H4 E4 S4 R4 V4 · weakest: V, the page lives inside an existing violet zone so it cannot own a palette; led with the meter and the money line instead of a banner */
+/* Critique: P4 H4 E4 S4 R4 V4 · weakest: V, the page lives inside an existing violet zone so it cannot own a palette; led with the meter and the money line; the business-zone entry is a compact light-violet bar, slightly larger than a utility card */
 :root {
   --ss-ink: #1f1b3a;
   --ss-muted: #5c5878;
@@ -213,4 +213,28 @@
 }
 @media (prefers-reduced-motion: reduce) {
   #page-business-service-star .ss-btn { transition: none; }
+}
+
+/* 業務專區入口橫幅：精簡橫向長卡，獨立放在常用工具外 */
+#page-business .ssb { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--ss-3) var(--ss-5); margin: 0 0 1.15rem; padding: 20px var(--ss-5); min-height: 108px; background: var(--ss-accent-soft); color: var(--ss-ink); border: 1px solid var(--ss-line-strong); border-radius: 14px; font-variant-numeric: tabular-nums; }
+#page-business .ssb *, #page-business .ssb *::before, #page-business .ssb *::after { box-sizing: border-box; }
+#page-business .ssb h3, #page-business .ssb p { margin: 0; }
+#page-business .ssb-copy { display: grid; gap: var(--ss-1); min-width: 0; }
+#page-business .ssb-title { font-size: 1.2rem; line-height: 1.3; font-weight: 800; color: var(--ss-ink); overflow-wrap: break-word; min-width: 0; }
+#page-business .ssb-lead { color: var(--ss-muted); font-size: 0.95rem; line-height: 1.45; }
+#page-business .ssb-fact { white-space: nowrap; }
+#page-business .ssb-mine { display: inline-block; white-space: nowrap; color: var(--ss-accent); font-weight: 700; margin-left: var(--ss-2); padding-left: var(--ss-3); border-left: 1px solid var(--ss-line-strong); }
+#page-business .ssb-mine[hidden] { display: none; }
+#page-business .ssb-go { background: var(--ss-accent); color: var(--ss-accent-ink); border: 0; border-radius: 10px; padding: var(--ss-2) var(--ss-4); font: inherit; font-size: 0.95rem; font-weight: 800; cursor: pointer; min-height: 40px; white-space: nowrap; transition: background-color 0.15s ease; }
+#page-business .ssb-go:hover { background: var(--ss-accent-hover); }
+#page-business .ssb-go:active { background: var(--ss-ink); }
+#page-business .ssb-go:focus-visible { outline: 3px solid var(--ss-accent); outline-offset: 3px; }
+@media (max-width: 719px) {
+  #page-business .ssb { grid-template-columns: minmax(0, 1fr); padding: var(--ss-3) var(--ss-4); min-height: 0; gap: var(--ss-3); border-radius: 12px; }
+  #page-business .ssb-title { font-size: 1.1rem; }
+  #page-business .ssb-lead { font-size: 0.88rem; }
+  #page-business .ssb-go { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #page-business .ssb-go { transition: none; }
 }
