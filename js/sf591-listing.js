@@ -53,6 +53,71 @@
 
 
   const el = (id) => document.getElementById(id);
+
+  function currentRocYear() {
+    return new Date().getFullYear() - 1911;
+  }
+  function rocYearFromAge(age) {
+    const n = Number(age);
+    if (!Number.isFinite(n) || n < 0) return '';
+    return String(currentRocYear() - Math.round(n));
+  }
+  function ageFromRocYear(year) {
+    const y = Number(year);
+    if (!Number.isFinite(y) || y < 1) return '';
+    const a = currentRocYear() - y;
+    return a >= 0 ? String(a) : '';
+  }
+  function syncBuildTimeFields(from) {
+    const year = form.elements.namedItem('buildYear');
+    const month = form.elements.namedItem('buildMonth');
+    const day = form.elements.namedItem('buildDay');
+    const age = form.elements.namedItem('houseAge');
+    const hint = el('sf591-buildtime-hint');
+    const ymd = el('sf591-buildtime-ymd');
+    const chosen = [...form.querySelectorAll('input[name="buildTimeType"]')].find((r) => r.checked)?.value || '';
+    const isUnknown = chosen === 'unknown';
+    [year, month, day].forEach((n) => {
+      if (n) n.disabled = isUnknown;
+    });
+    if (year) year.required = chosen === 'complete';
+    if (ymd) ymd.classList.toggle('opacity-50', isUnknown);
+    if (isUnknown) {
+      if (hint) hint.textContent = '591 前台屋齡會顯示為「-」。不帶入完工年月日。';
+      return;
+    }
+    if (from === 'age' && age && year && age.value !== '' && year.value === '') {
+      const y = rocYearFromAge(age.value);
+      if (y) {
+        year.value = y;
+        const complete = form.querySelector('input[name="buildTimeType"][value="complete"]');
+        if (complete && !chosen) complete.checked = true;
+        if (year) year.required = true;
+        if (hint) hint.textContent = `由屋齡 ${age.value} 年換算為民國 ${y} 年，請核對；月、日沒填就不帶入`;
+        return;
+      }
+    }
+    if (from === 'year' && year && age && year.value !== '' && age.value === '') {
+      const a = ageFromRocYear(year.value);
+      if (a !== '') {
+        age.value = a;
+        const complete = form.querySelector('input[name="buildTimeType"][value="complete"]');
+        if (complete && !chosen) complete.checked = true;
+        if (hint) hint.textContent = `由民國 ${year.value} 年換算屋齡約 ${a} 年，請核對`;
+        return;
+      }
+    }
+    if (hint) {
+      hint.textContent = year && year.value ? '月、日可再補；沒填則只帶入年' : '';
+    }
+  }
+  form.elements.namedItem('houseAge')?.addEventListener('input', () => syncBuildTimeFields('age'));
+  form.elements.namedItem('houseAge')?.addEventListener('change', () => syncBuildTimeFields('age'));
+  form.elements.namedItem('buildYear')?.addEventListener('input', () => syncBuildTimeFields('year'));
+  form.querySelectorAll('input[name="buildTimeType"]').forEach((r) => {
+    r.addEventListener('change', () => syncBuildTimeFields('type'));
+  });
+
   const status = (msg) => {
     const s = el('sf591-status');
     if (s) s.textContent = msg;
@@ -60,7 +125,7 @@
 
   let extInstalled = false;
   let extVersion = '';
-  const EXT_MIN_VERSION = '1.2.8'; // 1.2.8：只有從工具箱開啟的分頁才帶入，完成／關分頁／30 分鐘清掉待辦；1.2.7：文字框穩定填入（修出租樓層顯示必填）；1.2.6：產權登記／委託書／服務費依工具箱、預設名片對上架人或其他聯繫人、照片自動上傳、出租樓層新版欄位；1.2.5：591 第二步缺 kind 時不再落到「辦公-公寓」；1.2.4：號／樓依後綴定位並讀回驗證，面板以實際值打勾
+  const EXT_MIN_VERSION = '1.2.9'; // 1.2.9：建築完工時間（成屋民國年／月／日或預售屋／屋齡不詳）；1.2.8：只有從工具箱開啟的分頁才帶入，完成／關分頁／30 分鐘清掉待辦；1.2.7：文字框穩定填入（修出租樓層顯示必填）；1.2.6：產權登記／委託書／服務費依工具箱、預設名片對上架人或其他聯繫人、照片自動上傳、出租樓層新版欄位；1.2.5：591 第二步缺 kind 時不再落到「辦公-公寓」；1.2.4：號／樓依後綴定位並讀回驗證，面板以實際值打勾
   function verLt(a, b) {
     const pa = String(a || '0').split('.').map(Number), pb = String(b).split('.').map(Number);
     for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
@@ -1138,6 +1203,12 @@
         balconies: fd.get('balconies') === '' ? null : Number(fd.get('balconies')),
         areaPing: fd.get('areaPing') === '' ? null : Number(fd.get('areaPing')),
         houseAge: fd.get('houseAge') === '' ? null : Number(fd.get('houseAge')),
+        buildTime: {
+          type: fd.get('buildTimeType') || '',
+          year: fd.get('buildYear') === '' ? null : Number(fd.get('buildYear')),
+          month: fd.get('buildMonth') === '' ? null : Number(fd.get('buildMonth')),
+          day: fd.get('buildDay') === '' ? null : Number(fd.get('buildDay')),
+        },
         direction: fd.get('direction') || '',
         decoration: fd.get('decoration') || '',
       },
@@ -1724,6 +1795,12 @@
       return null;
     }
     const listing = formToListing();
+    const bt = listing.layout?.buildTime || {};
+    if (bt.type === 'complete' && (bt.year == null || !Number.isFinite(Number(bt.year)))) {
+      status('選「成屋」時請填建築完工的民國年');
+      form.elements.namedItem('buildYear')?.focus();
+      return null;
+    }
     if (warnDuplicateAddress()) {
       const go = window.confirm('偵測到你曾上架過相同地址，確定要繼續上架嗎？');
       if (!go) return null;

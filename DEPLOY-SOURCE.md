@@ -22,7 +22,7 @@
 
 ## 內含功能（相對 `origin/main` 多出來或已對齊測試站的部分）
 
-- 591 擴充 1.2.8（20261203：只有工具箱開的分頁才帶入，完成後清待辦；1.2.7：文字框穩定填入修樓層必填；1.2.6：產權登記／委託書／服務費／預設名片／照片自動上傳／出租樓層；1.2.5 修辦公-公寓）：`js/sf591-listing.js`（按鈕「在我的瀏覽器開 591 上架」）、`extensions/sf591-fill.zip`、`admin/sf591-listing-dashboard.html`。`index.html` 已接上擴充安裝說明與 `?v=20261203-ext128`。
+- 591 擴充 1.2.9（20261203：建築完工時間；1.2.8：只有工具箱開的分頁才帶入，完成後清待辦；1.2.7：文字框穩定填入修樓層必填；1.2.6：產權登記／委託書／服務費／預設名片／照片自動上傳／出租樓層；1.2.5 修辦公-公寓）：`js/sf591-listing.js`（按鈕「在我的瀏覽器開 591 上架」）、`extensions/sf591-fill.zip`、`admin/sf591-listing-dashboard.html`。`index.html` 已接上擴充安裝說明與 `?v=20261203-ext129`。
 - 行政績效中心「自動化抽查」頁：`js/spot-audit-log.js`、`css/spot-audit-log.css`、`data/spot-audit-log-demo.json`、`docs/spot-audit-log-api.md`；`index.html` 引用版本 `20261126-spotday`；`js/admin-points.js` 頁籤（小組長抽查頁籤保留、未改邏輯）。含日期篩選與近 14 天每日進度。
 - Pages Functions（文件 session）：`functions/_lib.js`、`functions/_middleware.js`、`functions/api/docs-session.js`、`js/docs-session.js`、`404.html`。
 - 測試站已有、GitHub `main` 尚未包含的項目：解編儀表板「業務排行」、財報欄位（查帳類型、收現金、商牌、郵資等）。
@@ -68,5 +68,5 @@ Cloudflare Pages 後台 → `skyfun-toolbox-preview` → Deployments → 選要�
 - `/workspace/spotlog-main-stage`：a25a90a2 部署快照，不是 git repo
 - `/workspace/spotlog-wt`：分支 `preview/auto-spot-check`（最新 js/css 可能尚未 commit）
 - `/workspace/tingting-images/pkg-591-ext-124-20261126`：591 1.2.4 包
-- `/workspace/591-ext/`：擴充原始碼 1.2.8（1.2.7 備份 `/workspace/591-ext-v1.2.7-backup`、1.2.6 備份 `/workspace/591-ext-v1.2.6-backup`、1.2.5 備份 `/workspace/591-ext-v1.2.5-backup`、1.2.4 備份 `/workspace/591-ext-v1.2.4-backup`）
+- `/workspace/591-ext/`：擴充原始碼 1.2.9（1.2.8 備份 `/workspace/591-ext-v1.2.8-backup`、1.2.7 備份 `/workspace/591-ext-v1.2.7-backup`、1.2.6 備份 `/workspace/591-ext-v1.2.6-backup`、1.2.5 備份 `/workspace/591-ext-v1.2.5-backup`、1.2.4 備份 `/workspace/591-ext-v1.2.4-backup`）
 - `/workspace/merge-final`：較舊的插件前端，缺自動化抽查

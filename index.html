@@ -10377,7 +10377,7 @@
                             <li>打開右上角「開發人員模式」→「載入未封裝項目」→ 選剛解壓的資料夾。</li>
                         </ol>
                         <div class="flex flex-wrap gap-2">
-                            <a id="sf591-ext-download" href="./extensions/sf591-fill.zip?v=1.2.8" download="sf591-fill-1.2.8.zip" class="btn tone-purple">下載擴充 zip</a>
+                            <a id="sf591-ext-download" href="./extensions/sf591-fill.zip?v=1.2.9" download="sf591-fill-1.2.9.zip" class="btn tone-purple">下載擴充 zip</a>
                             <a href="./extensions/sf591-fill/README.md" target="_blank" rel="noopener" class="btn tone-slate-mid">安裝說明（繁中）</a>
                             <button type="button" id="sf591-ext-reload-zip" class="btn tone-emerald">裝好了，重新整理</button>
                         </div>
@@ -10486,7 +10486,7 @@
                             <label class="block">坪數 *<input name="areaPing" type="number" step="0.1" class="sf591-in w-full mt-1" required /></label>
                         </div>
                         <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-                            <label class="block">屋齡（年）<input name="houseAge" type="number" min="0" class="sf591-in w-full mt-1" /></label>
+                            <label class="block">屋齡（年）<span class="font-normal text-slate-500 text-xs">有填會自動換算完工年</span><input name="houseAge" type="number" min="0" class="sf591-in w-full mt-1" /></label>
                             <label class="block">朝向
                                 <select name="direction" class="sf591-in w-full mt-1">
                                     <option value="">請選擇</option>
@@ -10503,6 +10503,26 @@
                                     <option value="高檔裝潢">高檔裝潢</option>
                                 </select>
                             </label>
+                        </div>
+                        <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2" id="sf591-buildtime">
+                            <div class="font-bold text-sm text-slate-800">建築完工時間 <span class="font-normal text-slate-500 text-xs">對應 591 刊登頁；有屋齡或完工年才自動帶，不編造</span></div>
+                            <div class="flex flex-wrap gap-4 text-sm">
+                                <label class="flex items-center gap-1.5"><input type="radio" name="buildTimeType" value="complete" />成屋</label>
+                                <label class="flex items-center gap-1.5"><input type="radio" name="buildTimeType" value="unknown" />預售屋／屋齡不詳</label>
+                            </div>
+                            <div id="sf591-buildtime-ymd" class="flex flex-wrap items-end gap-2">
+                                <span class="text-sm text-slate-600 pb-2">民國</span>
+                                <label class="block">年<span class="text-rose-600">*</span>
+                                    <input name="buildYear" type="number" min="1" max="200" class="sf591-in w-24 mt-1" placeholder="必填" />
+                                </label>
+                                <label class="block">月
+                                    <input name="buildMonth" type="number" min="1" max="12" class="sf591-in w-20 mt-1" placeholder="選填" />
+                                </label>
+                                <label class="block">日
+                                    <input name="buildDay" type="number" min="1" max="31" class="sf591-in w-20 mt-1" placeholder="選填" />
+                                </label>
+                                <p id="sf591-buildtime-hint" class="basis-full text-xs text-slate-500"></p>
+                            </div>
                         </div>
                     </section>
 
@@ -10793,7 +10813,7 @@
                     </div>
                 </div>
             </div>
-            <script src="./js/sf591-listing.js?v=20261203-ext128"></script>
+            <script src="./js/sf591-listing.js?v=20261203-ext129"></script>
         </div>
 
         <!-- 業務專區：公證費試算（公證法第119條欄位，依公證費用標準表） -->
