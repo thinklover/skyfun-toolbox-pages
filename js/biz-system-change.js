@@ -302,27 +302,19 @@
   }
 
   function readSystemIssueFrom(prefix) {
-    const on = !!(document.getElementById(prefix ? 'bsc-edit-sysissue' : 'bsc-sysissue')?.checked);
     const statusName = prefix ? 'bsc-edit-contract-status' : 'bsc-contract-status';
     const status = String(document.querySelector(`input[name="${statusName}"]:checked`)?.value || '').trim();
-    return { systemIssue: on, contractStatus: status };
+    return { systemIssue: true, contractStatus: status };
   }
 
   function fillSystemIssueFields(prefix, issue) {
-    const on = !!(issue && issue.systemIssue);
-    const boxId = prefix ? 'bsc-edit-sysissue-box' : 'bsc-sysissue-box';
-    const chkId = prefix ? 'bsc-edit-sysissue' : 'bsc-sysissue';
-    const blockId = prefix ? 'bsc-edit-sysissue-block' : 'bsc-sysissue-block';
-    const chk = document.getElementById(chkId);
-    if (chk) chk.checked = on;
-    const box = document.getElementById(boxId);
-    if (box) box.hidden = !on;
+    const box = document.getElementById(prefix ? 'bsc-edit-sysissue-box' : 'bsc-sysissue-box');
+    if (box) box.hidden = false;
     const statusName = prefix ? 'bsc-edit-contract-status' : 'bsc-contract-status';
+    const status = String(issue && issue.contractStatus || '').trim();
     document.querySelectorAll(`input[name="${statusName}"]`).forEach((el) => {
-      el.checked = on && el.value === (issue?.contractStatus || '');
+      el.checked = el.value === status;
     });
-    const block = document.getElementById(blockId);
-    if (block) block.hidden = true;
     const bugId = prefix ? 'bsc-edit-sysbug' : 'bsc-sysbug';
     const bugChk = document.getElementById(bugId);
     if (bugChk) bugChk.checked = !!(issue && issue.systemBug);
@@ -330,31 +322,10 @@
     return false;
   }
 
-  function revealContractStatus(box) {
-    if (!box || box.hidden) return;
-    try {
-      box.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    } catch (e) {
-      try { box.scrollIntoView(true); } catch (e2) { /* ignore */ }
-    }
-    box.classList.remove('is-reveal');
-    void box.offsetWidth;
-    box.classList.add('is-reveal');
-    window.setTimeout(() => box.classList.remove('is-reveal'), 1600);
-  }
-
   function syncSystemIssueUi(prefix) {
     const issue = readSystemIssueFrom(prefix);
     const box = document.getElementById(prefix ? 'bsc-edit-sysissue-box' : 'bsc-sysissue-box');
-    const wasHidden = !!(box && box.hidden);
-    if (box) box.hidden = !issue.systemIssue;
-    const block = document.getElementById(prefix ? 'bsc-edit-sysissue-block' : 'bsc-sysissue-block');
-    if (block) block.hidden = true;
-    const hint = document.getElementById(prefix ? 'bsc-edit-sysissue-hint' : 'bsc-sysissue-hint');
-    if (hint) hint.hidden = !issue.systemIssue;
-    if (issue.systemIssue && box && wasHidden) {
-      window.requestAnimationFrame(() => revealContractStatus(box));
-    }
+    if (box) box.hidden = false;
     return issue;
   }
 
@@ -1557,7 +1528,7 @@
         const res = await window.skyfunAuth.rpc('biz_system_change_handler_patch', {
           p_token: token(),
           p_id: Number(id),
-          p_data: { address, matchNo, content: contentOut, nodes, attachments, systemIssue: !!sys.systemIssue, contractStatus: sys.systemIssue ? sys.contractStatus : '', systemBug: !!bug }
+          p_data: { address, matchNo, content: contentOut, nodes, attachments, systemIssue: true, contractStatus: sys.contractStatus, systemBug: !!bug }
         });
         if (!res?.ok) throw new Error(res?.error || '補件儲存失敗');
         closeEditModal();
@@ -1575,8 +1546,8 @@
             attachments,
             modifierName: mod.name,
             modifierTeam: mod.team,
-            systemIssue: !!sys.systemIssue,
-            contractStatus: sys.systemIssue ? sys.contractStatus : '',
+            systemIssue: true,
+            contractStatus: sys.contractStatus,
             systemBug: !!bug,
             ...(rent ? { route: 'rentmgr' } : {})
           }
@@ -1737,47 +1708,24 @@
   }
 
   function formIssueBlock() {
-    if ($('bsc-deposit')?.checked && !state.files.some((f) => isImageExt(fileExt(f.name, f.type)))) {
-      return '租押金問題需上傳中心系統租金評定試算畫面';
-    }
-    if ($('bsc-robot')?.checked) {
-      if (!$('bsc-tenant')?.value.trim()) return '機器人問題請填房客姓名';
-      if (!$('bsc-tenant-id')?.value.trim()) return '機器人問題請填房客身分證字號';
-      if (readFormMates().some((m) => (m.name && !m.idNo) || (!m.name && m.idNo))) {
-        return '共住人要同時填姓名與身分證字號';
-      }
-    }
     const sys = readSystemIssueFrom('');
-    if (sys.systemIssue) {
-      if (!sys.contractStatus) return '請選擇契約狀態';
-    }
+    if (!sys.contractStatus) return '請選擇契約狀態';
     return '';
   }
 
   function editIssueBlock() {
     const sys = readSystemIssueFrom('edit');
-    if (!sys.systemIssue) return '';
     if (!sys.contractStatus) return '請選擇契約狀態';
     return '';
   }
 
   function syncFormIssue() {
-    const on = !!$('bsc-robot')?.checked;
-    const box = $('bsc-robot-box');
-    if (box) box.hidden = !on;
     syncSystemIssueUi('');
     setIssueMoreOpen('', readSystemBug(''));
     const hint = $('bsc-file-hint');
-    if (hint) {
-      hint.textContent = $('bsc-deposit')?.checked
-        ? '需上傳中心系統租金評定試算畫面。'
-        : ('最多 ' + MAX_FILES + ' 個檔案，每個上限 10MB（圖片或 PDF）');
-    }
+    if (hint) hint.textContent = '最多 ' + MAX_FILES + ' 個檔案，每個上限 10MB（圖片或 PDF）';
     const btn = $('bsc-submit');
-    if (btn && !state.busy) {
-      const block = formIssueBlock();
-      btn.disabled = !!block && (block.startsWith('租押金') || block.startsWith('機器人') || block.startsWith('共住人'));
-    }
+    if (btn && !state.busy) btn.disabled = false;
   }
 
   function syncEditIssue() {
@@ -2086,21 +2034,13 @@
     if (!content) { setMsg('請輸入需修改內容', 'err'); form.elements.content.focus(); return; }
     const issueBlock = formIssueBlock();
     if (issueBlock) { setMsg(issueBlock, 'err'); return; }
-    const robot = !!$('bsc-robot')?.checked;
     const sys = readSystemIssueFrom('');
     const bug = readSystemBug('');
     const issue = {
-      depositIssue: !!$('bsc-deposit')?.checked,
-      robotIssue: robot,
-      systemIssue: !!sys.systemIssue,
-      contractStatus: sys.systemIssue ? sys.contractStatus : '',
+      systemIssue: true,
+      contractStatus: sys.contractStatus,
       systemBug: !!bug
     };
-    if (robot) {
-      issue.tenantName = $('bsc-tenant')?.value.trim() || '';
-      issue.tenantId = $('bsc-tenant-id')?.value.trim() || '';
-      issue.roommates = readFormMates().filter((m) => m.name || m.idNo);
-    }
 
     openPolicyModal({
       address,
@@ -2232,18 +2172,6 @@
     $('bsc-xfer-admin')?.addEventListener('change', () => {
       $('bsc-xfer-hint')?.classList.remove('is-err');
       syncXferConfirm();
-    });
-    $('bsc-deposit')?.addEventListener('change', () => {
-      setMsg('');
-      syncFormIssue();
-    });
-    $('bsc-robot')?.addEventListener('change', () => {
-      setMsg('');
-      syncFormIssue();
-    });
-    $('bsc-sysissue')?.addEventListener('change', () => {
-      setMsg('');
-      syncFormIssue();
     });
     document.querySelectorAll('input[name="bsc-contract-status"]').forEach((el) => {
       el.addEventListener('change', () => {

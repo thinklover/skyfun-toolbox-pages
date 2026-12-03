@@ -1,4 +1,4 @@
--- 系統欄位更改通報：系統問題（契約狀態寫入 transfer_extra；修改範圍讀需修改節點）
+-- 系統欄位更改通報：每張單必填契約狀態，走系統問題流程（契約狀態寫入 transfer_extra；修改範圍讀需修改節點）。
 -- 業務可送任何狀態與節點；可自行修改的案件，處長與行政都不能轉管理員。系統修改BUG由處長轉給行政小組長。
 -- 以 2026-12-03 已套用的 pending-bsc-hou-north 函數為底；整份在單一交易內套用。
 -- 不改資料表結構，新欄位寫進既有 transfer_extra JSON。
@@ -25,8 +25,8 @@ $function$;
 revoke all on function public.biz_system_change_normalize_node(text) from public;
 grant execute on function public.biz_system_change_normalize_node(text) to anon, authenticated;
 
--- 解析並檢查系統問題 payload。未勾選系統問題時直接放行。
--- 勾選時契約狀態必填；修改範圍改讀需修改節點。任何狀態／節點都可送單（可自行修改的擋關改在轉管理員）。
+-- 解析並檢查契約狀態。每張單都必填契約狀態、走系統問題流程。
+-- 修改範圍讀需修改節點。任何狀態／節點都可送單（可自行修改的擋關改在轉管理員）。
 create or replace function public.biz_system_change_parse_system_issue(p_data jsonb)
 returns json
 language plpgsql
@@ -34,12 +34,8 @@ immutable
 as $function$
 declare
   d jsonb := coalesce(p_data, '{}'::jsonb);
-  v_on boolean := lower(trim(coalesce(d->>'systemIssue', ''))) in ('true', 't', '1');
   v_status text := trim(coalesce(d->>'contractStatus', ''));
 begin
-  if not v_on then
-    return json_build_object('ok', true, 'systemIssue', false);
-  end if;
   if v_status not in ('預審中', '預審通過', '預審退件', '複審中', '複審退件', '複審通過', '待產編', '已生效') then
     return json_build_object('ok', false, 'error', '請選擇契約狀態');
   end if;
