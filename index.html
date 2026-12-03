@@ -4672,7 +4672,7 @@
 <link rel="stylesheet" href="./css/biz-bonus.css?v=20261111-ackwm">
 <link rel="stylesheet" href="./css/biz-coverage.css?v=20261130-honest4">
 <link rel="stylesheet" href="./css/notice-ack.css?v=20261111-ackwm">
-<link rel="stylesheet" href="./css/biz-system-change.css?v=20261204-sysiss6">
+<link rel="stylesheet" href="./css/biz-system-change.css?v=20261204-sysiss7">
 <link rel="stylesheet" href="./css/service-star.css?v=20261202-star5">
 <link rel="stylesheet" href="./css/hr-report.css?v=20261123-sop68">
 <link rel="stylesheet" href="./css/fin-report.css?v=20261203-hmctr1">
@@ -12016,7 +12016,20 @@
                         </div>
                         <div class="bsc-field">
                             <span class="bsc-label">需修改節點 <span class="bsc-req">*</span></span>
-                            <div class="bsc-nodepick" id="bsc-nodes-form" role="group" aria-label="需修改節點"></div>
+                            <div class="bsc-nodes" role="group" aria-label="需修改節點">
+                                <div class="bsc-node-stack">
+                                    <label class="bsc-node"><input type="checkbox" name="nodes" value="物件資料"><span>物件資料</span></label>
+                                    <label class="bsc-node bsc-node--sub bsc-node--rent"><input type="checkbox" name="nodes" value="物件租金"><span>物件租金</span><em>需管理員</em></label>
+                                </div>
+                                <label class="bsc-node"><input type="checkbox" name="nodes" value="安全檢核表"><span>安全檢核表</span></label>
+                                <label class="bsc-node"><input type="checkbox" name="nodes" value="房客相關資料"><span>房客相關資料</span></label>
+                                <label class="bsc-node"><input type="checkbox" name="nodes" value="契約書內容"><span>契約書內容</span></label>
+                            </div>
+                            <p class="bsc-hint">只有「物件租金」需管理員才能改；勾選後可轉管理員。其他要改的欄位請寫在下方。</p>
+                        <div class="bsc-field">
+                            <label for="bsc-modify-fields">要修改的欄位 <span class="bsc-req">*</span></label>
+                            <textarea id="bsc-modify-fields" name="modifyFields" rows="2" maxlength="400" placeholder="請寫出要改的欄位名稱，例如：地址、層數、格局"></textarea>
+                        </div>
                         </div>
                         <div class="bsc-field">
                             <label for="bsc-content">請輸入需修改內容 <span class="bsc-req">*</span></label>
@@ -12159,7 +12172,18 @@
                             </div>
                         </div>
                         <span class="bsc-xfer-label">需修改節點 <span class="bsc-req">*</span></span>
-                        <div class="bsc-nodepick" id="bsc-nodes-edit" role="group" aria-label="需修改節點"></div>
+                        <div class="bsc-nodes" role="group" aria-label="需修改節點">
+                            <div class="bsc-node-stack">
+                                <label class="bsc-node"><input type="checkbox" name="bsc-edit-nodes" value="物件資料"><span>物件資料</span></label>
+                                <label class="bsc-node bsc-node--sub bsc-node--rent"><input type="checkbox" name="bsc-edit-nodes" value="物件租金"><span>物件租金</span><em>需管理員</em></label>
+                            </div>
+                            <label class="bsc-node"><input type="checkbox" name="bsc-edit-nodes" value="安全檢核表"><span>安全檢核表</span></label>
+                            <label class="bsc-node"><input type="checkbox" name="bsc-edit-nodes" value="房客相關資料"><span>房客相關資料</span></label>
+                            <label class="bsc-node"><input type="checkbox" name="bsc-edit-nodes" value="契約書內容"><span>契約書內容</span></label>
+                        </div>
+                        <p class="bsc-hint">只有「物件租金」需管理員才能改；勾選後可轉管理員。其他要改的欄位請寫在下方。</p>
+                        <label class="bsc-xfer-label" for="bsc-edit-modify-fields">要修改的欄位 <span class="bsc-req">*</span></label>
+                        <textarea id="bsc-edit-modify-fields" rows="2" maxlength="400" placeholder="請寫出要改的欄位名稱，例如：地址、層數、格局"></textarea>
                         <div class="bsc-issue-more">
                             <button type="button" class="bsc-issue-more-toggle" id="bsc-edit-issue-more-toggle" aria-expanded="false" aria-controls="bsc-edit-issue-more-box">更多選項</button>
                             <div id="bsc-edit-issue-more-box" class="bsc-issue-more-box" hidden>
@@ -14857,8 +14881,7 @@
         <script src="./js/handover-core.js?v=20261123-sop-fix2"></script>
         <script src="./js/biz-handover.js?v=20261123-sop-fix2"></script>
         <script src="./js/admin-handover.js?v=20261123-sop-fix2"></script>
-        <script src="./js/biz-system-change-fields.js?v=20261204-sysiss6"></script>
-        <script src="./js/biz-system-change.js?v=20261204-sysiss6"></script>
+        <script src="./js/biz-system-change.js?v=20261204-sysiss7"></script>
         <script src="./js/service-star-xlsx.js?v=20261202-star5"></script>
         <script src="./js/service-star.js?v=20261202-star5"></script>
         <script src="./js/biz-bonus-data.js?v=20261124-star2bb"></script>

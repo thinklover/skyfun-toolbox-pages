@@ -123,140 +123,40 @@
     }
   }
 
-  function nodeFieldLabelOf(value) {
-    const s = String(value || '');
-    const i = s.indexOf('：');
-    return i < 0 ? s : s.slice(i + 1);
+  function sanitizeModifyFields(s) {
+    return String(s || '').replace(/[｜】\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 400);
   }
 
-  function renderNodePickers() {
-    const defs = Array.isArray(window.BSC_NODE_FIELDS) ? window.BSC_NODE_FIELDS : [];
-    [['bsc-nodes-form', 'nodes', 'nodefields'], ['bsc-nodes-edit', 'bsc-edit-nodes', 'bsc-edit-nodefields']].forEach((cfg) => {
-      const host = document.getElementById(cfg[0]);
-      if (!host || host.dataset.rendered) return;
-      host.dataset.rendered = '1';
-      const nodesName = cfg[1];
-      const fieldName = cfg[2];
-      const byNode = {};
-      defs.forEach((d) => { byNode[d.node] = d; });
-      host.innerHTML = NODE_OPTIONS.map((node) => {
-        const d = byNode[node];
-        const groups = d ? d.groups.map((g) => {
-          const chips = g.items.map((it) => {
-            if (it.rent) {
-              return `<label class="bsc-node bsc-node--sub bsc-node--rent"><input type="checkbox" name="${nodesName}" value="${esc(it.value)}"><span>${esc(it.label)}</span><em>勾選後可轉管理員</em></label>`;
-            }
-            return `<label class="bsc-node bsc-node--sub"><input type="checkbox" name="${fieldName}" data-node="${esc(node)}" value="${esc(node + '：' + it.value)}"><span>${esc(it.label)}</span></label>`;
-          }).join('');
-          return `<div class="bsc-nodegroup"><div class="bsc-nodegroup-title">${esc(g.title)}</div><div class="bsc-nodechips">${chips}</div></div>`;
-        }).join('') : '';
-        return `<div class="bsc-nodeblock" data-node="${esc(node)}">
-          <div class="bsc-nodeblock-head">
-            <label class="bsc-node"><input type="checkbox" name="${nodesName}" value="${esc(node)}"><span>${esc(node)}</span></label>
-            ${d ? `<button type="button" class="bsc-nodeblock-toggle" aria-expanded="false">選細項<em data-count></em><i aria-hidden="true">▾</i></button>` : ''}
-          </div>
-          ${d ? `<div class="bsc-nodeblock-body" hidden><p class="bsc-nodeblock-src">來源：${esc(d.source)}。細項可不選；勾細項會自動勾上這個節點。</p>${groups}</div>` : ''}
-        </div>`;
-      }).join('');
-    });
+  function readModifyFields(prefix) {
+    const el = document.getElementById(prefix ? 'bsc-edit-modify-fields' : 'bsc-modify-fields');
+    return sanitizeModifyFields(el && el.value);
   }
 
-  function updateNodeUi(root) {
-    if (!root) return;
-    root.querySelectorAll('.bsc-nodeblock').forEach((blk) => {
-      const n = blk.querySelectorAll('input[data-node]:checked, input[value="物件租金"]:checked').length;
-      const badge = blk.querySelector('[data-count]');
-      if (badge) badge.textContent = n ? `（已選 ${n}）` : '';
-    });
+  function setModifyFields(prefix, text) {
+    const el = document.getElementById(prefix ? 'bsc-edit-modify-fields' : 'bsc-modify-fields');
+    if (el) el.value = sanitizeModifyFields(text);
   }
 
-  function setNodeBlockOpen(blk, open) {
-    const body = blk && blk.querySelector('.bsc-nodeblock-body');
-    const btn = blk && blk.querySelector('.bsc-nodeblock-toggle');
-    if (!body) return;
-    body.hidden = !open;
-    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-  }
-
-  function readNodeFields(selector) {
-    const out = {};
-    Array.from(document.querySelectorAll(selector)).forEach((el) => {
-      const node = normalizeNode(el.dataset.node || String(el.value || '').split('：')[0]);
-      const label = nodeFieldLabelOf(el.value).trim();
-      if (!NODE_OPTIONS.includes(node) || !label) return;
-      (out[node] = out[node] || []);
-      if (!out[node].includes(label)) out[node].push(label);
-    });
-    return out;
-  }
-
-  function setNodeFieldChecks(scopeSel, fields) {
-    const f = fields || {};
-    document.querySelectorAll(scopeSel).forEach((el) => {
-      const node = normalizeNode(el.dataset.node || '');
-      el.checked = !!(f[node] && f[node].includes(nodeFieldLabelOf(el.value)));
-    });
-  }
-
-  function nodeFieldsText(fields) {
-    return NODE_OPTIONS
-      .filter((n) => fields && fields[n] && fields[n].length)
-      .map((n) => `${n}：${fields[n].join('、')}`)
-      .join('；');
-  }
-
-  function parseNodeFieldsText(text) {
-    const out = {};
-    String(text || '').split('；').forEach((part) => {
-      const i = part.indexOf('：');
-      if (i < 0) return;
-      const node = normalizeNode(part.slice(0, i));
-      if (!NODE_OPTIONS.includes(node)) return;
-      const items = part.slice(i + 1).split('、').map((s) => s.trim()).filter(Boolean);
-      if (items.length) out[node] = items;
-    });
-    return out;
-  }
-
-  function parseNodeFields(r) {
+  function parseModifyFields(r) {
     const x = (r && r.transferExtra) || {};
-    if (x.nodeFields && typeof x.nodeFields === 'object' && !Array.isArray(x.nodeFields)) return x.nodeFields;
+    const fromExtra = sanitizeModifyFields(x.modifyFields);
+    if (fromExtra) return fromExtra;
     const m = String(r && r.content || '').match(SYS_PREFIX_RE);
-    return m && m[3] ? parseNodeFieldsText(m[3]) : {};
+    return m && m[3] ? sanitizeModifyFields(m[3]) : '';
   }
 
   function bindNodeRentSync(root) {
-    if (!root || root.dataset.nodeSyncBound) return;
-    root.dataset.nodeSyncBound = '1';
-    root.addEventListener('change', (e) => {
-      const el = e.target;
-      if (!el || !el.matches || !el.matches('input[type="checkbox"]')) return;
-      const blk = el.closest('.bsc-nodeblock');
-      if (!blk) return;
-      const parent = blk.querySelector('.bsc-nodeblock-head input[type="checkbox"]');
-      if (el === parent) {
-        if (!el.checked) blk.querySelectorAll('.bsc-nodeblock-body input[type="checkbox"]').forEach((c) => { c.checked = false; });
-      } else if (el.checked && parent) {
-        parent.checked = true;
-      }
-      updateNodeUi(root);
-    });
-    root.addEventListener('click', (e) => {
-      const btn = e.target.closest && e.target.closest('.bsc-nodeblock-toggle');
-      if (!btn) return;
-      const blk = btn.closest('.bsc-nodeblock');
-      const body = blk && blk.querySelector('.bsc-nodeblock-body');
-      setNodeBlockOpen(blk, !!(body && body.hidden));
-    });
-  }
-
-  function openFilledNodeBlocks(root) {
     if (!root) return;
-    root.querySelectorAll('.bsc-nodeblock').forEach((blk) => {
-      const any = blk.querySelector('.bsc-nodeblock-body input[type="checkbox"]:checked');
-      if (any) setNodeBlockOpen(blk, true);
+    const obj = root.querySelector('input[value="物件資料"]');
+    const rent = root.querySelector('input[value="物件租金"]');
+    if (!obj || !rent || rent.dataset.rentBound) return;
+    rent.dataset.rentBound = '1';
+    rent.addEventListener('change', () => {
+      if (rent.checked) obj.checked = true;
     });
-    updateNodeUi(root);
+    obj.addEventListener('change', () => {
+      if (!obj.checked) rent.checked = false;
+    });
   }
 
   const STATUS_LABEL = { pending: '處理中', done: '已完成', rejected: '已退回' };
@@ -366,12 +266,12 @@
     return String(text || '').replace(SYS_PREFIX_RE, '').replace(BUG_PREFIX_RE, '').replace(/【系統修改BUG】\n?/g, '').trim();
   }
 
-  function withSysPrefix(content, issue, bug, nodeFields) {
+  function withSysPrefix(content, issue, bug, modifyFields) {
     const body = stripSysPrefix(content);
     const parts = [];
     if (issue && issue.systemIssue) {
       const status = String(issue.contractStatus || '').trim();
-      const fieldsTxt = nodeFieldsText(nodeFields);
+      const fieldsTxt = sanitizeModifyFields(modifyFields);
       if (status) parts.push(`【系統問題｜契約狀態：${status}${fieldsTxt ? `｜細項：${fieldsTxt}` : ''}】`);
     }
     if (bug) parts.push('【系統修改BUG】');
@@ -1162,7 +1062,7 @@
       sys.contractStatus,
       ...((r.nodes || []).map(displayNode)),
       parseSystemBug(r) ? '系統修改BUG' : '',
-      nodeFieldsText(parseNodeFields(r))
+      parseModifyFields(r)
     ].map((x) => String(x || '')).join(' ').toLowerCase();
     return tokens.every((t) => hay.includes(t));
   }
@@ -1545,12 +1445,7 @@
     if (fileInput) fileInput.value = '';
     const nodes = Array.isArray(row.nodes) ? row.nodes : [];
     setNodeChecks('#bsc-edit-modal input[name="bsc-edit-nodes"]', nodes);
-    setNodeFieldChecks('#bsc-edit-modal input[name="bsc-edit-nodefields"]', parseNodeFields(row));
-    {
-      const box = $('bsc-nodes-edit');
-      box && box.querySelectorAll('.bsc-nodeblock').forEach((b) => setNodeBlockOpen(b, false));
-      openFilledNodeBlocks(box);
-    }
+    setModifyFields('edit', parseModifyFields(row));
     if (hint) {
       hint.textContent = patchMode
         ? ('可修改內容與節點，並補上傳照片（最多 ' + MAX_FILES + ' 個）')
@@ -1661,6 +1556,15 @@
       }
       return;
     }
+    const modifyFields = readModifyFields('edit');
+    if (nodes.length && !modifyFields) {
+      if (hint) {
+        hint.textContent = '請填寫要修改的欄位';
+        hint.classList.add('is-err');
+      }
+      $('bsc-edit-modify-fields')?.focus();
+      return;
+    }
     const sys = readSystemIssueFrom('edit');
     const bug = readSystemBug('edit');
     const issueBlock = editIssueBlock();
@@ -1671,7 +1575,7 @@
       }
       return;
     }
-    const contentOut = withSysPrefix(content, sys, bug, readNodeFields('#bsc-edit-modal input[name="bsc-edit-nodefields"]:checked'));
+    const contentOut = withSysPrefix(content, sys, bug, modifyFields);
     if (state.editKept.length + state.editNewFiles.length > MAX_FILES) {
       if (hint) {
         hint.textContent = `最多上傳 ${MAX_FILES} 個檔案`;
@@ -1689,7 +1593,7 @@
         const res = await window.skyfunAuth.rpc('biz_system_change_handler_patch', {
           p_token: token(),
           p_id: Number(id),
-          p_data: { address, matchNo, content: contentOut, nodes, attachments, systemIssue: true, contractStatus: sys.contractStatus, systemBug: !!bug }
+          p_data: { address, matchNo, content: contentOut, nodes, attachments, systemIssue: true, contractStatus: sys.contractStatus, systemBug: !!bug, modifyFields }
         });
         if (!res?.ok) throw new Error(res?.error || '補件儲存失敗');
         closeEditModal();
@@ -1710,6 +1614,7 @@
             systemIssue: true,
             contractStatus: sys.contractStatus,
             systemBug: !!bug,
+            modifyFields,
             ...(rent ? { route: 'rentmgr' } : {})
           }
         });
@@ -1788,11 +1693,8 @@
     const x = r && r.transferExtra ? r.transferExtra : {};
     const sys = parseSystemIssue(r);
     const bug = parseSystemBug(r);
-    const nf = parseNodeFields(r);
-    const nfLines = NODE_OPTIONS
-      .filter((n) => nf[n] && nf[n].length)
-      .map((n) => `<div class="bsc-extra-line">${esc(n)}細項：${esc(nf[n].join('、'))}</div>`)
-      .join('');
+    const fieldsTxt = parseModifyFields(r);
+    const nfLines = fieldsTxt ? `<div class="bsc-extra-line">要修改的欄位：${esc(fieldsTxt)}</div>` : '';
     if (!x.depositIssue && !x.robotIssue && !sys.systemIssue && !bug && !nfLines) return '';
     const tags = [];
     if (x.depositIssue) tags.push('<span class="bsc-node-tag">租押金問題</span>');
@@ -2243,6 +2145,8 @@
     if (!address) { setMsg('請填物件地址', 'err'); form.elements.address.focus(); return; }
     if (!matchNo) { setMsg('請填媒合編號', 'err'); form.elements.matchNo.focus(); return; }
     if (!nodes.length) { setMsg('請至少勾選一個需修改節點', 'err'); return; }
+    const modifyFields = readModifyFields('');
+    if (!modifyFields) { setMsg('請填寫要修改的欄位', 'err'); $('bsc-modify-fields')?.focus(); return; }
     if (!content) { setMsg('請輸入需修改內容', 'err'); form.elements.content.focus(); return; }
     const issueBlock = formIssueBlock();
     if (issueBlock) { setMsg(issueBlock, 'err'); return; }
@@ -2258,9 +2162,10 @@
       address,
       matchNo,
       nodes,
-      content: withSysPrefix(content, sys, bug, readNodeFields('#bsc-form input[name="nodefields"]:checked')),
+      content: withSysPrefix(content, sys, bug, modifyFields),
       modifierName: mod.name,
       modifierTeam: mod.team,
+      modifyFields,
       ...(isRentmgrEntry() ? { route: 'rentmgr' } : {}),
       ...issue
     });
@@ -2276,11 +2181,6 @@
     fillAuthor();
     renderManagers('');
     syncFormIssue();
-    {
-      const box = $('bsc-nodes-form');
-      box && box.querySelectorAll('.bsc-nodeblock').forEach((b) => setNodeBlockOpen(b, false));
-      updateNodeUi(box);
-    }
     setMsg('');
   }
 
@@ -2390,7 +2290,6 @@
       $('bsc-xfer-hint')?.classList.remove('is-err');
       syncXferConfirm();
     });
-    renderNodePickers();
     bindNodeRentSync($('bsc-form'));
     bindNodeRentSync($('bsc-edit-modal'));
     document.querySelectorAll('input[name="bsc-contract-status"]').forEach((el) => {

@@ -247,15 +247,8 @@
         const sysOn = !!(x.systemIssue || m);
         const status = String(x.contractStatus || (m ? m[1] : '') || '').trim();
         const bugOn = !!(x.systemBug || /【系統修改BUG】/.test(content));
-        const nfLines = [];
-        if (m && m[3]) {
-          String(m[3]).split('；').forEach((part) => {
-            const i = part.indexOf('：');
-            if (i > 0 && part.slice(i + 1).trim()) {
-              nfLines.push('<div>' + esc(displayNode(part.slice(0, i))) + '細項：' + esc(part.slice(i + 1).trim()) + '</div>');
-            }
-          });
-        }
+        const fieldsTxt = String((x.modifyFields || (m && m[3]) || '')).trim();
+        const nfLines = fieldsTxt ? ['<div>要修改的欄位：' + esc(fieldsTxt) + '</div>'] : [];
         if (!x.depositIssue && !x.robotIssue && !sysOn && !bugOn && !nfLines.length) return '';
         const tags = [];
         if (x.depositIssue) tags.push('<span class="node-tag">租押金問題</span>');

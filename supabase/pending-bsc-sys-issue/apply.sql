@@ -343,6 +343,10 @@ begin
     v_flags := v_flags || case when v_flags = '' then '' else '、' end || '系統修改BUG';
   end if;
 
+  v_saved := v_saved || jsonb_build_object(
+    'modifyFields', left(trim(coalesce(d->>'modifyFields', '')), 400)
+  );
+
   insert into public.biz_system_change (
     user_id, author_name, team, modifier_name, modifier_team, handler_level, handler_admin_name,
     address, match_no, nodes, content, attachments, transfer_extra
@@ -579,7 +583,8 @@ begin
          end
          || jsonb_build_object(
            'systemBug', lower(trim(coalesce(d->>'systemBug', ''))) in ('true', 't', '1')
-             or coalesce(d->>'content', '') like '%【系統修改BUG】%'
+             or coalesce(d->>'content', '') like '%【系統修改BUG】%',
+           'modifyFields', left(trim(coalesce(d->>'modifyFields', '')), 400)
          ),
          status = 'pending',
          handler_level = v_return,

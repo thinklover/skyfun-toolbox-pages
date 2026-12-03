@@ -943,6 +943,32 @@ body > .bsc-modal .bsc-req {
   background: #fff;
   border-style: dashed;
 }
+#page-business-system-change .bsc-node--rent {
+  border-color: #fca5a5;
+  background: #fff1f2;
+  color: #9f1239;
+  white-space: nowrap;
+}
+#page-business-system-change .bsc-node--rent:has(input:checked) {
+  border-color: #e11d48;
+  background: #ffe4e6;
+  color: #9f1239;
+  box-shadow: inset 0 0 0 1px #e11d48;
+}
+#page-business-system-change .bsc-node--rent em {
+  font-style: normal;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #be123c;
+  background: #fff;
+  border-radius: 999px;
+  padding: 0.05rem 0.35rem;
+}
+#page-business-system-change #bsc-modify-fields,
+#page-business-system-change #bsc-edit-modify-fields {
+  min-height: 3.2rem;
+  resize: vertical;
+}
 @media (max-width: 560px) {
   #page-business-system-change .bsc-nodes {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1412,127 +1438,4 @@ body > .bsc-modal .bsc-req {
 }
 #page-business-system-change .bsc-modal .bsc-issue-more {
   margin: 0.25rem 0 0.45rem;
-}
-
-/* 需修改節點：四個節點各自可展開細項（sysiss6） */
-#page-business-system-change .bsc-nodepick {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  width: 100%;
-}
-#page-business-system-change .bsc-nodeblock {
-  border: 1px solid #e9e3fb;
-  border-radius: 0.85rem;
-  background: #fff;
-  padding: 0.4rem;
-  min-width: 0;
-}
-#page-business-system-change .bsc-nodeblock-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.4rem;
-  align-items: center;
-}
-#page-business-system-change .bsc-nodeblock-head .bsc-node {
-  justify-content: flex-start;
-  padding: 0.55rem 0.7rem;
-  font-size: 0.9rem;
-}
-#page-business-system-change .bsc-nodeblock-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  min-height: 2.5rem;
-  padding: 0 0.8rem;
-  border: 1px solid #ddd6fe;
-  border-radius: 0.7rem;
-  background: #fff;
-  color: #6d28d9;
-  font-size: 0.8rem;
-  font-weight: 800;
-  cursor: pointer;
-  white-space: nowrap;
-}
-#page-business-system-change .bsc-nodeblock-toggle em {
-  font-style: normal;
-  color: #4c1d95;
-}
-#page-business-system-change .bsc-nodeblock-toggle i {
-  font-style: normal;
-  transition: transform 0.15s;
-}
-#page-business-system-change .bsc-nodeblock-toggle[aria-expanded="true"] i {
-  transform: rotate(180deg);
-}
-#page-business-system-change .bsc-nodeblock-body {
-  margin-top: 0.5rem;
-  padding: 0.5rem 0.4rem 0.2rem;
-  border-top: 1px dashed #ddd6fe;
-}
-#page-business-system-change .bsc-nodeblock-body[hidden] {
-  display: none;
-}
-#page-business-system-change .bsc-nodeblock-src {
-  margin: 0 0 0.5rem;
-  font-size: 0.74rem;
-  color: #64748b;
-  line-height: 1.4;
-}
-#page-business-system-change .bsc-nodegroup {
-  margin-bottom: 0.6rem;
-}
-#page-business-system-change .bsc-nodegroup-title {
-  margin-bottom: 0.3rem;
-  font-size: 0.78rem;
-  font-weight: 800;
-  color: #334155;
-}
-#page-business-system-change .bsc-nodechips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem;
-}
-#page-business-system-change .bsc-nodechips .bsc-node {
-  width: auto;
-  max-width: 100%;
-  margin: 0;
-  justify-content: flex-start;
-  white-space: normal;
-  text-align: left;
-  font-size: 0.78rem;
-  font-weight: 600;
-  padding: 0.35rem 0.55rem;
-  background: #fff;
-  border-style: solid;
-  border-color: #e2e8f0;
-  color: #334155;
-}
-#page-business-system-change .bsc-nodechips .bsc-node:has(input:checked) {
-  background: #ede9fe;
-  border-color: #7c3aed;
-  color: #4c1d95;
-}
-#page-business-system-change .bsc-node--rent {
-  border-color: #fca5a5 !important;
-  background: #fff1f2 !important;
-  color: #9f1239 !important;
-}
-#page-business-system-change .bsc-node--rent:has(input:checked) {
-  border-color: #e11d48 !important;
-  background: #ffe4e6 !important;
-  box-shadow: inset 0 0 0 1px #e11d48;
-}
-#page-business-system-change .bsc-node--rent em {
-  font-style: normal;
-  font-size: 0.68rem;
-  font-weight: 700;
-  color: #be123c;
-  background: #fff;
-  border-radius: 999px;
-  padding: 0.05rem 0.4rem;
-}
-@media (max-width: 560px) {
-  #page-business-system-change .bsc-nodeblock-head .bsc-node { font-size: 0.86rem; }
-  #page-business-system-change .bsc-nodeblock-toggle { padding: 0 0.6rem; }
 }
