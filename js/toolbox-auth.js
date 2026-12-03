@@ -977,7 +977,7 @@
     return canViewAllScores(me);
   }
 
-  /** 財會／人資專區：行政管理部、財務部、簡為倢／邱奕棋 */
+  /** 人資專區（及財會專區的既有名單）：行政管理部、財務部、職稱含「行政」、簡為倢／邱奕棋／黃怡婷 */
   function canEnterFinanceHr() {
     if (hasFullToolboxAccess()) return true;
     const u = session?.supabaseUser || session?.user || {};
@@ -986,6 +986,14 @@
     if (team === '行政管理部' || team === '財務部') return true;
     if (title.indexOf('行政') >= 0) return true;
     return false;
+  }
+
+  /** 財會專區：既有財會／人資名單，再加上商辦部（只為填商辦表單，不開人資專區） */
+  function canEnterFinanceZone() {
+    if (canEnterFinanceHr()) return true;
+    const u = session?.supabaseUser || session?.user || {};
+    const team = String(u.team || '').trim();
+    return team === '商辦部';
   }
 
   /** 租管師專區：租賃管理部、行政、儲備處經理以上（含營業處經理、區協理、總經理室） */
@@ -1016,10 +1024,15 @@
       el.classList.toggle('hidden', !bizSupOk);
       el.toggleAttribute('aria-hidden', !bizSupOk);
     });
-    const finHrOk = loggedIn && canEnterFinanceHr();
-    document.querySelectorAll('.home-card-finance, .home-card-hr').forEach((el) => {
-      el.classList.toggle('hidden', !finHrOk);
-      el.toggleAttribute('aria-hidden', !finHrOk);
+    const finOk = loggedIn && canEnterFinanceZone();
+    document.querySelectorAll('.home-card-finance').forEach((el) => {
+      el.classList.toggle('hidden', !finOk);
+      el.toggleAttribute('aria-hidden', !finOk);
+    });
+    const hrOk = loggedIn && canEnterFinanceHr();
+    document.querySelectorAll('.home-card-hr').forEach((el) => {
+      el.classList.toggle('hidden', !hrOk);
+      el.toggleAttribute('aria-hidden', !hrOk);
     });
     const rentmgrOk = loggedIn && canEnterRentmanagerZone();
     document.querySelectorAll('.home-card-rentmgr').forEach((el) => {
@@ -1335,6 +1348,7 @@
     canEnterAdminZone,
     canEnterBizSupervisor,
     canEnterFinanceHr,
+    canEnterFinanceZone,
     canEnterRentmanagerZone,
     canViewAllScores,
     canEditScores,
