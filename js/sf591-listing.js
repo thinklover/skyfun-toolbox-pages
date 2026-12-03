@@ -126,6 +126,7 @@
   let extInstalled = false;
   let extVersion = '';
   const EXT_MIN_VERSION = '1.2.9'; // 1.2.9：建築完工時間（成屋民國年／月／日或預售屋／屋齡不詳）；1.2.8：只有從工具箱開啟的分頁才帶入，完成／關分頁／30 分鐘清掉待辦；1.2.7：文字框穩定填入（修出租樓層顯示必填）；1.2.6：產權登記／委託書／服務費依工具箱、預設名片對上架人或其他聯繫人、照片自動上傳、出租樓層新版欄位；1.2.5：591 第二步缺 kind 時不再落到「辦公-公寓」；1.2.4：號／樓依後綴定位並讀回驗證，面板以實際值打勾
+  const EXT_EXPIRY_VERSION = '1.3.0'; // 1.3.0：被動讀取 591 頁面上的刊登到期日並回傳上架紀錄（舊版仍可上架，只是不會自動回傳到期日）
   function verLt(a, b) {
     const pa = String(a || '0').split('.').map(Number), pb = String(b).split('.').map(Number);
     for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
@@ -266,11 +267,182 @@
       .replace(/"/g, '&quot;');
   }
 
+  // ---- 刊登到期日（擴充被動讀取＋手動補） ----
+  const EXP_QUEUE_KEY = 'sf591-pending-expiry-v1';
+  const EXP_QUEUE_TTL_MS = 3 * 24 * 3600 * 1000;
+  let expiryBackendMissing = false;
+  let editingExpiryId = null;
+  let editingExpiryDraft = { date: '', days: '' };
+  let processingExpiry = false;
+
+  function taipeiDate(d) {
+    try {
+      return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d || new Date());
+    } catch {
+      return new Date((d ? d.getTime() : Date.now()) + 8 * 3600 * 1000).toISOString().slice(0, 10);
+    }
+  }
+  function isoDayDiff(a, b) {
+    const pa = String(a).split('-').map(Number);
+    const pb = String(b).split('-').map(Number);
+    return Math.round((Date.UTC(pa[0], pa[1] - 1, pa[2]) - Date.UTC(pb[0], pb[1] - 1, pb[2])) / 86400000);
+  }
+  function addIsoDays(iso, n) {
+    const p = String(iso).split('-').map(Number);
+    const d = new Date(Date.UTC(p[0], p[1] - 1, p[2] + n));
+    return d.toISOString().slice(0, 10);
+  }
+  function fmtIsoDate(iso) {
+    return String(iso || '').slice(0, 10).replace(/-/g, '/');
+  }
+  const EXP_SOURCE_LABEL = { ext: '擴充讀取', manual: '手動填寫' };
+
+  function loadExpiryQueue() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(EXP_QUEUE_KEY) || '[]');
+      const now = Date.now();
+      return Array.isArray(raw) ? raw.filter((x) => x && x.listingId && now - (x.at || 0) < EXP_QUEUE_TTL_MS) : [];
+    } catch {
+      return [];
+    }
+  }
+  function saveExpiryQueue(list) {
+    try {
+      localStorage.setItem(EXP_QUEUE_KEY, JSON.stringify(list.slice(-40)));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async function expiryRpc(logRowId, data) {
+    const auth = window.skyfunAuth;
+    if (!auth?.rpc || !authToken()) return { ok: false, error: '請先登入工具箱' };
+    try {
+      const res = await auth.rpc('sf591_listing_set_expiry', { p_token: authToken(), p_id: logRowId, p_data: data });
+      if (res && res.ok) return res;
+      return { ok: false, error: (res && res.error) || '寫入失敗' };
+    } catch (e) {
+      const msg = String(e?.message || e);
+      if (/Could not find the function|sf591_listing_set_expiry|PGRST202|does not exist/i.test(msg)) {
+        expiryBackendMissing = true;
+        return { ok: false, missing: true, error: '後端尚未開通刊登到期日功能（待核准 SQL）' };
+      }
+      return { ok: false, error: msg };
+    }
+  }
+
+  /** 擴充回傳的到期日：用 591 物件編號對上「我的上架紀錄」才寫入；對不上先留著（3 天內），之後紀錄重新載入再試 */
+  function queueExpiry(items) {
+    const list = loadExpiryQueue();
+    const now = Date.now();
+    for (const it of items || []) {
+      const id = extract591ListingId(it?.listingId);
+      if (!id) continue;
+      const expiresOn = /^\d{4}-\d{2}-\d{2}$/.test(String(it.expiresOn || '')) ? it.expiresOn : '';
+      const planDays = Number(it.planDays) || 0;
+      if (!expiresOn && !(planDays >= 1 && planDays <= 365)) continue;
+      const k = list.findIndex((x) => x.listingId === id);
+      if (k >= 0) list.splice(k, 1);
+      list.push({ listingId: id, expiresOn, planDays, planName: String(it.planName || '').slice(0, 30), basis: String(it.basis || ''), at: now });
+    }
+    saveExpiryQueue(list);
+    void processExpiryQueue();
+  }
+
+  async function processExpiryQueue() {
+    if (processingExpiry || expiryBackendMissing || !myItems.length) return;
+    processingExpiry = true;
+    let changed = false;
+    try {
+      const list = loadExpiryQueue();
+      const keep = [];
+      for (let i = 0; i < list.length; i++) {
+        const q = list[i];
+        const row = myItems.find((it) => String(it.listingId || '') === q.listingId);
+        if (!row || !('expiresOn' in row)) {
+          keep.push(q); // 還不是我的紀錄（或紀錄還沒標成已刊登／後端尚未開通到期日欄位）
+          continue;
+        }
+        if (row.expirySource === 'manual') continue; // 手動填的不被覆蓋
+        if (q.expiresOn && row.expiresOn === q.expiresOn) continue;
+        if (!q.expiresOn && q.planDays && row.expiresOn && row.planDays === q.planDays) continue;
+        const res = await expiryRpc(row.id, {
+          listingId: q.listingId,
+          expiresOn: q.expiresOn || '',
+          planDays: q.planDays || 0,
+          planName: q.planName || '',
+          source: 'ext',
+        });
+        if (res.ok) {
+          changed = true;
+        } else if (res.missing) {
+          keep.push(q, ...list.slice(i + 1)); // 後端沒開通：全部留著，不再重試
+          break;
+        } else {
+          console.warn('[sf591-expiry]', res.error);
+        }
+      }
+      saveExpiryQueue(keep);
+    } finally {
+      processingExpiry = false;
+    }
+    if (changed) {
+      status('已自動記錄 591 刊登到期日（來自你開啟的 591 頁面）');
+      void loadMyLogs();
+    }
+  }
+
+  function expiryHtml(it) {
+    if (!it.listingId && it.status !== 'published') return '';
+    if (!('expiresOn' in it)) {
+      return it.status === 'published'
+        ? '<div class="text-xs text-slate-400">刊登到期日：功能待後端開通後顯示</div>'
+        : '';
+    }
+    if (it.status !== 'published' && !it.expiresOn) return '';
+    let line;
+    if (it.expiresOn) {
+      const left = isoDayDiff(it.expiresOn, taipeiDate());
+      const tag =
+        left < 0
+          ? '<span class="text-rose-600">已過期 ' + -left + ' 天</span>'
+          : left === 0
+            ? '<span class="text-amber-700 font-bold">今天到期</span>'
+            : '<span class="' + (left <= 3 ? 'text-amber-700 font-bold' : 'text-slate-600') + '">剩 ' + left + ' 天</span>';
+      line =
+        '刊登到期日：<strong class="text-slate-800">' + escHtml(fmtIsoDate(it.expiresOn)) + '</strong>（' + tag + '）' +
+        (it.expirySource ? '<span class="text-slate-400">　' + escHtml(EXP_SOURCE_LABEL[it.expirySource] || it.expirySource) + '</span>' : '') +
+        ' <button type="button" class="text-violet-700 underline" data-sf591-exp="edit" data-id="' + escHtml(it.id) + '">修改</button>';
+    } else {
+      line =
+        '刊登到期日：<span class="text-amber-700">尚未取得</span>' +
+        ' <button type="button" class="text-violet-700 underline" data-sf591-exp="edit" data-id="' + escHtml(it.id) + '">補到期日／天數</button>';
+    }
+    let form = '';
+    if (String(editingExpiryId) === String(it.id)) {
+      const base = taipeiDate(it.finishedAt ? new Date(it.finishedAt) : null);
+      form =
+        '<div class="mt-1 rounded-lg border border-violet-200 bg-violet-50/60 p-2 space-y-1.5" data-sf591-exp-form="' + escHtml(it.id) + '">' +
+        '<div class="text-xs text-slate-600">請填 591 上顯示的<strong>到期日</strong>；若只知道刊登天數，填天數（系統用刊登日 ' + escHtml(fmtIsoDate(base)) + ' 往後推算）。不確定請留空，不要亂填。</div>' +
+        '<div class="flex flex-wrap items-center gap-2">' +
+        '<label class="text-xs">到期日 <input type="date" class="sf591-in" data-sf591-exp-in="date" value="' + escHtml(editingExpiryDraft.date) + '" /></label>' +
+        '<label class="text-xs">或 刊登天數 <input type="number" min="1" max="365" class="sf591-in w-20" data-sf591-exp-in="days" value="' + escHtml(editingExpiryDraft.days) + '" /></label>' +
+        '<button type="button" class="btn btn-sm tone-purple" data-sf591-exp="save" data-id="' + escHtml(it.id) + '">儲存</button>' +
+        (it.expiresOn ? '<button type="button" class="btn btn-sm tone-slate-soft" data-sf591-exp="clear" data-id="' + escHtml(it.id) + '">清除到期日</button>' : '') +
+        '<button type="button" class="btn btn-sm tone-slate-soft" data-sf591-exp="cancel" data-id="' + escHtml(it.id) + '">取消</button>' +
+        '</div>' +
+        '</div>';
+    }
+    return '<div class="text-xs text-slate-500">' + line + '</div>' + form;
+  }
+
   function renderMyLogs() {
     const box = el('sf591-my-logs');
     const count = el('sf591-my-logs-count');
     if (!box) return;
     if (count) count.textContent = myItems.length ? '共 ' + myItems.length + ' 筆' : '';
+    const extHint = el('sf591-expiry-ext-hint');
+    if (extHint) extHint.classList.toggle('hidden', !(extInstalled && extVersion && verLt(extVersion, EXT_EXPIRY_VERSION)));
     if (!myItems.length) {
       box.innerHTML = '<p class="text-sm text-slate-500">尚無上架紀錄（開始上架後會自動留下摘要）。</p>';
       return;
@@ -304,6 +476,7 @@
             link +
             (it.errorMsg ? '　<span class="text-rose-600">' + escHtml(it.errorMsg) + '</span>' : '') +
             '</div>' +
+            expiryHtml(it) +
             '</li>'
           );
         })
@@ -311,12 +484,62 @@
       '</ul>';
   }
 
+  el('sf591-my-logs')?.addEventListener('input', (ev) => {
+    const t = ev.target;
+    const k = t?.getAttribute?.('data-sf591-exp-in');
+    if (k === 'date') editingExpiryDraft.date = t.value;
+    if (k === 'days') editingExpiryDraft.days = t.value;
+  });
+  el('sf591-my-logs')?.addEventListener('click', async (ev) => {
+    const btn = ev.target?.closest?.('[data-sf591-exp]');
+    if (!btn) return;
+    const act = btn.getAttribute('data-sf591-exp');
+    const id = btn.getAttribute('data-id');
+    const row = myItems.find((it) => String(it.id) === String(id));
+    if (act === 'edit') {
+      editingExpiryId = id;
+      editingExpiryDraft = { date: row?.expiresOn ? String(row.expiresOn).slice(0, 10) : '', days: '' };
+      renderMyLogs();
+      return;
+    }
+    if (act === 'cancel') {
+      editingExpiryId = null;
+      renderMyLogs();
+      return;
+    }
+    if (act === 'save' || act === 'clear') {
+      const date = editingExpiryDraft.date.trim();
+      const days = Number(editingExpiryDraft.days) || 0;
+      if (act === 'save') {
+        if (!date && !days) {
+          status('請填到期日，或填刊登天數');
+          return;
+        }
+        if (days && (days < 1 || days > 365)) {
+          status('刊登天數請填 1～365');
+          return;
+        }
+      }
+      btn.disabled = true;
+      const res = await expiryRpc(Number(id), act === 'clear' ? { clear: true, source: 'manual' } : { expiresOn: date, planDays: date ? 0 : days, source: 'manual' });
+      btn.disabled = false;
+      if (res.ok) {
+        editingExpiryId = null;
+        status(act === 'clear' ? '已清除到期日' : '已記錄刊登到期日：' + fmtIsoDate(res.expiresOn || date));
+        await loadMyLogs();
+      } else {
+        status(res.error || '寫入失敗');
+      }
+    }
+  });
+
   async function loadMyLogs() {
     const res = await logRpc('sf591_listing_my', { p_token: authToken(), p_limit: 30 });
     if (!res) return;
     myItems = res.items || [];
     renderMyLogs();
     warnDuplicateAddress();
+    void processExpiryQueue();
   }
 
   async function logStart(listing) {
@@ -449,6 +672,8 @@
     const upd = el('sf591-ext-update-tip');
     if (upd) upd.classList.toggle('hidden', !outdated);
     if (ver) ver.textContent = extVersion ? '（v' + extVersion + '）' : '';
+    const expHint = el('sf591-expiry-ext-hint');
+    if (expHint) expHint.classList.toggle('hidden', !(extInstalled && extVersion && verLt(extVersion, EXT_EXPIRY_VERSION)));
     const store = el('sf591-ext-store');
     const zip = el('sf591-ext-zip');
     if (SF591_EXT_STORE_URL) {
@@ -506,12 +731,18 @@
       return;
     }
 
+    if (data.type === 'listingExpiry' && Array.isArray(data.items)) {
+      queueExpiry(data.items);
+      return;
+    }
+
     if (data.type === 'pendingResults' && Array.isArray(data.results)) {
       (async () => {
         for (const r of data.results) {
           await applyPublishedResult(r);
         }
       })();
+      if (Array.isArray(data.expiry) && data.expiry.length) queueExpiry(data.expiry);
     }
   });
 

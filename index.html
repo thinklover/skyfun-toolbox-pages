@@ -10377,7 +10377,7 @@
                             <li>打開右上角「開發人員模式」→「載入未封裝項目」→ 選剛解壓的資料夾。</li>
                         </ol>
                         <div class="flex flex-wrap gap-2">
-                            <a id="sf591-ext-download" href="./extensions/sf591-fill.zip?v=1.2.9" download="sf591-fill-1.2.9.zip" class="btn tone-purple">下載擴充 zip</a>
+                            <a id="sf591-ext-download" href="./extensions/sf591-fill.zip?v=1.3.0" download="sf591-fill-1.3.0.zip" class="btn tone-purple">下載擴充 zip</a>
                             <a href="./extensions/sf591-fill/README.md" target="_blank" rel="noopener" class="btn tone-slate-mid">安裝說明（繁中）</a>
                             <button type="button" id="sf591-ext-reload-zip" class="btn tone-emerald">裝好了，重新整理</button>
                         </div>
@@ -10783,7 +10783,9 @@
                             <a href="./admin/sf591-listing-dashboard.html" target="_blank" rel="noopener" class="text-xs text-slate-500 underline">管理員：591 上架後台 ↗</a>
                         </div>
                     </div>
-                    <p class="text-xs text-slate-500">只顯示你自己的摘要（地址、租金、狀態、591 編號／網址）；不記錄身分證、證號、591 帳密或照片。</p>
+                    <p class="text-xs text-slate-500">只顯示你自己的摘要（地址、租金、狀態、591 編號／網址、刊登到期日）；不記錄身分證、證號、591 帳密或照片。</p>
+                    <p class="text-xs text-slate-500">刊登到期日：擴充 1.3.0 會讀你自己開著的 591 頁面上顯示的到期日／刊登天數並回傳；讀不到就按該筆的「補到期日／天數」手動填。到期前 3 天及當天，系統會 LINE 通知你的營業處經理。</p>
+                    <p id="sf591-expiry-ext-hint" class="hidden text-xs text-amber-700">你的擴充版本較舊，更新到 v1.3.0 以上才會自動回傳刊登到期日（仍可手動補）。</p>
                     <div id="sf591-my-logs" class="max-h-72 overflow-auto"></div>
                 </section>
             </div>
@@ -10813,7 +10815,7 @@
                     </div>
                 </div>
             </div>
-            <script src="./js/sf591-listing.js?v=20261203-ext129"></script>
+            <script src="./js/sf591-listing.js?v=20261203-exp130"></script>
         </div>
 
         <!-- 業務專區：公證費試算（公證法第119條欄位，依公證費用標準表） -->

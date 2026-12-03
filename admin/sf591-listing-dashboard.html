@@ -243,6 +243,7 @@
           '<div><span class="muted">房屋現況</span><div>' + esc(it.kind || '—') + '</div></div>' +
           '<div><span class="muted">確認時間</span><div>' + esc(fmt(it.confirmedAt)) + '</div></div>' +
           '<div><span class="muted">完成時間</span><div>' + esc(fmt(it.finishedAt)) + '</div></div>' +
+          '<div><span class="muted">刊登到期日</span><div>' + (it.expiresOn ? esc(String(it.expiresOn).slice(0, 10).replace(/-/g, '/')) + '（' + esc(it.expirySource === 'manual' ? '手動填寫' : it.expirySource === 'ext' ? '擴充讀取' : '') + (it.planDays ? '，' + esc(String(it.planDays)) + ' 天' : '') + '）' : '—') + '</div></div>' +
           '<div><span class="muted">錯誤訊息</span><div class="text-rose-300">' + esc(it.errorMsg || '—') + '</div></div>' +
           '<div class="md:col-span-2"><span class="muted">591 網址</span><div>' +
           (it.listingUrl ? '<a class="text-teal-300 underline break-all" href="' + esc(it.listingUrl) + '" target="_blank" rel="noopener">' + esc(it.listingUrl) + '</a>' : '—') +
@@ -277,7 +278,8 @@
           '<td class="nw">' + badge(it.status) + '</td>' +
           '<td class="nw">' + (it.listingUrl
             ? '<a class="text-teal-300 underline" href="' + esc(it.listingUrl) + '" target="_blank" rel="noopener">' + esc(it.listingId || '連結') + '</a>'
-            : esc(it.listingId || '—')) + '</td>' +
+            : esc(it.listingId || '—')) +
+          (it.expiresOn ? '<div class="muted text-xs">到期 ' + esc(String(it.expiresOn).slice(0, 10).replace(/-/g, '/')) + '</div>' : '') + '</td>' +
           '<td class="nw"><button type="button" class="del-btn" data-del="' + it.id + '">刪除</button></td></tr>' +
           (openId === it.id ? '<tr><td colspan="10" class="detail" data-detail="' + it.id + '">' + detailHtml(it) + '</td></tr>' : '')
         ).join('') || '<tr><td colspan="10" class="muted">沒有符合條件的資料</td></tr>';
@@ -327,13 +329,14 @@
       }
 
       function exportCsv() {
-        const head = ['開始時間', '狀態', '業務姓名', '帳號', '處別', '上架人', '區域', '地址', '租金', '標題', '房屋現況', '591編號', '591網址', '錯誤訊息', '後台備註', '確認時間', '完成時間'];
+        const head = ['開始時間', '狀態', '業務姓名', '帳號', '處別', '上架人', '區域', '地址', '租金', '標題', '房屋現況', '591編號', '591網址', '錯誤訊息', '後台備註', '確認時間', '完成時間', '刊登到期日'];
         const rows = items.map((it) => [
           fmt(it.startedAt || it.createdAt),
           (STATUS[it.status] || [ '', it.status])[1],
           it.userName, it.username, it.team, it.posterName, it.region, it.address, it.rent ?? '',
           it.title, it.kind, it.listingId, it.listingUrl, it.errorMsg, it.adminNote,
-          it.confirmedAt ? fmt(it.confirmedAt) : '', it.finishedAt ? fmt(it.finishedAt) : ''
+          it.confirmedAt ? fmt(it.confirmedAt) : '', it.finishedAt ? fmt(it.finishedAt) : '',
+          it.expiresOn ? String(it.expiresOn).slice(0, 10) : ''
         ]);
         const csv = [head].concat(rows).map((r) => r.map((v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
         const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
