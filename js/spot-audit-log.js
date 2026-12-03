@@ -717,6 +717,55 @@
     st.rerender?.();
   }
 
+
+  function findGroup(key) {
+    return allGroups().find((g) => g.key === key) || null;
+  }
+  function nearestScroller(el) {
+    let p = el && el.parentElement;
+    while (p && p !== document.body && p !== document.documentElement) {
+      const s = getComputedStyle(p);
+      if ((s.overflowY === 'auto' || s.overflowY === 'scroll' || s.overflow === 'auto' || s.overflow === 'scroll') && p.scrollHeight > p.clientHeight + 1) return p;
+      p = p.parentElement;
+    }
+    return null;
+  }
+  function keepRowInPlace(row, top) {
+    if (!row || top == null) return;
+    const delta = row.getBoundingClientRect().top - top;
+    if (Math.abs(delta) <= 0.5) return;
+    const sp = nearestScroller(row);
+    if (sp) sp.scrollTop += delta;
+    else window.scrollBy(0, delta);
+  }
+  /** 在被點列後方插入／移除明細，不重繪整個列表，並補償捲動使該列畫面位置不變 */
+  function setOpenRow(row, key) {
+    const top = row ? row.getBoundingClientRect().top : null;
+    const root = document.getElementById('sal-root');
+    if (row && root && document.activeElement && document.activeElement !== row && root.contains(document.activeElement)) {
+      try { row.focus({ preventScroll: true }); } catch (_) { /* ignore */ }
+    }
+    if (root) {
+      root.querySelectorAll('.sal-row.is-open').forEach((r) => r.classList.remove('is-open'));
+      root.querySelectorAll('tr.sal-detail-row').forEach((r) => r.remove());
+    }
+    st.open = key || '';
+    if (st.open && row) {
+      const g = findGroup(st.open);
+      if (g) {
+        const tr = document.createElement('tr');
+        tr.className = 'sal-detail-row';
+        const td = document.createElement('td');
+        td.colSpan = 10;
+        td.innerHTML = groupDetailHtml(g);
+        tr.appendChild(td);
+        row.classList.add('is-open');
+        row.after(tr);
+      }
+    }
+    keepRowInPlace(row, top);
+  }
+
   document.addEventListener('click', (e) => {
     const t = e.target;
     if (!t.closest?.('#sal-root')) return;
@@ -765,8 +814,8 @@
     }
     const row = t.closest('[data-sal-open]');
     if (row && !t.closest('a,button,input,textarea,label')) {
-      st.open = st.open === row.dataset.salOpen ? '' : row.dataset.salOpen;
-      st.rerender?.();
+      const key = row.dataset.salOpen;
+      setOpenRow(row, st.open === key ? '' : key);
     }
   });
   async function runImport(text) {
@@ -827,7 +876,14 @@
     normalize,
     reload: () => loadDb(true),
     showDemo: (on) => ((st.showDemo = !!on), on || (st.demo = null), st.rerender?.()),
-    open: (id) => ((st.open = id), st.rerender?.()),
+    open: (id) => {
+      const key = id || '';
+      const match = key
+        ? [...document.querySelectorAll('#sal-root [data-sal-open]')].find((r) => r.dataset.salOpen === key)
+        : document.querySelector('#sal-root .sal-row.is-open');
+      if (match) setOpenRow(match, key);
+      else ((st.open = key), st.rerender?.());
+    },
     setFilter: (f) => ((st.filter = f), st.rerender?.()),
     setDay: (ymd) => ((st.dateMode = 'day'), (st.day = ymd || todayYmd()), st.rerender?.()),
     setDateMode: (mode) => ((st.dateMode = mode === 'range' || mode === 'all' ? mode : 'day'), st.rerender?.()),
