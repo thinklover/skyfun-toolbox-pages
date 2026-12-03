@@ -241,6 +241,16 @@
         'rentmanager-perf': true,
         'rentmanager-line-endorse': true
     };
+    const FINANCE_ZONE_SEARCH_PAGES = {
+        finance: true,
+        'fin-report': true
+    };
+    const HR_ZONE_SEARCH_PAGES = {
+        hr: true,
+        'hr-report': true,
+        'hr-onboard': true,
+        'hr-resign': true
+    };
 
     function adminZoneSearchOk(item) {
         const page = item && item.page;
@@ -254,6 +264,12 @@
         }
         if (RENTMANAGER_ZONE_SEARCH_PAGES[page] || cat.indexOf('租管師專區') >= 0) {
             return window.skyfunAuth?.canEnterRentmanagerZone?.() === true;
+        }
+        if (FINANCE_ZONE_SEARCH_PAGES[page] || cat.indexOf('財會專區') >= 0) {
+            return window.skyfunAuth?.canEnterFinanceZone?.() === true;
+        }
+        if (HR_ZONE_SEARCH_PAGES[page] || cat.indexOf('人資專區') >= 0) {
+            return window.skyfunAuth?.canEnterFinanceHr?.() === true;
         }
         if (!ADMIN_ZONE_SEARCH_PAGES[page] && cat.indexOf('行政專區') < 0) return true;
         return window.skyfunAuth?.canEnterAdminZone?.() === true;
