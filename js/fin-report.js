@@ -1893,12 +1893,19 @@
     };
   }
 
-  function finPayloadEntries(p) {
+  function finPayloadEntries(p, issueType) {
     p = p || {};
     const seen = new Set();
     /* 明細不顯示租期起迄：已有包租／轉租起迄即可；比對物件另渲染 */
     const hide = new Set(['leaseStart', 'leaseEnd', 'leasePick', 'companyCompare']);
     const out = [];
+    let order = FIN_PAYLOAD_ORDER;
+    /* 商辦部的押金是合約資訊欄位，排在租金總額後面，不要跟社宅押金一起出現在最上面 */
+    if (String(issueType || '') === '商辦部') {
+      order = FIN_PAYLOAD_ORDER.filter((k) => k !== 'deposit');
+      const at = order.indexOf('rentTotal');
+      order = at >= 0 ? order.slice(0, at + 1).concat('deposit', order.slice(at + 1)) : order.concat('deposit');
+    }
     function push(k) {
       if (hide.has(k) || seen.has(k) || !Object.prototype.hasOwnProperty.call(p, k)) return;
       seen.add(k);
@@ -1915,7 +1922,7 @@
       }
       out.push({ label: payloadFieldLabel(k), value: v });
     }
-    FIN_PAYLOAD_ORDER.forEach(push);
+    order.forEach(push);
     Object.keys(p).forEach(push);
     return out;
   }
@@ -1979,7 +1986,7 @@
   }
 
   function renderCasePayloadHtml(r) {
-    const rows = finPayloadEntries(r.payload);
+    const rows = finPayloadEntries(r.payload, r.issueType);
     const fields = rows.length
       ? '<div class="fin-case-dl">' + rows.map((row) =>
           '<div class="fin-case-dl-row"><span class="fin-case-k">' + esc(row.label) + '</span>' +
@@ -2215,7 +2222,7 @@
     rows.push(['申請時間', r.createdAt ? (fmtMineWhen(r.createdAt) || String(r.createdAt)) : '']);
     rows.push(['狀態', financeStatusText(r.status)]);
     if (r.rejectReason) rows.push(['退件原因', r.rejectReason]);
-    finPayloadEntries(r.payload).forEach((e) => rows.push([e.label, e.value]));
+    finPayloadEntries(r.payload, r.issueType).forEach((e) => rows.push([e.label, e.value]));
     const files = Array.isArray(r.files) ? r.files : [];
     if (!files.length) rows.push(['附件', '（無）']);
     files.forEach((f, i) => rows.push(['附件' + (i + 1), f.name || '']));
