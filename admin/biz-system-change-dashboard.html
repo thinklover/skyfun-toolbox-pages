@@ -236,7 +236,7 @@
         return '其他';
       }
       function displayNode(n) {
-        const map = { '物件': '物件資料（租金除外）', '房客': '房客相關資料', '合約': '契約書內容' };
+        const map = { '物件': '物件資料', '物件資料（租金除外）': '物件資料', '房客': '房客相關資料', '合約': '契約書內容' };
         const v = String(n || '').trim();
         return map[v] || v;
       }

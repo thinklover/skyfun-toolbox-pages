@@ -11,8 +11,10 @@ language sql
 immutable
 as $function$
   select case trim(coalesce(p_node, ''))
-    when '物件' then '物件資料（租金除外）'
-    when '物件資料（租金除外）' then '物件資料（租金除外）'
+    when '物件' then '物件資料'
+    when '物件資料（租金除外）' then '物件資料'
+    when '物件資料' then '物件資料'
+    when '物件租金' then '物件租金'
     when '安全檢核表' then '安全檢核表'
     when '房客' then '房客相關資料'
     when '房客相關資料' then '房客相關資料'
@@ -91,7 +93,9 @@ begin
     loop
       v_n := v_n + 1;
       v_canon := public.biz_system_change_normalize_node(v_item);
-      if v_canon is null or v_canon not in ('契約書內容', '物件資料（租金除外）', '安全檢核表', '房客相關資料') then
+      if v_canon = '物件租金' then
+        v_all_self := false;
+      elsif v_canon is null or v_canon not in ('契約書內容', '物件資料', '安全檢核表', '房客相關資料') then
         v_all_self := false;
       end if;
     end loop;

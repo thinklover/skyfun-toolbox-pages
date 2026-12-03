@@ -927,6 +927,21 @@ body > .bsc-modal .bsc-req {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.4rem;
   width: 100%;
+  align-items: start;
+}
+#page-business-system-change .bsc-node-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+}
+#page-business-system-change .bsc-node--sub {
+  font-size: 0.78rem;
+  padding: 0.38rem 0.4rem;
+  margin-left: 0.85rem;
+  width: calc(100% - 0.85rem);
+  background: #fff;
+  border-style: dashed;
 }
 @media (max-width: 560px) {
   #page-business-system-change .bsc-nodes {

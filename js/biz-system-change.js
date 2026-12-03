@@ -68,9 +68,13 @@
   const MAX_FILES = 10;
   const MAX_SIZE = 10 * 1024 * 1024;
   const RING_LEN = 2 * Math.PI * 42;
-  const NODE_OPTIONS = ['物件資料（租金除外）', '安全檢核表', '房客相關資料', '契約書內容'];
+  const NODE_OPTIONS = ['物件資料', '安全檢核表', '房客相關資料', '契約書內容'];
+  const RENT_NODE = '物件租金';
+  const SELF_EDIT_NODES = NODE_OPTIONS.slice();
   const NODE_ALIASES = {
-    '物件': '物件資料（租金除外）',
+    '物件': '物件資料',
+    '物件資料（租金除外）': '物件資料',
+    '物件資料': '物件資料',
     '房客': '房客相關資料',
     '合約': '契約書內容'
   };
@@ -92,14 +96,15 @@
   }
 
   function isAllowedNode(n) {
-    return NODE_OPTIONS.includes(normalizeNode(n));
+    const v = normalizeNode(n);
+    return NODE_OPTIONS.includes(v) || v === RENT_NODE;
   }
 
   function readNodes(selector) {
     const seen = [];
     Array.from(document.querySelectorAll(selector))
       .map((el) => normalizeNode(el.value))
-      .filter((v) => NODE_OPTIONS.includes(v))
+      .filter((v) => isAllowedNode(v))
       .forEach((v) => { if (!seen.includes(v)) seen.push(v); });
     return seen;
   }
@@ -108,6 +113,27 @@
     const canon = (nodes || []).map(normalizeNode);
     document.querySelectorAll(scopeSel).forEach((el) => {
       el.checked = canon.includes(el.value);
+    });
+    const root = document.querySelector(scopeSel);
+    const form = root && root.closest('form, #bsc-edit-modal, #bsc-form');
+    if (form) {
+      const rent = form.querySelector('input[value="物件租金"]');
+      const obj = form.querySelector('input[value="物件資料"]');
+      if (rent && rent.checked && obj) obj.checked = true;
+    }
+  }
+
+  function bindNodeRentSync(root) {
+    if (!root) return;
+    const obj = root.querySelector('input[value="物件資料"]');
+    const rent = root.querySelector('input[value="物件租金"]');
+    if (!obj || !rent || rent.dataset.rentBound) return;
+    rent.dataset.rentBound = '1';
+    rent.addEventListener('change', () => {
+      if (rent.checked) obj.checked = true;
+    });
+    obj.addEventListener('change', () => {
+      if (!obj.checked) rent.checked = false;
     });
   }
 
@@ -293,12 +319,17 @@
     return isSelfEditableIssue(parseSystemIssue(r), r && r.nodes);
   }
 
+  function hasRentNode(nodes) {
+    return (nodes || []).map(normalizeNode).includes(RENT_NODE);
+  }
+
   function isSelfEditableIssue(issue, nodes) {
     if (!issue || !issue.systemIssue) return false;
+    if (hasRentNode(nodes)) return false;
     if (!SELF_EDIT_STATUSES.includes(issue.contractStatus)) return false;
-    const list = (nodes || []).map(normalizeNode).filter(Boolean);
+    const list = (nodes || []).map(normalizeNode).filter((n) => n && n !== RENT_NODE);
     if (!list.length) return true;
-    return list.every((n) => NODE_OPTIONS.includes(n));
+    return list.every((n) => SELF_EDIT_NODES.includes(n));
   }
 
   function readSystemIssueFrom(prefix) {
@@ -1803,6 +1834,42 @@
     }
   }
 
+  function closeBugSuperModal() {
+    const modal = $('bsc-bug-super-modal');
+    if (modal) {
+      modal.hidden = true;
+      modal.classList.add('hidden');
+      modal.style.display = 'none';
+    }
+    if (!$('bsc-xfer-modal') || $('bsc-xfer-modal').hidden) {
+      if (!$('bsc-edit-modal') || $('bsc-edit-modal').hidden) {
+        if (!$('bsc-done-modal') || $('bsc-done-modal').hidden) {
+          document.body.classList.remove('bsc-modal-open');
+        }
+      }
+    }
+    const waiter = state.bugSuperWait;
+    state.bugSuperWait = null;
+    if (waiter) waiter(false);
+  }
+
+  function confirmBugSuperXfer() {
+    return new Promise((resolve) => {
+      const modal = $('bsc-bug-super-modal');
+      if (!modal) {
+        resolve(window.confirm('轉交管理員前，請記得填寫系統回報表單'));
+        return;
+      }
+      closeBugSuperModal();
+      state.bugSuperWait = resolve;
+      modal.hidden = false;
+      modal.classList.remove('hidden');
+      modal.style.display = 'block';
+      document.body.classList.add('bsc-modal-open');
+      $('bsc-bug-super-confirm')?.focus();
+    });
+  }
+
   async function transferCase(id, to) {
     if (state.busy || !id || !to) return;
     if (to === 'admin') {
@@ -1814,10 +1881,20 @@
       setMsg(SELF_EDIT_MSG, 'err');
       return;
     }
+    const asLead = myRoleKey() === 'admin' && isAdminLead({
+      name: myDisplayName(),
+      title: state.role?.title || state.role?.jobTitle || state.role?.position || ''
+    });
+    if (isSystemBugCase(row) && asLead) {
+      const ok = await confirmBugSuperXfer();
+      if (!ok) return;
+    } else {
+      const direct = canDirectSuper() || myRoleKey() === 'manager';
+      if (!confirm(direct
+        ? '確定直接轉交管理員黃怡婷？'
+        : '確定轉交管理員（黃怡婷、簡為倢）？適用於預設租金、押金月份、押金金額等需進階權限的項目。')) return;
+    }
     const direct = canDirectSuper() || myRoleKey() === 'manager';
-    if (!confirm(direct
-      ? '確定直接轉交管理員黃怡婷？'
-      : '確定轉交管理員（黃怡婷、簡為倢）？適用於預設租金、押金月份、押金金額等需進階權限的項目。')) return;
     state.busy = true;
     const btn = document.querySelector(`[data-bsc-xfer="${to}"][data-id="${id}"]`);
     if (btn) { btn.disabled = true; btn.textContent = '轉交中…'; }
@@ -2173,6 +2250,8 @@
       $('bsc-xfer-hint')?.classList.remove('is-err');
       syncXferConfirm();
     });
+    bindNodeRentSync($('bsc-form'));
+    bindNodeRentSync($('bsc-edit-modal'));
     document.querySelectorAll('input[name="bsc-contract-status"]').forEach((el) => {
       el.addEventListener('change', () => {
         setMsg('');
@@ -2257,6 +2336,25 @@
       $('bsc-xfer-hint')?.classList.remove('is-err');
       renderXferPhotos();
       syncXferConfirm();
+    });
+    $('bsc-bug-super-confirm')?.addEventListener('click', () => {
+      const waiter = state.bugSuperWait;
+      state.bugSuperWait = null;
+      const modal = $('bsc-bug-super-modal');
+      if (modal) {
+        modal.hidden = true;
+        modal.classList.add('hidden');
+        modal.style.display = 'none';
+      }
+      if (!$('bsc-xfer-modal') || $('bsc-xfer-modal').hidden) {
+        if (!$('bsc-edit-modal') || $('bsc-edit-modal').hidden) {
+          document.body.classList.remove('bsc-modal-open');
+        }
+      }
+      if (waiter) waiter(true);
+    });
+    $('bsc-bug-super-modal')?.addEventListener('click', (e) => {
+      if (e.target.closest('[data-bsc-bug-super-cancel]')) closeBugSuperModal();
     });
     $('bsc-xfer-confirm')?.addEventListener('click', confirmXferAdmin);
     $('bsc-xfer-modal')?.addEventListener('click', (e) => {
