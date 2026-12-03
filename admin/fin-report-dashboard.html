@@ -4,13 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>財務部問題回報後台 — 星鴻工具箱</title>
-  <!-- v=20261203-ofform1 商辦表單可匯出營登／辦公室租金／影印費；商辦明細押金改回合約資訊位置；沿用 finbody2 短欄不換行、officexlsx1 營登表 -->
+  <!-- v=20261203-ofform2 辦公室租金入帳／繳款預設國泰、月繳；影印費／傳真費拆開並加月份欄；表頭年度用當年民國年；商辦項目子分類可一鍵下載並依月份分資料夾。沿用 ofform1 押金位置與三種匯出 -->
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
   <script src="office-register-xlsx.js?v=20261202-officexlsx1"></script>
-  <script src="office-rent-copy-xlsx.js?v=20261203-ofform1"></script>
+  <script src="office-rent-copy-xlsx.js?v=20261203-ofform2"></script>
   <script src="../js/supabase-config.js"></script>
   <link rel="stylesheet" href="../css/admin-shell.css?v=20261013-1" />
   <style>
@@ -108,6 +108,27 @@
     .cmp-caret { color: #2563eb; font-size: 0.72rem; font-weight: 800; }
     .cmp-caret::after { content: "展開"; }
     .cmp-box[open] .cmp-caret::after { content: "收合"; }
+    .office-item-wrap { display: grid; gap: 0.35rem; }
+    .office-item-wrap[hidden] { display: none !important; }
+    .office-item-tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .office-item-chip {
+      display: inline-flex; align-items: stretch;
+      border: 1px solid #cbd5e1; border-radius: 999px; overflow: hidden; background: #fff;
+    }
+    .office-item-chip.is-on { border-color: #0284c7; background: #e0f2fe; }
+    .office-item-chip button[data-fin-office-item] {
+      border: 0; background: transparent; color: #334155;
+      padding: 0.28rem 0.75rem; font-size: 0.78rem; font-weight: 800; cursor: pointer;
+    }
+    .office-item-chip.is-on button[data-fin-office-item] { color: #0369a1; }
+    .office-item-chip button[data-fin-office-zip] {
+      border: 0; border-left: 1px solid #bae6fd;
+      background: #f0f9ff; color: #0369a1;
+      padding: 0.28rem 0.65rem; font-size: 0.72rem; font-weight: 800; cursor: pointer;
+      white-space: nowrap;
+    }
+    .office-item-chip button[data-fin-office-zip]:hover { background: #e0f2fe; }
+    .office-item-chip button[data-fin-office-zip]:disabled { opacity: 0.6; cursor: wait; }
   </style>
 </head>
 <body class="p-4 md:p-6 max-w-[96rem] mx-auto space-y-4">
@@ -181,6 +202,10 @@
         <button type="button" data-fin-type="gen">一般宅金流相關</button>
         <button type="button" data-fin-type="office">商辦部</button>
       </div>
+      <div class="office-item-wrap" id="office-item-filters" hidden>
+        <p class="filter-label">商辦項目（點分類可篩選；「一鍵下載此類全部」會打包附件與對應表單，並依民國月份分子資料夾）</p>
+        <div class="office-item-tabs" id="office-item-tabs" role="tablist" aria-label="商辦項目分類"></div>
+      </div>
       <div class="body-toolbar">
         <p id="msg" class="text-sm text-slate-500 min-h-[1.25rem]"></p>
         <button type="button" id="btn-expand-all" class="body-toggle-all">全部展開明細</button>
@@ -191,7 +216,7 @@
         <button type="button" id="bulk-all">全選可匯出的商辦案件</button>
         <button type="button" id="bulk-clear">清除選取</button>
         <button type="button" id="bulk-xlsx" class="is-primary" disabled>下載選取（商辦表單 .xlsx）</button>
-        <p class="muted">可匯出三種格式：工商登記→營登表、辦公室出租／辦公室繳租→辦公室租金、影印／傳真費→影印費。一次勾選多種類會打包成一個壓縮檔。格式同商辦部現用表單。</p>
+        <p class="muted">可匯出三種格式：工商登記→營登表、辦公室出租／辦公室繳租→辦公室租金、影印費／傳真費→影印費表（舊資料「影印/傳真費」仍可匯出）。一次勾選多種類會打包成一個壓縮檔。格式同商辦部現用表單。</p>
       </div>
       <div class="overflow-auto border border-slate-200 rounded-xl bg-white">
         <table class="case-table">
@@ -224,6 +249,9 @@
       let allLineItems = [];
       let statusFilter = 'all';
       let typeFilter = 'all';
+      let officeItemFilter = 'all';
+      const OFFICE_ITEM_EMPTY = '__empty__';
+      const FILE_FETCH_CONCURRENCY = 4;
       const selected = new Set();
       const detailsOpen = new Set();
       function exportKinds(r) {
@@ -238,6 +266,73 @@
       }
       function canExport(r) {
         return exportKinds(r).length > 0;
+      }
+
+      const OFFICE_ITEM_LABELS = {
+        '新合約/續約簽約': '新合約／續約簽約',
+        '會議室租借與影印費': '繳租、會議、商牌、影印／傳真',
+        '郵資費': '郵資費、押金、訂金',
+        '退押': '退押'
+      };
+      const OFFICE_ITEM_ORDER = ['新合約/續約簽約', '會議室租借與影印費', '郵資費', '退押'];
+      function officeItemKey(r) {
+        const v = String(((r && r.payload) || {}).officeItem || '').trim();
+        return v || OFFICE_ITEM_EMPTY;
+      }
+      function officeItemLabel(key) {
+        if (key === 'all') return '全部商辦項目';
+        if (key === OFFICE_ITEM_EMPTY) return '未填商辦項目';
+        return OFFICE_ITEM_LABELS[key] || key;
+      }
+      function normalizeRocMonthVal(v) {
+        const t = String(v == null ? '' : v).trim().replace(/\s+/g, '');
+        if (!t) return '';
+        let m = t.match(/^(\d{2,3})[\/\-年](\d{1,2})月?$/);
+        if (!m) m = t.match(/^(\d{3})(\d{2})$/) || t.match(/^(\d{2})(\d{2})$/);
+        if (!m) return '';
+        const mo = String(m[2]).padStart(2, '0');
+        if (Number(mo) < 1 || Number(mo) > 12) return '';
+        return m[1] + mo;
+      }
+      function rocYmFromIsoDate(v) {
+        const s = String(v == null ? '' : v).trim();
+        let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+        if (m) return String(+m[1] - 1911) + String(m[2]).padStart(2, '0');
+        try {
+          const d = new Date(s);
+          if (Number.isNaN(d.getTime())) return '';
+          const parts = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit'
+          }).format(d).split('-');
+          return String(+parts[0] - 1911) + parts[1];
+        } catch (e) { return ''; }
+      }
+      /** 民國年月：影印費「月份」欄 → 匯款日 → 合約起日 → 送單時間（台北）；都沒有則「未標月份」 */
+      function caseRocMonth(r) {
+        const p = (r && r.payload) || {};
+        return normalizeRocMonthVal(p.copyMonth)
+          || rocYmFromIsoDate(p.remitDate)
+          || rocYmFromIsoDate(p.contractStart)
+          || rocYmFromIsoDate(r && r.createdAt)
+          || '未標月份';
+      }
+      function caseFilePrefix(r) {
+        const p = (r && r.payload) || {};
+        const who = safePart(p.clientInfo || p.invoiceBuyer || p.officeRoom || p.address || p.tenant, '案件', 24);
+        return '#' + r.id + '_' + who;
+      }
+      async function runPool(tasks, limit) {
+        let i = 0;
+        const n = Math.max(1, Math.min(limit || FILE_FETCH_CONCURRENCY, tasks.length || 1));
+        const workers = [];
+        async function worker() {
+          while (i < tasks.length) {
+            const fn = tasks[i++];
+            await fn();
+          }
+        }
+        for (let k = 0; k < n; k++) workers.push(worker());
+        await Promise.all(workers);
       }
 
       const TYPE_META = {
@@ -430,6 +525,7 @@
         meetSlot: '會議室時段',
         remitDate: '匯款日',
         remitTail: '匯款後5碼',
+        copyMonth: '月份',
         bizCheckNote: '核對說明',
         contractStart: '合約起日',
         contractEnd: '合約迄日',
@@ -474,7 +570,7 @@
         'genLeaseStart', 'genLeaseEnd', 'genKind', 'feeLandlord', 'feeTenant', 'managePct', 'genCancelDate', 'genSettle',
         'bizCase', 'contractType', 'contractSerial', 'bizAction', 'bizIncome', 'bizRoomAction', 'bizRefundAction', 'bizPostKind',
         'signedDone', 'clientInfo', 'officeRoom', 'meetDate', 'meetSlot',
-        'remitAmount', 'cashAmount', 'remitTotal', 'remitDeposit', 'remitRent', 'remitCopy', 'remitDate', 'remitTail', 'bizCheckNote',
+        'remitAmount', 'cashAmount', 'remitTotal', 'remitDeposit', 'remitRent', 'remitCopy', 'remitDate', 'copyMonth', 'remitTail', 'bizCheckNote',
         'contractStart', 'contractEnd', 'contractPeriods', 'periodPrice', 'rentTotal', 'deposit', 'contractPostage', 'contractBrand',
         'invoiceItem', 'invoiceType', 'invoiceClient', 'invoiceBuyer', 'invoiceTaxId', 'invoiceAmount', 'invoiceProduct', 'bizInvoiceNote',
         'refundClient', 'refundBank', 'refundBranch', 'refundName', 'refundAccount', 'refundFee', 'refundAmount', 'bizRefundNote',
@@ -577,7 +673,7 @@
         ]),
         office: [
           'venue', 'officeItem', 'bizCase', 'contractType', 'contractSerial',
-          'clientInfo', 'officeRoom', 'remitAmount', 'remitTotal', 'remitDate',
+          'clientInfo', 'officeRoom', 'remitAmount', 'remitTotal', 'remitDate', 'copyMonth',
           'contractStart', 'contractEnd', 'contractPeriods', 'periodPrice', 'rentTotal', 'deposit', 'invoiceType'
         ]
       };
@@ -802,6 +898,7 @@
           const st = String(r.status || 'submitted');
           if (statusFilter !== 'all' && st !== statusFilter) return false;
           if (typeFilter !== 'all' && typeKeyOf(r.issueType) !== typeFilter) return false;
+          if (typeFilter === 'office' && officeItemFilter !== 'all' && officeItemKey(r) !== officeItemFilter) return false;
           if (!q) return true;
           const blob = [
             r.id, r.status, r.rejectReason, r.issueType, typeLabelOf(r.issueType),
@@ -857,8 +954,9 @@
           const st = String(r.status || 'submitted');
           const tk = typeKeyOf(r.issueType);
           const inType = typeFilter === 'all' || tk === typeFilter;
+          const inItem = typeFilter !== 'office' || officeItemFilter === 'all' || officeItemKey(r) === officeItemFilter;
           const inStatus = statusFilter === 'all' || st === statusFilter;
-          if (inType) {
+          if (inType && inItem) {
             statusCounts.all += 1;
             if (statusCounts[st] != null) statusCounts[st] += 1;
           }
@@ -884,6 +982,7 @@
           btn.textContent = label + ' ' + n;
           btn.classList.toggle('is-on', typeFilter === key);
         });
+        renderOfficeItemTabs();
         document.getElementById('msg').textContent = list.length ? '共 ' + list.length + ' 筆' : '沒有符合的回報';
         const exportable = list.filter(canExport);
         document.getElementById('rows').innerHTML = list.map((r) => {
@@ -910,6 +1009,122 @@
             '</tr>';
         }).join('');
         updateBulkBar(exportable);
+      }
+      function officeRowsForItem(itemKey) {
+        const q = document.getElementById('search').value.trim().toLowerCase();
+        return allRows.filter((r) => {
+          if (typeKeyOf(r.issueType) !== 'office') return false;
+          const st = String(r.status || 'submitted');
+          if (statusFilter !== 'all' && st !== statusFilter) return false;
+          if (itemKey && itemKey !== 'all' && officeItemKey(r) !== itemKey) return false;
+          if (!q) return true;
+          const blob = [
+            r.id, r.status, r.rejectReason, r.issueType, typeLabelOf(r.issueType),
+            r.userName, r.fullName, r.office, r.lineError, payloadText(r.payload, r.issueType)
+          ].join(' ').toLowerCase();
+          return blob.includes(q);
+        });
+      }
+      function renderOfficeItemTabs() {
+        const wrap = document.getElementById('office-item-filters');
+        const box = document.getElementById('office-item-tabs');
+        if (typeFilter !== 'office') {
+          wrap.hidden = true;
+          officeItemFilter = 'all';
+          box.innerHTML = '';
+          return;
+        }
+        wrap.hidden = false;
+        const base = officeRowsForItem('all');
+        const counts = {};
+        base.forEach((r) => {
+          const k = officeItemKey(r);
+          counts[k] = (counts[k] || 0) + 1;
+        });
+        const keys = Object.keys(counts);
+        keys.sort((a, b) => {
+          const ia = OFFICE_ITEM_ORDER.indexOf(a);
+          const ib = OFFICE_ITEM_ORDER.indexOf(b);
+          const ra = a === OFFICE_ITEM_EMPTY ? 1000 : (ia < 0 ? 100 : ia);
+          const rb = b === OFFICE_ITEM_EMPTY ? 1000 : (ib < 0 ? 100 : ib);
+          return ra - rb || a.localeCompare(b, 'zh-Hant');
+        });
+        const chips = [{ key: 'all', n: base.length }].concat(keys.map((k) => ({ key: k, n: counts[k] })));
+        box.innerHTML = chips.map((c) => {
+          const on = officeItemFilter === c.key ? ' is-on' : '';
+          const zip = '<button type="button" data-fin-office-zip="' + esc(c.key) + '" title="打包此類所有案件的附件與對應表單，依月份分資料夾">一鍵下載此類全部</button>';
+          return '<span class="office-item-chip' + on + '">' +
+            '<button type="button" data-fin-office-item="' + esc(c.key) + '">' + esc(officeItemLabel(c.key)) + ' ' + c.n + '</button>' +
+            zip + '</span>';
+        }).join('');
+      }
+      async function zipOfficeItemCases(itemKey, btn) {
+        if (!window.JSZip) throw new Error('壓縮元件尚未載入，請重新整理頁面');
+        const rows = officeRowsForItem(itemKey);
+        if (!rows.length) throw new Error('這個分類目前沒有案件可下載');
+        const zip = new JSZip();
+        const used = new Set();
+        const failed = [];
+        const byMonth = new Map();
+        rows.forEach((r) => {
+          const m = caseRocMonth(r);
+          if (!byMonth.has(m)) byMonth.set(m, []);
+          byMonth.get(m).push(r);
+        });
+        const months = Array.from(byMonth.keys()).sort();
+        const fileJobs = [];
+        for (let mi = 0; mi < months.length; mi++) {
+          const month = months[mi];
+          const group = byMonth.get(month);
+          const folder = month + '/';
+          const regRows = group.filter((r) => window.OfficeRegisterXlsx && window.OfficeRegisterXlsx.eligibility(r).ok);
+          if (regRows.length) {
+            const out = await buildRegisterXlsx(regRows);
+            zip.file(folder + '商辦營登表_' + month + '_' + out.count + '筆.xlsx', out.buffer);
+          }
+          const rcRows = group.filter((r) => window.OfficeRentCopyXlsx && window.OfficeRentCopyXlsx.kindOf(r));
+          if (rcRows.length) {
+            const out = await buildRentCopyXlsx(rcRows);
+            zip.file(folder + '商辦辦公室表單_' + month + '_' + out.count + '筆.xlsx', out.buffer);
+          }
+          group.forEach((r) => {
+            const prefix = folder + caseFilePrefix(r);
+            zip.file(uniqueName(used, prefix + '_案件摘要', '.csv'), buildSummaryCsv(r));
+            const files = Array.isArray(r.files) ? r.files : [];
+            files.forEach((f, i) => {
+              const kind = safePart(fileKindLabel(f), '附件', 24);
+              const planned = uniqueName(used, prefix + '_' + kind, extOf(fileOrigName(f)) || '');
+              fileJobs.push(async () => {
+                try {
+                  const blob = await fetchFileBlob(f);
+                  const ext = extOf(fileOrigName(f), blob) || extOf(planned);
+                  let name = planned;
+                  if (ext && !name.toLowerCase().endsWith(ext.toLowerCase())) {
+                    // uniqueName already reserved planned; just append if missing (rare)
+                    name = planned + ext;
+                  }
+                  zip.file(name, blob);
+                } catch (ex) {
+                  failed.push('#' + r.id + ' ' + (f && f.name ? f.name : ('附件' + (i + 1))) + '：' + (ex && ex.message ? ex.message : '下載失敗'));
+                }
+              });
+            });
+          });
+        }
+        zip.file('月份說明.txt',
+          '資料夾名稱為民國年月（例如 11512）。\n' +
+          '月份優先順序：1) 表單「月份」欄（影印費／傳真費）2) 匯款日 3) 合約起日 4) 送單時間（台北時間）。都沒有則放入「未標月份」。\n' +
+          '每個月份資料夾內含：該月案件的附件、案件摘要，以及該月可匯出的營登表／辦公室租金／影印費表單（有資料才產生）。\n' +
+          '分類：' + officeItemLabel(itemKey) + '，共 ' + rows.length + ' 筆。\n'
+        );
+        if (btn) btn.textContent = '抓檔中…';
+        await runPool(fileJobs, FILE_FETCH_CONCURRENCY);
+        if (failed.length) zip.file('下載失敗清單.txt', failed.join('\n'));
+        const stamp = twDateStamp();
+        const zipName = '商辦_' + safePart(officeItemLabel(itemKey), '商辦項目', 24) + '_' + stamp + '_' + rows.length + '筆.zip';
+        const out = await zip.generateAsync({ type: 'blob' });
+        triggerDownload(out, zipName);
+        return { zipName, failed: failed.length, fileCount: fileJobs.length, months: months.length, count: rows.length };
       }
       function updateBulkBar(exportable) {
         exportable = exportable || filtered().filter(canExport);
@@ -968,7 +1183,7 @@
         return window.OfficeRegisterXlsx.build(window.ExcelJS, await res.arrayBuffer(), rows);
       }
       async function buildRentCopyXlsx(rows) {
-        const res = await fetch('templates/office-rent-copy-template.xlsx?v=20261203-ofform1');
+        const res = await fetch('templates/office-rent-copy-template.xlsx?v=20261203-ofform2');
         if (!res.ok) throw new Error('讀不到辦公室租金／影印費範本（HTTP ' + res.status + '）');
         return window.OfficeRentCopyXlsx.build(window.ExcelJS, await res.arrayBuffer(), rows);
       }
@@ -1159,6 +1374,33 @@
         const btn = e.target.closest('[data-fin-type]');
         if (!btn) return;
         typeFilter = btn.getAttribute('data-fin-type') || 'all';
+        if (typeFilter !== 'office') officeItemFilter = 'all';
+        render();
+      });
+      document.getElementById('office-item-tabs').addEventListener('click', async (e) => {
+        const zipBtn = e.target.closest('[data-fin-office-zip]');
+        if (zipBtn) {
+          const key = zipBtn.getAttribute('data-fin-office-zip') || 'all';
+          const prev = zipBtn.textContent;
+          zipBtn.disabled = true;
+          zipBtn.textContent = '打包中…';
+          const msg = document.getElementById('msg');
+          try {
+            const result = await zipOfficeItemCases(key, zipBtn);
+            let t = '已下載 ' + result.zipName + '（' + result.count + ' 筆，' + result.months + ' 個月份資料夾）';
+            if (result.failed) t += '；' + result.failed + ' 個附件失敗，詳見壓縮檔內清單';
+            msg.textContent = t;
+          } catch (err) {
+            msg.textContent = '下載失敗：' + (err && err.message ? err.message : String(err));
+          } finally {
+            zipBtn.disabled = false;
+            zipBtn.textContent = prev || '一鍵下載此類全部';
+          }
+          return;
+        }
+        const itemBtn = e.target.closest('[data-fin-office-item]');
+        if (!itemBtn) return;
+        officeItemFilter = itemBtn.getAttribute('data-fin-office-item') || 'all';
         render();
       });
       document.getElementById('rows').addEventListener('click', async (e) => {

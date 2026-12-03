@@ -7127,7 +7127,9 @@
                     <label class="hr-radio"><input type="radio" name="fin-biz-income" value="辦公室繳租"> 辦公室繳租</label>
                     <label class="hr-radio"><input type="radio" name="fin-biz-income" value="會議室租借"> 會議室租借</label>
                     <label class="hr-radio"><input type="radio" name="fin-biz-income" value="商牌"> 商牌</label>
-                    <label class="hr-radio"><input type="radio" name="fin-biz-income" value="影印/傳真費"> 影印/傳真費</label>
+                    <label class="hr-radio"><input type="radio" name="fin-biz-income" value="影印費"> 影印費</label>
+                    <label class="hr-radio"><input type="radio" name="fin-biz-income" value="傳真費"> 傳真費</label>
+                    <label class="hr-radio" id="fin-biz-income-legacy-wrap" hidden><input type="radio" name="fin-biz-income" value="影印/傳真費"> 影印/傳真費（舊資料）</label>
                     </div>
                     </div>
                     <div class="hr-field">
@@ -7138,6 +7140,7 @@
                     <label class="hr-radio"><input type="radio" name="fin-biz-room-action" value="僅開立發票"> 僅開立發票</label>
                     </div>
                     </div>
+                    <div class="hr-field" data-fin-when="biz-copy-month"><label class="hr-req" for="fin-copy-month">月份</label><input id="fin-copy-month" type="text" maxlength="8" inputmode="numeric" placeholder="例如 11509" autocomplete="off"><p class="hr-hint">請填民國年＋月份，例如 11509。</p></div>
                     </div>
 
                     <div class="hr-panel" data-fin-when="biz:退押">
@@ -14835,7 +14838,7 @@
         <script src="./js/biz-coverage.js?v=20261130-honest4"></script>
         <script src="./js/hr-report.js?v=20261107-hr12"></script>
         <script src="./js/fin-company-compare.js?v=20261129-finauto2"></script>
-        <script src="./js/fin-report.js?v=20261203-ofform1"></script>
+        <script src="./js/fin-report.js?v=20261203-ofform2"></script>
         <script src="./js/fin-wizard.js?v=20261129-finauto7"></script>
         <script src="./js/meeting-scoreboard.js?v=20261123-bonus-rank"></script>
         <script src="./js/course-exam-data.js?v=20261118-term-bonus"></script>

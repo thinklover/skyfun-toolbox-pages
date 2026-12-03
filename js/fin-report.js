@@ -47,7 +47,18 @@
   const BIZ_INV_2 = '二聯式發票';
   const BIZ_INV_3 = '三聯式發票';
   function isBizCopyIncome(v) {
-    return v === BIZ_INCOME_COPY || v === '影印費';
+    return v === BIZ_INCOME_COPY || v === '影印費' || v === '傳真費';
+  }
+  /** 11509、115/09、115-09 → 11509；不合格回空字串 */
+  function normalizeRocMonth(v) {
+    const s = String(v == null ? '' : v).trim().replace(/\s+/g, '');
+    if (!s) return '';
+    let m = s.match(/^(\d{2,3})[\/\-年](\d{1,2})月?$/);
+    if (!m) m = s.match(/^(\d{3})(\d{2})$/) || s.match(/^(\d{2})(\d{2})$/);
+    if (!m) return '';
+    const mo = String(m[2]).padStart(2, '0');
+    if (Number(mo) < 1 || Number(mo) > 12) return '';
+    return m[1] + mo;
   }
 
   const PAY_REMIT = '租金補匯款/重匯款申請';
@@ -234,7 +245,7 @@
     genLeaseEnd: '一般宅租期迄', genKind: '一般宅類型', genCancelDate: '一般宅解約日',
     genSettle: '結清方式', venue: '館別', officeItem: '商辦項目',
     bizCase: '案件類型', bizPostKind: '查帳類型', clientInfo: '客戶資料',
-    cashAmount: '收現金金額', remitCopy: '匯款影印/傳真費',
+    cashAmount: '收現金金額', remitCopy: '匯款影印/傳真費', copyMonth: '月份',
     contractPostage: '郵資費', contractBrand: '商牌',
     invoiceType: '發票開立類型', invoiceAmount: '發票金額', refundAmount: '退款金額',
     contractType: '合約性質',
@@ -308,7 +319,7 @@
     'genLeaseStart', 'genLeaseEnd', 'genKind', 'feeLandlord', 'feeTenant', 'managePct', 'genCancelDate', 'genSettle',
     'bizCase', 'contractType', 'contractSerial', 'bizAction', 'bizIncome', 'bizRoomAction', 'bizRefundAction', 'bizPostKind',
     'signedDone', 'clientInfo', 'officeRoom', 'meetDate', 'meetSlot',
-    'remitAmount', 'cashAmount', 'remitTotal', 'remitDeposit', 'remitRent', 'remitCopy', 'remitDate', 'remitTail', 'bizCheckNote',
+    'remitAmount', 'cashAmount', 'remitTotal', 'remitDeposit', 'remitRent', 'remitCopy', 'remitDate', 'copyMonth', 'remitTail', 'bizCheckNote',
     'contractStart', 'contractEnd', 'contractPeriods', 'periodPrice', 'rentTotal', 'contractPostage', 'contractBrand',
     'invoiceItem', 'invoiceType', 'invoiceClient', 'invoiceBuyer', 'invoiceTaxId', 'invoiceAmount', 'invoiceProduct', 'bizInvoiceNote',
     'refundClient', 'refundBank', 'refundBranch', 'refundName', 'refundAccount', 'refundFee', 'refundAmount', 'bizRefundNote', 'note'
@@ -3149,7 +3160,8 @@
         const brandCheck = roomBrand && (bBoth || bCheck);
         const copyCheck = roomCopy && (bBoth || bCheck);
         const needInv = aBothYes || aInvYes || roomInv || dInv;
-        if (rule === 'biz-signed') ok = aBoth || aInv;
+        if (rule === 'biz-copy-month') ok = isB && isBizCopyIncome(bizIncome);
+        else if (rule === 'biz-signed') ok = aBoth || aInv;
         else if (rule === 'biz-signed-to-check') ok = aBoth && signedNo;
         else if (rule === 'biz-signed-block') ok = aInv && signedNo;
         else if (rule === 'biz-check') {
@@ -3283,6 +3295,8 @@
         clearFields(el);
       }
     });
+    const legacyCopy = $('fin-biz-income-legacy-wrap');
+    if (legacyCopy) legacyCopy.hidden = checked('fin-biz-income') !== '影印/傳真費';
     if (showRoommateYes && !$('fin-roommate-list')?.children?.length) renderRoommateRows();
     ensureLlDocUploads();
     const activeSet = activeLlDocSet();
@@ -3704,6 +3718,7 @@
       payload.meetSlot = val('fin-meet-slot') || val('fin-meet-slot-inv');
       payload.remitDate = val('fin-remit-date');
       payload.remitTail = val('fin-remit-tail');
+      payload.copyMonth = val('fin-copy-month');
       payload.bizCheckNote = val('fin-biz-check-note');
       payload.contractStart = val('fin-contract-start');
       payload.contractEnd = val('fin-contract-end');
@@ -3972,6 +3987,13 @@
       if (isB) {
         if (!payload.bizIncome) return '請選收入類型';
         if (!payload.bizRoomAction) return '請選作業需求';
+        if (incomeCopy) {
+          const n = normalizeRocMonth(payload.copyMonth);
+          if (!n) return '請填月份（民國年＋月，例如 11509）';
+          payload.copyMonth = n;
+        } else {
+          payload.copyMonth = '';
+        }
       }
       if (isC && !payload.bizPostKind) return '請選查帳類型';
       if (isD && !payload.bizRefundAction) return '請選作業需求';
@@ -4493,7 +4515,10 @@
     if (!fields) return;
     Object.entries(fields.radios || {}).forEach(([name, value]) => {
       let v = String(value);
-      if (name === 'fin-biz-income' && v === '影印費') v = '影印/傳真費';
+      if (name === 'fin-biz-income' && v === '影印/傳真費') {
+        const wrap = document.getElementById('fin-biz-income-legacy-wrap');
+        if (wrap) wrap.hidden = false;
+      }
       const el = document.querySelector('#page-finance input[type="radio"][name="' + CSS.escape(name) + '"][value="' + CSS.escape(v) + '"]');
       if (el) el.checked = true;
     });
@@ -4537,7 +4562,7 @@
     const short = issue ? issueShort(issue) : '';
     const bizItem = radios['fin-biz-item'] || '';
     const bizLabel = bizItem === '會議室租借與影印費'
-      ? '辦公室繳租、會議室租借、商牌、影印/傳真費'
+      ? '辦公室繳租、會議室租借、商牌、影印費、傳真費'
       : (bizItem === '郵資費' ? '郵資費、押金、訂金' : bizItem);
     const pick = [
       bizLabel,

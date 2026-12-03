@@ -19,11 +19,33 @@
     if (!m) return null;
     return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
   }
-  /** 2026-01-08 → 11501（影印費「月份」欄，有匯款日才轉，不 invent） */
+  /** 2026-01-08 → 11501（沒填月份欄時才從匯款日轉） */
   function rocMonth(v) {
     var m = str(v).match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
     if (!m) return '';
     return String(+m[1] - 1911) + ('0' + m[2]).slice(-2);
+  }
+  function normalizeRocMonth(v) {
+    var s = str(v).replace(/\s+/g, '');
+    if (!s) return '';
+    var m = s.match(/^(\d{2,3})[\/\-年](\d{1,2})月?$/);
+    if (!m) m = s.match(/^(\d{3})(\d{2})$/) || s.match(/^(\d{2})(\d{2})$/);
+    if (!m) return '';
+    var mo = String(m[2]).length === 1 ? '0' + m[2] : m[2];
+    if (+mo < 1 || +mo > 12) return '';
+    return m[1] + mo;
+  }
+  function currentRocYear() {
+    var y = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric' }).format(new Date()));
+    return y - 1911;
+  }
+  function updateRentYearHeaders(ws) {
+    var year = currentRocYear();
+    var starts = [11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 33];
+    starts.forEach(function (col, i) {
+      var text = year + '年' + ('0' + (i + 1)).slice(-2) + '月份租金';
+      ws.getRow(1).getCell(col).value = text;
+    });
   }
   function invoiceKind(v) {
     var s = str(v);
@@ -90,13 +112,13 @@
     }
     put(1, venueShort(p.venue));
     put(2, str(p.officeRoom));
-    // C 入帳：表單沒有，留空
+    put(3, '國泰'); // 入帳：處長核定匯出預設，表單不加欄位
     put(4, c.name);
     put(5, c.tax);
     var dep = parseNum(p.deposit);
     if (dep == null) dep = parseNum(p.remitDeposit);
     if (dep != null) put(6, dep);
-    // G 繳款：表單沒有「月繳／季繳」欄，留空
+    put(7, '月繳'); // 繳款：處長核定匯出預設，表單不加欄位
     var price = parseNum(p.periodPrice);
     if (price == null) price = parseNum(p.remitRent);
     if (price != null) put(8, price);
@@ -123,7 +145,8 @@
       ws.getRow(r).getCell(col).value = val;
     }
     put(1, venueShort(p.venue));
-    put(2, p.remitDate ? rocMonth(p.remitDate) : '');
+    var month = normalizeRocMonth(p.copyMonth) || (p.remitDate ? rocMonth(p.remitDate) : '');
+    put(2, month);
     put(3, c.name);
     var attr = str(p.bizIncome);
     if (attr === '影印費' || attr === '傳真費' || attr === '影印/傳真費') put(4, attr);
@@ -135,9 +158,8 @@
     put(7, invoiceKind(p.invoiceType));
     var warn = [];
     if (!c.name) warn.push('沒有公司名稱');
-    if (!p.remitDate) warn.push('沒有匯款日，月份留空');
+    if (!month) warn.push('沒有月份');
     if (amt == null) warn.push('沒有金額');
-    if (attr === '影印/傳真費') warn.push('案件屬性無法區分影印費或傳真費');
     return warn;
   }
 
@@ -174,6 +196,7 @@
     // 清掉範本裡的示範列，只留標題與樣式
     clearRowValues(rentWs, 3, 34);
     for (var cr = 2; cr <= Math.max(copyWs.rowCount, 3); cr++) clearRowValues(copyWs, cr, 7);
+    updateRentYearHeaders(rentWs);
     var warnings = [];
 
     rentRows.forEach(function (row, i) {
