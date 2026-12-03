@@ -38,8 +38,23 @@
     const extra = (r && r.transferExtra) || {};
     return String(extra.route || '') === 'rentmgr' || isRentmgrEntry();
   }
+  /** 行政管理部侯思廷不是營業處經理，只有北四處、北五處的填寫人可選她（後端 RPC 也會擋） */
+  const EXTRA_MODIFIER = '侯思廷';
+  const EXTRA_MODIFIER_TEAMS = ['北四處', '北五處'];
+  function canPickExtraModifier() {
+    return EXTRA_MODIFIER_TEAMS.includes(String(meUser()?.team || '').trim());
+  }
+  /** 營業處經理名單；侯思廷只給北四、北五。keepName＝退回重送時案件原本的修改人，不論如何都保留 */
+  function visibleManagers(list, keepName) {
+    const keep = String(keepName || '').trim();
+    const ok = canPickExtraModifier();
+    return (list || []).filter((m) => {
+      const n = String(m?.name || '').trim();
+      return n !== EXTRA_MODIFIER || ok || n === keep;
+    });
+  }
   function modifierList() {
-    return isRentmgrEntry() ? (state.rentmgrAdmins || []) : (state.managers || []);
+    return isRentmgrEntry() ? (state.rentmgrAdmins || []) : visibleManagers(state.managers);
   }
   function modifierPlaceholder() {
     return isRentmgrEntry() ? '請選擇租賃管理部行政' : '請選擇營業處經理';
@@ -228,7 +243,7 @@
     const team = String(meUser()?.team || '').trim();
     const want = DEFAULT_MODIFIER_BY_TEAM[team];
     if (!want) return '';
-    const hit = (state.managers || []).find((m) => String(m?.name || '').trim() === want);
+    const hit = visibleManagers(state.managers).find((m) => String(m?.name || '').trim() === want);
     return hit ? modValue(hit) : '';
   }
 
@@ -278,7 +293,10 @@
   }
 
   function canDirectSuper() {
-    return myRoleKey() === 'manager' && DIRECT_SUPER_MANAGERS.includes(myDisplayName());
+    const me = myDisplayName();
+    if (myRoleKey() === 'manager' && DIRECT_SUPER_MANAGERS.includes(me)) return true;
+    // 侯思廷（行政管理部）被選為修改人時，可直接轉給管理員
+    return myRoleKey() === 'admin' && me === EXTRA_MODIFIER;
   }
 
   /** 非處長／行政／管理員：三儀表板＝已送出／已退回／已完成 */
@@ -367,7 +385,7 @@
   function fillEditModifier(name, team, rentmgr) {
     const sel = $('bsc-edit-modifier');
     if (!sel) return;
-    const list = rentmgr ? (state.rentmgrAdmins || []) : (state.managers || []);
+    const list = rentmgr ? (state.rentmgrAdmins || []) : visibleManagers(state.managers, name);
     const ph = rentmgr ? '請選擇租賃管理部行政' : '請選擇營業處經理';
     const opts = [`<option value="">${esc(ph)}</option>`].concat(
       list.map((m) => {
@@ -549,7 +567,10 @@
       btns.push(`<button type="button" class="bsc-reject-btn" data-bsc-reject="${esc(r.id)}">退回修改</button>`);
     }
     if (isAssignedModifier) {
-      btns.push(`<button type="button" class="bsc-xfer-btn" data-bsc-xfer="admin" data-id="${esc(r.id)}">轉交行政</button>`);
+      // 轉交行政只有營業處經理能用（後端也限處長）；侯思廷本身是行政，只留轉交管理員
+      if (role === 'manager') {
+        btns.push(`<button type="button" class="bsc-xfer-btn" data-bsc-xfer="admin" data-id="${esc(r.id)}">轉交行政</button>`);
+      }
       if (canDirectSuper()) {
         btns.push(`<button type="button" class="bsc-xfer-btn" data-bsc-xfer="super" data-id="${esc(r.id)}">轉交管理員</button>`);
       }
@@ -586,7 +607,7 @@
         return;
       }
       // 轉單人改在卡片 meta「轉單人」顯示，這裡不重複列歷程
-      if (/^(處長轉行政｜|行政轉管理員｜|行政轉處長｜|行政補件｜|管理員補件｜)/.test(t) || t === '修改人已標記完成' || t === '已標記完成') return;
+      if (/^(處長轉行政｜|處長轉管理員｜|行政轉管理員｜|行政轉處長｜|行政補件｜|管理員補件｜)/.test(t) || t === '修改人已標記完成' || t === '已標記完成') return;
       rest.push(t);
     });
     return { reasons, rest };
@@ -604,7 +625,7 @@
   function lastTransferBy(r) {
     const note = String((r && r.adminNote) || '');
     const level = levelOf(r);
-    if (level === 'super') return lastNoteName(note, /行政轉管理員｜([^｜]+?) →/g);
+    if (level === 'super') return lastNoteName(note, /(?:行政|處長)轉管理員｜([^｜]+?) →/g);
     if (level === 'admin') return lastNoteName(note, /處長轉行政｜([^｜]+?) →/g);
     return '';
   }
@@ -621,10 +642,10 @@
       return parts;
     }
     const mgr = String((r && r.modifierName) || '').trim();
-    if (mgr) parts.push('處長 ' + mgr);
+    if (mgr) parts.push((mgr === EXTRA_MODIFIER ? '行政 ' : '處長 ') + mgr);
     const toAdmin = lastNoteName(note, /處長轉行政｜([^｜]+?) →/g);
     if (toAdmin) parts.push('轉行政 ' + toAdmin);
-    const toSuper = lastNoteName(note, /行政轉管理員｜([^｜]+?) →/g);
+    const toSuper = lastNoteName(note, /(?:行政|處長)轉管理員｜([^｜]+?) →/g);
     if (toSuper) parts.push('轉管理員 ' + toSuper);
     return parts;
   }
