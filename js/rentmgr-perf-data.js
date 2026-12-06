@@ -2255,7 +2255,16 @@
     }
     return undefined;
   }
-  /** 領先續約率：管報（查詢月＋n 個月往前 12 個月的滾動窗）；沒有管報數字時退回原本「次月續約率」 */
+  function mgrPackForRow(region, rowKey) {
+    const m = region && region.mgr;
+    if (!m) return null;
+    if (rowKey === 'renewRate' || rowKey === 'renewRateExcl' || rowKey === 'renewRateAll') return m.month || null;
+    if (rowKey === 'leadRenewNext' || rowKey === 'mgrLead1') return m.lead1 || null;
+    if (rowKey === 'leadRenewNext2' || rowKey === 'mgrLead2') return m.lead2 || null;
+    if (rowKey === 'toBaoRate') return m.conv || null;
+    return null;
+  }
+  /** 領先續約率：目標到期月（查詢月＋n）的當月續約率＝(已續約＋包租有效)／(應續約＋包租應存續)；沒有管報數字時退回原本系統次月續約率 */
   function pickLeadRate(renewByMonth, monthId, n, regionId) {
     const region = renewByMonth && renewByMonth[monthId] && renewByMonth[monthId].byRegion &&
       renewByMonth[monthId].byRegion[regionId];
@@ -2505,6 +2514,12 @@
           if (!cell) return;
           const weeks = (cell.weeks || []).slice();
           while (weeks.length < weekN) weeks.push(null);
+          const weeksDetail = [];
+          const det = mgrPackForRow(
+            renewBlock && renewBlock.byRegion && renewBlock.byRegion[rid],
+            row.key
+          );
+          if (det) cell.mgrDetail = det;
           for (let wi = 0; wi < weekN; wi++) {
             if (synth) {
               const phase = sheetWeekPhase(monthId, wi);
@@ -2512,6 +2527,7 @@
               if (phase === 'current') sv = liveValueForRow(row.key, rid, Math.min(wi, weekN - 1));
               else if (phase === 'past') sv = pastSnapValue(row.key, snapCellFor(wi, rid));
               weeks[wi] = sv != null ? sv : null;
+              if (det && phase === 'current' && sv != null) weeksDetail[wi] = det;
               continue;
             }
             const isLive = liveWis.indexOf(wi) >= 0 || wi >= SHEET_WEEK_COLS;
@@ -2529,9 +2545,13 @@
             if (!isLive && !forceCollect && !sheetToBaoZero && weeks[wi] != null) continue;
             if (!isLive && !forceCollect && !sheetToBaoZero && wi < SHEET_WEEK_COLS) continue;
             const v = liveValueForRow(row.key, rid, Math.min(wi, weekN - 1));
-            if (v != null) weeks[wi] = v;
+            if (v != null) {
+              weeks[wi] = v;
+              if (det) weeksDetail[wi] = det;
+            }
           }
           cell.weeks = weeks;
+          cell.weeksDetail = weeksDetail;
           let last = null;
           for (let wi = weeks.length - 1; wi >= 0; wi--) {
             if (weeks[wi] != null) {
@@ -2659,7 +2679,12 @@
           }
         }
 
-        byMonth[m] = { ly: ly, target: target, actual: actual, source: source || 'pending' };
+        const regionAll = renewByMonth && renewByMonth[mid] && renewByMonth[mid].byRegion &&
+          renewByMonth[mid].byRegion.all;
+        byMonth[m] = {
+          ly: ly, target: target, actual: actual, source: source || 'pending',
+          mgrDetail: mgrPackForRow(regionAll, def.key)
+        };
       }
       return {
         key: def.key,
@@ -2906,6 +2931,10 @@
             if (!cell) return;
             const v = liveFor(row.key, rid);
             if (v != null) cell.actual = v;
+            const region = renewByMonth && renewByMonth[mid] && renewByMonth[mid].byRegion &&
+              renewByMonth[mid].byRegion[rid];
+            const det = mgrPackForRow(region, row.key);
+            if (det) cell.mgrDetail = det;
           });
         });
       }

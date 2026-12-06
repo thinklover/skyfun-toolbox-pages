@@ -454,12 +454,45 @@
     }).join('');
   }
 
-  function fmtRegionKpiCell(kind, value) {
+  function fmtRegionKpiCell(kind, value, det) {
     if (value == null || value === '') return '<span class="rmp-empty">—</span>';
     if (kind === 'count') return esc(String(Math.round(Number(value))));
     const n = Number(value);
     if (!isFinite(n)) return esc(String(value));
-    return esc((Math.round(n * 10) / 10) + '%');
+    const pct = esc((Math.round(n * 10) / 10) + '%');
+    const frac = mgrDetailFrac(det);
+    if (!frac) return pct;
+    return '<span class="rmp-rk-pct">' + pct + '</span><span class="rmp-rk-frac">' + esc(frac) + '</span>';
+  }
+  /** 管報分子／分母：已續約(+包租有效)／應續約(+包租應存續)，或續轉包 轉包件／應續約 */
+  function mgrDetailFrac(det) {
+    if (!det) return '';
+    if (det.toLease != null && det.due != null) return det.toLease + '/' + det.due;
+    if (det.num != null && det.den != null) return det.num + '/' + det.den;
+    return '';
+  }
+  function mgrDetailTitle(rowKey, det) {
+    if (!det) return '';
+    if (det.toLease != null && det.due != null) {
+      return '代管轉包租 ' + det.toLease + ' 件／應續約 ' + det.due + ' 件';
+    }
+    if (det.num == null || det.den == null) return '';
+    const keep = det.keep || 0, valid = det.valid || 0;
+    const due = det.due != null ? det.due : (det.den - keep);
+    const done = det.done != null ? det.done : (det.num - valid);
+    const lead = /leadRenew/.test(rowKey || '') ? '（目標到期月）' : '';
+    return '已續約 ' + done + '＋續存包租(包租有效) ' + valid + '＝' + det.num +
+      '／應續約 ' + due + '＋續存包租(包租應存續) ' + keep + '＝' + det.den + lead;
+  }
+  function regionKpiValTd(extraClass, kind, value, goal, mode, regionId, weekIndex, rowKey, det) {
+    const title = mgrDetailTitle(rowKey, det);
+    return (
+      '<td class="rmp-rk-val' + (extraClass || '') +
+        regionKpiTone(kind, value, goal, mode, regionId, weekIndex) + '"' +
+        (title ? ' title="' + esc(title) + '"' : '') + '>' +
+        fmtRegionKpiCell(kind, value, det) +
+      '</td>'
+    );
   }
 
   /**
@@ -661,10 +694,8 @@
         labels.forEach(function (_w, wi) {
           const v = weeks[wi];
           const edge = ri > 0 && wi === 0 ? ' rmp-rk-region-start' : '';
-          cells +=
-            '<td class="rmp-rk-val' + edge + regionKpiTone(row.kind, v, row.goal, 'week', r.id, wi) + '">' +
-              fmtRegionKpiCell(row.kind, v) +
-            '</td>';
+          const det = (cell.weeksDetail && cell.weeksDetail[wi]) || null;
+          cells += regionKpiValTd(edge, row.kind, v, row.goal, 'week', r.id, wi, row.key, det);
         });
       });
       return '<tr>' + cells + '</tr>';
@@ -725,9 +756,7 @@
         cells +=
           '<td class="rmp-rk-meta' + edge + '">' + fmtRegionKpiCell(row.kind, cell.ly) + '</td>' +
           '<td class="rmp-rk-goal">' + fmtRegionKpiCell(row.kind, g) + '</td>' +
-          '<td class="rmp-rk-val' + regionKpiTone(row.kind, cell.actual, g, 'month', r.id) + '">' +
-            fmtRegionKpiCell(row.kind, cell.actual) +
-          '</td>';
+          regionKpiValTd('', row.kind, cell.actual, g, 'month', r.id, undefined, row.key, cell.mgrDetail);
       });
       return '<tr>' + cells + '</tr>';
     }).join('');
@@ -786,11 +815,7 @@
         cells +=
           '<td class="rmp-rk-meta' + edge + '">' + fmtRegionKpiCell(row.kind, cell.ly) + '</td>' +
           '<td class="rmp-rk-goal">' + fmtRegionKpiCell(row.kind, cell.target) + '</td>' +
-          '<td class="rmp-rk-val' +
-            regionKpiTone(row.kind, cell.actual, cell.target, 'month', 'all') +
-          '">' +
-            fmtRegionKpiCell(row.kind, cell.actual) +
-          '</td>';
+          regionKpiValTd(edge, row.kind, cell.actual, cell.target, 'month', 'all', undefined, row.key, cell.mgrDetail);
       });
       return '<tr>' + cells + '</tr>';
     }).join('');
@@ -854,7 +879,8 @@
         });
       } catch (e) { at = ''; }
       return '10 月起數字依「管報」口徑' + (at ? '（管報資料 ' + at + '）' : '') +
-        '：當月續約率＝(已續約＋包租有效)／(應續約＋包租應存續)；領先續約率＝管報的 12 個月滾動窗（次月／次次月）；' +
+        '：當月續約率＝(已續約＋包租有效)／(應續約＋包租應存續)；' +
+        '領先續約率（次月／次次月）＝該到期月的已續約／應續約，分子分母都加上續存包租（管報：包租有效／包租應存續，滑鼠移上去可看件數）；' +
         '續轉包率＝代管轉包租簽約件數／當月應續約件數。異常轉業者、再媒合完成招租、催收 30 天以上管報沒有，沿用原系統口徑。';
     }
     if (view === 'week') {

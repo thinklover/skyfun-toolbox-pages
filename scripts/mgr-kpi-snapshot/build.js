@@ -59,23 +59,36 @@ function conv(y, m, cities, monthDue) {
   const d = monthDue, t = g.uniqueByRnAddr(toLease).length;
   return { due: d, toLease: t, rate: d ? t / d : null, mgrDueRaw: g.uniqueByRnAddr(due).length };
 }
+function shiftYM(y, m, d) {
+  let mm = m + d, yy = y;
+  while (mm > 12) { mm -= 12; yy += 1; }
+  while (mm < 1) { mm += 12; yy -= 1; }
+  return [yy, mm];
+}
 const months = {};
 for (let m = 1; m <= 12; m++) {
   const id = YEAR + '-' + String(m).padStart(2, '0'); months[id] = {};
+  const y1m = shiftYM(YEAR, m, 1), y2m = shiftYM(YEAR, m, 2);
   Object.keys(REGION_CITIES).forEach(rid => {
     const cs = REGION_CITIES[rid];
     const mp = pack(YEAR, m, 'month', cs);
-    months[id][rid] = { month: mp, lead1: pack(YEAR, m, 'lead1', cs), lead2: pack(YEAR, m, 'lead2', cs), conv: conv(YEAR, m, cs, mp.den) };
+    /* 領先續約率＝目標到期月（次月／次次月）當月的已續約／應續約，分子分母都加續存包租；不再用 12 個月滾動窗 */
+    months[id][rid] = {
+      month: mp,
+      lead1: pack(y1m[0], y1m[1], 'month', cs),
+      lead2: pack(y2m[0], y2m[1], 'month', cs),
+      conv: conv(YEAR, m, cs, mp.den)
+    };
   });
   process.stderr.write(id + ' ');
 }
 const snap = {
-  source: '管報 mgr-report/app.js（rnMonthPack／rnMonthConv）', scope: '業務支援管理部（支援:城市）／全部案件類型',
+  source: '管報 mgr-report/app.js（rnMonthPack 當月公式；領先＝次月／次次月單月，非 12 個月窗）', scope: '業務支援管理部（支援:城市）／全部案件類型',
   generatedAt: new Date().toISOString(), contractsFetchedAt: meta.fetchedAt, renewalsFetchedAt: ren.fetchedAt,
   defs: {
     month: '當月續約率＝(已續約＋包租有效)／(應續約＋包租應存續)，迄日在該月、同址去重、排除已停用／已刪除',
-    lead1: '領先續約率＝同上公式，區間為「查詢月＋1 個月」往前 12 個月',
-    lead2: '同上，區間為「查詢月＋2 個月」往前 12 個月',
+    lead1: '領先續約率_次月＝目標到期月（查詢月＋1）的 (已續約＋包租有效)／(應續約＋包租應存續)；續存包租＝管報包租應存續／包租有效',
+    lead2: '領先續約率_次次月＝同上，目標到期月為查詢月＋2',
     conv: '續轉包率＝代管轉包租簽約件數(起租日在該月)／該月應續約件數(管報續約代轉包 toLease／due)'
   }, year: YEAR, months
 };
