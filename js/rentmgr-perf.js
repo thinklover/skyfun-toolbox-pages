@@ -813,26 +813,32 @@
     const south = mod.southRegions || [];
     const view =
       regionKpiView === 'month' ? 'month' : regionKpiView === 'year' ? 'year' : 'week';
-    const weekPack = (modData && modData.weekMatrix) || {};
+    const weekByMonth = (modData && modData.weekMatrixByMonth) || {};
     const monthMap = (modData && modData.monthMatrixByMonth) || {};
     const annualPack = (modData && modData.annualKpi) || null;
     const monthIds = (modData && modData.monthIds) || Object.keys(monthMap).sort();
+    const weekMonthIds = (modData && modData.weekMonthIds) || Object.keys(weekByMonth).sort();
+    /* 週報／月報共用「查看月份」：預設＝本週所屬月份（modData.monthId，現在是 12 月）；
+       切換分頁時若該月在另一個分頁沒有資料，就退到最近一個有資料的月份 */
+    const pickIds = view === 'week' ? weekMonthIds : monthIds;
     if (!regionKpiMonthId) {
-      regionKpiMonthId = (modData && modData.monthId) || monthIds[monthIds.length - 1] || '';
+      regionKpiMonthId = (modData && modData.monthId) || pickIds[pickIds.length - 1] || '';
     }
-    if (monthIds.length && monthIds.indexOf(regionKpiMonthId) < 0) {
-      regionKpiMonthId = monthIds[monthIds.length - 1];
+    if (pickIds.length && pickIds.indexOf(regionKpiMonthId) < 0) {
+      regionKpiMonthId = pickIds[pickIds.length - 1];
     }
+    const weekPack = weekByMonth[regionKpiMonthId] || (modData && modData.weekMatrix) || {};
     const monthPack = monthMap[regionKpiMonthId] || null;
 
-    const monthOpts = monthIds.map(function (id) {
+    const monthOpts = pickIds.map(function (id) {
       return (
         '<option value="' + esc(id) + '"' +
           (id === regionKpiMonthId ? ' selected' : '') + '>' +
-          esc(Number(id) + '月') +
+          esc('115年' + Number(id) + '月') +
         '</option>'
       );
     }).join('');
+    const pickIdx = pickIds.indexOf(regionKpiMonthId);
 
     let tables = '';
     let title = '';
@@ -840,6 +846,10 @@
     if (view === 'week') {
       title = weekPack.title || '各地區KPI週報';
       note = mod.leadRenewHint || '';
+      if (weekPack.synthetic) {
+        note += (note ? '；' : '') +
+          '此月試算表週報分頁沒有資料：本週＝公司系統即時、已過週＝系統週快照（沒有快照的留白）、未到週留白';
+      }
       tables =
         renderRegionKpiWeekTable(weekPack.north, north, weekPack.weekLabels) +
         renderRegionKpiWeekTable(weekPack.south, south, weekPack.weekLabels);
@@ -877,11 +887,14 @@
             '<button type="button" class="rmp-rk-tab' + (view === 'month' ? ' is-active' : '') + '" data-rmp-rk-view="month">月報</button>' +
             '<button type="button" class="rmp-rk-tab' + (view === 'year' ? ' is-active' : '') + '" data-rmp-rk-view="year">年報</button>' +
           '</div>' +
-          (view === 'month'
-            ? '<label class="rmp-month-pick"><span class="rmp-month-pick-label">月份</span>' +
-                '<select class="rmp-month-select" data-rmp-rk-month aria-label="選擇月報月份">' +
+          (view === 'month' || view === 'week'
+            ? '<div class="rmp-month-pick"><span class="rmp-month-pick-label">查看月份</span>' +
+                '<button type="button" class="rmp-rk-tab" data-rmp-rk-step="-1" aria-label="上一個月"' + (pickIdx <= 0 ? ' disabled' : '') + '>‹</button>' +
+                '<select class="rmp-month-select" data-rmp-rk-month aria-label="選擇' + (view === 'week' ? '週報' : '月報') + '月份">' +
                   (monthOpts || '<option value="">—</option>') +
-                '</select></label>'
+                '</select>' +
+                '<button type="button" class="rmp-rk-tab" data-rmp-rk-step="1" aria-label="下一個月"' + (pickIdx < 0 || pickIdx >= pickIds.length - 1 ? ' disabled' : '') + '>›</button>' +
+              '</div>'
             : '') +
           '<p class="rmp-renew-hint">' + esc(title) +
             (note ? '｜' + esc(note) : '') +
@@ -895,6 +908,15 @@
         const next = btn.getAttribute('data-rmp-rk-view');
         if (!next || next === regionKpiView) return;
         regionKpiView = next;
+        renderRegionKpiMatrix(mod, modData);
+      });
+    });
+    $all('[data-rmp-rk-step]', wrap).forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const step = Number(btn.getAttribute('data-rmp-rk-step')) || 0;
+        const next = pickIds[pickIdx + step];
+        if (!next) return;
+        regionKpiMonthId = next;
         renderRegionKpiMatrix(mod, modData);
       });
     });

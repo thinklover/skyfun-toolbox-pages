@@ -3295,3 +3295,15 @@
   color: var(--rmp-muted);
 }
 #page-rentmanager-perf .rmo-leave em { color: #b91c1c; }
+
+/* 各地區KPI：查看月份 上一月／下一月按鈕 */
+#page-rentmanager-perf .rmp-month-pick .rmp-rk-tab {
+  min-width: 1.9rem;
+  padding: 0.22rem 0.5rem;
+  line-height: 1.1;
+  font-size: 1rem;
+}
+#page-rentmanager-perf .rmp-month-pick .rmp-rk-tab:disabled {
+  opacity: 0.35;
+  cursor: default;
+}

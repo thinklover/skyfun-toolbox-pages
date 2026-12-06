@@ -614,7 +614,8 @@
   ];
 
   /** 續約週格額外欄（不進續約分頁列，但供各地區 KPI 爬數） */
-  const LIVE_EXTRA_KEYS = ['toBaoRate', 'toBao', 'baoRenewBao', 'noRenewAll'];
+  /* reLeaseRate／reLeaseDone：再媒合完成招租。之前漏列，Worker 算好的數字沒進頁面，整列只剩試算表 0%／空白 */
+  const LIVE_EXTRA_KEYS = ['toBaoRate', 'toBao', 'baoRenewBao', 'noRenewAll', 'reLeaseRate', 'reLeaseDone'];
 
   function emptyMetricRow() {
     const row = {};
@@ -1308,15 +1309,16 @@
       });
   }
 
-  function fetchLiveRenewKpi(token, monthsCsv, year) {
+  function fetchLiveRenewKpi(token, monthsCsv, year, opts) {
     const y = Number(year) || 115;
     const cur = currentSheetWeekIndex();
     const q = new URLSearchParams({
       year: String(y),
-      months: monthsCsv || '10,11,12',
-      /* 每次開績效中心都重爬；避免 session／local 閘門造成正式版還在吃舊 KV */
-      refresh: '1'
+      months: monthsCsv || '10,11,12'
     });
+    /* 每次開績效中心都重爬；避免 session／local 閘門造成正式版還在吃舊 KV。
+       下一年度（領先續約率用）改吃 Worker 15 分鐘快取，不重複爬公司系統。 */
+    if (!(opts && opts.refresh === false)) q.set('refresh', '1');
     /* 週快照僅寫入當年（115）本週 */
     if (y === 115 && cur) {
       q.set('weekId', (currentRenewWeek() || {}).id || '');
@@ -2219,11 +2221,16 @@
     return null;
   }
 
+  /**
+   * 月份位移（領先續約率用）。跨年（例如 12 月的次月＝明年 1 月）回傳 'N01'／'N02'，
+   * 對應 loadPerfData 另抓的下一年度（116）資料；不再誤用今年（115）1 月的舊資料。
+   */
   function shiftMonthId(monthId, delta) {
     let m = Number(monthId) + Number(delta);
-    while (m > 12) m -= 12;
-    while (m < 1) m += 12;
-    return pad2(m);
+    let wrapped = false;
+    while (m > 12) { m -= 12; wrapped = true; }
+    while (m < 1) { m += 12; wrapped = true; }
+    return (wrapped ? 'N' : '') + pad2(m);
   }
 
   /** 從續約某月各地區取即時／最近一週比率（領先月常用） */
@@ -2341,7 +2348,7 @@
    * - 再媒合完成招租：算回開始重新招租那個月（reLeaseRate）
    * - 催收30天以上：本週／第4週起改吃催收系統快照
    */
-  function overlayRenewOntoRegionWeekMatrix(weekPack, renewByMonth, monthId, collectByRegion) {
+  function overlayRenewOntoRegionWeekMatrix(weekPack, renewByMonth, monthId, collectByRegion, weekSnapshots) {
     if (!weekPack || !monthId) return weekPack;
     const renewBlock = renewByMonth && renewByMonth[monthId];
     const weekN = weekCountForMonth(monthId);
@@ -2391,6 +2398,32 @@
       return null;
     }
 
+    /* 無試算表的月份（synthetic）：本週＝系統即時；已過週＝Worker 週快照；未到週留白 */
+    const synth = !!weekPack.synthetic;
+    function snapCellFor(wi, rid) {
+      if (!weekSnapshots) return null;
+      const band = weeksForMonth(monthId);
+      if (!band.length) return null;
+      const cands = wi < weekN - 1 ? [band[wi]] : band.slice(weekN - 1).reverse();
+      for (let i = 0; i < cands.length; i++) {
+        const w = cands[i];
+        const snap = w && weekSnapshots[w.id];
+        if (snap && snap.byRegion && snap.byRegion[rid]) return snap.byRegion[rid];
+      }
+      return null;
+    }
+    function pastSnapValue(rowKey, c) {
+      if (!c) return null;
+      if (rowKey === 'renewRate') return parseOverviewNumber(c.renewRateAll, 'rate');
+      if (rowKey === 'renewRateExcl') return parseOverviewNumber(c.renewRateExcl, 'rate');
+      if (rowKey === 'toBaoRate') {
+        const raw = c.toBaoRate != null && c.toBaoRate !== '' ? c.toBaoRate : deriveToBaoRate(c);
+        return parseOverviewNumber(raw, 'rate');
+      }
+      if (rowKey === 'reLeaseRate') return parseOverviewNumber(c.reLeaseRate, 'rate');
+      return null; /* 領先續約率、催收件數沒有週快照，過去週無法回溯 */
+    }
+
     function applyRows(rows) {
       (rows || []).forEach(function (row) {
         if (!row || !row.byRegion) return;
@@ -2403,6 +2436,14 @@
           const weeks = (cell.weeks || []).slice();
           while (weeks.length < weekN) weeks.push(null);
           for (let wi = 0; wi < weekN; wi++) {
+            if (synth) {
+              const phase = sheetWeekPhase(monthId, wi);
+              let sv = null;
+              if (phase === 'current') sv = liveValueForRow(row.key, rid, Math.min(wi, weekN - 1));
+              else if (phase === 'past') sv = pastSnapValue(row.key, snapCellFor(wi, rid));
+              weeks[wi] = sv != null ? sv : null;
+              continue;
+            }
             const isLive = liveWis.indexOf(wi) >= 0 || wi >= SHEET_WEEK_COLS;
             /* 催收：空白週也補系統快照（試算表常漏填） */
             const forceCollect = row.key === 'collectOver30' && weeks[wi] == null && collectMap;
@@ -2570,7 +2611,64 @@
     };
   }
 
-  function buildRegionKpiModule(sheetRegions, renewByMonth, monthId, weekPack, monthPack, collectByRegion) {
+  /**
+   * 試算表週報分頁一次只放一個月（目前是 11 月）。其他月份（例如 12 月）沒有分頁時，
+   * 用指標列模板＋系統數字組出週報：去年同期＝年報圖面、目標＝試算表最近一個月的目標。
+   */
+  function buildSyntheticWeekPack(monthId, templatePack, monthPack) {
+    const n = weekCountForMonth(monthId);
+    const m = Number(monthId);
+    function tplRow(key) {
+      const rows = templatePack ? [].concat(templatePack.north || [], templatePack.south || []) : [];
+      for (let i = 0; i < rows.length; i++) if (rows[i] && rows[i].key === key) return rows[i];
+      return null;
+    }
+    function monthCell(key) {
+      const rows = monthPack ? [].concat(monthPack.north || [], monthPack.south || []) : [];
+      for (let i = 0; i < rows.length; i++) {
+        if (rows[i] && rows[i].key === key) return rows[i].byRegion && rows[i].byRegion.all;
+      }
+      return null;
+    }
+    function makeRows(regions, isSouth) {
+      return REGION_KPI_METRICS.map(function (def) {
+        const st = (ANNUAL_KPI_STATIC[def.key] && ANNUAL_KPI_STATIC[def.key][m]) || {};
+        const t = tplRow(def.key);
+        const mc = monthCell(def.key);
+        const ly = isSouth ? null : (mc && mc.ly != null ? mc.ly : st.ly != null ? st.ly : null);
+        let goal = t && t.goal != null ? t.goal : (mc && mc.target != null ? mc.target : defaultAnnualTarget(def.key, m));
+        if (def.key === 'collectOver30' && goal == null) goal = 5;
+        const byRegion = {};
+        regions.forEach(function (r) {
+          const weeks = [];
+          for (let i = 0; i < n; i++) weeks.push(null);
+          byRegion[r.id] = { weeks: weeks, value: null };
+        });
+        return {
+          key: def.key,
+          label: def.label,
+          section: def.section,
+          weight: def.weight,
+          kind: def.kind,
+          ly: ly,
+          goal: goal,
+          byRegion: byRegion
+        };
+      });
+    }
+    return {
+      monthId: monthId,
+      title: '115年' + m + '月各地區KPI週報（系統數據）',
+      lyLabel: '去年同期',
+      goalLabel: m + '月目標',
+      weekLabels: weekLabelsForMonth(monthId),
+      synthetic: true,
+      north: makeRows(REGION_KPI_NORTH, false),
+      south: makeRows(REGION_KPI_SOUTH, true)
+    };
+  }
+
+  function buildRegionKpiModule(sheetRegions, renewByMonth, monthId, weekPack, monthPack, collectByRegion, opts) {
     const payload = emptyModulePayload(MODULES.regionKpi);
     const mid = monthId || defaultOverviewMonthId();
     const src = sheetRegions || {};
@@ -2578,12 +2676,27 @@
     const monthFixed = applyCollectMonthTargets(
       monthPack ? Object.assign({}, monthPack) : {}
     );
-    const syncedWeekPack = overlayRenewOntoRegionWeekMatrix(
-      weekPack ? Object.assign({}, weekPack) : null,
-      renewByMonth,
-      mid,
-      collectByRegion || null
-    );
+    /* 各月週報：試算表有的月份用試算表；沒有的月份（12 月等）由系統數字組出 */
+    const sheetWeekPacks = (opts && opts.sheetWeekPacks) || {};
+    const sheetKeys = Object.keys(sheetWeekPacks).sort();
+    const templatePack = sheetKeys.length ? sheetWeekPacks[sheetKeys[sheetKeys.length - 1]] : weekPack;
+    const weekIds = RENEW_MONTH_IDS.slice();
+    sheetKeys.forEach(function (k) { if (weekIds.indexOf(k) < 0) weekIds.push(k); });
+    weekIds.sort();
+    const weekMatrixByMonth = {};
+    weekIds.forEach(function (id) {
+      const base = sheetWeekPacks[id]
+        ? Object.assign({}, sheetWeekPacks[id])
+        : (id === mid && weekPack ? Object.assign({}, weekPack) : buildSyntheticWeekPack(id, templatePack, monthFixed[id]));
+      weekMatrixByMonth[id] = overlayRenewOntoRegionWeekMatrix(
+        base,
+        renewByMonth,
+        id,
+        collectByRegion || null,
+        (opts && opts.weekSnapshots) || null
+      );
+    });
+    const syncedWeekPack = weekMatrixByMonth[mid] || null;
 
     (MODULES.regionKpi.cards || []).forEach(function (c) {
       let raw = all[c.key];
@@ -2635,19 +2748,27 @@
     payload.monthId = mid;
     payload.view = 'week';
     payload.weekMatrix = syncedWeekPack || null;
+    payload.weekMatrixByMonth = weekMatrixByMonth;
+    payload.weekMonthIds = Object.keys(weekMatrixByMonth).sort();
     payload.monthMatrixByMonth = monthFixed || {};
     payload.monthIds = Object.keys(monthFixed || {}).sort();
-    if (payload.monthIds.indexOf(mid) < 0 && mid) {
-      /* 月報缺當月時，用週報最近一週合成月視圖 */
-      if (syncedWeekPack && (syncedWeekPack.north || syncedWeekPack.south)) {
-        payload.monthMatrixByMonth[mid] = synthesizeMonthFromWeek(syncedWeekPack, mid);
-        applyCollectMonthTargets(payload.monthMatrixByMonth);
-        if (collectByRegion) {
-          overlayCollectOntoMonthMatrix(payload.monthMatrixByMonth, mid, collectByRegion);
-        }
-        overlayReLeaseOntoMonthMatrix(payload.monthMatrixByMonth, renewByMonth);
-        payload.monthIds = Object.keys(payload.monthMatrixByMonth).sort();
+    /* 月報缺該月時，用該月週報最近一週合成月視圖（10～12 月都補，月份下拉才切得過去） */
+    let synthMonth = false;
+    weekIds.forEach(function (id) {
+      if (payload.monthMatrixByMonth[id]) return;
+      const wp = weekMatrixByMonth[id];
+      if (wp && (wp.north || wp.south)) {
+        payload.monthMatrixByMonth[id] = synthesizeMonthFromWeek(wp, id);
+        synthMonth = true;
       }
+    });
+    if (synthMonth) {
+      applyCollectMonthTargets(payload.monthMatrixByMonth);
+      if (collectByRegion) {
+        overlayCollectOntoMonthMatrix(payload.monthMatrixByMonth, mid, collectByRegion);
+      }
+      overlayReLeaseOntoMonthMatrix(payload.monthMatrixByMonth, renewByMonth);
+      payload.monthIds = Object.keys(payload.monthMatrixByMonth).sort();
     }
     payload.annualKpi = buildAnnualKpiPack(renewByMonth, payload.monthMatrixByMonth, collectByRegion);
     return payload;
@@ -2891,13 +3012,16 @@
       fetchLiveRenewKpi(token),
       fetchRegionKpiOverview(),
       loadCollectDashboard().catch(function () { return null; }),
-      fetchRentmgrPoints(token, 115, Number(defaultMonth))
+      fetchRentmgrPoints(token, 115, Number(defaultMonth)),
+      /* 領先續約率跨年（12 月的次月／次次月＝116 年 1、2 月、11 月的次次月＝116 年 1 月） */
+      fetchLiveRenewKpi(token, '1,2', 116, { refresh: false })
     ]).then(function (pair) {
       const byMonth = pair[0] || emptyModulePayload(MODULES.renew).byMonth;
       const live = pair[1];
       const sheetPack = pair[2] || {};
       const collectDash = pair[3];
       const pointsPack = pair[4];
+      const nextYearLive = pair[5];
       const collectByRegion = collectDash && collectDash.summary
         ? collectOver30ByRegion(collectDash.summary)
         : null;
@@ -2940,24 +3064,31 @@
           return fetchRentmgrPoints(token, 115, Number(monthId), refresh);
         }
       };
-      /* 各地區 KPI：試算表週報＋月報矩陣 */
-      let regionMonth = defaultMonth;
-      if (!regionsByMonth[regionMonth]) {
-        const keys = Object.keys(regionsByMonth).sort();
-        if (keys.length) regionMonth = keys[keys.length - 1];
+      /* 各地區 KPI：試算表週報＋月報矩陣；預設月份＝本週所屬月份（現在是 12 月），
+         試算表沒有該月分頁時由系統數字組出（見 buildSyntheticWeekPack） */
+      const regionMonth = defaultMonth;
+      /* 下一年度月份以 'N01'／'N02' 為鍵，只給各地區 KPI 的領先續約率用，不混進續約分頁的 10–12 月 */
+      const renewForRegionKpi = Object.assign({}, byMonth);
+      if (nextYearLive && nextYearLive.months) {
+        Object.keys(nextYearLive.months).forEach(function (mk) {
+          const blk = nextYearLive.months[mk];
+          if (!blk || !blk.byRegion) return;
+          const byRegionN = {};
+          Object.keys(blk.byRegion).forEach(function (rid) {
+            byRegionN[rid] = { weeks: [], live: blk.byRegion[rid] };
+          });
+          renewForRegionKpi['N' + pad2(Number(mk))] = { byRegion: byRegionN };
+        });
       }
-      const weekPack =
-        (sheetPack.weekMatrixByMonth && sheetPack.weekMatrixByMonth[regionMonth]) ||
-        (sheetPack.weekMatrixByMonth &&
-          sheetPack.weekMatrixByMonth[Object.keys(sheetPack.weekMatrixByMonth || {}).sort().slice(-1)[0]]) ||
-        null;
+      const sheetWeekPacks = sheetPack.weekMatrixByMonth || {};
       modules.regionKpi = buildRegionKpiModule(
         regionsByMonth[regionMonth] || {},
-        byMonth,
+        renewForRegionKpi,
         regionMonth,
-        weekPack,
+        sheetWeekPacks[regionMonth] || null,
         sheetPack.monthMatrixByMonth || {},
-        collectByRegion
+        collectByRegion,
+        { sheetWeekPacks: sheetWeekPacks, weekSnapshots: (live && live.weekSnapshots) || null }
       );
       const hasSheet = Object.keys(sheetByMonth).length > 0;
       return {
