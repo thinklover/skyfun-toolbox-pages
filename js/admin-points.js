@@ -8377,14 +8377,19 @@
     return hire >= cur - 3 && hire <= cur;
   }
 
-  /** 教育訓練成績名單：近三個月報到的在職新人（見 isRecentNewHire）；同分時原受訓梯次排前面 */
+  /**
+   * 教育訓練成績名單：原本受訓梯次（TRAIN_COHORT_NAMES）仍在職的人 ＋ 近三個月報到的在職新人（見 isRecentNewHire）。
+   * 兩者都要人力明細在職、非工讀生；離職就自動拿掉。原受訓梯次排前面。
+   */
   function trainNames() {
     const rank = new Map(TRAIN_COHORT_NAMES.map((n, i) => [n, i]));
     const seen = new Set();
     const list = [];
     (state.sb?.staff || []).forEach((s) => {
       const name = String(s.name || '').trim();
-      if (!name || seen.has(name) || !isRecentNewHire(s)) return;
+      if (!name || seen.has(name)) return;
+      const inCohort = rank.has(name) && Core.isOnDuty(s) && s.kind !== '工讀生';
+      if (!inCohort && !isRecentNewHire(s)) return;
       seen.add(name);
       list.push({ name, hire: s.hireDate || '' });
     });
@@ -8568,7 +8573,7 @@
     return `<div class="apt-train-scores">
       <div class="apt-zone apt-train-panel">
         <header class="apt-train-head">
-          <h3 class="apt-sec-title apt-train-title">教育訓練成績<small>${view === 'all' ? '總分＋五週平均' : `第${WEEK_CN[view - 1]}週節點`} · 近三個月報到 ${sorted.length} 位</small></h3>
+          <h3 class="apt-sec-title apt-train-title">教育訓練成績<small>${view === 'all' ? '總分＋五週平均' : `第${WEEK_CN[view - 1]}週節點`} · 本期受訓＋近三個月新人 ${sorted.length} 位</small></h3>
           <p class="apt-sub-note apt-train-note">${esc(note)}</p>
         </header>
         ${weekTabs}
@@ -8576,7 +8581,7 @@
         <div class="apt-table-wrap apt-train-score-wrap">
           <table class="apt-table apt-dur-table apt-train-score-table apt-train-score-table--${view === 'all' ? 'weeks' : 'nodes'}">
             <thead><tr>${head}</tr></thead>
-            <tbody>${body || `<tr><td colspan="${colCount}" class="apt-empty">近三個月沒有報到的新人</td></tr>`}</tbody>
+            <tbody>${body || `<tr><td colspan="${colCount}" class="apt-empty">目前沒有受訓中的新人</td></tr>`}</tbody>
           </table>
         </div>
       </div>
