@@ -1411,13 +1411,13 @@
     if (!r.ok || data.ok === false || !data.record) return opt;
     const rec = data.record;
     const dep = rec.totalDeposit || rec.depositAmount || rec.deposit || (rec.remittanceSummary && rec.remittanceSummary.deposit) || '';
-    const mgmt = rec.mgmtFeeAmount || rec.mgmtFee || '';
+    const mgmt = rec.mgmtFeeAmount != null ? rec.mgmtFeeAmount : '';
     opt.enrichment = {
       rent: rec.rent != null && rec.rent !== '' ? rec.rent : '',
       managementFee: mgmt != null && mgmt !== '' ? mgmt : '',
       deposit: dep,
       depositMonths: rec.depositMonths || '',
-      mgmtInCompany: rec.mgmtInCompany,
+      mgmtInCompany: rec.mgmtInCompanyRaw,
       caseType: mapCompanyCaseType(
         rec.contratFromType, rec.caseType, rec.contratTypeName, rec.contractType, rec.contratType
       ),
