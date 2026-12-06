@@ -277,29 +277,37 @@ export function computeSnapshot(input) {
     }
     return best;
   }
-  /** 再媒合完成招租：分母＝該月招租中（再媒合／招租中、迄日≦該月底，含當月回來件）；分子＝當月再媒合回來（同址新約起租日在該月，契約狀態預審通過或之後）。分子是分母的子集。 */
+  /** 再媒合完成招租：只看該月應續約清單（不累計以前月份）。分子＝類型含再媒合且已簽回（已生效／複審系列／待產編，不含預審通過）；分母＝分子＋當月清單中狀態為招租中或提前解約-重新招租。與公司系統 renew-kpi 同一口徑。 */
+  function isRematchLeasing(r) {
+    const st = String(r.st || r.raw || '');
+    return /招租中/.test(st) || (/提前解約/.test(st) && /重新招/.test(st));
+  }
   function rematchOf(y, m, cities) {
     const start = new Date(y, m - 1, 1);
     const end = g.monthEnd(start);
-    const rows = [];
-    (cities || [null]).forEach(c => {
-      const offices = setOf(c);
-      (g.RENEWALS || []).forEach(r => {
-        if (/已停用|已刪除/.test(r.st || '')) return;
-        if (!(/再媒合/.test(String(r.ft || '')) || /招租中/.test(String(r.st || r.raw || '')))) return;
-        if (!g.rnRowScope(r, offices)) return;
-        rows.push(r);
+    const off = officialRawRows(y, m, cities);
+    let rows;
+    if (off) {
+      rows = off.map(mapOfficial);
+    } else {
+      const acc = [];
+      (cities || [null]).forEach(c => {
+        const offices = setOf(c);
+        (g.RENEWALS || []).forEach(r => {
+          if (/已停用|已刪除/.test(r.st || '')) return;
+          if (!g.rnRowScope(r, offices)) return;
+          const le = g.rocToDate(r.le);
+          if (!le || le.getTime() < start.getTime() || le.getTime() > end.getTime()) return;
+          acc.push(r);
+        });
       });
-    });
-    const uniq = g.uniqueByRnAddr(rows);
+      rows = g.uniqueByRnAddr(acc);
+    }
     let back = 0, open = 0;
-    uniq.forEach(r => {
-      const le = g.rocToDate(r.le);
-      if (!le || le.getTime() > end.getTime()) return;
-      const cb = comebackLs(r);
-      if (cb && cb.getTime() >= start.getTime() && cb.getTime() <= end.getTime()) back += 1;
-      else if ((/招租中/.test(String(r.st || ''))) && (!cb || cb.getTime() > end.getTime())) open += 1;
-      else if (cb && cb.getTime() > end.getTime()) open += 1;
+    rows.forEach(r => {
+      const rem = /再媒合/.test(String(r.ft || ''));
+      if (rem && isOfficialDone(r)) back += 1;
+      else if (isRematchLeasing(r)) open += 1;
     });
     const den = back + open;
     return { back, open, leasing: open, num: back, den, rate: den ? back / den : null };
@@ -336,7 +344,7 @@ export function computeSnapshot(input) {
       lead2: '領先續約率_次次月＝同上，目標月為查詢月＋2',
       conv: '續轉包率＝代管轉包租／(應續約−不續約−包租−招租)，同一件只扣一次；分子＝同址下一期已簽回的代管轉包租，且契約狀態為複審中／複審退件／複審通過／待產編／已生效（不含預審通過；不因續約明細 ft=代管轉包租就計入）。不續約＝明細狀態「未續約*」；包租＝委託形式轉租／包租；招租＝狀態含招租中或類型含再媒合。',
       excl: '當月續約率-異常轉業者＝已續約／（應續約 − 異常轉業者）。與「全部」同一應續約與已續約；異常轉業者＝不續約明細「是否異常轉業」勾選「是」。',
-      rematch: '再媒合完成招租＝當月再媒合回來／當月招租中。招租中＝明細狀態含招租中，或類型為到期再媒合／解約再媒合且迄日≦該月底；回來＝同址新約起租日在該月且契約狀態為預審通過／複審系列／待產編／已生效。分子是分母的子集（沒有每日狀態快照，已回來件加回分母）。'
+      rematch: '再媒合完成招租＝當月應續約清單中，再媒合已簽回／（再媒合已簽回＋當月招租中）。已簽回＝類型含再媒合且狀態為已生效／複審中／複審退件／複審通過／待產編（不含預審通過）。招租中＝當月清單狀態含招租中或提前解約-重新招租。不累計以前月份，未招租也未簽回的再媒合不計入。'
     }, year: YEAR, months
   };
   
