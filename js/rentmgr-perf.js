@@ -467,14 +467,23 @@
   /** 管報分子／分母：已續約(+包租有效)／應續約(+包租應存續)，或續轉包 轉包件／應續約 */
   function mgrDetailFrac(det) {
     if (!det) return '';
-    if (det.toLease != null && det.due != null) return det.toLease + '/' + det.due;
+    if (det.toBao != null && det.den != null) return det.toBao + '/' + det.den;
+    if (det.back != null && det.den != null) return det.back + '/' + det.den;
+    if (det.toLease != null && det.due != null && det.toBao == null) return det.toLease + '/' + det.due;
     if (det.num != null && det.den != null) return det.num + '/' + det.den;
     return '';
   }
   function mgrDetailTitle(rowKey, det) {
     if (!det) return '';
-    if (det.toLease != null && det.due != null) {
-      return '代管轉包租 ' + det.toLease + ' 件／應續約 ' + det.due + ' 件';
+    if (rowKey === 'toBaoRate' || (det.toBao != null && det.due != null && det.noRenew != null)) {
+      return '代管轉包租 ' + (det.toBao != null ? det.toBao : det.num) +
+        '／（應續約 ' + det.due + ' − 不續約 ' + (det.noRenew || 0) +
+        ' − 包租 ' + (det.bao || 0) + ' − 招租 ' + (det.leasing || 0) +
+        ' ＝ ' + det.den + '；同一件只扣一次）';
+    }
+    if (rowKey === 'reLeaseRate' || (det.back != null && det.open != null)) {
+      return '再媒合回來 ' + det.back + ' 件／當月招租中 ' + det.den +
+        ' 件（仍招租中或之後才回來 ' + det.open + '；回來件已計入分母）';
     }
     if (det.num == null || det.den == null) return '';
     const keep = det.keep || 0, valid = det.valid || 0;
@@ -882,7 +891,8 @@
         '：應續約以續約清單為準（契約補漏）。當月／領先續約率＝(已續約＋包租有效)／(應續約＋包租應存續)；' +
         '領先（次月／次次月）算該到期月。已續約含續約明細已生效／複審／產編，以及同址下一期契約狀態為複審中／複審退件／複審通過／待產編／已生效。' +
         '續存包租＝同址既有包租迄日跨過該月底（滑鼠移上去可看件數）。' +
-        '續轉包率＝代管轉包租簽約件數／當月應續約件數。異常轉業者、再媒合完成招租、催收 30 天以上管報沒有，沿用原系統口徑。';
+        '續轉包率＝代管轉包租／（應續約−不續約−包租−招租），同一件只扣一次。' +
+        '再媒合完成招租＝當月再媒合回來／當月招租中（回來件計入分母）。催收 30 天以上、異常轉業者管報沒有，沿用原系統口徑。';
     }
     if (view === 'week') {
       title = weekPack.title || '各地區KPI週報';

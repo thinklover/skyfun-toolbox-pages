@@ -2247,7 +2247,14 @@
     if (metricKey === 'renewRateAll' && m.month) return mgrPct(m.month.num, m.month.den);
     if (metricKey === 'mgrLead1' && m.lead1) return mgrPct(m.lead1.num, m.lead1.den);
     if (metricKey === 'mgrLead2' && m.lead2) return mgrPct(m.lead2.num, m.lead2.den);
-    if (metricKey === 'toBaoRate' && m.conv) return mgrPct(m.conv.toLease, m.conv.due);
+    if (metricKey === 'toBaoRate' && m.conv) {
+      const num = m.conv.num != null ? m.conv.num : m.conv.toBao != null ? m.conv.toBao : m.conv.toLease;
+      const den = m.conv.den != null ? m.conv.den : m.conv.due;
+      return den > 0 ? mgrPct(num, den) : null;
+    }
+    if (metricKey === 'reLeaseRate' && m.rematch) {
+      return m.rematch.den > 0 ? mgrPct(m.rematch.num, m.rematch.den) : null;
+    }
     if (metricKey === 'renewRateExcl' && m.month) {
       /* 管報沒有「異常轉業者」；同一份管報分子分母，只把系統標記的異常轉業件從分母扣掉 */
       const t = Math.max(0, toNumber(region.live && region.live.noRenewTransfer) || 0);
@@ -2262,6 +2269,7 @@
     if (rowKey === 'leadRenewNext' || rowKey === 'mgrLead1') return m.lead1 || null;
     if (rowKey === 'leadRenewNext2' || rowKey === 'mgrLead2') return m.lead2 || null;
     if (rowKey === 'toBaoRate') return m.conv || null;
+    if (rowKey === 'reLeaseRate') return m.rematch || null;
     return null;
   }
   /** 領先續約率：目標到期月（查詢月＋n）的當月續約率＝(已續約＋包租有效)／(應續約＋包租應存續)；沒有管報數字時退回原本系統次月續約率 */
