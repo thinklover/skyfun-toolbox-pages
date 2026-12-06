@@ -258,6 +258,12 @@
     function adminZoneSearchOk(item) {
         const page = item && item.page;
         const cat = String((item && item.category) || '');
+        if (page === 'complaint-desk') {
+            return !!(
+                window.skyfunAuth?.canEnterAdminZone?.()
+                || window.skyfunAuth?.canEnterBizSupervisor?.()
+            );
+        }
         if (page === 'ai-tingting') {
             return !!(
                 window.skyfunAuth?.canEnterAdminZone?.()

@@ -4680,6 +4680,7 @@
 <link rel="stylesheet" href="./css/meeting-scoreboard.css?v=20261123-bonus-rank">
 <link rel="stylesheet" href="./css/zone-hub.css?v=20261203-zone5">
 <link rel="stylesheet" href="./css/zone-wide.css?v=20261203-zonewide1">
+<link rel="stylesheet" href="./css/complaint-desk.css?v=20261206-cd1">
 <!-- cover-deploy 20261107-escrow-staff -->
 </head>
 <body data-pages-static="1" class="min-h-screen py-6 md:py-10 toolbox-auth-pending" data-layout="desktop">
@@ -5466,6 +5467,10 @@
             <button type="button" class="af-fold adz-go-card" id="adz-petition-card" onclick="showPage('petition')">
                 <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">✍️</i>簽呈簽核</span><span class="af-summary-hint">三方電子簽名 · 總經理決行</span><span class="pt-entry-badge" id="pt-entry-badge" hidden></span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
             </button>
+
+            <button type="button" class="af-fold adz-go-card" id="adz-complaint-desk-card" onclick="sessionStorage.setItem('cd-back','administration'); showPage('complaint-desk')">
+                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">📨</i>客訴處理專區</span><span class="af-summary-hint">公會通知 · 轉送主管 · 回覆期限</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
+            </button>
             </div>
             <p class="ait-admin-link"><a href="./admin/ai-tingting-dashboard.html" target="_blank" rel="noopener">管理員：AI婷婷對話紀錄後台 →</a></p>
 
@@ -5479,6 +5484,12 @@
                 ← 返回行政專區
             </button>
             <div id="admin-handover-root"></div>
+        </div>
+
+        <!-- 客訴處理專區（行政專區、業務主管專區共用） -->
+        <div id="page-complaint-desk" class="hidden max-w-6xl mx-auto space-y-4">
+            <button type="button" id="cd-back-btn" class="mb-2 btn btn-sm tone-slate-soft">← 返回行政專區</button>
+            <div id="cd-root"></div>
         </div>
 
         <!-- AI婷婷 問答（行政／業務主管／租管師專區共用） -->
@@ -8021,6 +8032,12 @@
                     <small>每月分數、獎金與會議加減分</small>
                 </span>
                 <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
+            </div>
+
+            <div class="adz-folds adz-folds--two">
+            <button type="button" class="af-fold adz-go-card" id="bz-complaint-desk-card" onclick="sessionStorage.setItem('cd-back','biz-supervisor'); showPage('complaint-desk')">
+                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">📨</i>客訴處理專區</span><span class="af-summary-hint">公會通知 · 轉送主管 · 回覆期限</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
             </button>
             </div>
         </div>
@@ -14881,6 +14898,7 @@
         <script src="./js/handover-core.js?v=20261123-sop-fix2"></script>
         <script src="./js/biz-handover.js?v=20261123-sop-fix2"></script>
         <script src="./js/admin-handover.js?v=20261123-sop-fix2"></script>
+        <script src="./js/complaint-desk.js?v=20261206-cd1"></script>
         <script src="./js/biz-system-change.js?v=20261204-sysiss7"></script>
         <script src="./js/service-star-xlsx.js?v=20261202-star5"></script>
         <script src="./js/service-star.js?v=20261202-star5"></script>
@@ -16720,6 +16738,7 @@
             { file: './admin/coverage-call-dashboard.html', title: '誠實險電訪紀錄後台', category: '管理工具', keywords: '後台 誠實險 誠信險 電訪 處長 分機 撥打時間' },
             { file: './admin/biz-system-change-dashboard.html', title: '系統欄位更改通報後台', category: '管理工具', keywords: '後台 admin 系統欄位 更改 通報 業務' },
             { page: 'admin-handover', title: '行政離職交接', category: '行政專區', keywords: '離職 交接 行政 經手 審核 接手 checklist 匯出' },
+            { page: 'complaint-desk', title: '客訴處理專區', category: '行政專區', keywords: '客訴 客訴處理 公會 公會通知 轉送 主管 回覆期限 退件 補件 結案 逾期 處所 處主管 區協理 嘉義市政府 臺南公會 台北公會 新北公會 桃園公會 台中公會 高雄公會' },
             { page: 'termination', title: '催收解約專區', category: '首頁專區', keywords: '催收 解約 退租 終止 退還 欠租 存證信函' },
             { page: 'equip-dep', title: '設備損壞賠償試算', category: '催收解約專區', keywords: '點交 解約點交 設備 損壞 賠償 折舊 殘值 耐用年限 家電 家具 冷氣 冰箱 洗衣機' },
             { page: 'newbie-business', title: '業務新人專線', category: '新人專區', keywords: '業務 新人 開發房東 場勘 收資料 路線圖 快篩' },
@@ -16793,7 +16812,7 @@
             { external: 'https://www.etax.nat.gov.tw/etwmain/etw113w1/address/query', title: '營登查詢系統', category: '外部連結', keywords: '營登 營業登記' },
         ];
         </script>
-        <script src="./js/home-search.js?v=20261203-finoff1"></script>
+        <script src="./js/home-search.js?v=20261206-cd1"></script>
         <script>
         const PAGE_ROUTE_MAP = {
             landlord: 'page-landlord',
@@ -16846,6 +16865,7 @@
             'admin-points': 'page-admin-points',
             petition: 'page-petition',
             'admin-handover': 'page-admin-handover',
+            'complaint-desk': 'page-complaint-desk',
             'newbie-business': 'page-newbie-business',
             'newbie-rentmgr': 'page-newbie-rentmgr',
             'newbie-roadmap': 'page-newbie-roadmap',
@@ -16895,7 +16915,7 @@
             'page-business-income-standards', 'page-business-notary-fee', 'page-business-591-listing', 'page-business-deposit-refund',
             'page-business-bao-deposit-refund', 'page-business-forms', 'page-business-receipt-print', 'page-business-guide-exam', 'page-business-bonus', 'page-business-coverage', 'page-business-toolbox', 'page-biz-mgr-report', 'page-business-handover', 'page-business-service-star', 'page-business-system-change', 'page-termination',
             'page-rentmanager', 'page-rentmanager-links', 'page-rentmanager-guide-exam', 'page-rentmanager-crossarea-bonus', 'page-rentmanager-perf', 'page-rentmanager-line-endorse', 'page-rentmanager-followup',
-            'page-announcement', 'page-manager-bonus', 'page-administration', 'page-hr', 'page-hr-report', 'page-hr-onboard', 'page-hr-resign', 'page-finance', 'page-gm-office', 'page-meeting-scoreboard', 'page-biz-supervisor', 'page-admin-qa', 'page-ai-tingting', 'page-admin-points', 'page-petition', 'page-newbie', 'page-calculator', 'page-rent',
+            'page-announcement', 'page-manager-bonus', 'page-administration', 'page-hr', 'page-hr-report', 'page-hr-onboard', 'page-hr-resign', 'page-finance', 'page-gm-office', 'page-meeting-scoreboard', 'page-biz-supervisor', 'page-admin-qa', 'page-ai-tingting', 'page-admin-points', 'page-petition', 'page-complaint-desk', 'page-newbie', 'page-calculator', 'page-rent',
             'page-practice-timeline', 'page-collection-case', 'page-mediation-flow', 'page-equip-dep', 'page-practice-templates', 'page-practice-contacts', 'page-lal-generator', 'page-care-visit-notice'
         ];
 
@@ -17069,6 +17089,16 @@
                     pageName = 'home';
                 }
             }
+            if (pageName === 'complaint-desk') {
+                const cdOk = !!(
+                    window.skyfunAuth?.canEnterAdminZone?.()
+                    || window.skyfunAuth?.canEnterBizSupervisor?.()
+                );
+                if (!cdOk) {
+                    window.alert('客訴處理專區僅限行政專區或業務主管專區權限使用。');
+                    pageName = 'home';
+                }
+            }
             if (ADMIN_ZONE_PAGES[pageName] && !window.skyfunAuth?.canEnterAdminZone?.()) {
                 window.alert('行政專區僅限行政、營業處經理、儲備營業處經理、總經理室、區協理使用。');
                 pageName = 'home';
@@ -17165,6 +17195,7 @@
             }
             if (pageName === 'administration' && typeof window.adminPointsCardTop === 'function') window.adminPointsCardTop();
             if (pageName === 'admin-points' && typeof window.adminPointsInit === 'function') window.adminPointsInit();
+            if (pageName === 'complaint-desk' && typeof window.complaintDeskInit === 'function') window.complaintDeskInit();
             if (pageName === 'business-auto-filing' && typeof window.autoFilingInit === 'function') window.autoFilingInit();
             if (pageName === 'business-service-star' && window.ServiceStar && typeof window.ServiceStar.onShow === 'function') window.ServiceStar.onShow();
             if (pageName === 'business' && window.ServiceStar && typeof window.ServiceStar.refreshBanner === 'function') window.ServiceStar.refreshBanner();
