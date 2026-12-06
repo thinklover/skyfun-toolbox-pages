@@ -843,9 +843,23 @@
     let tables = '';
     let title = '';
     let note = '';
+    /* 數字口徑說明：有管報快照時，續約率／領先／續轉包依管報；其餘沿用原系統口徑 */
+    function mgrBasisNote() {
+      const mm = mod && mod.mgrMeta;
+      if (!mm) return mod.leadRenewHint || '';
+      let at = '';
+      try {
+        at = new Date(mm.renewalsFetchedAt || mm.generatedAt).toLocaleString('zh-TW', {
+          timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false
+        });
+      } catch (e) { at = ''; }
+      return '10 月起數字依「管報」口徑' + (at ? '（管報資料 ' + at + '）' : '') +
+        '：當月續約率＝(已續約＋包租有效)／(應續約＋包租應存續)；領先續約率＝管報的 12 個月滾動窗（次月／次次月）；' +
+        '續轉包率＝代管轉包租簽約件數／當月應續約件數。異常轉業者、再媒合完成招租、催收 30 天以上管報沒有，沿用原系統口徑。';
+    }
     if (view === 'week') {
       title = weekPack.title || '各地區KPI週報';
-      note = mod.leadRenewHint || '';
+      note = mgrBasisNote();
       if (weekPack.synthetic) {
         note += (note ? '；' : '') +
           '此月試算表週報分頁沒有資料：本週＝公司系統即時、已過週＝系統週快照（沒有快照的留白）、未到週留白';
@@ -869,7 +883,7 @@
       title = (monthPack && monthPack.title) || ('各地區KPI月報｜' + Number(regionKpiMonthId) + '月');
       note = (monthPack && monthPack.synthesized)
         ? '此月月報分頁尚無資料，已用週報「去年同期／目標／最近一週」彙整顯示。'
-        : (mod.leadRenewHint || '');
+        : mgrBasisNote();
       if (monthPack) {
         tables =
           renderRegionKpiMonthTable(monthPack.north, north) +

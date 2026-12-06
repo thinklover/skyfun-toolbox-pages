@@ -2233,6 +2233,64 @@
     return (wrapped ? 'N' : '') + pad2(m);
   }
 
+  /**
+   * 管報口徑數字（由 scripts/mgr-kpi-snapshot/build.js 用管報自己的引擎算出，放在 data/mgr-kpi-snapshot.json）。
+   * region.mgr = { month:{num,den,..}, lead1:{..}, lead2:{..}, conv:{due,toLease,..} }
+   * 回傳百分比數字（1 位小數）；undefined＝這個指標管報沒有（沿用原本系統口徑）。
+   */
+  function mgrPct(num, den) {
+    return den > 0 ? Math.round((num / den) * 1000) / 10 : 0; /* 管報分母為 0 時顯示 0.0% */
+  }
+  function mgrMetricValue(region, metricKey) {
+    const m = region && region.mgr;
+    if (!m) return undefined;
+    if (metricKey === 'renewRateAll' && m.month) return mgrPct(m.month.num, m.month.den);
+    if (metricKey === 'mgrLead1' && m.lead1) return mgrPct(m.lead1.num, m.lead1.den);
+    if (metricKey === 'mgrLead2' && m.lead2) return mgrPct(m.lead2.num, m.lead2.den);
+    if (metricKey === 'toBaoRate' && m.conv) return mgrPct(m.conv.toLease, m.conv.due);
+    if (metricKey === 'renewRateExcl' && m.month) {
+      /* 管報沒有「異常轉業者」；同一份管報分子分母，只把系統標記的異常轉業件從分母扣掉 */
+      const t = Math.max(0, toNumber(region.live && region.live.noRenewTransfer) || 0);
+      return mgrPct(m.month.num, Math.max(0, m.month.den - t));
+    }
+    return undefined;
+  }
+  /** 領先續約率：管報（查詢月＋n 個月往前 12 個月的滾動窗）；沒有管報數字時退回原本「次月續約率」 */
+  function pickLeadRate(renewByMonth, monthId, n, regionId) {
+    const region = renewByMonth && renewByMonth[monthId] && renewByMonth[monthId].byRegion &&
+      renewByMonth[monthId].byRegion[regionId];
+    if (region && region.mgr) {
+      const v = mgrMetricValue(region, n === 2 ? 'mgrLead2' : 'mgrLead1');
+      if (v !== undefined) return v;
+    }
+    return pickLiveRenewRate(renewByMonth, shiftMonthId(monthId, n), regionId, 'renewRateAll');
+  }
+
+  /** 管報口徑快照（靜態檔，aggregates only） */
+  function fetchMgrKpiSnapshot() {
+    if (typeof fetch !== 'function') return Promise.resolve(null);
+    const v = Math.floor(Date.now() / 600000);
+    return fetch('/data/mgr-kpi-snapshot.json?v=' + v, { cache: 'no-cache' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; });
+  }
+  /** 把管報數字掛到各地區 KPI 用的續約資料（不改原本續約分頁用的 byMonth） */
+  function attachMgrKpi(renewForRegionKpi, snap) {
+    if (!snap || !snap.months) return null;
+    Object.keys(snap.months).forEach(function (mk) {
+      const mm = Number(mk.slice(5));
+      if (!(mm >= ANNUAL_LIVE_FROM_MONTH)) return; /* 10 月起吃系統；1–9 月維持圖面／試算表 */
+      const mid = pad2(mm);
+      const src = renewForRegionKpi[mid] || {};
+      const byRegion = Object.assign({}, src.byRegion || {});
+      Object.keys(snap.months[mk]).forEach(function (rid) {
+        byRegion[rid] = Object.assign({ weeks: [] }, byRegion[rid] || {}, { mgr: snap.months[mk][rid] });
+      });
+      renewForRegionKpi[mid] = Object.assign({}, src, { byRegion: byRegion });
+    });
+    return { generatedAt: snap.generatedAt, contractsFetchedAt: snap.contractsFetchedAt, renewalsFetchedAt: snap.renewalsFetchedAt };
+  }
+
   /** 從續約某月各地區取即時／最近一週比率（領先月常用） */
   function pickLiveRenewRate(renewByMonth, monthId, regionId, metricKey) {
     const region =
@@ -2240,6 +2298,11 @@
       renewByMonth[monthId] &&
       renewByMonth[monthId].byRegion &&
       renewByMonth[monthId].byRegion[regionId];
+    /* 管報口徑（data/mgr-kpi-snapshot.json）優先：同月份同地區與管報數字一致 */
+    if (region && region.mgr) {
+      const mv = mgrMetricValue(region, metricKey);
+      if (mv !== undefined) return mv;
+    }
     /* 優先月級系統快照（含 0%）；避免落到試算表週格舊值（例如誤顯示 10%） */
     if (region && region.live) {
       let raw = region.live[metricKey];
@@ -2358,6 +2421,13 @@
     const collectMap = collectByRegion || null;
 
     function liveValueForRow(rowKey, rid, wi) {
+      if (rowKey === 'renewRate' || rowKey === 'renewRateExcl') {
+        const mgrRegion = renewBlock && renewBlock.byRegion && renewBlock.byRegion[rid];
+        if (mgrRegion && mgrRegion.mgr) {
+          const mv = mgrMetricValue(mgrRegion, rowKey === 'renewRate' ? 'renewRateAll' : 'renewRateExcl');
+          if (mv !== undefined) return mv;
+        }
+      }
       if (rowKey === 'renewRate') {
         const cell = renewBlock && renewBlock.byRegion && renewBlock.byRegion[rid] &&
           renewBlock.byRegion[rid].weeks && renewBlock.byRegion[rid].weeks[wi];
@@ -2369,10 +2439,10 @@
         return parseOverviewNumber(cell && cell.renewRateExcl, 'rate');
       }
       if (rowKey === 'leadRenewNext') {
-        return pickLiveRenewRate(renewByMonth, nextId, rid, 'renewRateAll');
+        return pickLeadRate(renewByMonth, monthId, 1, rid);
       }
       if (rowKey === 'leadRenewNext2') {
-        return pickLiveRenewRate(renewByMonth, next2Id, rid, 'renewRateAll');
+        return pickLeadRate(renewByMonth, monthId, 2, rid);
       }
       if (rowKey === 'toBaoRate') {
         /* 月級系統實績優先：避免週快照／試算表舊 0% 蓋掉正確續轉包率（例如嘉義 14.3%） */
@@ -2556,13 +2626,13 @@
             source = 'system';
           }
         } else if (def.key === 'leadRenewNext') {
-          const live = pickLiveRenewRate(renewByMonth, shiftMonthId(mid, 1), 'all', 'renewRateAll');
+          const live = pickLeadRate(renewByMonth, mid, 1, 'all');
           if (live != null) {
             actual = live;
             source = 'system';
           }
         } else if (def.key === 'leadRenewNext2') {
-          const live = pickLiveRenewRate(renewByMonth, shiftMonthId(mid, 2), 'all', 'renewRateAll');
+          const live = pickLeadRate(renewByMonth, mid, 2, 'all');
           if (live != null) {
             actual = live;
             source = 'system';
@@ -2708,7 +2778,7 @@
         raw = pickRenewRegionMetric(renewByMonth, mid, 'all', 'renewRateAll');
       }
       if (raw == null && c.key === 'leadRenewNext') {
-        raw = pickLiveRenewRate(renewByMonth, shiftMonthId(mid, 1), 'all', 'renewRateAll');
+        raw = pickLeadRate(renewByMonth, mid, 1, 'all');
       }
       if (raw == null && c.key === 'toBaoRate') {
         raw = pickLiveRenewRate(renewByMonth, mid, 'all', 'toBaoRate');
@@ -2729,7 +2799,7 @@
           raw = pickRenewRegionMetric(renewByMonth, mid, r.id, 'renewRateAll');
         }
         if (raw == null && col.key === 'leadRenewNext') {
-          raw = pickLiveRenewRate(renewByMonth, shiftMonthId(mid, 1), r.id, 'renewRateAll');
+          raw = pickLeadRate(renewByMonth, mid, 1, r.id);
         }
         if (raw == null && col.key === 'toBaoRate') {
           raw = pickLiveRenewRate(renewByMonth, mid, r.id, 'toBaoRate');
@@ -2814,10 +2884,10 @@
         if (rowKey === 'renewRate') return pickLiveRenewRate(renewByMonth, mid, rid, 'renewRateAll');
         if (rowKey === 'renewRateExcl') return pickLiveRenewRate(renewByMonth, mid, rid, 'renewRateExcl');
         if (rowKey === 'leadRenewNext') {
-          return pickLiveRenewRate(renewByMonth, shiftMonthId(mid, 1), rid, 'renewRateAll');
+          return pickLeadRate(renewByMonth, mid, 1, rid);
         }
         if (rowKey === 'leadRenewNext2') {
-          return pickLiveRenewRate(renewByMonth, shiftMonthId(mid, 2), rid, 'renewRateAll');
+          return pickLeadRate(renewByMonth, mid, 2, rid);
         }
         if (rowKey === 'toBaoRate') return pickLiveRenewRate(renewByMonth, mid, rid, 'toBaoRate');
         if (rowKey === 'reLeaseRate') return pickLiveRenewRate(renewByMonth, mid, rid, 'reLeaseRate');
@@ -3014,7 +3084,9 @@
       loadCollectDashboard().catch(function () { return null; }),
       fetchRentmgrPoints(token, 115, Number(defaultMonth)),
       /* 領先續約率跨年（12 月的次月／次次月＝116 年 1、2 月、11 月的次次月＝116 年 1 月） */
-      fetchLiveRenewKpi(token, '1,2', 116, { refresh: false })
+      fetchLiveRenewKpi(token, '1,2', 116, { refresh: false }),
+      /* 管報口徑數字（續約率／領先／續轉包）；抓不到就沿用原本系統口徑 */
+      fetchMgrKpiSnapshot()
     ]).then(function (pair) {
       const byMonth = pair[0] || emptyModulePayload(MODULES.renew).byMonth;
       const live = pair[1];
@@ -3022,6 +3094,7 @@
       const collectDash = pair[3];
       const pointsPack = pair[4];
       const nextYearLive = pair[5];
+      const mgrSnap = pair[6];
       const collectByRegion = collectDash && collectDash.summary
         ? collectOver30ByRegion(collectDash.summary)
         : null;
@@ -3080,6 +3153,7 @@
           renewForRegionKpi['N' + pad2(Number(mk))] = { byRegion: byRegionN };
         });
       }
+      const mgrMeta = attachMgrKpi(renewForRegionKpi, mgrSnap);
       const sheetWeekPacks = sheetPack.weekMatrixByMonth || {};
       modules.regionKpi = buildRegionKpiModule(
         regionsByMonth[regionMonth] || {},
@@ -3090,6 +3164,7 @@
         collectByRegion,
         { sheetWeekPacks: sheetWeekPacks, weekSnapshots: (live && live.weekSnapshots) || null }
       );
+      if (modules.regionKpi) modules.regionKpi.mgrMeta = mgrMeta;
       const hasSheet = Object.keys(sheetByMonth).length > 0;
       return {
         periodLabel: hasSheet
