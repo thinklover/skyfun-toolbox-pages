@@ -180,9 +180,7 @@
       seen.add(s.name);
       return { name: s.name, leader: s.leader || '', where: [s.region, s.office].filter(Boolean).join(' '), kind: s.kind || '', row: overview?.map?.get(s.name) };
     });
-    if (!board?.leader && !board?.scoped && !boardUi.leader) {
-      for (const [name, row] of overview?.map || []) if (!seen.has(name)) rows.push({ name, leader: '', where: '', kind: '', row, extra: true });
-    }
+    /* 名單只跟人力明細在職：離職或不在人力明細的人，就算以前考過也不列（成績紀錄仍留在資料庫） */
     return rows.map((r) => {
       const passed = r.row ? Number(r.row.passed) || 0 : 0;
       const attempts = r.row ? Number(r.row.attempts) || 0 : 0;

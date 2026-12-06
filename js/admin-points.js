@@ -8362,10 +8362,33 @@
     return Number.isFinite(n) && n >= 1 && n <= TRAIN_WEEK_NODES.length ? n : 'all';
   }
 
-  /** 本次受訓名單：各節點成績＋週平均＋訓練總分 */
+  /**
+   * 教育訓練成績名單＝人力明細「在職」的人（跟點數表同一份名單）：
+   * 新行政加入人力明細就自動列入；離職或從人力明細拿掉就自動消失。
+   * TRAIN_COHORT_NAMES 只用來決定同分時誰排前面（原受訓梯次先），不再限制名單。
+   */
+  function trainNames() {
+    const rank = new Map(TRAIN_COHORT_NAMES.map((n, i) => [n, i]));
+    const seen = new Set();
+    const list = [];
+    (state.sb?.staff || []).forEach((s) => {
+      const name = String(s.name || '').trim();
+      if (!name || seen.has(name) || !Core.isOnDuty(s)) return;
+      seen.add(name);
+      list.push({ name, hire: s.hireDate || '' });
+    });
+    list.sort((a, b) => {
+      const ra = rank.has(a.name) ? rank.get(a.name) : 1e6;
+      const rb = rank.has(b.name) ? rank.get(b.name) : 1e6;
+      return ra - rb || String(b.hire).localeCompare(String(a.hire)) || a.name.localeCompare(b.name, 'zh-Hant');
+    });
+    return list.map((x) => x.name);
+  }
+
+  /** 教育訓練成績：各節點成績＋週平均＋訓練總分 */
   function trainScoreRows() {
     const byName = new Map((state.sb?.staff || []).map((s) => [s.name, s]));
-    return TRAIN_COHORT_NAMES.map((name) => {
+    return trainNames().map((name) => {
       const s = byName.get(name) || {};
       const cs = Core.courseScores((key) => trainState(key, name));
       const scores = {};
@@ -8534,7 +8557,7 @@
     return `<div class="apt-train-scores">
       <div class="apt-zone apt-train-panel">
         <header class="apt-train-head">
-          <h3 class="apt-sec-title apt-train-title">本次受訓名單<small>${view === 'all' ? '總分＋五週平均' : `第${WEEK_CN[view - 1]}週節點`} · ${TRAIN_COHORT_NAMES.length} 位</small></h3>
+          <h3 class="apt-sec-title apt-train-title">教育訓練成績<small>${view === 'all' ? '總分＋五週平均' : `第${WEEK_CN[view - 1]}週節點`} · 人力明細在職 ${sorted.length} 位</small></h3>
           <p class="apt-sub-note apt-train-note">${esc(note)}</p>
         </header>
         ${weekTabs}
@@ -8542,7 +8565,7 @@
         <div class="apt-table-wrap apt-train-score-wrap">
           <table class="apt-table apt-dur-table apt-train-score-table apt-train-score-table--${view === 'all' ? 'weeks' : 'nodes'}">
             <thead><tr>${head}</tr></thead>
-            <tbody>${body || `<tr><td colspan="${colCount}" class="apt-empty">尚無受訓名單</td></tr>`}</tbody>
+            <tbody>${body || `<tr><td colspan="${colCount}" class="apt-empty">人力明細沒有在職人員</td></tr>`}</tbody>
           </table>
         </div>
       </div>
