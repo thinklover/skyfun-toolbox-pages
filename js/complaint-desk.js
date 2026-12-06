@@ -309,9 +309,10 @@
       '<section id="cd-casesView" aria-labelledby="cd-pageTitle">' +
         '<div class="cd-heading"><div>' +
           '<div class="cd-title" role="heading" aria-level="2" id="cd-pageTitle">📨 客訴處理專區</div>' +
-          '<p>登錄公會通知、轉送處所主管，追蹤回覆期限。</p>' +
+          '<p>登錄公會通知、轉送處所主管，追蹤回覆期限。到期前 3 小時與到期當下會再提醒該處處長（目前提醒未開啟，不會發 LINE）。</p>' +
           '<p class="cd-proto" id="cd-proto">操作原型：案件資料只存在這台電腦的瀏覽器，不會同步給其他人。</p>' +
         '</div><div class="cd-heading-actions">' +
+          '<button type="button" class="cd-btn" id="cd-showRemindPreview">預覽到期提醒（不會發送）</button>' +
           '<button type="button" class="cd-btn" id="cd-showRules">公會對照</button>' +
           '<button type="button" class="cd-btn cd-primary" id="cd-newCase">＋ 新增客訴</button>' +
         '</div></div>' +
@@ -362,7 +363,7 @@
         '<div class="cd-block"><h4>轉送主管</h4><div class="cd-grid">' +
           '<label class="cd-field cd-full">處所負責主管 <input class="cd-control" name="supervisor" placeholder="先選擇處所"><span class="cd-helper">依所選處所帶出職稱，可輸入實際主管姓名。</span></label>' +
           '<label class="cd-field">轉送日期時間 <input class="cd-control" name="forwarded" type="datetime-local"></label>' +
-          '<label class="cd-field">必須回覆時間 <input class="cd-control" name="deadline" type="datetime-local"><span class="cd-helper">時間採臺灣時間。</span></label>' +
+          '<label class="cd-field">必須回覆時間 <input class="cd-control" name="deadline" type="datetime-local"><span class="cd-helper">時間採臺灣時間。到期前 3 小時、以及到期當下會再提醒該處處長（目前未發送）。</span></label>' +
         '</div></div>' +
         '<p id="cd-formError" class="cd-error" role="alert" hidden></p></div>' +
         '<div class="cd-actions"><button type="button" class="cd-btn" data-cd-close="formDialog">取消</button>' +
@@ -381,7 +382,7 @@
           '<label class="cd-field cd-full">公會退件原因<textarea class="cd-control" name="reason" required></textarea></label>' +
           '<label class="cd-field">處主管<input class="cd-control" name="supervisor" required></label>' +
           '<label class="cd-field">區協理<input class="cd-control" name="director" required></label>' +
-          '<label class="cd-field cd-full">補件回覆期限<input class="cd-control" type="datetime-local" name="deadline" required><span class="cd-helper">時間採臺灣時間。儲存時會記錄轉送時間與兩位收件人。</span></label>' +
+          '<label class="cd-field cd-full">補件回覆期限<input class="cd-control" type="datetime-local" name="deadline" required><span class="cd-helper">時間採臺灣時間。儲存時會記錄轉送時間與兩位收件人。新期限同樣會在到期前 3 小時與到期當下再提醒（目前未發送）。</span></label>' +
         '</div>' +
         '<div class="cd-actions"><button type="button" class="cd-btn" data-cd-close="returnDialog">取消</button>' +
           '<button type="submit" class="cd-btn cd-primary">退件給處主管與區協理</button></div>' +
@@ -394,6 +395,17 @@
           '<button type="submit" class="cd-btn cd-primary" value="yes">是，確認結案</button></div>' +
       '</form></dialog>' +
 
+      '<dialog id="cd-remindDialog" aria-labelledby="cd-remindTitle">' +
+        '<div class="cd-dialog-head"><h3 id="cd-remindTitle">預覽到期提醒</h3><button type="button" class="cd-btn cd-close" data-cd-close="remindDialog" aria-label="關閉">×</button></div>' +
+        '<div class="cd-body">' +
+          '<p class="cd-helper">只試算哪些案件會在這個時間點被提醒，不會發送 LINE。已回覆或已結案的不會列入。</p>' +
+          '<label class="cd-field">模擬時間（臺灣時間）<input class="cd-control" id="cd-remindAt" type="datetime-local"></label>' +
+          '<p class="cd-helper" id="cd-remindSource"></p>' +
+          '<div id="cd-remindResult"></div>' +
+        '</div>' +
+        '<div class="cd-actions"><button type="button" class="cd-btn" data-cd-close="remindDialog">關閉</button>' +
+          '<button type="button" class="cd-btn cd-primary" id="cd-remindRun">重新試算</button></div>' +
+      '</dialog>' +
       '<div class="cd-notice" role="status" id="cd-notice" hidden></div>' +
       '</div>';
   }
@@ -727,6 +739,118 @@
     });
   }
 
+  /* ---------- 到期提醒預覽（不發 LINE） ---------- */
+  function parseDeadlineAt(value) {
+    var v = String(value || '').trim().replace(' ', 'T');
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v)) return null;
+    if (v.length === 16) v += ':00';
+    var d = new Date(v.slice(0, 19) + '+08:00');
+    return isNaN(d.getTime()) ? null : d;
+  }
+  function effectiveDeadline(item) {
+    if (item && item.returned && item.returned.deadline) return parseDeadlineAt(item.returned.deadline);
+    return item ? parseDeadlineAt(item.deadline) : null;
+  }
+  function remindKindAt(item, now) {
+    if (!item || item.closed || item.replied || !item.forwarded || isDemoId(item.id)) return '';
+    var due = effectiveDeadline(item);
+    if (!due) return '';
+    var t = now.getTime();
+    var d = due.getTime();
+    if (t >= d && t < d + 24 * 3600000) return 'overdue';
+    if (t >= d - 3 * 3600000 && t < d) return 'pre3h';
+    return '';
+  }
+  function formatTaipeiInput(date) {
+    return new Date(date.getTime() + 8 * 3600000).toISOString().slice(0, 16);
+  }
+  function localRemindPreview(atValue) {
+    var now = parseDeadlineAt(atValue) || parseDeadlineAt(taipeiTime()) || new Date();
+    var list = [];
+    cases.forEach(function (item) {
+      var kind = remindKindAt(item, now);
+      if (!kind) return;
+      var due = effectiveDeadline(item);
+      list.push({
+        id: item.id,
+        kind: kind,
+        deadline: due ? formatTaipeiInput(due) : (item.returned && item.returned.deadline) || item.deadline || '',
+        office: OD.canonical(item.office || ''),
+        match: item.match || '',
+        supervisor: item.supervisor || '',
+        status: 'skipped',
+        wouldSend: true,
+        error: '本機試算（尚未經資料庫確認處長帳號）'
+      });
+    });
+    return {
+      ok: true,
+      source: 'local',
+      dry: true,
+      lineEnabled: false,
+      at: formatTaipeiInput(now),
+      count: list.length,
+      list: list
+    };
+  }
+  function renderRemindPreview(data, sourceNote) {
+    var el = $('remindResult');
+    var src = $('remindSource');
+    if (src) src.textContent = sourceNote || '';
+    if (!el) return;
+    if (!data || data.ok === false) {
+      el.innerHTML = '<p class="cd-error">' + esc((data && data.error) || '試算失敗') + '</p>';
+      return;
+    }
+    var rows = data.list || [];
+    if (!rows.length) {
+      el.innerHTML = '<p>這個時間點沒有需要提醒的案件。</p>';
+      return;
+    }
+    el.innerHTML = '<table><thead><tr><th>提醒</th><th>媒合編號</th><th>處所</th><th>回覆期限</th><th>說明</th></tr></thead><tbody>' +
+      rows.map(function (row) {
+        var label = row.kind === 'pre3h' ? '到期前 3 小時' : '到期當下（逾期）';
+        var note = row.wouldSend ? '將會提醒（目前不會真的發送）' : esc(row.error || row.status || '');
+        if (row.candidates && row.candidates.length) note += '　收件：' + esc(row.candidates.join('、'));
+        else if (row.managers && row.managers.length) note += '　收件：' + esc(row.managers.join('、'));
+        return '<tr><td>' + label + '</td><td>' + esc(row.match || '—') + '</td><td>' + esc(row.office || '—') +
+          '</td><td class="cd-nowrap">' + esc(displayTime(row.deadline)) + '</td><td>' + note + '</td></tr>';
+      }).join('') + '</tbody></table>';
+  }
+  async function runRemindPreview() {
+    var at = $('remindAt') ? $('remindAt').value : taipeiTime();
+    var local = localRemindPreview(at);
+    var auth = authReady();
+    if (!auth) {
+      renderRemindPreview(local, '來源：本機已載入的案件（尚未登入，無法改走資料庫試算）。不會發送 LINE。');
+      return;
+    }
+    try {
+      var res = await auth.rpc('complaint_desk_remind_preview', { p_token: auth.getToken(), p_at: at || '' });
+      if (res && res.ok && Array.isArray(res.list)) {
+        renderRemindPreview(res, '來源：資料庫 dry-run（與排程同一套規則）。開關目前' +
+          (res.lineEnabled ? '為開啟，但這次預覽仍不會發送。' : '關閉，不會發送 LINE。'));
+        return;
+      }
+      if (res && res.ok === false && res.error && !/complaint_desk_remind_preview|could not find|PGRST202|schema cache/i.test(res.error)) {
+        renderRemindPreview(res, '');
+        return;
+      }
+    } catch (e) {
+      var msg = String((e && e.message) || e || '');
+      if (!/complaint_desk_remind_preview|could not find|PGRST202|schema cache/i.test(msg)) {
+        renderRemindPreview(local, '資料庫試算失敗，改用本機案件。原因：' + msg);
+        return;
+      }
+    }
+    renderRemindPreview(local, '來源：本機已載入的案件（資料庫提醒函式尚未套用）。規則相同，不會發送 LINE。');
+  }
+  function openRemindPreview() {
+    if ($('remindAt') && !$('remindAt').value) $('remindAt').value = taipeiTime();
+    $('remindDialog').showModal();
+    runRemindPreview();
+  }
+
   /* ---------- LINE 通知該營業處處長 ---------- */
   /* 開關：處長指示先關閉客訴 LINE 通知（20261207）。要重新打開，把下面改成 true，
      或在頁面載入前設 window.SKYFUN_COMPLAINT_LINE_NOTIFY = true。程式與資料庫函式都保留。 */
@@ -988,6 +1112,8 @@
     field('city').innerHTML = optionsHtml(CITIES, '請選縣市');
     field('office').innerHTML = officeOptionsHtml('請選處所');
 
+    $('showRemindPreview').addEventListener('click', openRemindPreview);
+    $('remindRun').addEventListener('click', runRemindPreview);
     $('showRules').addEventListener('click', function () { showView(true); });
     $('showCases').addEventListener('click', function () { showView(false); });
     $('newCase').addEventListener('click', function () { openForm(); });
