@@ -962,16 +962,12 @@
             renderDash();
         });
 
-        zone.addEventListener('toggle', () => {
-            if (zone.open) {
-                loadList();
-                loadDash(false);
-            }
-        });
-        if (zone.open) {
+        window.adminCancelFormOnShow = function () {
             loadList();
             loadDash(false);
-        }
+        };
+        const page = document.getElementById('page-admin-object-cancel');
+        if (page && !page.classList.contains('hidden')) window.adminCancelFormOnShow();
     }
 
     if (document.readyState === 'loading') {

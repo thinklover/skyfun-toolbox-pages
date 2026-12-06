@@ -232,6 +232,7 @@
         'admin-qa': true,
         'admin-points': true,
         'admin-handover': true,
+        'admin-object-cancel': true,
         petition: true
     };
     const RENTMANAGER_ZONE_SEARCH_PAGES = {

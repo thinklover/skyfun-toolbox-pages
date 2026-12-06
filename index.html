@@ -4481,7 +4481,7 @@
             #page-business, #page-business-forms, #page-business-receipt-print, #page-business-591-listing, #page-business-notary-fee,
             #page-business-deposit-refund, #page-business-bao-deposit-refund, #page-business-income-standards,
             #page-business-guide-exam, #page-business-land-value-tax,
-            #page-bizsup-guide-exam, #page-rentmanager-guide-exam, #page-rentmanager-links, #page-rentmanager-crossarea-bonus, #page-rentmanager-line-endorse, #page-rentmanager-followup
+            #page-admin-object-cancel, #page-bizsup-guide-exam, #page-rentmanager-guide-exam, #page-rentmanager-links, #page-rentmanager-crossarea-bonus, #page-rentmanager-line-endorse, #page-rentmanager-followup
         ) h2 {
             font-family: var(--font-display);
             letter-spacing: 0.02em;
@@ -4493,7 +4493,7 @@
             #page-business, #page-business-forms, #page-business-receipt-print, #page-business-591-listing, #page-business-notary-fee,
             #page-business-deposit-refund, #page-business-bao-deposit-refund, #page-business-income-standards,
             #page-business-guide-exam, #page-business-land-value-tax,
-            #page-bizsup-guide-exam, #page-rentmanager-guide-exam, #page-rentmanager-links, #page-rentmanager-crossarea-bonus, #page-rentmanager-line-endorse, #page-rentmanager-followup
+            #page-admin-object-cancel, #page-bizsup-guide-exam, #page-rentmanager-guide-exam, #page-rentmanager-links, #page-rentmanager-crossarea-bonus, #page-rentmanager-line-endorse, #page-rentmanager-followup
         ) > div.rounded-\[2rem\],
         .app-panel :is(
             #page-landlord, #page-announcement, #page-manager-bonus, #page-landlord-house-tax,
@@ -4501,7 +4501,7 @@
             #page-business, #page-business-forms, #page-business-receipt-print, #page-business-591-listing, #page-business-notary-fee,
             #page-business-deposit-refund, #page-business-bao-deposit-refund, #page-business-income-standards,
             #page-business-guide-exam, #page-business-land-value-tax,
-            #page-bizsup-guide-exam, #page-rentmanager-guide-exam, #page-rentmanager-links, #page-rentmanager-crossarea-bonus, #page-rentmanager-line-endorse, #page-rentmanager-followup
+            #page-admin-object-cancel, #page-bizsup-guide-exam, #page-rentmanager-guide-exam, #page-rentmanager-links, #page-rentmanager-crossarea-bonus, #page-rentmanager-line-endorse, #page-rentmanager-followup
         ) > .bg-gradient-to-br.rounded-\[2rem\] {
             border: 1px solid var(--line);
             box-shadow: var(--shadow-card);
@@ -5331,8 +5331,45 @@
                 </div>
             </details>
 
-            <details class="admin-tools-card admin-tools-card--compact af-fold" id="cancel-obj-zone">
-                <summary class="admin-tools-title af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">🗑️</i>星鴻註銷物件申請</span><span class="af-summary-hint">解編儀表板 · 申請列表 · 簽呈上傳 · 完成勾選</span><span class="af-chevron" aria-hidden="true">▾</span></summary>
+            <button type="button" class="af-fold adz-go-card admin-tools-card admin-tools-card--compact" id="adz-object-cancel-card" onclick="showPage('admin-object-cancel')">
+                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">🗑️</i>星鴻註銷物件申請</span><span class="af-summary-hint">解編儀表板 · 申請列表 · 簽呈上傳 · 完成勾選</span><span class="af-chevron adz-go" aria-hidden="true">→</span></span>
+            </button>
+
+
+            <details class="admin-tools-card admin-tools-card--compact af-fold" id="admin-meeting-zone">
+                <summary class="admin-tools-title af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">🗓️</i>行政週會</span><span class="af-summary-hint">週會簡報 · 線上小考</span><span class="af-chevron" aria-hidden="true">▾</span></summary>
+                <div id="admin-meeting-root" class="amt"></div>
+            </details>
+            </div>
+
+            <div class="adz-folds adz-folds--two">
+            <button type="button" class="af-fold adz-go-card" id="adz-admin-handover-card" onclick="showPage('admin-handover')">
+                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">🤝</i>離職交接</span><span class="af-summary-hint">經手案件 · 進度勾選 · 匯出 CSV</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
+            </button>
+
+            <button type="button" class="af-fold adz-go-card" id="adz-petition-card" onclick="showPage('petition')">
+                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">✍️</i>簽呈簽核</span><span class="af-summary-hint">三方電子簽名 · 總經理決行</span><span class="pt-entry-badge" id="pt-entry-badge" hidden></span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
+            </button>
+            </div>
+            <p class="ait-admin-link"><a href="./admin/ai-tingting-dashboard.html" target="_blank" rel="noopener">管理員：AI婷婷對話紀錄後台 →</a></p>
+
+            <section class="adz-cal" id="admin-calendar" aria-label="行政行事曆"></section>
+            <section class="adz-org" id="admin-org" aria-label="行政組織總覽"></section>
+        </div>
+
+        <!-- 行政專區：星鴻註銷物件申請・解編儀表板 -->
+        <div id="page-admin-object-cancel" class="hidden max-w-6xl mx-auto space-y-4">
+            <button type="button" onclick="showPage('administration')" class="mb-2 btn btn-sm tone-slate-soft">
+                ← 返回行政專區
+            </button>
+            <header class="adz-head">
+                <div>
+                    <p class="adz-kicker">行政專區</p>
+                    <h2 class="adz-title">🗑️ 星鴻註銷物件申請・解編儀表板</h2>
+                    <p class="adz-sub">統計本區註銷申請；同意／不同意解編後才算結案</p>
+                </div>
+            </header>
+            <div id="cancel-obj-zone">
                 <section class="acf-dash" id="acf-dash" aria-label="解編儀表板">
                     <div class="acf-dash-head">
                         <div>
@@ -5447,27 +5484,8 @@
                     <div class="acf-line-body" id="acf-line-body" hidden></div>
                 </div>
                 <p class="acf-admin-link"><a href="./admin/object-cancel-dashboard.html" target="_blank" rel="noopener">管理員：註銷申請後台 ↗</a></p>
-            </details>
-
-            <details class="admin-tools-card admin-tools-card--compact af-fold" id="admin-meeting-zone">
-                <summary class="admin-tools-title af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">🗓️</i>行政週會</span><span class="af-summary-hint">週會簡報 · 線上小考</span><span class="af-chevron" aria-hidden="true">▾</span></summary>
-                <div id="admin-meeting-root" class="amt"></div>
-            </details>
+            
             </div>
-
-            <div class="adz-folds adz-folds--two">
-            <button type="button" class="af-fold adz-go-card" id="adz-admin-handover-card" onclick="showPage('admin-handover')">
-                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">🤝</i>離職交接</span><span class="af-summary-hint">經手案件 · 進度勾選 · 匯出 CSV</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
-            </button>
-
-            <button type="button" class="af-fold adz-go-card" id="adz-petition-card" onclick="showPage('petition')">
-                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">✍️</i>簽呈簽核</span><span class="af-summary-hint">三方電子簽名 · 總經理決行</span><span class="pt-entry-badge" id="pt-entry-badge" hidden></span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
-            </button>
-            </div>
-            <p class="ait-admin-link"><a href="./admin/ai-tingting-dashboard.html" target="_blank" rel="noopener">管理員：AI婷婷對話紀錄後台 →</a></p>
-
-            <section class="adz-cal" id="admin-calendar" aria-label="行政行事曆"></section>
-            <section class="adz-org" id="admin-org" aria-label="行政組織總覽"></section>
         </div>
 
         <!-- 行政專區：離職交接 -->
@@ -14974,7 +14992,7 @@
         <script src="./js/newbie-exam.js?v=20261030-1"></script>
         <script src="./js/subsidy-checkin.js?v=20260930-1"></script>
         <script src="./js/subsidy-petition.js?v=20261001-3"></script>
-        <script src="./js/admin-cancel-form.js?v=20261126-agent-rank"></script>
+        <script src="./js/admin-cancel-form.js?v=20261206-admk1"></script>
         <script src="./js/admin-calendar-sheet.js?v=20261011-1"></script>
         <script src="./js/admin-calendar.js?v=20261011-5"></script>
         <script src="./js/admin-org.js?v=20261024-orgdoc"></script>
@@ -16741,7 +16759,7 @@
             { file: './admin/rentmgr-report-dashboard.html', title: '租賃管理部月報一鍵產出', category: '管理工具', keywords: '後台 admin 租管 月報 PPT 簡報 不續約 催收 績效 租賃管理部 租管部月報 各地區KPI 週報 週月報' },
             { file: './admin/object-cancel-dashboard.html', title: '註銷物件申請後台', category: '管理工具', keywords: '後台 admin 註銷 註銷物件 註銷物件申請 物件註銷 行政 管理部 承接業者 解編 同意解編' },
             { file: './admin/sf591-listing-dashboard.html', title: '591 自動上架紀錄後台', category: '管理工具', keywords: '後台 admin 591 上架 自動上架 刊登 物件編號 業務 追蹤 匯出 CSV' },
-            { page: 'administration', title: '星鴻註銷物件申請・解編儀表板', category: '行政專區', keywords: '解編 解編儀表板 註銷 同意解編 不同意解編 承接業者 註銷物件' },
+            { page: 'admin-object-cancel', title: '星鴻註銷物件申請・解編儀表板', category: '行政專區', keywords: '解編 解編儀表板 註銷 同意解編 不同意解編 承接業者 註銷物件' },
             { file: './admin/subsidy-checkin-dashboard.html', title: '財補打卡紀錄後台', category: '管理工具', keywords: '後台 admin 財補 打卡 每日打卡 照片 上傳 Excel 匯出 財補計畫照片上傳 簽呈 展延' },
             { page: 'business-notary-fee', title: '租賃公證費試算', category: '業務專區', keywords: '公證 公證費 租賃公證 119條' },
             { page: 'business-forms', title: '各式表單', category: '業務專區', keywords: '表單 場勘 押金讓渡 領款收據 切結書 300億切結 115Y 自願撤案 帳戶變更 租金補貼 116 三百億 申請書 包租代管 複審 檢核 還款 協議 欠租' },
@@ -16886,6 +16904,7 @@
             'admin-points': 'page-admin-points',
             petition: 'page-petition',
             'admin-handover': 'page-admin-handover',
+            'admin-object-cancel': 'page-admin-object-cancel',
             'complaint-desk': 'page-complaint-desk',
             'bizsup-guide-exam': 'page-bizsup-guide-exam',
             'newbie-business': 'page-newbie-business',
@@ -16937,7 +16956,7 @@
             'page-business-income-standards', 'page-business-notary-fee', 'page-business-591-listing', 'page-business-deposit-refund',
             'page-business-bao-deposit-refund', 'page-business-forms', 'page-business-receipt-print', 'page-business-guide-exam', 'page-business-bonus', 'page-business-coverage', 'page-business-toolbox', 'page-biz-mgr-report', 'page-business-handover', 'page-business-service-star', 'page-business-system-change', 'page-termination',
             'page-rentmanager', 'page-rentmanager-links', 'page-rentmanager-guide-exam', 'page-rentmanager-crossarea-bonus', 'page-rentmanager-perf', 'page-rentmanager-line-endorse', 'page-rentmanager-followup',
-            'page-announcement', 'page-manager-bonus', 'page-administration', 'page-hr', 'page-hr-report', 'page-hr-onboard', 'page-hr-resign', 'page-finance', 'page-gm-office', 'page-meeting-scoreboard', 'page-biz-supervisor', 'page-admin-qa', 'page-ai-tingting', 'page-admin-points', 'page-petition', 'page-complaint-desk', 'page-bizsup-guide-exam', 'page-newbie', 'page-calculator', 'page-rent',
+            'page-announcement', 'page-manager-bonus', 'page-administration', 'page-admin-object-cancel', 'page-hr', 'page-hr-report', 'page-hr-onboard', 'page-hr-resign', 'page-finance', 'page-gm-office', 'page-meeting-scoreboard', 'page-biz-supervisor', 'page-admin-qa', 'page-ai-tingting', 'page-admin-points', 'page-petition', 'page-complaint-desk', 'page-bizsup-guide-exam', 'page-newbie', 'page-calculator', 'page-rent',
             'page-practice-timeline', 'page-collection-case', 'page-mediation-flow', 'page-equip-dep', 'page-practice-templates', 'page-practice-contacts', 'page-lal-generator', 'page-care-visit-notice'
         ];
 
@@ -16980,6 +16999,12 @@
             document.body.classList.toggle('is-subpage', !isHome);
             chrome?.classList.toggle('hidden', isHome);
             if (titleEl && !isHome) titleEl.textContent = resolvePageTitle(pageName);
+            const kicker = chrome?.querySelector('.app-chrome-kicker');
+            if (kicker) {
+                const items = (window.SITE_SEARCH_INDEX || []).filter((item) => item.page === pageName);
+                const cat = (items.find((item) => item.category && item.category !== '首頁專區') || items[0] || {}).category;
+                kicker.textContent = (!isHome && cat && cat !== '首頁專區' && cat !== '管理工具') ? cat : '星鴻社宅工具箱';
+            }
             if (chromeUser && homeLabel) {
                 const text = String(homeLabel.textContent || '').split('·')[0].trim();
                 if (!isHome && text) {
@@ -17041,6 +17066,7 @@
             'admin-qa': true,
             'admin-points': true,
             'admin-handover': true,
+            'admin-object-cancel': true,
             petition: true
         };
         const BIZ_SUPERVISOR_PAGES = {
@@ -17217,6 +17243,7 @@
                 window.aiTingtingInit();
             }
             if (pageName === 'administration' && typeof window.adminPointsCardTop === 'function') window.adminPointsCardTop();
+            if (pageName === 'admin-object-cancel' && typeof window.adminCancelFormOnShow === 'function') window.adminCancelFormOnShow();
             if (pageName === 'admin-points' && typeof window.adminPointsInit === 'function') window.adminPointsInit();
             if (pageName === 'complaint-desk' && typeof window.complaintDeskInit === 'function') window.complaintDeskInit();
             if (pageName === 'business-auto-filing' && typeof window.autoFilingInit === 'function') window.autoFilingInit();
@@ -17327,7 +17354,8 @@
 
         function resolvePageTitle(pageName) {
             if (!pageName || pageName === 'home') return '首頁';
-            const hit = (window.SITE_SEARCH_INDEX || []).find((item) => item.page === pageName);
+            const items = (window.SITE_SEARCH_INDEX || []).filter((item) => item.page === pageName);
+            const hit = items.find((item) => item.category === '首頁專區') || items[0];
             return hit?.title || '工具箱';
         }
 
