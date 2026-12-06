@@ -1,5 +1,5 @@
 diff --git a/shared/skyfun-core.js b/shared/skyfun-core.js
-index 2e76dde..80f417a 100644
+index 6330781..a2beebc 100644
 --- a/shared/skyfun-core.js
 +++ b/shared/skyfun-core.js
 @@ -1786,6 +1786,14 @@ var worker_default = {
@@ -17,7 +17,7 @@ index 2e76dde..80f417a 100644
      if (path === "/api/hr/coverage-rate-history" && request.method === "GET") {
        if (!await authorizeSessionOnly(request, env)) {
          return json({ ok: false, error: "\u8ACB\u5148\u767B\u5165\u5DE5\u5177\u7BB1" }, request, env, 401);
-@@ -4716,6 +4724,162 @@ async function coverageNewCasesForRequest(env) {
+@@ -4716,6 +4724,175 @@ async function coverageNewCasesForRequest(env) {
  __name(coverageNewCasesForRequest, "coverageNewCasesForRequest");
  __name2(coverageNewCasesForRequest, "coverageNewCasesForRequest");
  __name22(coverageNewCasesForRequest, "coverageNewCasesForRequest");
@@ -62,9 +62,11 @@ index 2e76dde..80f417a 100644
 +  const units = new Map();
 +  const errors = [];
 +  let partial = false;
-+  const pullOne = async (manager, contratType) => {
++  const managerByName = new Map(managers.map((m) => [m.name, m]));
++  const seenRows = new Set();
++  const pullOne = async (range, contratType) => {
 +    const pair = contratType === 1 || contratType === 2;
-+    for (let page = 1; page <= 6; page++) {
++    for (let page = 1; page <= 10; page++) {
 +      const res = await skyfunFetch(jar, CONTRAT_SEARCH_URL, {
 +        method: "POST",
 +        headers: {
@@ -72,15 +74,20 @@ index 2e76dde..80f417a 100644
 +          "X-Requested-With": "XMLHttpRequest",
 +          Referer: `${SKYFUN_ORIGIN}/Contrat/Contrat_Index`
 +        },
-+        body: JSON.stringify({ escrowUser: manager.name, contratType, applyStatus: CONTRACT_STATUS_ACTIVE, page, pageSize: 500, sortItems: [] })
++        body: JSON.stringify({ leaseStartDateRange: range, contratType, applyStatus: CONTRACT_STATUS_ACTIVE, page, pageSize: 1e3, sortItems: [] })
 +      });
-+      if (!res.ok) throw new Error(`${manager.name} 讀不到`);
++      if (!res.ok) throw new Error("媒合案件讀不到");
 +      const data = await res.json().catch(() => null);
-+      if (!data || data.success === false) throw new Error(data?.message || `${manager.name} 讀不到`);
++      if (!data || data.success === false) throw new Error(data?.message || "媒合案件讀不到");
 +      const list = Array.isArray(data.data) ? data.data : [];
 +      const total = Number(data.totalCount) || 0;
 +      for (const row of list) {
-+        if (coverageEscrowStaffName(row) !== manager.name) continue;
++        const rowIdent = coverageCaseIdentity(row);
++        const rowKey = rowIdent.key || rowIdent.matchNo;
++        if (!rowKey || seenRows.has(rowKey)) continue;
++        seenRows.add(rowKey);
++        const manager = managerByName.get(coverageEscrowStaffName(row));
++        if (!manager) continue;
 +        if (String(row?.terminationDate || row?.TerminationDate || "").trim()) continue;
 +        const ident = coverageCaseIdentity(row);
 +        const addr = escrowNormAddress(row);
@@ -113,18 +120,24 @@ index 2e76dde..80f417a 100644
 +          contractIds: ident.id ? [ident.id] : []
 +        });
 +      }
-+      if (list.length < 500 || (total && page * 500 >= total)) return;
-+      if (page === 6) partial = true;
++      if (list.length < 1e3 || (total && page * 1e3 >= total)) return;
++      if (page === 10) partial = true;
 +    }
 +  };
++  /* 照誠實險代管件數的撈法：從 2019 年起逐年、代管／包租／轉租各撈一次，再依代管姓名挑出處長的案件 */
 +  const jobs = [];
-+  for (const manager of managers) for (const contratType of [0, 1, 2]) jobs.push([manager, contratType]);
++  const endIso = shiftIsoMonth(today, 3);
++  const endYear = Number(endIso.slice(0, 4));
++  for (let year = 2019; year <= endYear; year++) {
++    const range = { start: isoToRoc(`${year}-01-01`), end: isoToRoc(year === endYear ? endIso : `${year}-12-31`) };
++    for (const contratType of [0, 1, 2]) jobs.push([range, contratType]);
++  }
 +  let next = 0;
 +  const worker = async () => {
 +    while (next < jobs.length) {
-+      const [manager, contratType] = jobs[next++];
++      const [range, contratType] = jobs[next++];
 +      try {
-+        await pullOne(manager, contratType);
++        await pullOne(range, contratType);
 +      } catch (err) {
 +        errors.push(err?.message || String(err));
 +      }
