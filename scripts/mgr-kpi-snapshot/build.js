@@ -180,7 +180,28 @@ function pack(y, m, metric, cities) {
     num: p.num, den: p.den, due: p.due, done: p.done, keep: p.keep, valid: p.valid,
     rate: p.den ? p.num / p.den : null, keepNos: keepNos, doneFromReview: doneFromReview,
     conv: convFromDue(dueRows),
-    rematch: rematchOf(y, m, cities)
+    rematch: rematchOf(y, m, cities),
+    excl: exclFromPack(p)
+  };
+}
+/** 異常轉業者＝續約明細狀態「未續約-轉業者」（含此開頭）。不含「提前解約-房東轉業者」。 */
+function isAbnTransfer(r) {
+  return String(r.st || r.raw || '').indexOf('未續約-轉業者') === 0;
+}
+/** 與「全部」同一套 (已續約＋包租有效)／(應續約＋包租應存續)，只從分母扣除轉業者；若轉業者誤入分子一併扣除。 */
+function exclFromPack(p) {
+  const dueRows = p.dueRows || [];
+  const doneRows = p.doneRows || [];
+  let transfer = 0, transferInDone = 0;
+  dueRows.forEach(r => { if (isAbnTransfer(r)) transfer += 1; });
+  doneRows.forEach(r => { if (isAbnTransfer(r)) transferInDone += 1; });
+  const num = (p.num || 0) - transferInDone;
+  const den = Math.max(0, (p.den || 0) - transfer);
+  return {
+    num: num, den: den, rate: den > 0 ? num / den : null,
+    done: (p.done || 0) - transferInDone,
+    due: p.due, keep: p.keep, valid: p.valid,
+    transfer: transfer, transferInDone: transferInDone
   };
 }
 function isNoRenew(r) { return /^未續約/.test(String(r.st || r.raw || '')); }
@@ -344,6 +365,7 @@ const snap = {
     lead1: '領先續約率_次月＝目標到期月（查詢月＋1）的 (已續約＋包租有效)／(應續約＋包租應存續)；續存包租＝同址既有包租迄日跨過該月底（或管報 cle＞月底）',
     lead2: '領先續約率_次次月＝同上，目標到期月為查詢月＋2',
     conv: '續轉包率＝代管轉包租／(應續約−不續約−包租−招租)，同一件只扣一次；分子＝同址下一期已簽回的代管轉包租，且契約狀態為複審中／複審退件／複審通過／待產編／已生效（不含預審通過；不因續約明細 ft=代管轉包租就計入）。不續約＝明細狀態「未續約*」；包租＝委託形式轉租／包租；招租＝狀態含招租中或類型含再媒合。',
+    excl: '當月續約率-異常轉業者＝(已續約＋包租有效)／(應續約＋包租應存續 − 未續約-轉業者)。與「全部」同一公式，只把續約明細狀態為「未續約-轉業者」的件從分母扣除（若誤入分子一併扣除）。不含提前解約-房東轉業者，也不用工具箱「異常轉業」勾選。',
     rematch: '再媒合完成招租＝當月再媒合回來／當月招租中。招租中＝明細狀態含招租中，或類型為到期再媒合／解約再媒合且迄日≦該月底；回來＝同址新約起租日在該月且契約狀態為預審通過／複審系列／待產編／已生效。分子是分母的子集（沒有每日狀態快照，已回來件加回分母）。'
   }, year: YEAR, months
 };
