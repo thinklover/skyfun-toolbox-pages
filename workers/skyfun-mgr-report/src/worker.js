@@ -6,6 +6,7 @@
 
 import { LOOKUP_DATA } from './lookup-data.js';
 import { advanceKpi, readSnapshot, KPI_KEY } from './kpi-job.js';
+import { handleAddressLookup } from './address-lookup.js';
 
 var SKYFUN_ORIGIN = 'https://skyfunsystem.com';
 var LOGIN_URL = SKYFUN_ORIGIN + '/Home/Login';
@@ -1070,6 +1071,10 @@ async function handle(request, env) {
     return kpiRes;
   }
   if (!path.startsWith('/api/mgr-report')) return json({ ok: false, error: '找不到' }, request, env, 404);
+  /* 客訴回報用地址查案件：任何已登入的工具箱使用者（含行政）可查，只回傳五個欄位＋合約類型／狀態／起迄日，不含房東房客姓名。 */
+  if (request.method === 'GET' && path === '/api/mgr-report/address-lookup') {
+    return handleAddressLookup(request, env, { sessionUser: sessionUser, kvGet: kvGet, readParts: readParts, partKey: partKey, KEY: KEY, json: json });
+  }
 
   var auth = await authorize(request, env);
   if (auth.status) return json({ ok: false, error: auth.error }, request, env, auth.status);
