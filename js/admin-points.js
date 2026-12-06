@@ -8363,17 +8363,28 @@
   }
 
   /**
-   * 教育訓練成績名單＝人力明細「在職」的人（跟點數表同一份名單）：
-   * 新行政加入人力明細就自動列入；離職或從人力明細拿掉就自動消失。
-   * TRAIN_COHORT_NAMES 只用來決定同分時誰排前面（原受訓梯次先），不再限制名單。
+   * 教育訓練成績只列「近三個月報到」的新人：人力明細在職、非工讀生、報到月份落在
+   * 本月往前三個月內（含 3 個月前那一個月，例：12 月時列 9 月起報到的人）。
+   * 新人報到加入人力明細就自動列入；超過三個月自動移出；工讀生不列。
    */
+  function isRecentNewHire(s, now) {
+    if (!Core.isOnDuty(s) || s.kind === '工讀生') return false;
+    const m = /^(\d{4})-(\d{2})/.exec(String(s.hireDate || ''));
+    if (!m) return false;
+    const hire = Number(m[1]) * 12 + Number(m[2]);
+    const d = now || new Date();
+    const cur = d.getFullYear() * 12 + (d.getMonth() + 1);
+    return hire >= cur - 3 && hire <= cur;
+  }
+
+  /** 教育訓練成績名單：近三個月報到的在職新人（見 isRecentNewHire）；同分時原受訓梯次排前面 */
   function trainNames() {
     const rank = new Map(TRAIN_COHORT_NAMES.map((n, i) => [n, i]));
     const seen = new Set();
     const list = [];
     (state.sb?.staff || []).forEach((s) => {
       const name = String(s.name || '').trim();
-      if (!name || seen.has(name) || !Core.isOnDuty(s)) return;
+      if (!name || seen.has(name) || !isRecentNewHire(s)) return;
       seen.add(name);
       list.push({ name, hire: s.hireDate || '' });
     });
@@ -8557,7 +8568,7 @@
     return `<div class="apt-train-scores">
       <div class="apt-zone apt-train-panel">
         <header class="apt-train-head">
-          <h3 class="apt-sec-title apt-train-title">教育訓練成績<small>${view === 'all' ? '總分＋五週平均' : `第${WEEK_CN[view - 1]}週節點`} · 人力明細在職 ${sorted.length} 位</small></h3>
+          <h3 class="apt-sec-title apt-train-title">教育訓練成績<small>${view === 'all' ? '總分＋五週平均' : `第${WEEK_CN[view - 1]}週節點`} · 近三個月報到 ${sorted.length} 位</small></h3>
           <p class="apt-sub-note apt-train-note">${esc(note)}</p>
         </header>
         ${weekTabs}
@@ -8565,7 +8576,7 @@
         <div class="apt-table-wrap apt-train-score-wrap">
           <table class="apt-table apt-dur-table apt-train-score-table apt-train-score-table--${view === 'all' ? 'weeks' : 'nodes'}">
             <thead><tr>${head}</tr></thead>
-            <tbody>${body || `<tr><td colspan="${colCount}" class="apt-empty">人力明細沒有在職人員</td></tr>`}</tbody>
+            <tbody>${body || `<tr><td colspan="${colCount}" class="apt-empty">近三個月沒有報到的新人</td></tr>`}</tbody>
           </table>
         </div>
       </div>
