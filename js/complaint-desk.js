@@ -88,7 +88,7 @@
     if (city === '嘉義市' && !phase) return '請先輸入期數';
     for (var i = 0; i < RULES.length; i++) {
       var rule = RULES[i];
-      if (rule[1].indexOf(city) >= 0 && (city !== '嘉義市' || rule[2] === parseInt(phase, 10))) return rule[0];
+      if (rule[1].indexOf(city) >= 0 && (city !== '嘉義市' || rule[2] === Number(phase))) return rule[0];
     }
     return '待確認';
   }
@@ -344,18 +344,14 @@
         '<div class="cd-dialog-head"><h3 id="cd-formTitle">新增客訴</h3><button type="button" class="cd-btn cd-close" data-cd-close="formDialog" aria-label="關閉">×</button></div>' +
         '<div class="cd-body"><div class="cd-grid">' +
           '<label class="cd-field cd-full">客訴類型 <select class="cd-control" name="type" required></select>' +
-            '<span class="cd-helper">' + (lineNotifyOn() ? '登錄後會 LINE 通知該處所的處長。' : '') + '公司內部客訴不需填縣市、期數與公會。</span></label>' +
-          '<label class="cd-field cd-full">地址 <input class="cd-control" name="address" required placeholder="輸入地址後，自動帶入媒合編號、代管業務、縣市、期數、處所">' +
-            '<span class="cd-helper" id="cd-addrStatus" aria-live="polite">輸入完整地址（例：桃園市中壢區華美一路181巷16號二樓）會自動帶入下面五個欄位，帶入後仍可手動修改。</span></label>' +
-          '<div class="cd-field cd-full cd-addr-pick" id="cd-addrPickWrap" hidden>' +
-            '<label class="cd-field">這個地址有多筆案件，請選擇 <select class="cd-control" id="cd-addrPick"></select></label>' +
-            '<button type="button" class="cd-btn" id="cd-addrApplyAll">五個欄位全部改用這筆（會蓋掉手動修改）</button></div>' +
+            '<span class="cd-helper">登錄後會 LINE 通知該處所的處長。公司內部客訴不需填縣市、期數與公會。</span></label>' +
           '<label class="cd-field">媒合編號 <input class="cd-control" name="match" placeholder="例：B2M5000001" required></label>' +
           '<label class="cd-field">代管業務 <input class="cd-control" name="agent" required></label>' +
           '<label class="cd-field cd-guild-only">縣市 <select class="cd-control" name="city"></select></label>' +
-          '<label class="cd-field cd-guild-only">期數 <input class="cd-control" name="phase" type="text" inputmode="text" maxlength="8" placeholder="例：5、4-1"></label>' +
+          '<label class="cd-field cd-guild-only">期數 <input class="cd-control" name="phase" type="number" min="1" step="1" placeholder="例：5"></label>' +
           '<label class="cd-field">處所（通知該處處長） <select class="cd-control" name="office" required></select></label>' +
           '<label class="cd-field cd-guild-only">隸屬公會／主管機關 <input class="cd-control" name="authorityDisplay" readonly placeholder="依縣市及期數帶入"></label>' +
+          '<label class="cd-field cd-full">地址 <input class="cd-control" name="address" required></label>' +
           '<label class="cd-field cd-full">客訴內容 <textarea class="cd-control" name="description" required placeholder="記錄客訴事由與待確認事項（公會通知的客訴，請寫明公會來函內容）"></textarea></label>' +
         '</div>' +
         '<div class="cd-block"><h4>轉送主管</h4><div class="cd-grid">' +
@@ -494,7 +490,6 @@
     field('type').value = item ? typeOf(item) : '';
     field('forwarded').value = taipeiTime();
     applyTypeUi();
-    resetAddrLookup(item);
     $('formDialog').showModal();
     field('type').focus();
   }
@@ -514,7 +509,7 @@
       supervisor: read('supervisor'),
       forwarded: forward ? read('forwarded') : '',
       deadline: read('deadline'),
-      phase: type === 'guild' ? (/^\d+$/.test(read('phase')) ? Number(read('phase')) : read('phase').replace(/期$/, '')) : '',
+      phase: type === 'guild' ? Number(read('phase')) : '',
       lineNotice: editing ? editing.lineNotice : undefined
     };
     ['match', 'office', 'agent', 'address', 'description'].forEach(function (name) { item[name] = read(name); });
@@ -545,196 +540,19 @@
     $('formDialog').close();
     render();
     /* 新增客訴一律通知處長；編輯待轉送案件時，只有按「儲存並轉送」才再通知一次 */
-    var needNotify = lineNotifyOn() && (!wasEditing || forward);
+    var needNotify = !wasEditing || forward;
     if (needNotify) {
       if (ok) notify((forward ? '已記錄轉送及回覆期限' : '已儲存待轉送案件') + '，正在 LINE 通知處長…');
       runNotify(item.id, wasEditing ? 'forward' : (forward ? 'new-forward' : 'new'));
     } else if (ok) {
-      notify(forward ? '已記錄轉送及回覆期限' : '已儲存待轉送案件');
+      notify('已儲存待轉送案件');
     }
-  }
-
-  /* ---------- 地址帶入：媒合編號、代管業務、縣市、期數、處所 ---------- */
-  /* 資料來源：管報 Worker 的合約清單（公司系統 Contrat/SearchContracts 的快取，每日 08:00 起更新）。
-     1) 優先呼叫 /api/mgr-report/address-lookup（任何已登入者可用，含行政；Worker 核准部署後生效）。
-     2) 查不到端點時（404，備援），退回下載 /api/mgr-report/contracts 在本機比對（只有儲備處經理以上、處長有權限）。
-     帶入的欄位都可以手動修改；使用者改過的欄位不會再被覆蓋。 */
-  var LOOKUP_FIELDS = ['match', 'agent', 'city', 'phase', 'office'];
-  var lookupState = { touched: {}, auto: {}, items: [], timer: null, seq: 0, lastQuery: '', rows: null, applying: false };
-  var AM = global.ComplaintAddressMatch;
-
-  function mgrBase() { return String(global.MGR_REPORT_API || 'https://skyfun-mgr-report.dahwork123.workers.dev').replace(/\/$/, ''); }
-  function authToken() {
-    try { return (global.skyfunAuth && global.skyfunAuth.getToken && global.skyfunAuth.getToken()) || ''; } catch (e) { return ''; }
-  }
-  function setAddrStatus(text, bad) {
-    var el = $('addrStatus');
-    if (!el) return;
-    el.textContent = text;
-    el.style.color = bad ? '#b45309' : '';
-  }
-
-  async function lookupByAddress(query) {
-    var token = authToken();
-    if (!token) throw new Error('請先登入工具箱再查詢地址，或直接手動填寫。');
-    var headers = { 'X-Skyfun-Session': token };
-    var res = await fetch(mgrBase() + '/api/mgr-report/address-lookup?q=' + encodeURIComponent(query), { headers: headers, cache: 'no-store' });
-    if (res.ok) {
-      var data = await res.json();
-      if (data && data.ok === false) throw new Error(data.error || '查詢失敗');
-      return data.items || [];
-    }
-    if (res.status === 401) throw new Error('登入已失效，請重新登入後再試，或直接手動填寫。');
-    if (res.status !== 404) throw new Error('查詢失敗（HTTP ' + res.status + '），請手動填寫。');
-    /* 後端查詢端點尚未部署：退回本機比對 */
-    if (!lookupState.rows) {
-      var all = await fetch(mgrBase() + '/api/mgr-report/contracts', { headers: headers, cache: 'no-store' });
-      if (all.status === 403) throw new Error('地址自動帶入尚未開放給你的帳號（後端待部署），請先手動填寫。');
-      if (!all.ok) throw new Error('查詢失敗（HTTP ' + all.status + '），請手動填寫。');
-      var pack = await all.json();
-      lookupState.rows = (pack && pack.rows) || [];
-    }
-    var local = AM.search(lookupState.rows, query, { limit: 30 });
-    if (local.ok === false) throw new Error(local.error || '查詢失敗');
-    return local.items;
-  }
-
-  function pickLabel(it) {
-    return [it.matchNo, it.contractType, it.status, it.leaseStart ? it.leaseStart + '～' + it.leaseEnd : '', it.address,
-      it.agent ? '業務 ' + it.agent : '', it.office ? it.office : ''].filter(Boolean).join('｜');
-  }
-
-  /* 把一筆資料填進欄位；force=true 蓋掉全部，否則只填「使用者沒改過」的欄位。回傳說明文字 */
-  function applyItem(it, force) {
-    var notes = [];
-    var internal = field('type').value === 'internal';
-    lookupState.applying = true;
-    function put(name, value) {
-      var el = field(name);
-      if (!force && lookupState.touched[name]) return;
-      /* 新資料沒有這個值：只清掉「先前由地址帶入」的舊值，不動使用者自己填的 */
-      if (!value) { if (force || lookupState.auto[name]) { el.value = ''; lookupState.auto[name] = false; } return; }
-      el.value = value;
-      lookupState.auto[name] = true;
-      if (force) lookupState.touched[name] = false;
-    }
-    put('match', it.matchNo);
-    put('agent', it.agent);
-    if (!it.agent) notes.push('公司系統沒有登記負責業務（登記為「' + (it.agentRaw || '公司') + '」），請手動填代管業務');
-    if (!internal) {
-      put('city', it.city);
-      put('phase', it.phase);
-    }
-    var office = OD.canonical(it.office);
-    if (office && OFFICES.indexOf(office) >= 0) {
-      put('office', office);
-      if (!lookupState.touched.supervisor && !field('supervisor').value) field('supervisor').value = office + '負責主管';
-    } else {
-      put('office', '');
-      notes.push('公司系統登記的處所是「' + (it.officeRaw || '空白') + '」，不在營業處名單，請手動選處所');
-    }
-    lookupState.applying = false;
-    updateAuthority();
-    return notes;
-  }
-
-  function showPick(items) {
-    var wrap = $('addrPickWrap');
-    lookupState.items = items;
-    if (items.length <= 1) { wrap.hidden = true; return; }
-    $('addrPick').innerHTML = items.map(function (it, i) {
-      return '<option value="' + i + '">' + esc(pickLabel(it)) + '</option>';
-    }).join('');
-    wrap.hidden = false;
-  }
-
-  async function runAddrLookup() {
-    var el = field('address');
-    var q = el.value.trim();
-    if (q.length < 6 || q === lookupState.lastQuery) return;
-    lookupState.lastQuery = q;
-    var seq = ++lookupState.seq;
-    setAddrStatus('查詢地址中…');
-    try {
-      var items = await lookupByAddress(q);
-      if (seq !== lookupState.seq) return;
-      if (!items.length) {
-        showPick([]);
-        setAddrStatus('公司系統查無這個地址（請確認縣市區、路名、門牌），請手動填寫下面欄位。', true);
-        return;
-      }
-      showPick(items);
-      var notes = applyItem(items[0], false);
-      var best = items[0];
-      var msg = '已依地址帶入' + (items.length > 1 ? '（共 ' + items.length + ' 筆，預設選最適合的一筆，可用下拉選單換）' : '') +
-        '：' + best.matchNo + '・' + best.contractType + '・' + best.status + '。帶入的欄位仍可手動修改。';
-      if (best.score < 100) msg += '（地址或樓層與輸入不完全相同：' + best.address + '）';
-      if (notes.length) msg += ' 注意：' + notes.join('；') + '。';
-      setAddrStatus(msg, notes.length > 0 || best.score < 100);
-    } catch (e) {
-      if (seq !== lookupState.seq) return;
-      lookupState.lastQuery = '';
-      showPick([]);
-      setAddrStatus((e && e.message) || '地址查詢失敗，請手動填寫。', true);
-    }
-  }
-
-  function resetAddrLookup(item) {
-    lookupState.touched = {};
-    lookupState.auto = {};
-    lookupState.items = [];
-    lookupState.lastQuery = '';
-    lookupState.seq++;
-    /* 編輯舊案件：已經有的值一律視為手動輸入，不會被地址查詢覆蓋 */
-    LOOKUP_FIELDS.concat(['supervisor']).forEach(function (name) {
-      if (item && item[name]) lookupState.touched[name] = true;
-    });
-    if (item && item.address) lookupState.lastQuery = String(item.address).trim();
-    if ($('addrPickWrap')) $('addrPickWrap').hidden = true;
-    setAddrStatus('輸入完整地址（例：桃園市中壢區華美一路181巷16號二樓）會自動帶入下面五個欄位，帶入後仍可手動修改。');
-  }
-
-  function bindAddrLookup() {
-    var form = $('form');
-    LOOKUP_FIELDS.concat(['supervisor']).forEach(function (name) {
-      var ev = field(name).tagName === 'SELECT' ? 'change' : 'input';
-      field(name).addEventListener(ev, function () {
-        if (!lookupState.applying) lookupState.touched[name] = !!field(name).value;
-      });
-    });
-    field('address').addEventListener('input', function () {
-      clearTimeout(lookupState.timer);
-      lookupState.timer = setTimeout(runAddrLookup, 700);
-    });
-    field('address').addEventListener('change', runAddrLookup);
-    field('type').addEventListener('change', function () {
-      /* 先填地址、後選「中心／公會客訴」：補帶縣市與期數 */
-      var it = lookupState.items[Number($('addrPick').value) || 0];
-      if (it && field('type').value === 'guild') applyItem(it, false);
-    });
-    $('addrPick').addEventListener('change', function () {
-      var it = lookupState.items[Number($('addrPick').value)];
-      if (!it) return;
-      var notes = applyItem(it, false);
-      setAddrStatus('已改用 ' + it.matchNo + '（只更新你沒有手動改過的欄位）。' + (notes.length ? ' 注意：' + notes.join('；') + '。' : ''), notes.length > 0);
-    });
-    $('addrApplyAll').addEventListener('click', function () {
-      var it = lookupState.items[Number($('addrPick').value)];
-      if (!it) return;
-      var notes = applyItem(it, true);
-      setAddrStatus('已用 ' + it.matchNo + ' 重新帶入五個欄位。' + (notes.length ? ' 注意：' + notes.join('；') + '。' : ''), notes.length > 0);
-    });
   }
 
   /* ---------- LINE 通知該營業處處長 ---------- */
-  /* 開關：處長指示先關閉客訴 LINE 通知（20261207）。要重新打開，把下面改成 true，
-     或在頁面載入前設 window.SKYFUN_COMPLAINT_LINE_NOTIFY = true。程式與資料庫函式都保留。 */
-  var LINE_NOTIFY_ENABLED = false;
-  function lineNotifyOn() { return LINE_NOTIFY_ENABLED || global.SKYFUN_COMPLAINT_LINE_NOTIFY === true; }
   /* 後端函式 complaint_desk_notify（supabase/pending-complaint-desk-line/）依處所找「營業處經理」並推播 LINE。
      函式還沒套用、或處長沒綁 LINE 時，案件仍會留存，並在案件上記錄「LINE 未通知到」可重送。 */
   async function sendLineToManager(item, kind) {
-    if (!lineNotifyOn()) return { ok: false, text: 'LINE 通知目前已關閉' };
     var auth = global.skyfunAuth;
     if (!auth || typeof auth.rpc !== 'function') return { ok: false, text: '尚未登入，無法送出 LINE 通知' };
     var token = typeof auth.getToken === 'function' ? auth.getToken() : '';
@@ -843,7 +661,7 @@
       '<div class="cd-block"><h4>客訴內容</h4><p class="cd-copy">' + esc(item.description) + '</p></div>' +
       '<div class="cd-block"><h4>處理歷程</h4><ol class="cd-history">' + log + '</ol></div>' + replyForm;
     var actions = ['<button type="button" class="cd-btn" data-cd-close="detailDialog">關閉</button>'];
-    if (status !== 'closed' && lineNotifyOn()) actions.push('<button type="button" class="cd-btn" id="cd-renotify">重新 LINE 通知處長</button>');
+    if (status !== 'closed') actions.push('<button type="button" class="cd-btn" id="cd-renotify">重新 LINE 通知處長</button>');
     if (status === 'draft') actions.push('<button type="button" class="cd-btn cd-primary" id="cd-editDraft">編輯／轉送主管</button>');
     if (active) actions.push('<button type="submit" class="cd-btn cd-primary" form="cd-replyForm">儲存' + replyLabel + '</button>');
     if (status === 'replied') {
@@ -1022,7 +840,6 @@
     field('office').addEventListener('change', function () {
       field('supervisor').value = field('office').value ? field('office').value + '負責主管' : '';
     });
-    bindAddrLookup();
 
     /* 逾期狀態隨時間變化：頁面開著時每分鐘重畫一次 */
     tickTimer = setInterval(function () {

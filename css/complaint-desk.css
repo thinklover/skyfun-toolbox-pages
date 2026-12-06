@@ -164,5 +164,3 @@
     #page-complaint-desk .cd-actions,
     #page-complaint-desk .cd-dialog-head { padding-left: 14px; padding-right: 14px; }
 }
-#page-complaint-desk .cd-addr-pick { gap: 8px; padding: 10px 12px; border: 1px dashed var(--cd-border); border-radius: 9px; background: #fafbff; }
-#page-complaint-desk .cd-addr-pick .cd-btn { justify-self: start; }
