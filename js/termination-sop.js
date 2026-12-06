@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  const CF = './docs/collection-flow/?v=20261206-visit1';
+  const CF = './docs/collection-flow/?v=20261206-visit2';
 
   const STEPS = [
     {
@@ -32,7 +32,7 @@
       act: '面訪貼單',
       icon: '📋',
       items: ['家訪務必攜帶合約書', '遇人時加簽解約單、本票、還款協議書', '未遇人：家訪通知單貼門縫', '拍照存證並留下面訪紀錄'],
-      focus: ['攜帶合約書', '遇人加簽解約單／本票／協議書', '門縫貼家訪單'],
+      focus: ['遇人加簽三文件', '門縫貼家訪單'],
       when: '訊息／電話仍無結果時到現場確認。建議逾期 <b>7～14 日</b>內完成面訪或貼單。遇人時請加簽<strong>解約單、本票、還款協議書</strong>。',
       how: [
         { t: '現場面訪／貼單', d: '出發帶<strong>合約書</strong>，並備妥<strong>解約單、本票、還款協議書</strong>；未遇人將<strong>家訪通知單貼門縫</strong>；遇人要問清還款日並加簽。' },
