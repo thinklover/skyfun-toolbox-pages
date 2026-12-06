@@ -4,13 +4,7 @@
  * 任何已登入的工具箱使用者（含行政）都能查；只回傳這五個欄位＋合約類型／狀態／起迄日，不含房東房客姓名。
  * 資料來源：KV 裡既有的合約清單（mgr-report:contracts:*），不另外打公司系統。
  *
- * 使用方式（需處長核准後才部署 Worker）：
- *   1. 把本檔複製成 workers/skyfun-mgr-report/src/address-lookup.js
- *   2. worker.js 頂端加：import { handleAddressLookup } from './address-lookup.js';
- *   3. worker.js 的 handle() 裡，緊接在 `if (!path.startsWith('/api/mgr-report')) return ...` 之後、`var auth = await authorize(...)` 之前加：
- *        if (request.method === 'GET' && path === '/api/mgr-report/address-lookup') {
- *          return handleAddressLookup(request, env, { sessionUser: sessionUser, kvGet: kvGet, readParts: readParts, partKey: partKey, KEY: KEY, json: json });
- *        }
+ * 已接在 worker.js handle() 裡（/api/mgr-report 前綴檢查之後、authorize 之前）。
  */
 import ComplaintAddressMatch from '../../../js/complaint-address-match.js';
 
