@@ -11,7 +11,14 @@
   var BACK_KEY = 'cd-back';
 
   var CITIES = '新北市 臺北市 宜蘭縣 基隆市 桃園市 新竹縣 新竹市 臺中市 南投縣 彰化縣 嘉義市 嘉義縣 臺南市 高雄市'.split(' ');
-  var OFFICES = '北一處 北二處 北三處 北四處 北五處 宜一處 基一處 竹一處 中一處 中二處 中三處 中四處 中五處 中六處 彰一處 嘉一處 南一處 南二處 高一處 高二處'.split(' ');
+  /* 營業處名單與處長：共用 js/office-directory.js（北二、北三已合併為新北二處；下拉顯示處長名字） */
+  var OD = global.OfficeDirectory || {
+    list: function () { return '北一處 新北二處 北四處 北五處 宜一處 基一處 桃一處 竹一處 中一處 中二處 中三處 中四處 中五處 中六處 彰一處 嘉一處 南一處 南二處 高一處 高二處'.split(' '); },
+    canonical: function (v) { return v; },
+    label: function (v) { return v; },
+    same: function (a, b) { return a === b; }
+  };
+  var OFFICES = OD.list();
   /* [公會／主管機關, 適用縣市, 嘉義市適用期數（只有嘉義市需要）] */
   var RULES = [
     ['台北公會', ['宜蘭縣', '基隆市', '臺北市']],
@@ -124,6 +131,7 @@
 
   function examples() {
     function make(id, match, city, phase, office, agent, address, description, stage) {
+      office = OD.canonical(office);
       var created = taipeiTime(-2, '09:30');
       var forwarded = stage === 'draft' ? '' : taipeiTime(-2, '10:00');
       var deadline = forwarded ? taipeiTime(stage === 'waiting' ? 2 : -1, '17:00') : '';
@@ -165,6 +173,12 @@
   function optionsHtml(values, placeholder) {
     return '<option value="">' + esc(placeholder) + '</option>' + values.map(function (v) {
       return '<option value="' + esc(v) + '">' + esc(v) + '</option>';
+    }).join('');
+  }
+  /** 處所選單：值是處名，文字後面帶處長（例：新北二處（涂雅雯）） */
+  function officeOptionsHtml(placeholder) {
+    return '<option value="">' + esc(placeholder) + '</option>' + OFFICES.map(function (v) {
+      return '<option value="' + esc(v) + '">' + esc(OD.label(v)) + '</option>';
     }).join('');
   }
 
@@ -291,7 +305,7 @@
       var item = e.item;
       return (!statusFilter || e.status === statusFilter) &&
         (!typeFilter || typeOf(item) === typeFilter) &&
-        (!city || item.city === city) && (!office || item.office === office) &&
+        (!city || item.city === city) && (!office || OD.same(item.office, office)) &&
         (!sourceFilter || e.source === sourceFilter) &&
         (!keyword || [item.match, item.address, item.agent].some(function (v) {
           return String(v || '').toLowerCase().indexOf(keyword) >= 0;
@@ -310,7 +324,7 @@
       return '<tr>' +
         '<td><strong>' + esc(item.match) + '</strong><small>' + esc(item.address) + '</small></td>' +
         '<td class="cd-nowrap"><span class="cd-type cd-type-' + typeOf(item) + '">' + TYPES[typeOf(item)] + '</span></td>' +
-        '<td class="cd-nowrap">' + esc(item.office) + '<small>' + esc(item.agent) + '</small></td>' +
+        '<td class="cd-nowrap">' + esc(OD.canonical(item.office)) + '<small>' + esc(item.agent) + '</small></td>' +
         '<td class="cd-nowrap">' + (isInternal ? '—' : esc(item.city) + '・' + esc(item.phase) + ' 期<small>' + esc(e.source) + '</small>') + '</td>' +
         '<td class="cd-nowrap">' + (item.forwarded ? esc(item.supervisor) + '<small>' + displayTime(item.forwarded) + '</small>' : '—') + '</td>' +
         '<td class="cd-nowrap">' + displayTime(item.returned ? item.returned.deadline : item.deadline) + '</td>' +
@@ -359,6 +373,7 @@
     ['match', 'city', 'phase', 'office', 'agent', 'address', 'description', 'supervisor', 'deadline'].forEach(function (name) {
       field(name).value = (item && item[name]) || '';
     });
+    field('office').value = item ? OD.canonical(item.office) : '';
     field('type').value = item ? typeOf(item) : '';
     field('forwarded').value = taipeiTime();
     applyTypeUi();
@@ -385,6 +400,7 @@
       lineNotice: editing ? editing.lineNotice : undefined
     };
     ['match', 'office', 'agent', 'address', 'description'].forEach(function (name) { item[name] = read(name); });
+    item.office = OD.canonical(item.office);
     item.city = type === 'guild' ? read('city') : '';
     var error = '';
     if (!type) {
@@ -629,7 +645,7 @@
       }).join('、') + '</td></tr>';
     }).join('');
     $('cityFilter').innerHTML = optionsHtml(CITIES, '全部縣市');
-    $('officeFilter').innerHTML = optionsHtml(OFFICES, '全部處所');
+    $('officeFilter').innerHTML = officeOptionsHtml('全部處所');
     $('authorityFilter').innerHTML = optionsHtml(RULES.map(function (r) { return r[0]; }).concat(['待確認']), '全部公會／機關');
     $('typeFilter').innerHTML = '<option value="">全部客訴類型</option>' + Object.keys(TYPES).map(function (key) {
       return '<option value="' + key + '">' + TYPES[key] + '</option>';
@@ -641,7 +657,7 @@
       return '<option value="' + key + '">' + STATES[key] + '</option>';
     }).join('');
     field('city').innerHTML = optionsHtml(CITIES, '請選縣市');
-    field('office').innerHTML = optionsHtml(OFFICES, '請選處所');
+    field('office').innerHTML = officeOptionsHtml('請選處所');
 
     $('showRules').addEventListener('click', function () { showView(true); });
     $('showCases').addEventListener('click', function () { showView(false); });

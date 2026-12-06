@@ -59,7 +59,11 @@ begin
   from public.toolbox_accounts a
   where a.status = 'active'
     and trim(coalesce(a.job_title, '')) = '營業處經理'
-    and trim(coalesce(a.team, '')) like '%' || v_office || '%';
+    and (
+      trim(coalesce(a.team, '')) like '%' || v_office || '%'
+      -- 北二處、北三處已合併為新北二處：帳號 team 可能還是舊寫法
+      or (v_office = '新北二處' and (trim(coalesce(a.team, '')) like '%北二處%' or trim(coalesce(a.team, '')) like '%北三處%'))
+    );
 
   if v_names is null then
     return json_build_object('ok', true, 'recipients', 0,
