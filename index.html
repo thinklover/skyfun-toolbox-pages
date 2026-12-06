@@ -4671,7 +4671,7 @@
 <link rel="stylesheet" href="./css/biz-bonus.css?v=20261111-ackwm">
 <link rel="stylesheet" href="./css/biz-coverage.css?v=20261130-honest4">
 <link rel="stylesheet" href="./css/notice-ack.css?v=20261111-ackwm">
-<link rel="stylesheet" href="./css/biz-system-change.css?v=20261119-rentmgr-steps">
+<link rel="stylesheet" href="./css/biz-system-change.css?v=20261204-sysiss7">
 <link rel="stylesheet" href="./css/service-star.css?v=20261202-star5">
 <link rel="stylesheet" href="./css/hr-report.css?v=20261123-sop68">
 <link rel="stylesheet" href="./css/fin-report.css?v=20261203-hmctr1">
@@ -11522,6 +11522,10 @@
                 <section class="bsc-block bsc-block--dash" aria-label="案件儀表板">
                     <h3 class="bsc-sec-title">案件儀表板<small>點卡片查看明細</small></h3>
                     <div class="bsc-search-bar">
+                        <label class="sr-only" for="bsc-month">依送出月份篩選</label>
+                        <select id="bsc-month" aria-label="依送出月份篩選">
+                            <option value="">全部月份</option>
+                        </select>
                         <label class="sr-only" for="bsc-search">搜尋案件</label>
                         <input id="bsc-search" type="search" enterkeyhint="search" placeholder="快速搜尋：地址／媒合編號／內容／處長…" autocomplete="off" />
                         <button type="button" class="btn btn-sm tone-slate-soft" id="bsc-search-clear" hidden>清除</button>
@@ -11559,41 +11563,47 @@
                             <label for="bsc-match">媒合編號 <span class="bsc-req">*</span></label>
                             <input id="bsc-match" name="matchNo" type="text" maxlength="80" required placeholder="請輸入媒合編號" />
                         </div>
+                        <div id="bsc-sysissue-box" class="bsc-sysissue-box">
+                            <div class="bsc-field">
+                                <span class="bsc-label">契約狀態 <span class="bsc-req">*</span></span>
+                                <div class="bsc-status-opts" role="radiogroup" aria-label="契約狀態">
+                                    <label class="bsc-status-opt"><input type="radio" name="bsc-contract-status" value="預審中"><span>預審中</span></label>
+                                    <label class="bsc-status-opt"><input type="radio" name="bsc-contract-status" value="預審通過"><span>預審通過</span></label>
+                                    <label class="bsc-status-opt"><input type="radio" name="bsc-contract-status" value="預審退件"><span>預審退件</span></label>
+                                    <label class="bsc-status-opt"><input type="radio" name="bsc-contract-status" value="複審中"><span>複審中</span></label>
+                                    <label class="bsc-status-opt"><input type="radio" name="bsc-contract-status" value="複審退件"><span>複審退件</span></label>
+                                    <label class="bsc-status-opt"><input type="radio" name="bsc-contract-status" value="複審通過"><span>複審通過</span></label>
+                                    <label class="bsc-status-opt"><input type="radio" name="bsc-contract-status" value="待產編"><span>待產編</span></label>
+                                    <label class="bsc-status-opt"><input type="radio" name="bsc-contract-status" value="已生效"><span>已生效</span></label>
+                                </div>
+                            </div>
+                        </div>
                         <div class="bsc-field">
                             <span class="bsc-label">需修改節點 <span class="bsc-req">*</span></span>
                             <div class="bsc-nodes" role="group" aria-label="需修改節點">
-                                <label class="bsc-node"><input type="checkbox" name="nodes" value="物件"><span>物件</span></label>
+                                <div class="bsc-node-stack">
+                                    <label class="bsc-node"><input type="checkbox" name="nodes" value="物件資料"><span>物件資料</span></label>
+                                    <label class="bsc-node bsc-node--sub bsc-node--rent"><input type="checkbox" name="nodes" value="物件租金"><span>物件租金</span><em>需管理員</em></label>
+                                </div>
                                 <label class="bsc-node"><input type="checkbox" name="nodes" value="安全檢核表"><span>安全檢核表</span></label>
-                                <label class="bsc-node"><input type="checkbox" name="nodes" value="房客"><span>房客</span></label>
-                                <label class="bsc-node"><input type="checkbox" name="nodes" value="合約"><span>合約</span></label>
+                                <label class="bsc-node"><input type="checkbox" name="nodes" value="房客相關資料"><span>房客相關資料</span></label>
+                                <label class="bsc-node"><input type="checkbox" name="nodes" value="契約書內容"><span>契約書內容</span></label>
                             </div>
+                            <p class="bsc-hint">只有「物件租金」需管理員才能改；勾選後可轉管理員。其他要改的欄位請寫在下方。</p>
+                        <div class="bsc-field">
+                            <label for="bsc-modify-fields">要修改的欄位 <span class="bsc-req">*</span></label>
+                            <textarea id="bsc-modify-fields" name="modifyFields" rows="2" maxlength="400" placeholder="請寫出要改的欄位名稱，例如：地址、層數、格局"></textarea>
+                        </div>
                         </div>
                         <div class="bsc-field">
                             <label for="bsc-content">請輸入需修改內容 <span class="bsc-req">*</span></label>
                             <textarea id="bsc-content" name="content" maxlength="4000" required placeholder="請說明目前系統顯示什麼、應改成什麼"></textarea>
                         </div>
-                        <div class="bsc-field">
-                            <span class="bsc-label">問題類型</span>
-                            <div class="bsc-issue-checks">
-                                <label class="bsc-issue-check" for="bsc-deposit"><input id="bsc-deposit" type="checkbox">租押金問題</label>
-                                <label class="bsc-issue-check" for="bsc-robot"><input id="bsc-robot" type="checkbox">機器人問題</label>
+                        <div class="bsc-issue-more">
+                            <button type="button" class="bsc-issue-more-toggle" id="bsc-issue-more-toggle" aria-expanded="false" aria-controls="bsc-issue-more-box">更多選項</button>
+                            <div id="bsc-issue-more-box" class="bsc-issue-more-box" hidden>
+                                <label class="bsc-issue-check"><input id="bsc-sysbug" type="checkbox">系統修改BUG</label>
                             </div>
-                        </div>
-                        <div id="bsc-robot-box" class="bsc-robot-box" hidden>
-                            <div class="bsc-field">
-                                <label for="bsc-tenant">房客姓名 <span class="bsc-req">*</span></label>
-                                <input id="bsc-tenant" type="text" maxlength="40" autocomplete="off" placeholder="請填房客姓名">
-                            </div>
-                            <div class="bsc-field">
-                                <label for="bsc-tenant-id">房客身分證字號 <span class="bsc-req">*</span></label>
-                                <input id="bsc-tenant-id" type="text" maxlength="20" autocomplete="off" spellcheck="false" placeholder="請填房客身分證字號">
-                            </div>
-                            <div class="bsc-mate-head">
-                                <span class="bsc-label">共住人</span>
-                                <button type="button" class="btn btn-sm tone-slate-soft" id="bsc-add-mate">新增共住人</button>
-                            </div>
-                            <p class="bsc-hint">有共住人時，姓名和身分證字號都要填。物件地址用上面的欄位。</p>
-                            <div id="bsc-mates"></div>
                         </div>
                         <div class="bsc-field">
                             <label for="bsc-files">如有需求上傳圖片再上傳</label>
@@ -11677,6 +11687,22 @@
                     </footer>
                 </div>
             </div>
+            <div id="bsc-bug-super-modal" class="bsc-modal hidden" hidden>
+                <div class="bsc-modal-backdrop" data-bsc-bug-super-cancel></div>
+                <div class="bsc-modal-panel bsc-xfer-panel" role="dialog" aria-modal="true" aria-labelledby="bsc-bug-super-title">
+                    <header class="bsc-modal-head">
+                        <h3 id="bsc-bug-super-title">轉交管理員</h3>
+                        <button type="button" class="btn btn-sm tone-slate-soft" data-bsc-bug-super-cancel>關閉</button>
+                    </header>
+                    <div class="bsc-modal-body bsc-xfer-body">
+                        <p class="bsc-xfer-lead" id="bsc-bug-super-lead">轉交管理員前，請記得填寫系統回報表單</p>
+                    </div>
+                    <footer class="bsc-modal-foot">
+                        <button type="button" class="btn btn-sm tone-slate-soft" data-bsc-bug-super-cancel>取消</button>
+                        <button type="button" class="btn-main" id="bsc-bug-super-confirm">確定轉交</button>
+                    </footer>
+                </div>
+            </div>
             <div id="bsc-edit-modal" class="bsc-modal hidden" hidden>
                 <div class="bsc-modal-backdrop" data-bsc-edit-close></div>
                 <div class="bsc-modal-panel bsc-edit-panel" role="dialog" aria-modal="true" aria-labelledby="bsc-edit-title">
@@ -11696,14 +11722,39 @@
                         <input id="bsc-edit-address" type="text" maxlength="200" />
                         <label class="bsc-xfer-label" for="bsc-edit-match">媒合編號 <span class="bsc-req">*</span></label>
                         <input id="bsc-edit-match" type="text" maxlength="80" />
+                        <div id="bsc-edit-sysissue-box" class="bsc-sysissue-box">
+                            <span class="bsc-xfer-label">契約狀態 <span class="bsc-req">*</span></span>
+                            <div class="bsc-status-opts" role="radiogroup" aria-label="契約狀態">
+                            <label class="bsc-status-opt"><input type="radio" name="bsc-edit-contract-status" value="預審中"><span>預審中</span></label>
+                            <label class="bsc-status-opt"><input type="radio" name="bsc-edit-contract-status" value="預審通過"><span>預審通過</span></label>
+                            <label class="bsc-status-opt"><input type="radio" name="bsc-edit-contract-status" value="預審退件"><span>預審退件</span></label>
+                            <label class="bsc-status-opt"><input type="radio" name="bsc-edit-contract-status" value="複審中"><span>複審中</span></label>
+                            <label class="bsc-status-opt"><input type="radio" name="bsc-edit-contract-status" value="複審退件"><span>複審退件</span></label>
+                            <label class="bsc-status-opt"><input type="radio" name="bsc-edit-contract-status" value="複審通過"><span>複審通過</span></label>
+                            <label class="bsc-status-opt"><input type="radio" name="bsc-edit-contract-status" value="待產編"><span>待產編</span></label>
+                            <label class="bsc-status-opt"><input type="radio" name="bsc-edit-contract-status" value="已生效"><span>已生效</span></label>
+                            </div>
+                        </div>
                         <span class="bsc-xfer-label">需修改節點 <span class="bsc-req">*</span></span>
                         <div class="bsc-nodes" role="group" aria-label="需修改節點">
-                            <label class="bsc-node"><input type="checkbox" name="bsc-edit-nodes" value="物件"><span>物件</span></label>
+                            <div class="bsc-node-stack">
+                                <label class="bsc-node"><input type="checkbox" name="bsc-edit-nodes" value="物件資料"><span>物件資料</span></label>
+                                <label class="bsc-node bsc-node--sub bsc-node--rent"><input type="checkbox" name="bsc-edit-nodes" value="物件租金"><span>物件租金</span><em>需管理員</em></label>
+                            </div>
                             <label class="bsc-node"><input type="checkbox" name="bsc-edit-nodes" value="安全檢核表"><span>安全檢核表</span></label>
-                            <label class="bsc-node"><input type="checkbox" name="bsc-edit-nodes" value="房客"><span>房客</span></label>
-                            <label class="bsc-node"><input type="checkbox" name="bsc-edit-nodes" value="合約"><span>合約</span></label>
+                            <label class="bsc-node"><input type="checkbox" name="bsc-edit-nodes" value="房客相關資料"><span>房客相關資料</span></label>
+                            <label class="bsc-node"><input type="checkbox" name="bsc-edit-nodes" value="契約書內容"><span>契約書內容</span></label>
                         </div>
-                        <label class="bsc-xfer-label" for="bsc-edit-content">需修改內容 <span class="bsc-req">*</span></label>
+                        <p class="bsc-hint">只有「物件租金」需管理員才能改；勾選後可轉管理員。其他要改的欄位請寫在下方。</p>
+                        <label class="bsc-xfer-label" for="bsc-edit-modify-fields">要修改的欄位 <span class="bsc-req">*</span></label>
+                        <textarea id="bsc-edit-modify-fields" rows="2" maxlength="400" placeholder="請寫出要改的欄位名稱，例如：地址、層數、格局"></textarea>
+                        <div class="bsc-issue-more">
+                            <button type="button" class="bsc-issue-more-toggle" id="bsc-edit-issue-more-toggle" aria-expanded="false" aria-controls="bsc-edit-issue-more-box">更多選項</button>
+                            <div id="bsc-edit-issue-more-box" class="bsc-issue-more-box" hidden>
+                                <label class="bsc-issue-check"><input id="bsc-edit-sysbug" type="checkbox">系統修改BUG</label>
+                            </div>
+                        </div>
+                                                <label class="bsc-xfer-label" for="bsc-edit-content">需修改內容 <span class="bsc-req">*</span></label>
                         <textarea id="bsc-edit-content" rows="5" maxlength="4000" placeholder="請依退回原因修改內容"></textarea>
                         <label class="bsc-xfer-label" for="bsc-edit-files">圖片／附件</label>
                         <div class="bsc-drop bsc-edit-drop">
@@ -14397,7 +14448,7 @@
         <script src="./js/admin-handover.js?v=20261123-sop-fix2"></script>
         <script src="./js/office-directory.js?v=20261206-od1"></script>
         <script src="./js/complaint-desk.js?v=20261206-cd5"></script>
-        <script src="./js/biz-system-change.js?v=20261203-hou2"></script>
+        <script src="./js/biz-system-change.js?v=20261204-sysiss7"></script>
         <script src="./js/service-star-xlsx.js?v=20261202-star5"></script>
         <script src="./js/service-star.js?v=20261202-star5"></script>
         <script src="./js/biz-bonus-data.js?v=20261124-star2bb"></script>
