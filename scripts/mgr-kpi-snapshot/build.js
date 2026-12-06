@@ -137,7 +137,7 @@ if (!src.includes(DONE_OLD)) { console.error('rnFinishPack block not found'); pr
 src = src.replace(DONE_OLD, DONE_NEW);
 
 const idx = src.lastIndexOf('})();');
-src = src.slice(0, idx) + '\nwindow.__gt={rnMonthPack,rnMonthConv,rnFinishPack,uniqueByRnAddr,state,CASE_LEAVES,RENEWALS,ROWS,rnIsDueCt,rocToDate,rnRowScope,rnLeaseAddr,leaseAddrKey,monthEnd};\n' + src.slice(idx);
+src = src.slice(0, idx) + '\nwindow.__gt={rnMgmtOffice,rnMonthPack,rnMonthConv,rnFinishPack,uniqueByRnAddr,state,CASE_LEAVES,RENEWALS,ROWS,rnIsDueCt,rocToDate,rnRowScope,rnLeaseAddr,leaseAddrKey,monthEnd};\n' + src.slice(idx);
 w.eval(src);
 const g = w.__gt; if (!g) { console.error('管報 engine failed to load'); process.exit(3); }
 // 管報 的「案件類型」是畫面篩選（預設只有新媒合）；續約率要看全部到期案件，所以用「全部案件類型」
@@ -197,77 +197,95 @@ function isOfficialDone(r) {
   return /已生效|複審|待產編/.test(s);
 }
 function normAddr(a) { return String(a || '').replace(/\s+/g, '').toLowerCase(); }
-const baoByAddr = (function () {
-  const m = new Map();
-  (g.ROWS || []).forEach(x => {
-    if (!String(x.ct || '').includes('包租')) return;
-    if (/已停用|已刪除|暫存|已解約|已到期/.test(x.st || '')) return;
-    const k = normAddr(x.addr || x.ad || '');
-    if (!k) return;
-    if (!m.has(k)) m.set(k, []);
-    m.get(k).push(x);
+const CONTRACT_BY_ID = new Map();
+(g.ROWS || []).forEach(c => { if (c && c.id != null && !CONTRACT_BY_ID.has(c.id)) CONTRACT_BY_ID.set(c.id, c); });
+const EXTRA_BY_ID = {};
+ex.forEach(x => { if (x && x.id != null && !EXTRA_BY_ID[x.id]) EXTRA_BY_ID[x.id] = x; });
+/** 續存包租（處長定義）：該地區所有「租約期間涵蓋目標月、之後仍繼續（迄日在月底之後）」且未解約的包租與轉租契約，不限同址；分子分母各加同一批。
+ *  不重複：同一地址只算一件（包租＋轉租配對算一件）；與當月應續約同址的不算（那些已在應續約）。
+ *  有效狀態：已生效／解約退件／複審中／複審通過／待產編；解約中依解約日（無解約日或解約日在該月初之後仍算）。
+ *  不算：預審、已停用、已解約生效、暫存、更換房東房客、已刪除、已到期。範圍＝業務支援管理部（管報歸屬），縣市＝契約縣市。 */
+const KEEP_OK_ST = /^(已生效|解約退件|複審中|複審通過|待產編)/;
+const REGION_CITY_SET = new Set([].concat(...Object.values(REGION_CITIES).filter(Boolean)));
+const KEEP_POOL = (function () {
+  const out = [];
+  (g.ROWS || []).forEach(c => {
+    if (!/包租|轉租/.test(String(c.ct || ''))) return;
+    const st = String(c.st || '');
+    const ok = KEEP_OK_ST.test(st) || /^解約中/.test(st);
+    if (!ok) return;
+    const city = String(c.city || '').trim();
+    if (!REGION_CITY_SET.has(city)) return;
+    let sup = false;
+    try { sup = g.rnMgmtOffice(c) === '業務支援管理部'; } catch (e) { sup = false; }
+    if (!sup) return;
+    const ls = g.rocToDate(c.ls), le = g.rocToDate(c.le);
+    if (!ls || !le) return;
+    const xr = EXTRA_BY_ID[c.id];
+    const cdRaw = xr && xr.cd ? String(xr.cd) : '';
+    const cd = cdRaw ? (g.rocToDate(cdRaw) || new Date(cdRaw)) : null;
+    const addr = String(c.addr || c.ad || '').replace(/\s+/g, '').toLowerCase();
+    if (!addr) return;
+    out.push({ id: c.id, n: c.n || '', st: st, city: city, ls: ls.getTime(), le: le.getTime(), cd: cd && !isNaN(cd.getTime()) ? cd.getTime() : null, addr: addr, ct: c.ct });
   });
-  return m;
+  return out;
 })();
-/** 續存包租：應續約轉租同址、已在跑的包租（起租日不大於本筆轉租、迄日跨過該月底），且尚未終止。只把「仍有效」的包租同時加進分子（包租有效）與分母（包租應存續），解約中／已解約不加。 */
-function officialKeepValid(dueRows, y, m) {
-  const mEnd = new Date(y, m, 0, 23, 59, 59, 999);
-  const keepIds = new Set(), validIds = new Set(), keepNos = [];
+function keepCover(dueRows, y, m, cities) {
+  const mStart = new Date(y, m - 1, 1).getTime();
+  const mEnd = new Date(y, m, 0, 23, 59, 59, 999).getTime();
+  const dueAddr = new Set();
   (dueRows || []).forEach(r => {
-    if (!/轉租|包租/.test(String(r.ct || ''))) return;
-    const addr = normAddr(r.addr);
-    const ls = g.rocToDate(r.ls), le = g.rocToDate(r.le);
-    const list = addr ? (baoByAddr.get(addr) || []) : [];
-    list.forEach(x => {
-      if (x.id === r.id || x.id === r.cid) return;
-      const xls = g.rocToDate(x.ls), xle = g.rocToDate(x.le);
-      if (!xle || xle.getTime() <= mEnd.getTime()) return;
-      if (ls && xls && xls.getTime() > ls.getTime()) return;
-      if (le && xls && xls.getTime() > le.getTime()) return;
-      if (keepIds.has(x.id)) return;
-      /* 仍有效：已生效／複審／待產編，且非解約中／已解約／已停用 */
-      if (/解約中|已解約|已停用|已到期|已刪除|暫存/.test(x.st || '')) return;
-      if (!/已生效|複審|待產編/.test(x.st || '')) return;
-      keepIds.add(x.id);
-      validIds.add(x.id);
-      if (x.n && keepNos.length < 4) keepNos.push(x.n);
-    });
+    let a = String(r.addr || '').replace(/\s+/g, '').toLowerCase();
+    if (!a) {
+      const c = CONTRACT_BY_ID.get(r.cid != null ? r.cid : r.id) || CONTRACT_BY_ID.get(r.id);
+      a = c ? String(c.addr || c.ad || '').replace(/\s+/g, '').toLowerCase() : '';
+    }
+    if (a) dueAddr.add(a);
   });
-  return { keep: keepIds.size, valid: validIds.size, keepNos: keepNos };
+  const allow = cities ? new Set(cities) : null;
+  const byAddr = new Map();
+  KEEP_POOL.forEach(c => {
+    if (allow && !allow.has(c.city)) return;
+    if (c.ls > mEnd || c.le <= mEnd) return;
+    if (/^解約中/.test(c.st) && c.cd != null && c.cd < mStart) return;
+    if (c.cd != null && c.cd < mStart) return;
+    if (dueAddr.has(c.addr)) return;
+    const prev = byAddr.get(c.addr);
+    if (!prev || (!/包租/.test(prev.ct) && /包租/.test(c.ct))) byAddr.set(c.addr, c);
+  });
+  const rows = [...byAddr.values()];
+  rows.sort((a, b) => String(a.n).localeCompare(String(b.n)));
+  return { keep: rows.length, valid: rows.length, keepNos: rows.map(r => r.n).filter(Boolean).slice(0, 4), rows: rows };
 }
 function pack(y, m, metric, cities) {
   const off = officialRawRows(y, m, cities);
+  let dueRows, doneRows, source;
   if (off) {
-    const dueRows = off.map(mapOfficial);
-    const doneRows = dueRows.filter(isOfficialDone);
-    const kv = officialKeepValid(dueRows, y, m);
-    const due = dueRows.length, done = doneRows.length, keep = kv.keep, valid = kv.valid;
-    const num = done + valid, den = due + keep;
-    const p = { num: num, den: den, due: due, done: done, keep: keep, valid: valid, dueRows: dueRows, doneRows: doneRows };
-    return {
-      num: num, den: den, due: due, done: done, keep: keep, valid: valid,
-      rate: den ? num / den : null, keepNos: kv.keepNos, doneFromReview: 0,
-      conv: convFromDue(dueRows),
-      rematch: rematchOf(y, m, cities),
-      excl: exclFromPack(p),
-      source: '續約清單'
-    };
+    dueRows = off.map(mapOfficial);
+    doneRows = dueRows.filter(isOfficialDone);
+    source = '續約清單';
+  } else {
+    const due = [], keep0 = [], valid0 = [];
+    (cities || [null]).forEach(c => {
+      const p0 = g.rnMonthPack(y, m, metric, setOf(c));
+      due.push(...(p0.dueRows || [])); keep0.push(...(p0.keepRows || [])); valid0.push(...(p0.validRows || []));
+    });
+    const p1 = g.rnFinishPack(byId(due), byId(keep0), byId(valid0));
+    dueRows = p1.dueRows || [];
+    doneRows = p1.doneRows || [];
+    source = '管報引擎';
   }
-  const due = [], keep = [], valid = [];
-  (cities || [null]).forEach(c => {
-    const p = g.rnMonthPack(y, m, metric, setOf(c));
-    due.push(...(p.dueRows || [])); keep.push(...(p.keepRows || [])); valid.push(...(p.validRows || []));
-  });
-  const p = g.rnFinishPack(byId(due), byId(keep), byId(valid));
-  const keepNos = (p.keepRows || []).map(r => r.n).filter(Boolean).slice(0, 4);
-  const doneFromReview = (p.doneRows || []).filter(r => !/已生效|複審|產編/.test(String(r.st || r.raw || ''))).length;
-  const dueRows = p.dueRows || [];
+  const kv = keepCover(dueRows, y, m, cities);
+  const dueN = dueRows.length, doneN = doneRows.length, keep = kv.keep, valid = kv.valid;
+  const num = doneN + valid, den = dueN + keep;
+  const p = { num: num, den: den, due: dueN, done: doneN, keep: keep, valid: valid, dueRows: dueRows, doneRows: doneRows };
   return {
-    num: p.num, den: p.den, due: p.due, done: p.done, keep: p.keep, valid: p.valid,
-    rate: p.den ? p.num / p.den : null, keepNos: keepNos, doneFromReview: doneFromReview,
+    num: num, den: den, due: dueN, done: doneN, keep: keep, valid: valid,
+    rate: den ? num / den : null, keepNos: kv.keepNos, doneFromReview: 0,
     conv: convFromDue(dueRows),
     rematch: rematchOf(y, m, cities),
-    excl: exclFromPack(p)
+    excl: exclFromPack(p),
+    source: source
   };
 }
 /** 異常轉業者＝不續約明細「是否異常轉業」勾選「是」（工具箱旗標）。快照若無旗標檔，件數由畫面即時 renew-kpi 補上。 */
@@ -448,9 +466,9 @@ const snap = {
   source: '管報引擎＋KPI 校正：契約補漏應續約、同址包租判斷續存、複審系列契約算已續約', scope: '業務支援管理部（支援:城市）／全部案件類型',
   generatedAt: new Date().toISOString(), contractsFetchedAt: meta.fetchedAt, renewalsFetchedAt: ren.fetchedAt,
   defs: {
-    month: '當月續約率＝(已續約＋包租有效)／(應續約＋包租應存續)。應續約＝續約清單（與不續約明細同一批，物件縣市分區，不把轉租從應續約挪走）。已續約＝續約明細狀態為已生效／複審中／複審退件／複審通過／待產編（不含預審通過）。續存包租＝同址仍有效（未解約、三年期未到期）的包租，同時加進分子與分母。',
-    lead1: '領先續約率_次月＝目標到期月（查詢月＋1）的 (已續約＋包租有效)／(應續約＋包租應存續)；續存包租＝同址既有包租迄日跨過該月底（或管報 cle＞月底）',
-    lead2: '領先續約率_次次月＝同上，目標到期月為查詢月＋2',
+    month: '當月續約率＝(已續約＋包租有效)／(應續約＋包租應存續)。應續約＝續約清單（與不續約明細同一批，物件縣市分區）。已續約＝續約明細狀態為已生效／複審中／複審退件／複審通過／待產編（不含預審通過）。續存包租（包租應存續＝包租有效）＝該地區所有租約期間涵蓋目標月、迄日在月底之後、未解約的包租與轉租契約（不限同址，同址只算一件，與當月應續約同址者不重複），分子分母各加同一批。',
+    lead1: '領先續約率_次月＝目標到期月（查詢月＋1）的 (已續約＋包租有效)／(應續約＋包租應存續)；續存包租定義同當月續約率，對象月為目標月',
+    lead2: '領先續約率_次次月＝同上，目標月為查詢月＋2',
     conv: '續轉包率＝代管轉包租／(應續約−不續約−包租−招租)，同一件只扣一次；分子＝同址下一期已簽回的代管轉包租，且契約狀態為複審中／複審退件／複審通過／待產編／已生效（不含預審通過；不因續約明細 ft=代管轉包租就計入）。不續約＝明細狀態「未續約*」；包租＝委託形式轉租／包租；招租＝狀態含招租中或類型含再媒合。',
     excl: '當月續約率-異常轉業者＝(已續約＋包租有效)／(應續約＋包租應存續 − 異常轉業者)。與「全部」同一應續約與已續約；異常轉業者＝不續約明細「是否異常轉業」勾選「是」（僅從不續約案件中計）。',
     rematch: '再媒合完成招租＝當月再媒合回來／當月招租中。招租中＝明細狀態含招租中，或類型為到期再媒合／解約再媒合且迄日≦該月底；回來＝同址新約起租日在該月且契約狀態為預審通過／複審系列／待產編／已生效。分子是分母的子集（沒有每日狀態快照，已回來件加回分母）。'
