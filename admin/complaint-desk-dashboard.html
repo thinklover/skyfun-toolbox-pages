@@ -39,7 +39,7 @@
       <h1>客訴處理後台</h1>
       <a class="back" href="../index.html">← 回工具箱</a>
     </div>
-    <p class="lead">查看行政與業務主管登錄的全部客訴案件，並可刪除。刪除是真的刪除、無法復原；刪除前請確認。</p>
+    <p class="lead">查看行政與業務主管登錄的全部客訴案件，並可刪除；下方可指定誰能看到哪些處所的案件。刪除是真的刪除、無法復原；刪除前請確認。</p>
   </header>
 
   <section class="card p-4 space-y-3 max-w-xl" id="login-panel">
@@ -78,6 +78,49 @@
           </thead>
           <tbody id="rows"></tbody>
         </table>
+      </div>
+    </div>
+
+    <div class="card p-4 space-y-3" id="viewers-card">
+      <div>
+        <h2 class="font-black text-slate-800 text-lg">誰可以看哪些處所的案件</h2>
+        <p class="muted mt-1">沒有指定的人：營業處經理／儲備處經理自動只看自己處；區協理、行政只看得到自己登錄的案件（區協理的所屬區系統沒有資料，請在這裡指定）。任何人都看得到自己登錄的案件。</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <input type="search" id="v-search" placeholder="搜尋姓名／職稱／單位" class="flex-1 min-w-[12rem] max-w-xs" autocomplete="off" />
+        <select id="v-filter">
+          <option value="">全部同仁</option>
+          <option value="custom">已指定範圍</option>
+          <option value="region">區協理</option>
+          <option value="head">處長</option>
+          <option value="admin">行政／總經理室</option>
+        </select>
+        <input type="text" id="v-other" list="v-other-list" placeholder="指定其他同仁（輸入姓名）" class="min-w-[12rem]" autocomplete="off" />
+        <datalist id="v-other-list"></datalist>
+        <button type="button" id="v-other-btn" class="btn btn-ghost btn-small">設定這位</button>
+      </div>
+      <p id="v-msg" class="text-sm text-slate-500 min-h-[1.25rem]"></p>
+      <div class="overflow-auto border border-slate-200 rounded-xl bg-white" style="max-height: 24rem">
+        <table class="w-full">
+          <thead>
+            <tr><th>姓名</th><th>職稱</th><th>單位</th><th>目前可看</th><th>來源</th><th>操作</th></tr>
+          </thead>
+          <tbody id="v-rows"></tbody>
+        </table>
+      </div>
+
+      <div class="hidden border border-violet-200 bg-violet-50 rounded-xl p-3 space-y-3" id="v-editor">
+        <div class="flex flex-wrap items-center gap-3">
+          <b id="v-editor-name" class="text-slate-800"></b>
+          <label class="text-sm font-bold"><input type="radio" name="v-mode" value="offices" checked /> 只看勾選的處所</label>
+          <label class="text-sm font-bold"><input type="radio" name="v-mode" value="all" /> 全部處所</label>
+        </div>
+        <div id="v-offices" class="space-y-2"></div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" id="v-save" class="btn btn-main btn-small">儲存</button>
+          <button type="button" id="v-cancel" class="btn btn-ghost btn-small">取消</button>
+          <span class="muted">全不勾＝只看自己登錄的案件。</span>
+        </div>
       </div>
     </div>
   </section>
@@ -242,6 +285,145 @@
         }
       }
 
+      /* ===== 誰可以看哪些處所 ===== */
+      const REGIONS = [
+        ['北區', ['北一處', '新北二處', '北四處', '北五處', '基一處', '宜一處']],
+        ['中區', ['桃一處', '竹一處', '中一處', '中二處', '中三處', '中四處', '中五處', '中六處', '彰一處', '嘉一處']],
+        ['南區', ['南一處', '南二處', '高一處', '高二處']]
+      ];
+      const HEAD_TITLES = ['營業處經理', '儲備處經理', '儲備營業處經理'];
+      const REGION_TITLES = ['營業區協理', '區協理'];
+      let vAccounts = [];
+      let vMap = {};
+      let vEditing = '';
+
+      function vSetMsg(t, isErr) {
+        const el = document.getElementById('v-msg');
+        el.textContent = t || '';
+        el.className = 'text-sm min-h-[1.25rem] ' + (isErr ? 'err' : 'text-slate-500');
+      }
+      function vKind(a) {
+        if (REGION_TITLES.indexOf(a.jobTitle) >= 0) return 'region';
+        if (HEAD_TITLES.indexOf(a.jobTitle) >= 0) return 'head';
+        return 'admin';
+      }
+      function vRangeText(a) {
+        const v = vMap[a.name];
+        if (v) {
+          if (v.all) return '全部處所';
+          const offs = (v.offices || []).map((o) => (OD ? OD.canonical(o) : o));
+          return offs.length ? offs.join('、') : '只看自己登錄的案件';
+        }
+        if (HEAD_TITLES.indexOf(a.jobTitle) >= 0) {
+          const mine = (OD ? OD.list() : []).filter((o) => OD.teamMatches(a.team, o));
+          return mine.length ? mine.join('、') + '（預設：自己處）' : '只看自己登錄的案件（帳號單位對不到處所，請手動指定）';
+        }
+        return '只看自己登錄的案件（預設）';
+      }
+      function vFiltered() {
+        const q = document.getElementById('v-search').value.trim().toLowerCase();
+        const f = document.getElementById('v-filter').value;
+        return vAccounts.filter((a) => {
+          if (f === 'custom' && !vMap[a.name]) return false;
+          if (f && f !== 'custom' && vKind(a) !== f) return false;
+          return !q || [a.name, a.jobTitle, a.team].join(' ').toLowerCase().includes(q);
+        });
+      }
+      function vRender() {
+        const list = vFiltered();
+        document.getElementById('v-rows').innerHTML = list.map((a) => {
+          const custom = !!vMap[a.name];
+          return '<tr>' +
+            '<td class="whitespace-nowrap"><b>' + esc(a.name) + '</b></td>' +
+            '<td class="whitespace-nowrap">' + esc(a.jobTitle || '—') + '</td>' +
+            '<td class="whitespace-nowrap">' + esc(a.team || '—') + '</td>' +
+            '<td>' + esc(vRangeText(a)) + '</td>' +
+            '<td class="whitespace-nowrap">' + (custom ? '<span class="badge closed">後台指定</span>' : '<span class="badge">預設</span>') + '</td>' +
+            '<td class="whitespace-nowrap">' +
+              '<button type="button" class="btn btn-ghost btn-small" data-vset="' + esc(a.name) + '">設定</button> ' +
+              (custom ? '<button type="button" class="btn btn-ghost btn-small" data-vclear="' + esc(a.name) + '">改回預設</button>' : '') +
+            '</td></tr>';
+        }).join('') || '<tr><td colspan="6" class="muted" style="text-align:center;padding:1rem">沒有符合的同仁</td></tr>';
+      }
+      function vOfficeBoxes(checked) {
+        document.getElementById('v-offices').innerHTML = REGIONS.map((g) => {
+          const boxes = g[1].map((o) =>
+            '<label class="text-sm mr-3 inline-block"><input type="checkbox" class="v-office" value="' + esc(o) + '"' + (checked.indexOf(o) >= 0 ? ' checked' : '') + ' /> ' + esc(o) + '</label>'
+          ).join('');
+          return '<div><button type="button" class="btn btn-ghost btn-small mr-2" data-vregion="' + esc(g[0]) + '">整區勾選／取消：' + esc(g[0]) + '</button>' + boxes + '</div>';
+        }).join('');
+      }
+      function vOpenEditor(name) {
+        vEditing = name;
+        const v = vMap[name];
+        const mode = v && v.all ? 'all' : 'offices';
+        const checked = v && !v.all ? (v.offices || []).map((o) => (OD ? OD.canonical(o) : o)) : [];
+        document.getElementById('v-editor-name').textContent = name + ' 的可看範圍';
+        document.querySelectorAll('input[name="v-mode"]').forEach((r) => { r.checked = r.value === mode; });
+        vOfficeBoxes(checked);
+        vSyncMode();
+        document.getElementById('v-editor').classList.remove('hidden');
+        document.getElementById('v-editor').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
+      function vSyncMode() {
+        const all = document.querySelector('input[name="v-mode"]:checked').value === 'all';
+        document.getElementById('v-offices').style.opacity = all ? '0.4' : '1';
+        document.querySelectorAll('.v-office, [data-vregion]').forEach((el) => { el.disabled = all; });
+      }
+      function vCloseEditor() {
+        vEditing = '';
+        document.getElementById('v-editor').classList.add('hidden');
+      }
+      async function loadViewers() {
+        vSetMsg('載入可看範圍…');
+        try {
+          const data = await rpc('complaint_desk_admin_viewers', { p_secret: secret });
+          if (!data || data.ok === false) throw new Error((data && data.error) || '載入失敗');
+          vAccounts = Array.isArray(data.accounts) ? data.accounts : [];
+          vMap = {};
+          (data.viewers || []).forEach((v) => { vMap[v.name] = v; });
+          // 已被指定、但不在符合身分名單內的人（例如指定其他同仁）也要看得到
+          (data.viewers || []).forEach((v) => {
+            if (!vAccounts.some((a) => a.name === v.name)) vAccounts.push({ name: v.name, jobTitle: '', team: '' });
+          });
+          document.getElementById('v-other-list').innerHTML = vAccounts.map((a) => '<option value="' + esc(a.name) + '"></option>').join('');
+          vSetMsg('共 ' + vAccounts.length + ' 位同仁，已指定範圍 ' + Object.keys(vMap).length + ' 位');
+          vRender();
+        } catch (e) {
+          const t = e.message || String(e);
+          vSetMsg(/complaint_desk_admin_viewers|could not find|schema cache|PGRST202/i.test(t)
+            ? '可看範圍函式還沒套用（supabase/pending-complaint-desk-store）。'
+            : t, true);
+        }
+      }
+      async function vSave() {
+        if (!vEditing) return;
+        const all = document.querySelector('input[name="v-mode"]:checked').value === 'all';
+        const offs = Array.from(document.querySelectorAll('.v-office:checked')).map((el) => el.value);
+        try {
+          const res = await rpc('complaint_desk_admin_set_viewer', { p_secret: secret, p_name: vEditing, p_all: all, p_offices: all ? [] : offs });
+          if (!res || res.ok === false) throw new Error((res && res.error) || '儲存失敗');
+          const who = vEditing;
+          vCloseEditor();
+          await loadViewers();
+          vSetMsg('已儲存：' + who + '（' + (all ? '全部處所' : (offs.length ? offs.join('、') : '只看自己登錄的案件')) + '）');
+        } catch (e) {
+          window.alert('儲存失敗：' + (e.message || e));
+        }
+      }
+      async function vClear(name) {
+        if (!window.confirm('把「' + name + '」改回預設？\n（處長看自己處；其他人只看得到自己登錄的案件）')) return;
+        try {
+          const res = await rpc('complaint_desk_admin_clear_viewer', { p_secret: secret, p_name: name });
+          if (!res || res.ok === false) throw new Error((res && res.error) || '操作失敗');
+          if (vEditing === name) vCloseEditor();
+          await loadViewers();
+          vSetMsg('已改回預設：' + name);
+        } catch (e) {
+          window.alert('操作失敗：' + (e.message || e));
+        }
+      }
+
       async function login() {
         const msg = document.getElementById('login-msg');
         msg.classList.add('hidden');
@@ -256,6 +438,7 @@
           try { sessionStorage.setItem(SECRET_KEY, secret); } catch (_) {}
           document.getElementById('login-panel').classList.add('hidden');
           document.getElementById('main-panel').classList.remove('hidden');
+          loadViewers();
         } catch (e) {
           const t = e.message || String(e);
           msg.textContent = /complaint_desk_admin_list|could not find|schema cache|PGRST202/i.test(t)
@@ -286,6 +469,33 @@
         const d = e.target.closest('[data-del]');
         if (d) removeCase(d.getAttribute('data-del'));
       });
+
+      ['v-search', 'v-filter'].forEach((id) => {
+        document.getElementById(id).addEventListener(id === 'v-search' ? 'input' : 'change', vRender);
+      });
+      document.getElementById('v-rows').addEventListener('click', (e) => {
+        const s = e.target.closest('[data-vset]');
+        if (s) { vOpenEditor(s.getAttribute('data-vset')); return; }
+        const c = e.target.closest('[data-vclear]');
+        if (c) vClear(c.getAttribute('data-vclear'));
+      });
+      document.getElementById('v-other-btn').addEventListener('click', () => {
+        const name = document.getElementById('v-other').value.trim();
+        if (!name) { vSetMsg('請輸入同仁姓名', true); return; }
+        vOpenEditor(name);
+      });
+      document.getElementById('v-offices').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-vregion]');
+        if (!b) return;
+        const reg = REGIONS.find((g) => g[0] === b.getAttribute('data-vregion'));
+        if (!reg) return;
+        const boxes = Array.from(document.querySelectorAll('.v-office')).filter((el) => reg[1].indexOf(el.value) >= 0);
+        const allOn = boxes.every((el) => el.checked);
+        boxes.forEach((el) => { el.checked = !allOn; });
+      });
+      document.querySelectorAll('input[name="v-mode"]').forEach((r) => r.addEventListener('change', vSyncMode));
+      document.getElementById('v-save').addEventListener('click', vSave);
+      document.getElementById('v-cancel').addEventListener('click', vCloseEditor);
 
       try {
         const saved = sessionStorage.getItem(SECRET_KEY) || '';

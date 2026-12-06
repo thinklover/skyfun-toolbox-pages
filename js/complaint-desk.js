@@ -135,7 +135,7 @@
   /* ---------- 資料庫同步（supabase/pending-complaint-desk-store/） ----------
      函式已套用：案件存公司資料庫，行政與業務主管看到同一份，刪除只能到後台（admin/complaint-desk-dashboard.html）。
      函式還沒套用：維持原本只存這台電腦瀏覽器的做法（localStorage 一直都會留一份當暫存）。 */
-  var remote = { on: false, pending: 0, queue: Promise.resolve(), syncing: false, error: '' };
+  var remote = { on: false, pending: 0, queue: Promise.resolve(), syncing: false, error: '', scope: null };
   var MIGRATED_KEY = 'skyfun-complaint-desk-migrated-v1';
 
   function isDemoId(id) { return String(id || '').indexOf('cd-demo-') === 0; }
@@ -145,11 +145,22 @@
     return a && typeof a.rpc === 'function' && typeof a.getToken === 'function' && a.getToken() ? a : null;
   }
 
+  /* 資料庫回傳的可看範圍：全部處所／指定處所／只有自己登錄的 */
+  function scopeText() {
+    var s = remote.scope;
+    if (!s) return '';
+    if (s.all) return '你可以看到全部處所的案件，';
+    var offs = (s.offices || []).map(function (o) { return OD.canonical(o); });
+    return offs.length
+      ? '你可以看到「' + offs.join('、') + '」的案件（加上自己登錄的），'
+      : '你目前只看得到自己登錄的案件，';
+  }
+
   function updateProtoNote() {
     var el = $('proto');
     if (!el) return;
     el.textContent = remote.on
-      ? '案件存在公司資料庫，行政與業務主管看到同一份；要刪除案件請到後台。'
+      ? '案件存在公司資料庫；' + scopeText() + '要刪除案件或調整可看範圍請到後台。'
       : '操作原型：案件資料只存在這台電腦的瀏覽器，不會同步給其他人。' + (remote.error ? '（資料庫尚未啟用）' : '');
   }
 
@@ -167,6 +178,12 @@
           if ($('detailDialog') && $('detailDialog').open && selectedId === item.id) $('detailDialog').close();
           render();
           notify('這個案件已被後台刪除。');
+        } else if (res.forbidden) {
+          cases = cases.filter(function (c) { return c.id !== item.id; });
+          persist();
+          if ($('detailDialog') && $('detailDialog').open && selectedId === item.id) $('detailDialog').close();
+          render();
+          notify('你沒有這個處所案件的編輯權限。');
         } else {
           notify('案件已存在本機，但同步到資料庫失敗：' + (res.error || '未知錯誤'));
         }
@@ -192,6 +209,7 @@
       }
       remote.on = true;
       remote.error = '';
+      remote.scope = res.scope || null;
       var server = res.items.filter(function (c) { return c && c.id; });
       var failed = [];
       var migrated = false;
@@ -204,7 +222,7 @@
         for (var i = 0; i < mine.length; i++) {
           var r = await auth.rpc('complaint_desk_save', { p_token: auth.getToken(), p_case: mine[i] });
           if (r && r.ok) server.push(mine[i]);
-          else if (!(r && r.deleted)) failed.push(mine[i]);
+          else if (!(r && (r.deleted || r.forbidden))) failed.push(mine[i]);
         }
         if (!failed.length) {
           try { global.localStorage.setItem(MIGRATED_KEY, '1'); } catch (e) { /* 存不了就下次再試 */ }
