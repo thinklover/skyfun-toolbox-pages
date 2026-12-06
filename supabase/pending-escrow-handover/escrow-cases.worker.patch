@@ -1,0 +1,182 @@
+diff --git a/shared/skyfun-core.js b/shared/skyfun-core.js
+index 2e76dde..80f417a 100644
+--- a/shared/skyfun-core.js
++++ b/shared/skyfun-core.js
+@@ -1786,6 +1786,14 @@ var worker_default = {
+         return json({ ok: false, error: err?.message || String(err) }, request, env, 500);
+       }
+     }
++    if (path === "/api/biz/escrow-cases" && request.method === "GET") {
++      try {
++        const out = await escrowCasesForRequest(request, env);
++        return json(out.body, request, env, out.status);
++      } catch (err) {
++        return json({ ok: false, error: err?.message || String(err) }, request, env, 500);
++      }
++    }
+     if (path === "/api/hr/coverage-rate-history" && request.method === "GET") {
+       if (!await authorizeSessionOnly(request, env)) {
+         return json({ ok: false, error: "\u8ACB\u5148\u767B\u5165\u5DE5\u5177\u7BB1" }, request, env, 401);
+@@ -4716,6 +4724,162 @@ async function coverageNewCasesForRequest(env) {
+ __name(coverageNewCasesForRequest, "coverageNewCasesForRequest");
+ __name2(coverageNewCasesForRequest, "coverageNewCasesForRequest");
+ __name22(coverageNewCasesForRequest, "coverageNewCasesForRequest");
++// ===== 業務主管專區：處長代管案件（交接清單）=====
++// 只讀公司系統「媒合管理」：代管姓名＝處長的已生效案件。同地址的包租與轉租算一件（和誠實險代管件數同一套算法）。
++// 結果存 KV 30 分鐘；看得到哪些案件在這裡判斷（簡為倢／邱奕棋／黃怡婷看全部，其他人只看自己名下）。不寫入公司系統。
++var ESCROW_CASES_KV = "biz-escrow-cases:v1";
++var ESCROW_CASES_TTL_MS = 30 * 60 * 1e3;
++var ESCROW_CASES_MIN_REFRESH_MS = 5 * 60 * 1e3;
++var ESCROW_ALL_VIEWERS = new Set(["簡為倢", "邱奕棋", "黃怡婷"]);
++var ESCROW_MANAGER_TITLE = /營業處經理|儲備處經理|儲備營業處經理/;
++async function skyfunSessionUser(request, env) {
++  const auth = request.headers.get("Authorization") || "";
++  const bearer = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
++  const token = String(request.headers.get("X-Skyfun-Session") || bearer || "").trim();
++  if (!token) return null;
++  const url = String(env.SUPABASE_URL || DEFAULT_SUPABASE_URL).replace(/\/$/, "");
++  const anonKey = String(env.SUPABASE_ANON_KEY || DEFAULT_SUPABASE_ANON).trim();
++  try {
++    const res = await fetch(`${url}/rest/v1/rpc/toolbox_me`, {
++      method: "POST",
++      headers: { "Content-Type": "application/json", apikey: anonKey, Authorization: `Bearer ${anonKey}` },
++      body: JSON.stringify({ p_token: token })
++    });
++    if (!res.ok) return null;
++    const data = await res.json();
++    return data?.ok && data?.user ? data.user : null;
++  } catch {
++    return null;
++  }
++}
++function escrowNormAddress(row) {
++  return String(row?.rentAddress || row?.RentAddress || row?.address || row?.objectAddress || "")
++    .replace(/\s+/g, "").replace(/臺/g, "台");
++}
++async function loadEscrowCases(env) {
++  const hr = await loadCoverageHrPeople(env);
++  const managers = (hr?.people || []).filter((p) => ESCROW_MANAGER_TITLE.test(String(p.title || "")));
++  if (!managers.length) throw new Error("公司系統查不到處長名單");
++  const jar = await listingSkyfunSession(env);
++  const today = coverageTaipeiDay();
++  const units = new Map();
++  const errors = [];
++  let partial = false;
++  const pullOne = async (manager, contratType) => {
++    const pair = contratType === 1 || contratType === 2;
++    for (let page = 1; page <= 6; page++) {
++      const res = await skyfunFetch(jar, CONTRAT_SEARCH_URL, {
++        method: "POST",
++        headers: {
++          "Content-Type": "application/json",
++          "X-Requested-With": "XMLHttpRequest",
++          Referer: `${SKYFUN_ORIGIN}/Contrat/Contrat_Index`
++        },
++        body: JSON.stringify({ escrowUser: manager.name, contratType, applyStatus: CONTRACT_STATUS_ACTIVE, page, pageSize: 500, sortItems: [] })
++      });
++      if (!res.ok) throw new Error(`${manager.name} 讀不到`);
++      const data = await res.json().catch(() => null);
++      if (!data || data.success === false) throw new Error(data?.message || `${manager.name} 讀不到`);
++      const list = Array.isArray(data.data) ? data.data : [];
++      const total = Number(data.totalCount) || 0;
++      for (const row of list) {
++        if (coverageEscrowStaffName(row) !== manager.name) continue;
++        if (String(row?.terminationDate || row?.TerminationDate || "").trim()) continue;
++        const ident = coverageCaseIdentity(row);
++        const addr = escrowNormAddress(row);
++        const unitKey = pair && addr ? `${manager.name}|pair|${addr}` : `${manager.name}|dai|${ident.key || ident.matchNo || addr}`;
++        if (!ident.key && !addr) continue;
++        const leaseEnd = anyDateToIso(row?.leaseEnd || row?.LeaseEnd || "");
++        const landlordName = coveragePersonName(row?.landlord || row?.landlordName || row?.LandlordName || row?.ownerName || "");
++        const tenantName = coveragePersonName(row?.tenant || row?.tenantName || row?.TenantName || "");
++        const prev = units.get(unitKey);
++        if (prev) {
++          if (!prev.landlordName) prev.landlordName = landlordName;
++          if (!prev.tenantName) prev.tenantName = tenantName;
++          if (!prev.leaseEnd || (leaseEnd && leaseEnd > prev.leaseEnd)) prev.leaseEnd = leaseEnd;
++          if (!prev.leaseStart || (ident.leaseStart && ident.leaseStart < prev.leaseStart)) prev.leaseStart = ident.leaseStart;
++          if (ident.matchNo && !prev.matchNos.includes(ident.matchNo)) prev.matchNos.push(ident.matchNo);
++          if (ident.id && !prev.contractIds.includes(ident.id)) prev.contractIds.push(ident.id);
++          continue;
++        }
++        units.set(unitKey, {
++          caseKey: unitKey,
++          manager: manager.name,
++          office: manager.office || "",
++          kind: pair ? "包租＋轉租" : "代管",
++          address: String(row?.rentAddress || row?.RentAddress || row?.address || "").trim(),
++          landlordName,
++          tenantName,
++          leaseStart: ident.leaseStart || "",
++          leaseEnd,
++          matchNos: ident.matchNo ? [ident.matchNo] : [],
++          contractIds: ident.id ? [ident.id] : []
++        });
++      }
++      if (list.length < 500 || (total && page * 500 >= total)) return;
++      if (page === 6) partial = true;
++    }
++  };
++  const jobs = [];
++  for (const manager of managers) for (const contratType of [0, 1, 2]) jobs.push([manager, contratType]);
++  let next = 0;
++  const worker = async () => {
++    while (next < jobs.length) {
++      const [manager, contratType] = jobs[next++];
++      try {
++        await pullOne(manager, contratType);
++      } catch (err) {
++        errors.push(err?.message || String(err));
++      }
++    }
++  };
++  await Promise.all([worker(), worker(), worker(), worker()]);
++  const cases = [...units.values()].map((c) => ({ ...c, expired: !!(c.leaseEnd && c.leaseEnd < today) }));
++  cases.sort((a, b) =>
++    String(a.office).localeCompare(String(b.office), "zh-Hant")
++    || String(a.manager).localeCompare(String(b.manager), "zh-Hant")
++    || String(a.leaseEnd || "9999").localeCompare(String(b.leaseEnd || "9999"))
++    || String(a.address).localeCompare(String(b.address), "zh-Hant"));
++  return {
++    ok: true,
++    fetchedAt: new Date().toISOString(),
++    managers: managers.map((m) => ({ name: m.name, office: m.office || "", title: m.title || "" })),
++    cases,
++    partial,
++    error: errors.length ? `有 ${errors.length} 個查詢讀不到（${[...new Set(errors)].slice(0, 3).join("、")}），該處長的案件可能不完整` : (partial ? "案件太多，這次沒有全部撈完" : "")
++  };
++}
++async function escrowCasesForRequest(request, env) {
++  const user = await skyfunSessionUser(request, env);
++  if (!user) return { status: 401, body: { ok: false, error: "請先登入工具箱" } };
++  const me = coveragePersonName(user.name || "");
++  const all = ESCROW_ALL_VIEWERS.has(me);
++  const force = new URL(request.url).searchParams.get("refresh") === "1";
++  let data = await kvGetJson(env, ESCROW_CASES_KV);
++  const age = data?.fetchedAt ? Date.now() - Date.parse(data.fetchedAt) : Infinity;
++  const stale = !data || !Array.isArray(data.cases) || age > ESCROW_CASES_TTL_MS || (force && age > ESCROW_CASES_MIN_REFRESH_MS);
++  if (stale) {
++    try {
++      const fresh = await loadEscrowCases(env);
++      if (fresh.ok && (fresh.cases.length || !fresh.error)) {
++        await kvPutJson(env, ESCROW_CASES_KV, fresh);
++        data = fresh;
++      } else if (!data) {
++        data = fresh;
++      }
++    } catch (err) {
++      if (!data || !Array.isArray(data.cases)) return { status: 500, body: { ok: false, error: err?.message || String(err) } };
++      data = { ...data, error: `這次更新失敗（${err?.message || err}），先顯示上一次的資料` };
++    }
++  }
++  const isManager = (data.managers || []).some((m) => m.name === me);
++  const managers = all ? data.managers : (data.managers || []).filter((m) => m.name === me);
++  const cases = all ? data.cases : (data.cases || []).filter((c) => c.manager === me);
++  return {
++    status: 200,
++    body: { ok: true, me, all, isManager, fetchedAt: data.fetchedAt, managers, cases, partial: !!data.partial, error: data.error || "" }
++  };
++}
+ function managersForOffice(byOffice, office) {
+   const key = normalizeOfficeLabel(office);
+   if (!key || !byOffice) return [];
