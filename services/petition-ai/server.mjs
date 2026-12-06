@@ -330,40 +330,46 @@ function geminiText(data) {
   return parts.map((p) => String(p?.text || '')).join('').trim();
 }
 
+/** 主模型忙碌（503／429）或停用（404）時依序換備援模型，避免單一模型過載就整個沒反應 */
+const FALLBACK_MODELS = ['gemini-3-flash-preview', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
+
 export async function askGemini(prompt) {
   if (!API_KEY) throw new Error('AI 服務尚未設定金鑰');
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(MODEL)}:generateContent?key=${encodeURIComponent(API_KEY)}`;
-  const res = await withTimeout(fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.2,
-        maxOutputTokens: 4096,
-        responseMimeType: 'application/json'
-      }
-    })
-  }), TIMEOUT_MS);
-  let data = null;
-  try { data = await res.json(); } catch { /* non-JSON */ }
-  if (!res.ok) {
-    const msg = String(data?.error?.message || data?.error?.status || ('Gemini HTTP ' + res.status)).slice(0, 180);
-    console.error('gemini failed:', res.status, MODEL, msg);
-    if (res.status === 429) throw new Error('AI 額度忙碌中，請稍後再試');
-    if (res.status === 404 || /no longer available|not found|is not found/i.test(msg)) {
-      throw new Error('AI 模型已停用（' + MODEL + '），請聯絡管理員更新 GEMINI_MODEL');
+  let lastErr = null;
+  for (const model of [...new Set([MODEL, ...FALLBACK_MODELS])]) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(API_KEY)}`;
+    const res = await withTimeout(fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.2,
+          maxOutputTokens: 8192,
+          responseMimeType: 'application/json'
+        }
+      })
+    }), TIMEOUT_MS).catch((e) => { lastErr = e; return null; });
+    if (!res) continue;
+    let data = null;
+    try { data = await res.json(); } catch { /* non-JSON */ }
+    if (!res.ok) {
+      const msg = String(data?.error?.message || data?.error?.status || ('Gemini HTTP ' + res.status)).slice(0, 180);
+      console.error('gemini failed:', res.status, model, msg);
+      if (res.status === 400 || res.status === 403) throw new Error('AI 金鑰或模型設定有誤，請聯絡管理員');
+      lastErr = new Error(res.status === 429 ? 'AI 額度忙碌中，請稍後再試' : '暫時連不上 AI，請稍後再試');
+      continue; // 503／429／404／5xx：換下一個模型
     }
-    if (res.status === 400 || res.status === 403) throw new Error('AI 金鑰或模型設定有誤，請聯絡管理員');
-    throw new Error('暫時連不上 AI，請稍後再試');
+    const text = geminiText(data);
+    if (!text) {
+      const block = data?.candidates?.[0]?.finishReason || data?.promptFeedback?.blockReason || '';
+      console.error('gemini empty reply:', model, block || 'no-text');
+      lastErr = new Error('AI 整理失敗，請再按一次');
+      continue;
+    }
+    return { text, usage: geminiUsage(data), model };
   }
-  const text = geminiText(data);
-  if (!text) {
-    const block = data?.candidates?.[0]?.finishReason || data?.promptFeedback?.blockReason || '';
-    console.error('gemini empty reply:', block || 'no-text');
-    throw new Error('AI 整理失敗，請再按一次');
-  }
-  return { text, usage: geminiUsage(data) };
+  throw lastErr || new Error('暫時連不上 AI，請稍後再試');
 }
 
 /** @deprecated 舊名稱，改呼叫 Gemini */

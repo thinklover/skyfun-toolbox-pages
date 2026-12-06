@@ -9228,18 +9228,23 @@
     form._opAiBusy = true;
     form._opAiOriginal = text;
     if (btn) { btn.disabled = true; btn.textContent = '✨ 潤飾中…'; }
-    setOpinionAiMsg(form, '大約 5～20 秒；AI 服務在休息時第一次要等 30～60 秒…', '');
+    setOpinionAiMsg(form, '⏳ AI 潤飾中，大約 5～30 秒，請稍等…', 'busy');
     try {
-      const res = await fetch(opinionAiUrl(), {
+      const payload = JSON.stringify({
+        token: token(),
+        text,
+        content: String(form.elements.content?.value || '').trim().slice(0, 800)
+      });
+      const post = (url, ms) => fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          token: token(),
-          text,
-          content: String(form.elements.content?.value || '').trim().slice(0, 800)
-        }),
-        signal: AbortSignal.timeout(150000)
+        body: payload,
+        signal: AbortSignal.timeout(ms)
       });
+      /* 先走同網域 Function（有模型備援）；Function 不存在（404）或連不上時才退回舊的 Render 服務 */
+      let res = null;
+      try { res = await post('/api/opinion-polish', 70000); } catch (e) { if (e.name === 'TimeoutError') throw e; res = null; }
+      if (!res || res.status === 404 || res.status === 405) res = await post(opinionAiUrl(), 150000);
       let data = null;
       try { data = await res.json(); } catch { /* ignore */ }
       if (!data?.ok) throw new Error(data?.error || `AI 暫時無法使用（${res.status}）`);
@@ -9262,7 +9267,7 @@
           : e.message === 'Failed to fetch'
             ? '連不上 AI 服務，請稍後再試'
             : e.message;
-      setOpinionAiMsg(form, msg, 'err');
+      setOpinionAiMsg(form, '❌ ' + msg, 'err');
     } finally {
       form._opAiBusy = false;
       if (btn) { btn.disabled = false; btn.textContent = '✨ AI 潤飾'; }

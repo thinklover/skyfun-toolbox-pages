@@ -53,6 +53,7 @@
   var mounted = false;
   var noticeTimer = null;
   var tickTimer = null;
+  var replyChecking = false;
 
   function $(id) { return document.getElementById('cd-' + id); }
   function esc(value) {
@@ -740,9 +741,42 @@
     var el = event.target.elements.namedItem('response');
     var message = el.value.trim();
     if (!message) return showFieldError(el, '請輸入回覆內容。');
-    var time = taipeiTime();
-    updateDetails(item, { response: message, replied: time }, item.returned ? '處主管補件回覆' : '主管回覆',
-      [['回覆內容', message]], time);
+    var action = item.returned ? '處主管補件回覆' : '主管回覆';
+    var AR = global.ComplaintAiReview;
+    var auth = authReady();
+    /* 送出前先請 AI 對照客訴內容檢查有沒有回答到核心；沒有 AI 檢查模組或沒登入（本機示範）就直接送出 */
+    if (!AR || !auth || isDemoId(item.id)) {
+      var t0 = taipeiTime();
+      return updateDetails(item, { response: message, replied: t0 }, action, [['回覆內容', message]], t0);
+    }
+    if (replyChecking) return;
+    replyChecking = true;
+    var complaint = item.description || '';
+    if (item.returned && item.returned.reason) complaint += '\n\n【公會退件原因】' + item.returned.reason;
+    AR.run({
+      complaint: complaint,
+      reply: message,
+      context: (TYPES[typeOf(item)] || '') + (item.office ? '／' + item.office : ''),
+      token: auth.getToken(),
+      mount: document.getElementById('page-complaint-desk') || document.body
+    }).then(function (res) {
+      replyChecking = false;
+      if (res && res.applied) { el.value = res.applied; el.focus(); notify('已套用 AI 建議版本，請把「（請補充：…）」換成實際內容後再送出。'); return; }
+      if (!res || !res.send) return;
+      var current = selectedCase() || item;
+      var time = taipeiTime();
+      var finalText = res.text || message;
+      var details = [['回覆內容', finalText]];
+      var rv = res.review;
+      if (rv) {
+        var label = { polished: '用 AI 潤飾版', 'polished-edited': '用 AI 潤飾版（再修改）', original: '用原文', override: '未回答到重點，主管確認後照原文送出', skipped: '未等 AI 檢查，照原文送出' }[rv.choice] || '';
+        details.push(['AI 檢查', (rv.answered === true ? '有回答到核心' : rv.answered === false ? '未回答到核心' : 'AI 檢查未完成') + (label ? '；' + label : '')]);
+        if (rv.choice === 'polished' || rv.choice === 'polished-edited' || rv.choice === 'override') {
+          if (finalText !== message) details.push(['原文', message]);
+        }
+      }
+      updateDetails(current, { response: finalText, replied: time, aiReview: rv || undefined }, action, details, time);
+    }).catch(function () { replyChecking = false; });
   }
 
   /* ---------- 掛載與事件 ---------- */

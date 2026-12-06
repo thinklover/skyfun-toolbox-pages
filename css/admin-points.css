@@ -1030,7 +1030,8 @@ div.apt-lvr-office-hit { cursor: default; }
 .apt-op-ai-msg { font-size: 0.75rem; color: #64748b; }
 .apt-op-ai-msg.is-ok { color: #15803d; font-weight: 700; }
 .apt-op-ai-msg.is-warn { color: #b45309; font-weight: 700; }
-.apt-op-ai-msg.is-err { color: #b91c1c; font-weight: 700; }
+.apt-op-ai-msg.is-err { color: #b91c1c; font-weight: 700; background: #fef2f2; border: 1px solid #fecaca; border-radius: 6px; padding: 2px 8px; font-size: 0.82rem; }
+.apt-op-ai-msg.is-busy { color: #6d28d9; font-weight: 700; font-size: 0.82rem; }
 .apt-op-roster { display: flex; flex-direction: column; gap: 0.5rem; }
 .apt-op-roster input[name="caseNo"] { font-weight: 700; letter-spacing: 0.02em; }
 .apt-op-items { padding: 0.6rem 0.7rem; border-radius: 0.7rem; background: #eef2ff; border: 1px dashed #a5b4fc; }
