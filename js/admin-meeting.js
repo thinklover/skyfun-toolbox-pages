@@ -275,29 +275,77 @@
             ? `<select class="amt-pick" data-amt="pick">${MEETINGS.map((x) => `<option value="${x.id}"${x.id === m.id ? ' selected' : ''}>${esc(x.date)} ${esc(x.title)}</option>`).join('')}</select>`
             : `<span class="amt-date">${esc(m.date)} ${esc(m.title)}</span>`;
         const n = examCount(m);
+        const localExam = !!(m.examLocal || window.COURSE_EXAM?.[m.course]?.examLocal);
         const tabList = [['slides', `📑 週會簡報（${m.slides.length} 張）`]];
         if (n) {
             tabList.push(['exam', `📝 線上小考（${n} 題）`]);
-            tabList.push(['board', '🏆 公開成績']);
+            if (!localExam) tabList.push(['board', '🏆 公開成績']);
         }
         const tabs = tabList
             .map(([k, t]) => `<button type="button" class="amt-tab amt-tab--${k}${view.tab === k ? ' is-on' : ''}" data-amt="tab" data-tab="${k}">${t}</button>`)
             .join('');
         let body = '';
-        if (view.tab === 'board' && n) {
+        if (view.tab === 'board' && n && !localExam) {
             body = boardHtml(m.course);
         } else if (view.tab === 'exam' && n) {
-            body = `<div class="amt-exam" data-cx-root></div>${boardHtml(m.course)}`;
+            body = localExam
+                ? localExamHtml(m)
+                : `<div class="amt-exam" data-cx-root></div>${boardHtml(m.course)}`;
         } else {
             body = `${searchBarHtml()}${deckHtml(m)}<div class="amt-cta">
-                        <p class="amt-tip">用 ← → 方向鍵或點投影片左右兩側翻頁。簡報僅供線上預覽，無法完全防止截圖。${n ? '看完簡報後請完成線上小考，全部答對才算通過；成績會公開排在「公開成績」。' : '這份簡報沒有線上小考。'}</p>
-                        ${n ? `<div class="amt-cta-row"><button type="button" class="amt-cta-btn" data-amt="tab" data-tab="exam">📝 開始線上小考（${n} 題）→</button><button type="button" class="amt-cta-btn amt-cta-btn--soft" data-amt="tab" data-tab="board">🏆 看公開成績</button></div>` : ''}
+                        <p class="amt-tip">用 ← → 方向鍵或點投影片左右兩側翻頁。簡報僅供線上預覽，無法完全防止截圖。${n ? (localExam ? '看完簡報後請完成線上小考，全部答對才算通過；這次測試站先在本機批改，成績不會出現在公開成績板。' : '看完簡報後請完成線上小考，全部答對才算通過；成績會公開排在「公開成績」。') : '這份簡報沒有線上小考。'}</p>
+                        ${n ? `<div class="amt-cta-row"><button type="button" class="amt-cta-btn" data-amt="tab" data-tab="exam">📝 開始線上小考（${n} 題）→</button>${localExam ? '' : '<button type="button" class="amt-cta-btn amt-cta-btn--soft" data-amt="tab" data-tab="board">🏆 看公開成績</button>'}</div>` : ''}
                     </div>`;
         }
         return `<div class="amt-head">${picker}<div class="amt-tabs">${tabs}</div></div>${body}`;
     }
 
-    const examCount = (m) => (m?.course ? window.COURSE_EXAM?.[m.course]?.questions?.length || 0 : 0);
+    function lexState() {
+        if (!view.lex || view.lex.id !== view.id) view.lex = { id: view.id, pick: {}, done: false, correct: 0, results: {} };
+        return view.lex;
+    }
+    function isLocalExam(m) {
+        return !!(m?.examLocal || window.COURSE_EXAM?.[m?.course]?.examLocal);
+    }
+    function localExamHtml(m) {
+        const pack = window.COURSE_EXAM?.[m.course];
+        const qs = pack?.questions || [];
+        const st = lexState();
+        const keys = pack?.localAnswers || {};
+        const items = qs.map((q, i) => {
+            const opts = (q.options || []).map((o) => {
+                const checked = st.pick[q.id] === o.id ? ' checked' : '';
+                let mark = '';
+                if (st.done) {
+                    const ok = keys[q.id] === o.id;
+                    const mine = st.pick[q.id] === o.id;
+                    if (ok) mark = ' is-ok';
+                    else if (mine) mark = ' is-bad';
+                }
+                return `<label class="amt-lex-opt${mark}"><input type="radio" name="lex-${esc(q.id)}" value="${esc(o.id)}" data-amt-lex-q="${esc(q.id)}"${checked}${st.done ? ' disabled' : ''}/> <span>${esc(o.text)}</span></label>`;
+            }).join('');
+            const result = st.done
+                ? (st.results[q.id] ? '<em class="amt-lex-flag is-ok">答對</em>' : '<em class="amt-lex-flag is-bad">答錯</em>')
+                : '';
+            return `<fieldset class="amt-lex-q${st.done ? (st.results[q.id] ? ' is-ok' : ' is-bad') : ''}">
+                <legend><b>${i + 1}.</b> ${esc(q.text)}${q.at ? `<small>${esc(q.at)}</small>` : ''} ${result}</legend>
+                ${opts}
+            </fieldset>`;
+        }).join('');
+        const score = st.done ? Math.round((st.correct / qs.length) * 100) : 0;
+        const head = st.done
+            ? `<div class="amt-lex-score${st.correct === qs.length ? ' is-pass' : ''}"><p>成績 <b>${score}</b> 分（答對 ${st.correct}／${qs.length} 題）${st.correct === qs.length ? '，已通過。' : '，未全部答對，可再考一次。'}</p></div>`
+            : `<p class="amt-tip">共 ${qs.length} 題，全部答對才算通過。測試站先在本機批改，成績不會寫入公開成績板。</p>`;
+        const actions = st.done
+            ? `<div class="amt-cta-row"><button type="button" class="amt-cta-btn" data-amt="lex-retry">再考一次</button><button type="button" class="amt-cta-btn amt-cta-btn--soft" data-amt="tab" data-tab="slides">回簡報</button></div>`
+            : `<div class="amt-cta-row"><button type="submit" class="amt-cta-btn">交卷</button></div>`;
+        return `<form class="amt-exam amt-lex" data-amt-lex>
+            <h3 class="amt-lex-title">📝 ${esc(pack?.title || '本週小考')}（${qs.length} 題）</h3>
+            ${head}${items}${actions}
+        </form>`;
+    }
+
+        const examCount = (m) => (m?.course ? window.COURSE_EXAM?.[m.course]?.questions?.length || 0 : 0);
 
     /** 最後一張的「下一張」換成直接去考試（沒有小考的簡報就停用） */
     function nextBtn(last) {
@@ -385,7 +433,11 @@
         else if (act === 'prev') goSlide(view.slide - 1);
         else if (act === 'next') goSlide(view.slide + 1);
         else if (act === 'full') toggleFull();
-        else if (act === 'clear') {
+        else if (act === 'lex-retry') {
+            view.lex = { id: view.id, pick: {}, done: false, correct: 0, results: {} };
+            view.tab = 'exam';
+            render();
+        } else if (act === 'clear') {
             view.q = '';
             const inp = document.querySelector('#admin-meeting-root [data-amt-q]');
             if (inp) { inp.value = ''; inp.focus(); }
@@ -426,14 +478,43 @@
             if (e.target.matches('[data-amt="pick"]')) {
                 view.id = e.target.value;
                 view.slide = 0;
+                view.lex = null;
                 if (!examCount(meeting())) view.tab = 'slides';
                 render();
+            } else if (e.target.matches('[data-amt-lex-q]')) {
+                const st = lexState();
+                if (st.done) return;
+                st.pick[e.target.getAttribute('data-amt-lex-q')] = e.target.value;
             }
         });
         root.addEventListener('input', (e) => {
             if (e.target.matches('[data-amt-q]')) { view.q = e.target.value; applySearch(); }
         });
         root.addEventListener('submit', (e) => {
+            if (e.target.matches('[data-amt-lex]')) {
+                e.preventDefault();
+                const pack = window.COURSE_EXAM?.[meeting().course];
+                const qs = pack?.questions || [];
+                const keys = pack?.localAnswers || {};
+                const st = lexState();
+                if (qs.some((q) => !st.pick[q.id])) {
+                    alert('還有題目尚未作答，請全部勾選後再交卷。');
+                    return;
+                }
+                let correct = 0;
+                const results = {};
+                qs.forEach((q) => {
+                    const ok = st.pick[q.id] === keys[q.id];
+                    results[q.id] = ok;
+                    if (ok) correct += 1;
+                });
+                st.done = true;
+                st.correct = correct;
+                st.results = results;
+                render();
+                document.querySelector('#admin-meeting-root .amt-lex-score')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+                return;
+            }
             if (!e.target.matches('[data-amt-search]')) return;
             e.preventDefault();
             view.q = e.target.querySelector('[data-amt-q]').value;

@@ -657,11 +657,13 @@
 .apt-lvr-addr-row input { flex: 1 1 auto; min-width: 0; }
 .apt-lvr-addr-row .apt-btn { flex: 0 0 auto; white-space: nowrap; padding: 0 1rem; }
 .apt-lvr-nodes {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0;
   border: 1.5px solid #cbd5e1; border-radius: 0.6rem; overflow: hidden; background: #fff;
 }
 .apt-lvr-node { position: relative; margin: 0; cursor: pointer; min-width: 0; }
 .apt-lvr-node + .apt-lvr-node { border-left: 1px solid #e2e8f0; }
+.apt-lvr-node:nth-child(3n+1) { border-left: 0; }
+.apt-lvr-node:nth-child(n+4) { border-top: 1px solid #e2e8f0; }
 .apt-lvr-node input { position: absolute; opacity: 0; pointer-events: none; }
 .apt-lvr-node span {
   display: flex; align-items: center; justify-content: center;
@@ -673,7 +675,7 @@
 .apt-lvr-fault-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem; margin-top: 0.45rem; }
 .apt-lvr-fault-empty { margin: 0.35rem 0 0; font-size: 0.78rem; color: #94a3b8; font-weight: 700; grid-column: 1 / -1; }
 .apt-lvr-fault-row {
-  display: grid; grid-template-columns: 3.8rem minmax(0, 1fr); gap: 0.4rem; align-items: center;
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.4rem; align-items: center;
   padding: 0.35rem 0.45rem; border-radius: 0.5rem; background: #fff; border: 1px solid #e2e8f0;
 }
 .apt-lvr-fault-node {
@@ -793,8 +795,9 @@
   .apt-lvr-form-panel { grid-template-columns: 1fr; }
   .apt-lvr-fault-rows { grid-template-columns: 1fr; }
   .apt-lvr-nodes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .apt-lvr-node:nth-child(3) { border-left: 0; border-top: 1px solid #e2e8f0; }
-  .apt-lvr-node:nth-child(4) { border-top: 1px solid #e2e8f0; }
+  .apt-lvr-node { border-left: 0; border-top: 0; }
+  .apt-lvr-node:nth-child(2n) { border-left: 1px solid #e2e8f0; }
+  .apt-lvr-node:nth-child(n+3) { border-top: 1px solid #e2e8f0; }
   .apt-lvr-addr-row { flex-wrap: wrap; }
   .apt-lvr-addr-row .apt-btn { width: 100%; }
   .apt-lvr-fault-row { grid-template-columns: 1fr; }
@@ -947,7 +950,7 @@ div.apt-lvr-office-hit { cursor: default; }
   justify-self: start; padding: 0.3rem 0.65rem; border-radius: 0.5rem; background: #f5f3ff; color: #6d28d9;
   font-size: 0.76rem; text-align: left;
 }
-#apt-lvr-audit-form .apt-lvr-nodes { gap: 0.45rem; border: 0; border-radius: 0; overflow: visible; background: none; }
+#apt-lvr-audit-form .apt-lvr-nodes { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.45rem; border: 0; border-radius: 0; overflow: visible; background: none; }
 #apt-lvr-audit-form .apt-lvr-node + .apt-lvr-node { border-left: 0; }
 #apt-lvr-audit-form .apt-lvr-node span {
   box-sizing: border-box; min-height: 2.4rem; border: 1px solid #e2e8f0; border-radius: 0.6rem; font-size: 0.84rem;
@@ -958,10 +961,10 @@ div.apt-lvr-office-hit { cursor: default; }
 #apt-lvr-audit-form .apt-lvr-fault-rows { grid-template-columns: 1fr; gap: 0.4rem; margin-top: 0.55rem; }
 #apt-lvr-audit-form .apt-lvr-fault-empty { text-align: left; font-size: 0.74rem; }
 #apt-lvr-audit-form .apt-lvr-fault-row {
-  grid-template-columns: 4.2rem minmax(0, 1fr); padding: 0.4rem 0.55rem; border-radius: 0.6rem;
+  grid-template-columns: auto minmax(0, 1fr); padding: 0.4rem 0.55rem; border-radius: 0.6rem;
   background: #faf5ff; border-color: #ede9fe;
 }
-#apt-lvr-audit-form .apt-lvr-fault-node { justify-content: flex-start; background: none; color: #6d28d9; font-size: 0.8rem; }
+#apt-lvr-audit-form .apt-lvr-fault-node { justify-content: flex-start; background: none; color: #6d28d9; font-size: 0.8rem; white-space: nowrap; min-width: 5.2rem; }
 #apt-lvr-audit-form .apt-lvr-fault-who :is(select, input) { background: #fff; min-height: 2.2rem; }
 #apt-lvr-audit-form .apt-lvr-fault-flag {
   display: inline-flex; align-items: center; gap: 0.4rem; align-self: flex-start; cursor: pointer;
@@ -986,7 +989,7 @@ div.apt-lvr-office-hit { cursor: default; }
   #apt-lvr-audit-form .apt-lvr-nodes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #apt-lvr-audit-form .apt-lvr-node:nth-child(n) { border: 0; }
   #apt-lvr-audit-form .apt-lvr-addr-row .apt-btn { width: auto; }
-  #apt-lvr-audit-form .apt-lvr-fault-row { grid-template-columns: 4.2rem minmax(0, 1fr); }
+  #apt-lvr-audit-form .apt-lvr-fault-row { grid-template-columns: auto minmax(0, 1fr); }
 }
 .apt-gpie--lvr { margin-bottom: 0.5rem; }
 .apt-op-mask { position: fixed; inset: 0; z-index: 1200; background: rgba(15, 23, 42, 0.45); display: flex; align-items: flex-start; justify-content: center; padding: 4vh 1rem; overflow-y: auto; }
@@ -1840,7 +1843,7 @@ div.apt-lvr-office-hit { cursor: default; }
 .apt-spot-qdetail .apt-table tr.is-err td { background: #fff1f2; }
 .apt-guild {
   margin: -0.3rem 0 1rem; padding: 0.85rem 1rem 0.7rem; border: 1.5px solid #c7d2fe; border-radius: 1rem;
-  background: linear-gradient(180deg, #f8faff, #fff 5rem); animation: apt-due-in 0.2s ease-out;
+  background: linear-gradient(180deg, #f8faff, #fff 5rem);
 }
 .apt-guild--roster { border-color: #99f6e4; background: linear-gradient(180deg, #f0fdfa, #fff 5rem); }
 .apt-guild-head { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; margin-bottom: 0.4rem; }
@@ -1869,7 +1872,10 @@ div.apt-lvr-office-hit { cursor: default; }
 .apt-gcity-name { min-width: 0; font-size: 0.95rem; font-weight: 900; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .apt-gcity-name small { display: block; font-size: 0.7rem; font-weight: 700; color: #94a3b8; }
 .apt-gcity-track { position: relative; height: 0.85rem; border-radius: 999px; background: #f1f5f9; }
-.apt-gcity-fill { position: absolute; inset: 0 auto 0 0; border-radius: 999px; transition: width 0.4s ease; }
+.apt-gcity-fill { position: absolute; inset: 0 auto 0 0; border-radius: 999px; }
+@media (prefers-reduced-motion: no-preference) {
+  .apt-gcity-fill.is-tween { transition: width 0.4s ease; }
+}
 .apt-gcity-fill--g { background: linear-gradient(90deg, #86efac, #22c55e); }
 .apt-gcity-fill--y { background: linear-gradient(90deg, #fde68a, #f59e0b); }
 .apt-gcity-fill--r { background: linear-gradient(90deg, #fecaca, #ef4444); }

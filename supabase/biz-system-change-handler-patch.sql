@@ -87,7 +87,7 @@ begin
   if jsonb_typeof(v_atts) = 'array' then
     for v_item in select * from jsonb_array_elements(v_atts)
     loop
-      if v_n >= 5 then exit; end if;
+      if v_n >= 10 then exit; end if;
       if nullif(trim(coalesce(v_item->>'url', '')), '') is null then continue; end if;
       if position('biz-system-change/' in coalesce(v_item->>'url', '')) = 0 then continue; end if;
       v_clean := v_clean || jsonb_build_array(jsonb_build_object(

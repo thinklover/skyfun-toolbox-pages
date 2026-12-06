@@ -75,9 +75,6 @@
         { file: './115.3.23包租契約出租人變更協議書.pdf', title: '115.3.23 包租契約出租人變更協議書', category: '檔案 · PDF · 各式表單', keywords: '包租 契約 出租人 變更 協議書 115.3.23 表單' },
         { file: './115.3.23代管承租人變更協議書.pdf', title: '115.3.23 代管承租人變更協議書', category: '檔案 · PDF · 各式表單', keywords: '代管 承租人 變更 協議書 115.3.23 表單' },
         { file: './115.3.23代管出租人變更協議書.pdf', title: '115.3.23 代管出租人變更協議書', category: '檔案 · PDF · 各式表單', keywords: '代管 出租人 變更 協議書 115.3.23 表單' },
-        { file: './115.3.23轉租契約承租人變更協議書.pdf', title: '115.3.23 轉租契約承租人變更協議書', category: '檔案 · PDF · 各式表單', keywords: '轉租 契約 承租人 變更 協議書 115.3.23 表單' },
-        { file: './docs/forms/A3解約單.pdf', title: 'A3解約單', category: '檔案 · PDF · 各式表單', keywords: '解約 A3 表單' },
-        { file: './docs/forms/A3解約單.docx', title: 'A3解約單（DOCX）', category: '檔案 · DOCX · 各式表單', keywords: '解約 A3 表單' },
-        { file: './docs/forms/A4解約單.doc', title: 'A4解約單', category: '檔案 · DOC · 各式表單', keywords: '解約 A4 表單' }
+        { file: './115.3.23轉租契約承租人變更協議書.pdf', title: '115.3.23 轉租契約承租人變更協議書', category: '檔案 · PDF · 各式表單', keywords: '轉租 契約 承租人 變更 協議書 115.3.23 表單' }
     ];
 })();

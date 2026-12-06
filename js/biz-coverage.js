@@ -57,7 +57,19 @@
     busySortDir: 'desc',
     licenses: {},
     licensesLoaded: false,
-    licenseError: ''
+    licenseError: '',
+    hireByName: new Map(),
+    hireError: '',
+    sheetInsured: [],
+    sheetInsuredError: '',
+    plans: new Map(),
+    plansReady: false,
+    plansError: '',
+    overrides: new Map(),
+    overridesReady: false,
+    overridesError: '',
+    capBlocked: false,
+    usedLocalRoster: false
   };
 
   const TREND_SERIES = [
@@ -118,6 +130,7 @@
     const user = window.skyfunAuth?.getUser?.() || {};
     return {
       name: String(user.name || '').trim(),
+      username: String(user.username || user.account || '').trim(),
       team: String(user.team || '').trim(),
       title: String(user.jobTitle || user.job_title || '').trim()
     };
@@ -130,6 +143,89 @@
   function canCheck() {
     const title = viewer().title;
     return title === '營業處經理' || title === '儲備處經理' || title === '儲備營業處經理';
+  }
+
+  /** 名單後台與預計離職／加保日：處長，以及為倢指定的邱奕棋（依姓名或帳號）。電訪仍只用 canCheck。 */
+  function canEditLists() {
+    if (canCheck()) return true;
+    const me = viewer();
+    return me.name === '邱奕棋' || me.username === '邱奕棋';
+  }
+
+  function isCapMessage(msg) {
+    return /已達本輪請求上限|本輪請求上限/.test(String(msg || ''));
+  }
+
+  function explainCap(kind, raw) {
+    if (!isCapMessage(raw)) return '';
+    const prefix = kind === 'prod' ? '產件' : '人事';
+    return `${prefix}：公司系統這一輪的請求次數已達自衛上限（300 次），不是投保人數上限。通常是同一時間有其他同步在跑，或代管件數從 2019 年重算時用完次數。這次沒有再向公司系統重試。請稍後再打開本頁（不要按強制重整）。`;
+  }
+
+  function todayTaipei() {
+    const s = new Date().toLocaleString('en-US', { timeZone: 'Asia/Taipei' });
+    return new Date(s);
+  }
+
+  function addMonths(date, n) {
+    const d = new Date(date.getTime());
+    d.setMonth(d.getMonth() + n);
+    return d;
+  }
+
+  function hireDateOf(name) {
+    const hit = state.hireByName.get(norm(name));
+    return hit || '';
+  }
+
+  /** 到職滿兩個月才列入「連續兩個月未產件又未保」。未知到職日先保留，另外列出。 */
+  function hiredAtLeastTwoMonths(name) {
+    const iso = hireDateOf(name);
+    if (!iso) return { known: false, ok: true, hireDate: '' };
+    const hire = new Date(`${iso}T00:00:00+08:00`);
+    if (Number.isNaN(hire.getTime())) return { known: false, ok: true, hireDate: iso };
+    return { known: true, ok: addMonths(hire, 2).getTime() <= todayTaipei().getTime(), hireDate: iso };
+  }
+
+  function overrideAction(listKind, name) {
+    const key = listKind + ':' + norm(name);
+    const row = state.overrides.get(key);
+    return row ? row.action : '';
+  }
+
+  function sheetInsuredNames() {
+    const set = new Set();
+    const bags = [state.sheetInsured];
+    const snap = window.SKYFUN_COVERAGE_SHEET_INSURED;
+    if (snap && Array.isArray(snap.insured)) bags.push(snap.insured);
+    bags.forEach((list) => {
+      (list || []).forEach((row) => {
+        const name = norm(row && row.name ? row.name : row);
+        if (name) set.add(name);
+      });
+    });
+    return set;
+  }
+
+  function readLocalRoster() {
+    try {
+      const raw = localStorage.getItem(ROSTER_CACHE_KEY);
+      if (!raw) return null;
+      const bag = JSON.parse(raw);
+      if (!bag || !bag.at || !bag.body) return null;
+      if (Date.now() - Number(bag.at) > ROSTER_CACHE_TTL_MS) return null;
+      return bag.body;
+    } catch {
+      return null;
+    }
+  }
+
+  function writeLocalRoster(body) {
+    try {
+      if (!body || !body.ok) return;
+      if (body.hrError || (body.production && body.production.error)) return;
+      localStorage.setItem(ROSTER_CACHE_KEY, JSON.stringify({ at: Date.now(), body }));
+    } catch { /* ignore quota */ }
   }
 
   function casesFor(name) {
@@ -222,6 +318,8 @@
 
   /** 誠實險／工具箱綁定不列入 */
   const EXCLUDE_NAMES = new Set(['尤聖權', '張孟緹']);
+  const ROSTER_CACHE_KEY = 'cv-roster-cache-v1';
+  const ROSTER_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 
   function scopedPeople() {
     const kind = state.kind === '正職' || state.kind === '兼職' ? state.kind : 'all';
@@ -310,10 +408,30 @@
     </button>`;
   }
 
-  function personBlock(person, extraBits) {
+  function planChip(person, field, label, value, can) {
+    const empty = !value;
+    return `<label class="cv-chip${empty ? ' is-empty' : ''}" title="${esc(empty ? '設定' + label : label)}">
+      <span>${esc(label)}</span>
+      <input type="date" data-cv-plan="${field}" data-cv-plan-name="${esc(person.name)}" value="${esc(value || '')}"${can ? '' : ' disabled'}>
+    </label>`;
+  }
+
+  function planFields(person) {
+    const plan = state.plans.get(norm(person.name)) || {};
+    const can = canEditLists() && state.plansReady;
+    return `<span class="cv-plan-inline">
+      ${planChip(person, 'leaveDate', '離職', plan.leaveDate || '', can)}
+      ${planChip(person, 'insureDate', '加保', plan.insureDate || '', can)}
+    </span>`;
+  }
+
+  function personBlock(person, extraBits, withPlan) {
     const open = norm(state.openPerson) === norm(person.name) && !person.insured;
     return `<div class="cv-person-block${open ? ' is-open' : ''}">
-      ${personHit(person, extraBits)}
+      <div class="cv-person-head">
+        ${personHit(person, extraBits)}
+        ${withPlan ? planFields(person) : ''}
+      </div>
       ${open ? casePanel(person) : ''}
     </div>`;
   }
@@ -785,7 +903,8 @@
         <button type="button" class="cv-refresh" data-cv-refresh${state.loading ? ' disabled' : ''}>${state.loading ? '比對中…' : '重新整理'}</button>
       </div>
       ${state.error ? `<p class="cv-error">${esc(state.error)}</p>` : ''}
-      ${state.hrError ? `<p class="cv-error">人事：${esc(state.hrError)}。比率顯示無資料。</p>` : ''}
+      ${state.hrError ? `<p class="cv-error">${esc(explainCap('hr', state.hrError) || (`人事：${state.hrError}。比率顯示無資料。`))}${state.usedLocalRoster ? ' 以下先顯示本機暫存的上一筆成功資料。' : ''}</p>` : ''}
+      ${state.sheetInsuredError ? `<p class="cv-note">投保名單補齊：${esc(state.sheetInsuredError)}</p>` : ''}
       ${mode === 'ins' && state.sheetError ? `<p class="cv-note">名冊：${esc(state.sheetError)}</p>` : ''}
       ${mode === 'ins' && state.licenseError ? `<p class="cv-note">證照：${esc(state.licenseError)}</p>` : ''}
       <div class="cv-boards">
@@ -843,7 +962,10 @@
     if (!prod) return '';
     const months = prod.months || [];
     const label = months.map((month) => month.label).join('、') || '近兩個月';
-    if (prod.error) return `<p class="cv-note">產件：${esc(prod.error)}。未產件與代管 10 件名單暫不列出。</p>`;
+    const prodNote = prod.error
+      ? `<p class="cv-note">${esc(explainCap('prod', prod.error) || (`產件：${prod.error}。未產件與代管 10 件名單暫不列出。`))}${state.usedLocalRoster ? ' 以下先顯示本機暫存的上一筆成功資料。' : ''}</p>`
+      : '';
+    if (prod.error && !(prod.counts || []).length) return prodNote;
     const countOf = new Map((prod.counts || []).map((row) => [norm(row.name), row]));
     const pool = scopedPeople();
     const rows = pool.filter((person) => !person.insured).map((person) => {
@@ -851,15 +973,59 @@
       const bag = hit?.months || [0, 0];
       return { person, m1: Number(bag[0]) || 0, m2: Number(bag[1]) || 0, total: Number(hit?.total) || 0 };
     });
-    const idle = sortIdleRows(
-      rows.filter((row) => isBizOrRent(row.person) && row.m1 === 0 && row.m2 === 0),
+    const idleSkippedNew = [];
+    const idleSkippedNamed = [];
+    const idleSkippedMatch = [];
+    const hasNewMatch = (person) => {
+      const neu = newMatchCount(person.name);
+      return neu != null && neu >= 1;
+    };
+    let idle = sortIdleRows(
+      rows.filter((row) => {
+        if (!isBizOrRent(row.person) || row.m1 !== 0 || row.m2 !== 0) return false;
+        if (hasNewMatch(row.person)) {
+          idleSkippedMatch.push(row.person.name);
+          return false;
+        }
+        const idleOv = overrideAction('idle', row.person.name);
+        if (idleOv === 'remove') {
+          idleSkippedNamed.push(row.person.name);
+          return false;
+        }
+        const hire = hiredAtLeastTwoMonths(row.person.name);
+        if (hire.known && !hire.ok) {
+          idleSkippedNew.push(row.person.name);
+          return false;
+        }
+        return true;
+      }),
       state.idleSortDir
     );
-    const busy = sortBusyRows(
-      rows.filter((row) => row.total >= 10),
-      state.busySortDir
-    );
-    const line = (row, extraBits) => personBlock(row.person, extraBits);
+    const busyBase = rows.filter((row) => {
+      const ov = overrideAction('busy', row.person.name);
+      if (ov === 'remove') return false;
+      if (ov === 'add') return true;
+      return row.total >= 10;
+    });
+    const byName = new Map(rows.map((row) => [norm(row.person.name), row]));
+    scopedPeople().filter((person) => !person.insured && overrideAction('idle', person.name) === 'add').forEach((person) => {
+      if (hasNewMatch(person)) {
+        if (!idleSkippedMatch.includes(person.name)) idleSkippedMatch.push(person.name);
+        return;
+      }
+      if (!idle.some((row) => norm(row.person.name) === norm(person.name))) {
+        const hit = byName.get(norm(person.name)) || { person, m1: 0, m2: 0, total: 0 };
+        idle.push(hit);
+      }
+    });
+    const busy = sortBusyRows(busyBase, state.busySortDir);
+    scopedPeople().filter((person) => overrideAction('busy', person.name) === 'add').forEach((person) => {
+      if (!busy.some((row) => norm(row.person.name) === norm(person.name))) {
+        const hit = byName.get(norm(person.name)) || { person, m1: 0, m2: 0, total: escrowTotal(person.name) || 0 };
+        busy.push(hit);
+      }
+    });
+    const line = (row, extraBits) => personBlock(row.person, extraBits, true);
     const escrowNote = prod.cumulativeError
       ? `<p class="cv-note">代管：${esc(prod.cumulativeError)}。下列是目前已撈到的。</p>`
       : '';
@@ -869,10 +1035,13 @@
     /* 兩邊都有同一人時優先加寬代管欄（電訪欄較多） */
     const flagsMod = openBusy ? ' cv-flags--call-open cv-flags--open-busy'
       : openIdle ? ' cv-flags--call-open cv-flags--open-idle' : '';
-    return `<div class="cv-flags${flagsMod}">
+    return `${prodNote}<div class="cv-flags${flagsMod}">
       <section class="cv-flag${openIdle && !openBusy ? ' cv-flag--call-open' : ''}">
         <h3>連續兩個月未產件又未保<small>${idle.length}</small></h3>
-        <p>${esc(label)}產件都是 0（認列產件，不是新媒合），而且沒有投保。只列業務、租管師。人名下的「新案」另算 115/11/1 起新媒合。</p>
+        <p>${esc(label)}認列產件都是 0，而且 115/11/1 起沒有新媒合（新案），而且沒有投保。只列到職已滿兩個月的業務、租管師（新人不列入）。預計離職／加保日期在名字列最右邊，處長及邱奕棋可以改。</p>
+        <p class="cv-note"><a href="./admin/coverage-list-dashboard.html">名單後台</a>：加入或拿掉某人，並留下原因；之後可復原。處長及邱奕棋可以改。</p>
+        ${idleSkippedNew.length || idleSkippedNamed.length || idleSkippedMatch.length ? `<p class="cv-note">已排除：${esc([idleSkippedNamed.length ? `指定拿掉 ${idleSkippedNamed.join('、')}` : '', idleSkippedMatch.length ? `有新案 ${idleSkippedMatch.join('、')}` : '', idleSkippedNew.length ? `未滿兩個月 ${idleSkippedNew.join('、')}` : ''].filter(Boolean).join('；'))}</p>` : ''}
+        ${state.hireError ? `<p class="cv-note">到職日：${esc(state.hireError)}。有到職日的人才依兩個月規則排除。</p>` : ''}
         <p class="cv-note">第一排序：營業處北→南；第二排序：代管件數（可切換多／少）。</p>
         ${idle.length ? sortToggleHtml('idle', state.idleSortDir, '代管件數') : ''}
         ${idle.length ? `<div class="cv-flag-list">${idle.map((row) => line(row, [`近兩月產件 0`])).join('')}</div>` : '<p class="cv-empty">沒有符合的人。</p>'}
@@ -991,7 +1160,8 @@
   }
 
   function joinPeople(hrPeople, insured, users) {
-    const insuredNames = new Set(insured.map((row) => norm(row.name)));
+    const insuredNames = new Set((insured || []).map((row) => norm(row.name)));
+    sheetInsuredNames().forEach((name) => insuredNames.add(name));
     const bound = new Map();
     users.forEach((user) => {
       const name = norm(user.name);
@@ -1004,7 +1174,12 @@
         office: person.office || '未分處',
         title: person.title || '',
         kind: person.kind || '未分類',
-        insured: insuredNames.has(name),
+        insured: (function () {
+          const ov = overrideAction('insured', person.name);
+          if (ov === 'add') return true;
+          if (ov === 'remove') return false;
+          return insuredNames.has(name);
+        })(),
         bound: bound.has(name),
         toolboxTeam: bound.get(name) || '',
         lane: person.lane || ''
@@ -1034,29 +1209,214 @@
       const roster = await rosterRes.json().catch(() => ({}));
       if (!rosterRes.ok || !roster.ok) throw new Error(roster.error || '人事對照讀不到');
       if (dashRes && !dashRes.ok) throw new Error(dashRes.error || '工具箱名單讀不到');
+      seedSheetInsuredFromPage();
+      let body = roster;
+      state.capBlocked = isCapMessage(roster.hrError) || isCapMessage(roster.production && roster.production.error);
+      state.usedLocalRoster = false;
+      if (state.capBlocked || roster.hrError) {
+        const cached = readLocalRoster();
+        if (cached && (cached.people || []).length) {
+          body = cached;
+          state.usedLocalRoster = true;
+          state.capBlocked = state.capBlocked || isCapMessage(roster.hrError) || isCapMessage(roster.production && roster.production.error);
+        }
+      }
       state.hrError = roster.hrError || '';
-      state.sheetError = roster.sheetError || '';
-      state.insured = roster.insured || [];
-      state.hrAllNames = roster.hrAllNames || [];
-      state.production = roster.production || { months: [], counts: [], error: '產件無資料' };
+      state.sheetError = body.sheetError || roster.sheetError || '';
+      state.insured = body.insured || [];
+      state.hrAllNames = body.hrAllNames || [];
+      state.production = body.production || { months: [], counts: [], error: '產件無資料' };
+      if (state.usedLocalRoster && roster.hrError && !state.hrError) state.hrError = roster.hrError;
+      if (state.usedLocalRoster && roster.hrError) state.hrError = roster.hrError;
       state.users = (dashRes && dashRes.users) || [];
-      state.people = joinPeople(roster.people || [], state.insured, state.users);
+      if (!state.usedLocalRoster) writeLocalRoster(roster);
+      state.people = joinPeople(body.people || [], state.insured, state.users);
       if (callRes && callRes.ok === false) state.callError = callRes.error || '電訪紀錄讀不到';
       state.calls = new Map(((callRes && callRes.rows) || []).map((row) => [row.matchNo, row]));
       state.loaded = true;
     } catch (err) {
-      state.error = err.message || String(err);
-      state.loaded = false;
+      const cached = readLocalRoster();
+      if (cached && (cached.people || []).length) {
+        state.error = err.message || String(err);
+        state.capBlocked = isCapMessage(state.error);
+        state.usedLocalRoster = true;
+        state.hrError = state.hrError || state.error;
+        state.insured = cached.insured || [];
+        state.hrAllNames = cached.hrAllNames || [];
+        state.production = cached.production || { months: [], counts: [], error: '產件無資料' };
+        state.people = joinPeople(cached.people || [], state.insured, state.users);
+        state.loaded = true;
+      } else {
+        state.error = err.message || String(err);
+        state.capBlocked = isCapMessage(state.error);
+        state.loaded = false;
+      }
     } finally {
       state.loading = false;
       render();
     }
     if (state.loaded) {
-      void loadCases(t);
-      void syncRateHistory(t);
-      void loadLicenses(t);
+      void loadSheetInsured(t);
+      void loadHireDates(t);
+      void loadPlans(t);
+      void loadOverrides(t);
+      if (!state.capBlocked) {
+        void loadCases(t);
+        void syncRateHistory(t);
+        void loadLicenses(t);
+      }
     }
   }
+  function applySheetInsured(rows, error) {
+    state.sheetInsured = rows || [];
+    if (error) state.sheetInsuredError = error;
+    else state.sheetInsuredError = '';
+    state.people = joinPeople((state.people || []).map((p) => ({
+      name: p.name, office: p.office, title: p.title, kind: p.kind, lane: p.lane
+    })), state.insured, state.users);
+  }
+
+  function seedSheetInsuredFromPage() {
+    const bag = window.SKYFUN_COVERAGE_SHEET_INSURED;
+    if (bag && Array.isArray(bag.insured) && bag.insured.length) {
+      applySheetInsured(bag.insured, '');
+      return true;
+    }
+    return false;
+  }
+
+  async function loadSheetInsured(t) {
+    const tokenNow = t || token();
+    seedSheetInsuredFromPage();
+    if (!tokenNow || !state.loaded) {
+      render();
+      return;
+    }
+    try {
+      const res = await fetch('/api/coverage-insured-sheet', {
+        headers: { 'X-Skyfun-Session': tokenNow }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || '投保試算表讀不到');
+      applySheetInsured(data.insured || [], data.sheetError || '');
+    } catch (err) {
+      if (!state.sheetInsured.length) state.sheetInsuredError = err.message || '投保試算表讀不到';
+    }
+    render();
+  }
+
+  async function loadHireDates(t) {
+    const tokenNow = t || token();
+    if (!tokenNow || !window.skyfunAuth?.rpc) return;
+    try {
+      const now = todayTaipei();
+      const pad = (n) => String(n).padStart(2, '0');
+      const end = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+      const startDt = new Date(now.getTime());
+      startDt.setDate(startDt.getDate() - 7);
+      const start = `${startDt.getFullYear()}-${pad(startDt.getMonth() + 1)}-${pad(startDt.getDate())}`;
+      const data = await window.skyfunAuth.rpc('admin_points_view', {
+        p_token: tokenNow,
+        p_start: start,
+        p_end: end
+      });
+      if (!data?.ok) throw new Error(data?.error || '人力明細讀不到');
+      const map = new Map();
+      (data.staff || []).forEach((row) => {
+        const key = norm(row.name);
+        if (key && row.hireDate) map.set(key, String(row.hireDate).slice(0, 10));
+      });
+      state.hireByName = map;
+      state.hireError = '';
+    } catch (err) {
+      state.hireError = err.message || '到職日讀不到';
+    }
+    render();
+  }
+
+  async function loadPlans(t) {
+    const tokenNow = t || token();
+    if (!tokenNow || !window.skyfunAuth?.rpc) return;
+    try {
+      const data = await window.skyfunAuth.rpc('biz_coverage_plan_list', { p_token: tokenNow });
+      if (!data?.ok) {
+        const msg = String(data?.error || '');
+        if (/does not exist|不存在|找不到|schema cache|function/i.test(msg) || !data) {
+          state.plansReady = false;
+          state.plansError = '預計日期存檔尚未開通';
+          render();
+          return;
+        }
+        throw new Error(data.error || '預計日期讀不到');
+      }
+      const map = new Map();
+      (data.rows || []).forEach((row) => {
+        const key = norm(row.nameKey || row.name);
+        if (!key) return;
+        map.set(key, {
+          leaveDate: row.leaveDate && row.leaveDate !== 'null' ? row.leaveDate : '',
+          insureDate: row.insureDate && row.insureDate !== 'null' ? row.insureDate : ''
+        });
+      });
+      state.plans = map;
+      state.plansReady = true;
+      state.plansError = '';
+    } catch (err) {
+      const msg = String(err.message || err);
+      if (/does not exist|不存在|找不到|schema cache|function|42883/i.test(msg)) {
+        state.plansReady = false;
+        state.plansError = '預計日期存檔尚未開通';
+      } else {
+        state.plansReady = false;
+        state.plansError = msg;
+      }
+    }
+    render();
+  }
+
+  async function loadOverrides(t) {
+    const tokenNow = t || token();
+    if (!tokenNow || !window.skyfunAuth?.rpc) return;
+    try {
+      const data = await window.skyfunAuth.rpc('biz_coverage_override_list', {
+        p_token: tokenNow,
+        p_include_undone: false
+      });
+      if (!data?.ok) {
+        const msg = String(data?.error || '');
+        if (/does not exist|不存在|找不到|schema cache|function|42883/i.test(msg) || !data) {
+          state.overridesReady = false;
+          state.overridesError = '名單覆寫尚未開通';
+          render();
+          return;
+        }
+        throw new Error(data.error || '名單覆寫讀不到');
+      }
+      const map = new Map();
+      (data.rows || []).forEach((row) => {
+        if (!row || row.active === false || row.undoneAt) return;
+        const key = String(row.listKind || '') + ':' + norm(row.nameKey || row.name);
+        if (key.length > 2) map.set(key, { action: row.action, name: row.name, reason: row.reason });
+      });
+      state.overrides = map;
+      state.overridesReady = true;
+      state.overridesError = '';
+      state.people = joinPeople((state.people || []).map((p) => ({
+        name: p.name, office: p.office, title: p.title, kind: p.kind, lane: p.lane
+      })), state.insured, state.users);
+    } catch (err) {
+      const msg = String(err.message || err);
+      if (/does not exist|不存在|找不到|schema cache|function|42883/i.test(msg)) {
+        state.overridesReady = false;
+        state.overridesError = '名單覆寫尚未開通';
+      } else {
+        state.overridesReady = false;
+        state.overridesError = msg;
+      }
+    }
+    render();
+  }
+
   async function loadLicenses(t) {
     const tokenNow = t || token();
     if (!tokenNow || !state.loaded) return;
@@ -1162,7 +1522,7 @@
   }
 
   function onClick(event) {
-    if (event.target.closest('.cv-cases')) return;
+    if (event.target.closest('.cv-cases') || event.target.closest('.cv-plan-inline')) return;
     const kind = event.target.closest('[data-cv-kind]');
     if (kind) {
       state.kind = kind.getAttribute('data-cv-kind') || 'all';
@@ -1170,6 +1530,11 @@
       return;
     }
     if (event.target.closest('[data-cv-refresh]')) {
+      if (state.capBlocked) {
+        state.loaded = false;
+        load(false);
+        return;
+      }
       state.loaded = false;
       load(true);
       return;
@@ -1249,6 +1614,39 @@
   }
 
   async function onChange(event) {
+    const planInput = event.target.closest('[data-cv-plan]');
+    if (planInput) {
+      if (!state.plansReady || !canEditLists()) return;
+      const name = planInput.getAttribute('data-cv-plan-name') || '';
+      const key = norm(name);
+      if (!key) return;
+      const root = planInput.closest('.cv-plan-inline') || planInput.parentElement;
+      const leaveEl = root && root.querySelector('[data-cv-plan="leaveDate"]');
+      const insureEl = root && root.querySelector('[data-cv-plan="insureDate"]');
+      const leaveDate = String(leaveEl && leaveEl.value || '').trim();
+      const insureDate = String(insureEl && insureEl.value || '').trim();
+      const prev = state.plans.get(key) || {};
+      state.plans.set(key, { leaveDate, insureDate });
+      try {
+        const data = await window.skyfunAuth.rpc('biz_coverage_plan_save', {
+          p_token: token(),
+          p_data: { name, leaveDate, insureDate }
+        });
+        if (!data?.ok) throw new Error(data?.error || '預計日期存檔失敗');
+        if (data.row) {
+          state.plans.set(norm(data.row.nameKey || name), {
+            leaveDate: data.row.leaveDate && data.row.leaveDate !== 'null' ? data.row.leaveDate : '',
+            insureDate: data.row.insureDate && data.row.insureDate !== 'null' ? data.row.insureDate : ''
+          });
+        }
+        state.plansError = '';
+      } catch (err) {
+        state.plans.set(key, prev);
+        state.plansError = err.message || String(err);
+        render();
+      }
+      return;
+    }
     const tr = event.target.closest('[data-cv-case]');
     if (!tr) return;
     const packed = readCase(tr);

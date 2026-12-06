@@ -3182,31 +3182,70 @@
     return data;
   }
 
+  /** 把快照逐件資料套進已在畫面上的清冊營業處資料，不要刪掉重載（刪掉重載會整頁閃爍） */
+  function applyRosterSnapshot(entry, snap) {
+    entry.rows = (snap.rows || []).map(([form, region, company, per, no, reviewer, revTime, flag]) => ({
+      form,
+      region,
+      company,
+      period: per,
+      no: String(no || '').trim()
+    }));
+    entry.rev = new Map();
+    for (const [form, region, company, per, no, reviewer, revTime, flag] of snap.rows || []) {
+      const key = String(no || '').trim();
+      if (!key) continue;
+      entry.rev.set(key, {
+        auditor: reviewer || '',
+        time: String(revTime || '').replace(/-/g, '/'),
+        flag: flag || ''
+      });
+    }
+    entry.detailBusy = false;
+    entry.detailTodo = entry.rev.size;
+    entry.snapBuiltAt = snap.updatedAt || snap.builtAt || '';
+    const n = snap.unresolved?.noRev || 0;
+    const p = snap.progress ? `${snap.progress.done || 0}/${snap.progress.total || '?'}` : '';
+    if (snap.enriching || snap.partial) {
+      entry.snapStatus = n
+        ? `複審人加速補齊中${p ? ` ${p}` : ''}，尚有 ${n} 件未對到（開著此頁會加快）`
+        : '清冊已載入；營業處歸戶補齊中';
+      entry.snapPending = true;
+    } else {
+      entry.snapStatus = '';
+      entry.snapPending = false;
+    }
+    entry.fromSnapshot = true;
+  }
+
+  /** 背景重抓清冊快照後就地更新，不拆掉每月趨勢區塊 */
+  function softRefreshRoster(period) {
+    const [year, month] = period.split('/').map(Number);
+    const g = { year, month, guild: period };
+    fetchRosterSnapshotRemote(g, period, false)
+      .then((data) => {
+        if (!data?.ok || !Array.isArray(data.rows) || data.missing || data.building) return;
+        const prev = state.rosterSnap.get(period);
+        if (prev && rosterSnapSig(data) === rosterSnapSig(prev)) return;
+        state.rosterSnap.set(period, data);
+        writeRosterSnapLocal(period, data);
+        const entry = state.rosterOff.get(period);
+        if (entry && !entry.busy) applyRosterSnapshot(entry, data);
+        guildRerender();
+      })
+      .catch((e) => console.warn('清冊背景更新', e));
+  }
+
   /** 開著報表時連打 step，把複審人補齊速度拉快（不必等 cron） */
   async function burstRosterSnapshotEnrich(g) {
     const period = g.guild || `${g.year}/${String(g.month).padStart(2, '0')}`;
     if (!state.rosterBurst) state.rosterBurst = new Set();
+    if (!state.rosterBurstAt) state.rosterBurstAt = new Map();
     if (state.rosterBurst.has(period)) return;
+    /* 同一期剛跑完又因 enriching 被重喚時先冷卻，避免整頁一直重畫 */
+    const lastAt = state.rosterBurstAt.get(period) || 0;
+    if (lastAt && Date.now() - lastAt < 60000) return;
     state.rosterBurst.add(period);
-    const refreshUi = () => {
-      state.rosterSnap.delete(period);
-      try {
-        localStorage.removeItem(`${ROSTER_SNAP_LS}:${period}`);
-        localStorage.removeItem(`${ROSTER_SNAP_LITE_LS}:${period}`);
-      } catch {
-        /* ignore */
-      }
-      state.rosterOff.delete(period);
-      loadRosterOffices(period, false);
-      const range = state.range;
-      if (range) {
-        const prev = prevGuild(range);
-        if (prev.guild === period) {
-          state.lkpi = null;
-          loadLeaderKpi(range).catch(() => {});
-        }
-      }
-    };
     try {
       for (let i = 0; i < 150; i++) {
         let res;
@@ -3223,12 +3262,13 @@
         if (!res.ok || !r?.ok) break;
         if (r.done || r.skipped) break;
         if (r.phase && r.phase !== 'reviewers' && r.phase !== 'finalize') break;
-        if (i % 4 === 3) refreshUi();
+        if (i % 4 === 3) softRefreshRoster(period);
         await new Promise((ok) => setTimeout(ok, 900));
       }
     } finally {
       state.rosterBurst.delete(period);
-      refreshUi();
+      state.rosterBurstAt.set(period, Date.now());
+      softRefreshRoster(period);
     }
   }
 
@@ -3827,11 +3867,17 @@
       });
   }
 
-  /** 營業處／個人的公會良率資料分批讀到時，只在看得到的頁面重畫 */
+  /** 營業處／個人的公會良率資料分批讀到時，只在看得到的頁面重畫（合併短時間內的多次更新，避免每月趨勢一直閃） */
+  let guildRerenderTimer = 0;
   function guildRerender() {
     // 看教育訓練影片時整頁重畫會拆掉 <video>，造成黑屏與卡頓；訓練詳情開啟時略過
     if (state.tab === 'person' && state.trainNode) return;
-    if (state.guildOpen || state.tab === 'person' || (state.tab === 'duration' && String(state.durView).startsWith('quality'))) render();
+    if (!(state.guildOpen || state.tab === 'person' || (state.tab === 'duration' && String(state.durView).startsWith('quality')))) return;
+    if (guildRerenderTimer) clearTimeout(guildRerenderTimer);
+    guildRerenderTimer = setTimeout(() => {
+      guildRerenderTimer = 0;
+      render();
+    }, 250);
   }
 
   const OFF_NO_ESCROW = '未填代管營業處';
@@ -4095,32 +4141,7 @@
     const entry = { busy: true, rev: new Map(), focus: [], snapBuiltAt: '', snapStatus: '' };
     state.rosterOff.set(period, entry);
 
-    const applySnapshot = (snap) => {
-      entry.rows = (snap.rows || []).map(([form, region, company, per, no, reviewer, revTime, flag]) => ({
-        form,
-        region,
-        company,
-        period: per,
-        no: String(no || '').trim()
-      }));
-      entry.rev = new Map();
-      for (const [form, region, company, per, no, reviewer, revTime, flag] of snap.rows || []) {
-        const key = String(no || '').trim();
-        if (!key) continue;
-        entry.rev.set(key, {
-          auditor: reviewer || '',
-          time: String(revTime || '').replace(/-/g, '/'),
-          flag: flag || ''
-        });
-      }
-      entry.detailBusy = false;
-      entry.detailTodo = entry.rev.size;
-      entry.snapBuiltAt = snap.updatedAt || snap.builtAt || '';
-      entry.snapStatus = snap.partial
-        ? `有 ${snap.unresolved?.noRev || 0} 件複審人待補`
-        : '';
-      entry.fromSnapshot = true;
-    };
+    const applySnapshot = (snap) => applyRosterSnapshot(entry, snap);
 
     const runLive = () =>
       Promise.all([fetchKpiPart(g, 'roster04', refresh), fetchKpiPart(g, 'roster09', refresh), guildSysPeriod(period)])
@@ -4151,7 +4172,7 @@
                 const n = snap.unresolved?.noRev || 0;
                 const p = snap.progress ? `${snap.progress.done || 0}/${snap.progress.total || '?'}` : '';
                 entry.snapStatus = n
-                  ? `複審人加速補齊中${p ? ` ${p}` : ''}，尚有 ${n} 件未對到（開著此頁會加快；畫面約數十秒刷新）`
+                  ? `複審人加速補齊中${p ? ` ${p}` : ''}，尚有 ${n} 件未對到（開著此頁會加快）`
                   : '清冊已載入；營業處歸戶補齊中';
                 entry.snapPending = true;
                 burstRosterSnapshotEnrich(g);
@@ -6568,6 +6589,56 @@
     return `<ul class="apt-warn">${out.join('')}</ul>`;
   }
 
+  /** 同步元素屬性；保留 id，避免把 apt-body 的識別蓋掉 */
+  function syncDomAttrs(from, to) {
+    const keep = new Set(['id']);
+    for (const att of [...to.attributes]) {
+      if (keep.has(att.name)) continue;
+      if (from.getAttribute(att.name) !== att.value) from.setAttribute(att.name, att.value);
+      keep.add(att.name);
+    }
+    for (const att of [...from.attributes]) {
+      if (!keep.has(att.name)) from.removeAttribute(att.name);
+    }
+  }
+
+  /** 已展開每月趨勢時，只替換有變的子樹，避免整頁 innerHTML 重灌讓區塊閃爍 */
+  function patchDomTree(from, to, isRoot) {
+    if (!isRoot) syncDomAttrs(from, to);
+    const fromKids = [...from.children];
+    const toKids = [...to.children];
+    if (!fromKids.length && !toKids.length) {
+      if (from.innerHTML !== to.innerHTML) from.innerHTML = to.innerHTML;
+      return;
+    }
+    if (fromKids.length !== toKids.length) {
+      from.innerHTML = to.innerHTML;
+      return;
+    }
+    for (let i = 0; i < fromKids.length; i++) {
+      const a = fromKids[i];
+      const b = toKids[i];
+      if (a.tagName !== b.tagName || (a.getAttribute('class') || '') !== (b.getAttribute('class') || '')) {
+        a.replaceWith(b);
+        continue;
+      }
+      if (a.outerHTML === b.outerHTML) continue;
+      patchDomTree(a, b, false);
+    }
+  }
+
+  function setAptBodyHtml(box, html) {
+    if (state.guildOpen && box.querySelector('.apt-guild')) {
+      const next = document.createElement('div');
+      next.innerHTML = html;
+      if (next.querySelector('.apt-guild')) {
+        patchDomTree(box, next, true);
+        return;
+      }
+    }
+    box.innerHTML = html;
+  }
+
   function render() {
     const r = state.result;
     const box = $('apt-body');
@@ -6592,17 +6663,22 @@
     const spotTab = document.querySelector('.apt-tab[data-tab="spot"]');
     if (spotTab) spotTab.hidden = !spotOk;
     if (state.tab === 'spot' && !spotOk) state.tab = 'month';
+    /* 自動化抽查（新頁，與小組長抽查分開）：權限同小組長抽查 */
+    const autoTab = document.querySelector('.apt-tab[data-tab="autospot"]');
+    if (autoTab) autoTab.hidden = !spotOk || !window.SpotAuditLog;
+    if (state.tab === 'autospot' && (!spotOk || !window.SpotAuditLog)) state.tab = 'month';
     document.querySelectorAll('.apt-tab').forEach((b) => b.classList.toggle('is-active', b.dataset.tab === state.tab));
     // 行政績效中心所有頁籤一律加寬
     $('page-admin-points')?.classList.add('apt-wide');
-    if (state.tab === 'person') box.innerHTML = renderPerson();
-    else if (state.tab === 'weekly') box.innerHTML = renderWeekly();
-    else if (state.tab === 'area') box.innerHTML = renderArea();
-    else if (state.tab === 'duration') box.innerHTML = renderDuration();
-    else if (state.tab === 'spot') box.innerHTML = renderSpot();
-    else if (state.tab === 'lvraudit') box.innerHTML = renderLvrAuditTab();
-    else if (state.tab === 'trainscores') box.innerHTML = renderTrainScoresTab();
-    else box.innerHTML = renderMonth();
+    if (state.tab === 'person') setAptBodyHtml(box, renderPerson());
+    else if (state.tab === 'weekly') setAptBodyHtml(box, renderWeekly());
+    else if (state.tab === 'area') setAptBodyHtml(box, renderArea());
+    else if (state.tab === 'duration') setAptBodyHtml(box, renderDuration());
+    else if (state.tab === 'spot') setAptBodyHtml(box, renderSpot());
+    else if (state.tab === 'autospot') setAptBodyHtml(box, window.SpotAuditLog.page({ me: myName(), staff: state.sb?.staff || [] }, () => state.tab === 'autospot' && render()));
+    else if (state.tab === 'lvraudit') setAptBodyHtml(box, renderLvrAuditTab());
+    else if (state.tab === 'trainscores') setAptBodyHtml(box, renderTrainScoresTab());
+    else setAptBodyHtml(box, renderMonth());
     $('apt-warnings').innerHTML = renderWarnings();
     if (state.tab === 'lvraudit') {
       mountLvrAuditInlineForm();
@@ -7593,7 +7669,7 @@
             ${lvrAuditRankTable('營業處／處經理', '什麼處｜處經理是誰', byOfficeMgr, ranked.length)}
             ${lvrAuditRankTable('業務人員排行', '姓名｜營業處', bySales, ranked.length)}
             ${lvrAuditRankTable('審核人員排行', '誰錯｜營業處', byAuditor, auditorTotal)}
-            ${lvrAuditRankTable('錯誤節點排行', '物審／房客審／預審／複審', byNode, nodeTotal)}
+            ${lvrAuditRankTable('錯誤節點排行', '物審／房客審／預審／複審／應入公司帳／領款收據', byNode, nodeTotal)}
           </div>
         </details>
       </section>
@@ -8081,7 +8157,7 @@
             ${lvrAuditRankTable('營業處／處經理', '什麼處｜處經理是誰', byOfficeMgr, ranked.length)}
             ${lvrAuditRankTable('業務人員排行', '姓名｜營業處', bySales, ranked.length)}
             ${lvrAuditRankTable('審核人員排行', '誰錯｜營業處', byAuditor, auditorTotal)}
-            ${lvrAuditRankTable('錯誤節點排行', '物審／房客審／預審／複審', byNode, nodeTotal)}
+            ${lvrAuditRankTable('錯誤節點排行', '物審／房客審／預審／複審／應入公司帳／領款收據', byNode, nodeTotal)}
           </div>
         </details>
       </div>`;
@@ -8148,7 +8224,7 @@
     paintLvrDeck();
   }
 
-  const LVR_AUDIT_NODES = ['物審', '房客審', '預審', '複審'];
+  const LVR_AUDIT_NODES = ['物審', '房客審', '預審', '複審', '應入公司帳', '領款收據'];
   const LVR_REWARD_PER_CASE = 300;
   /** 獎懲辦法公布日；這天以前簽約的只不計入處長停權 */
   const LVR_RULE_START = '2026-10-28';

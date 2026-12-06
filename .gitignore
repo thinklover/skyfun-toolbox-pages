@@ -1,2 +1,6 @@
 scripts/deploy-webhook.url
 services/*/node_modules/
+functions/_config.js
+.env
+.env.*
+.dev.vars

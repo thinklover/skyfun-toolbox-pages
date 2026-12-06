@@ -4481,7 +4481,7 @@
             #page-business, #page-business-forms, #page-business-receipt-print, #page-business-notary-fee,
             #page-business-deposit-refund, #page-business-bao-deposit-refund, #page-business-income-standards,
             #page-business-guide-exam, #page-business-land-value-tax,
-            #page-rentmanager-guide-exam, #page-rentmanager-links, #page-rentmanager-crossarea-bonus, #page-rentmanager-line-endorse
+            #page-rentmanager-guide-exam, #page-rentmanager-links, #page-rentmanager-crossarea-bonus, #page-rentmanager-line-endorse, #page-rentmanager-followup
         ) h2 {
             font-family: var(--font-display);
             letter-spacing: 0.02em;
@@ -4493,7 +4493,7 @@
             #page-business, #page-business-forms, #page-business-receipt-print, #page-business-notary-fee,
             #page-business-deposit-refund, #page-business-bao-deposit-refund, #page-business-income-standards,
             #page-business-guide-exam, #page-business-land-value-tax,
-            #page-rentmanager-guide-exam, #page-rentmanager-links, #page-rentmanager-crossarea-bonus, #page-rentmanager-line-endorse
+            #page-rentmanager-guide-exam, #page-rentmanager-links, #page-rentmanager-crossarea-bonus, #page-rentmanager-line-endorse, #page-rentmanager-followup
         ) > div.rounded-\[2rem\],
         .app-panel :is(
             #page-landlord, #page-announcement, #page-manager-bonus, #page-landlord-house-tax,
@@ -4501,7 +4501,7 @@
             #page-business, #page-business-forms, #page-business-receipt-print, #page-business-notary-fee,
             #page-business-deposit-refund, #page-business-bao-deposit-refund, #page-business-income-standards,
             #page-business-guide-exam, #page-business-land-value-tax,
-            #page-rentmanager-guide-exam, #page-rentmanager-links, #page-rentmanager-crossarea-bonus, #page-rentmanager-line-endorse
+            #page-rentmanager-guide-exam, #page-rentmanager-links, #page-rentmanager-crossarea-bonus, #page-rentmanager-line-endorse, #page-rentmanager-followup
         ) > .bg-gradient-to-br.rounded-\[2rem\] {
             border: 1px solid var(--line);
             box-shadow: var(--shadow-card);
@@ -4658,7 +4658,9 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="./js/supabase-config.js"></script>
 <link rel="stylesheet" href="./css/admin-points.css?v=20261203-lvrfix3">
+<link rel="stylesheet" href="./css/spot-audit-log.css?v=20261203-inlineexpand2">
 <link rel="stylesheet" href="./css/admin-zone.css?v=20261203-zone3">
+        <link rel="stylesheet" href="./css/rentmgr-followup.css?v=20261130-term1">
 <link rel="stylesheet" href="./css/ai-tingting.css?v=20261125-prod3x">
 <link rel="stylesheet" href="./css/newbie-ui.css?v=20261016-2">
 <link rel="stylesheet" href="./css/growth-compass.css?v=20261011-8">
@@ -4667,7 +4669,7 @@
 <link rel="stylesheet" href="./css/business-zone.20261110d.css?v=20261115-go-fix">
 <link rel="stylesheet" href="./css/policy-doc-gate.css?v=20261126-wm1">
 <link rel="stylesheet" href="./css/biz-bonus.css?v=20261111-ackwm">
-<link rel="stylesheet" href="./css/biz-coverage.css?v=20261115-full">
+<link rel="stylesheet" href="./css/biz-coverage.css?v=20261130-honest4">
 <link rel="stylesheet" href="./css/notice-ack.css?v=20261111-ackwm">
 <link rel="stylesheet" href="./css/biz-system-change.css?v=20261119-rentmgr-steps">
 <link rel="stylesheet" href="./css/service-star.css?v=20261202-star5">
@@ -4676,6 +4678,7 @@
 <link rel="stylesheet" href="./css/fin-wizard.css?v=20261129-finauto7">
 <link rel="stylesheet" href="./css/meeting-scoreboard.css?v=20261123-bonus-rank">
 <link rel="stylesheet" href="./css/zone-hub.css?v=20261203-zone5">
+<link rel="stylesheet" href="./css/zone-wide.css?v=20261203-zonewide1">
 <!-- cover-deploy 20261107-escrow-staff -->
 </head>
 <body data-pages-static="1" class="min-h-screen py-6 md:py-10 toolbox-auth-pending" data-layout="desktop">
@@ -5084,8 +5087,8 @@
                 {
                     title: '營業處主管獎金制度',
                     items: [
+                        ['115/11/26｜營業處主管獎金制度（1151126版）', './%E7%87%9F%E6%A5%AD%E8%99%95%E4%B8%BB%E7%AE%A1%E7%8D%8E%E9%87%91%E5%88%B6%E5%BA%A61151126%E7%89%88.pdf'],
                         ['115/06/01｜公告：調整營業處主管獎金制度', './%E5%85%AC%E5%91%8A_%E8%AA%BF%E6%95%B4%E7%87%9F%E6%A5%AD%E8%99%95%E4%B8%BB%E7%AE%A1%E7%8D%8E%E9%87%91%E5%88%B6%E5%BA%A6.pdf'],
-                        ['115/06/01｜營業處主管獎金制度（1150601版）', './%E7%87%9F%E6%A5%AD%E8%99%95%E4%B8%BB%E7%AE%A1%E7%8D%8E%E9%87%91%E5%88%B6%E5%BA%A61150601%E7%89%88.pdf'],
                         ['115/04/27｜公告：營業處主管獎金制度', './1150427%20公告%20營業處主管獎金制度.pdf'],
                         ['115/01/02｜公告：營業處主管獎金制度', './1150102%20公告%20營業處主管獎金制度.pdf']
                     ]
@@ -5660,6 +5663,7 @@
                     <button type="button" class="apt-tab" data-tab="area">區主管週月報</button>
                     <button type="button" class="apt-tab" data-tab="duration">耗時</button>
                     <button type="button" class="apt-tab" data-tab="spot" hidden>小組長抽查</button>
+                    <button type="button" class="apt-tab" data-tab="autospot" hidden>自動化抽查</button>
                     <button type="button" class="apt-tab" data-tab="lvraudit">實價登錄稽核</button>
                     <button type="button" class="apt-tab" data-tab="trainscores">教育訓練成績</button>
                     <span class="apt-op-btns">
@@ -6570,6 +6574,7 @@
 
                 <section class="fin-block fin-block--dash" aria-label="案件儀表板">
                     <h3 class="fin-sec-title">案件儀表板<small>點狀態→七項件數→跳到卡片；財務可通過／處理中／退件</small></h3>
+                    <div id="fin-dash-view-bar" class="fin-dash-view-bar" hidden></div>
                     <div class="fin-search-bar">
                         <label class="sr-only" for="fin-dash-search">搜尋案件</label>
                         <input id="fin-dash-search" type="search" enterkeyhint="search" placeholder="快速搜尋：地址／項目／填寫人／類型…" autocomplete="off" />
@@ -7199,8 +7204,8 @@
                     <div class="hr-field"><label class="hr-req" for="fin-period-price">合約每期價格（含稅）</label><input id="fin-period-price" type="text" maxlength="40"></div>
                     <div class="hr-field"><label class="hr-req" for="fin-rent-total">合約租金總額（不含押金）</label><input id="fin-rent-total" type="text" maxlength="40"></div>
                     <div class="hr-field"><label class="hr-req" for="fin-deposit">合約押金</label><input id="fin-deposit" type="text" maxlength="40"></div>
-                    <div class="hr-field"><label for="fin-contract-postage">郵資費</label><input id="fin-contract-postage" type="text" maxlength="40" placeholder="選填"></div>
-                    <div class="hr-field"><label for="fin-contract-brand">商牌</label><input id="fin-contract-brand" type="text" maxlength="80" placeholder="選填"></div>
+                    <div class="hr-field" data-fin-when="biz-contract-extra"><label for="fin-contract-postage">郵資費</label><input id="fin-contract-postage" type="text" maxlength="40" placeholder="選填"></div>
+                    <div class="hr-field" data-fin-when="biz-contract-extra"><label for="fin-contract-brand">商牌</label><input id="fin-contract-brand" type="text" maxlength="80" placeholder="選填"></div>
                     </div>
                     </div>
 
@@ -11322,7 +11327,7 @@
                 <p class="cv-kicker">誠實險</p>
                 <h2 class="cv-title">誠實險投保</h2>
                 <p class="cv-lead">先看全區，再點北區、中區、南區、高雄看各處。「代管」是累積代管件數；「新案」只算 115/11/1 起租的新媒合（預審通過／複審通過／複審退件／待產編／已生效；不含再媒合／續約）。點未投保的人可電訪。處長用公司電話電訪後，勾完五項才留下撥打時間。</p>
-                <p class="cv-admin-link"><a href="./admin/coverage-call-dashboard.html" target="_blank" rel="noopener">電訪紀錄後台 ↗</a></p>
+                <p class="cv-admin-link"><a href="./admin/coverage-call-dashboard.html" target="_blank" rel="noopener">電訪紀錄後台 ↗</a>　<a href="./admin/coverage-list-dashboard.html">名單後台 ↗</a></p>
                 <div class="cv-body"></div>
             </div>
         </div>
@@ -11345,7 +11350,7 @@
             <button type="button" onclick="showPage('biz-supervisor')" class="mb-2 btn btn-sm tone-slate-soft">
                 ← 返回業務主管專區
             </button>
-            <iframe id="biz-mgr-report-frame" src="./mgr-report/index.html" title="社宅管報儀表板" style="width:100%;height:calc(100vh - 4.5rem);border:0;display:block;background:#fff"></iframe>
+            <iframe id="biz-mgr-report-frame" title="社宅管報儀表板" style="width:100%;height:calc(100vh - 4.5rem);border:0;display:block;background:#fff"></iframe>
         </div>
 
         <!-- 業務專區：獎金辦法＋知悉儀表板 -->
@@ -11424,7 +11429,7 @@
                             <p class="bsc-perm-lead">可以修改的項目：</p>
                             <ul class="bsc-perm-list">
                                 <li>契約書內容</li>
-                                <li>物件資料（租金除外）</li>
+                                <li>物件資料（不含物件租金）</li>
                                 <li>安全檢核表</li>
                                 <li>房客相關資料</li>
                             </ul>
@@ -11804,7 +11809,10 @@
                 <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
             </button>
             </div>
-            <div class="adz-folds adz-folds--two">
+            <div class="adz-folds adz-folds--row3">
+            <button type="button" class="af-fold adz-go-card adz-tone-green" onclick="showPage('rentmanager-repair-bind')">
+                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">🔧</i>修繕系統綁定率</span><span class="af-summary-hint">各租管師已綁定／未綁定，以及尚未綁定名單</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
+            </button>
             <details class="admin-tools-card admin-tools-card--compact af-fold adz-tone-rose" id="rentmgr-flow-zone">
                 <summary class="admin-tools-title af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">📋</i>一般流程</span><span class="af-summary-hint">續約 · 徵信 · 範本</span><span class="af-chevron" aria-hidden="true">▾</span></summary>
                         <div class="rentmgr-major-body af-panel space-y-4">
@@ -13010,6 +13018,21 @@
                     <div id="rmp-foot-links"></div>
                     <p class="rmp-foot-note">原始 Google 表僅供對照；本頁數字之後改由系統爬資料，目前顯示「無資料」。</p>
                 </footer>
+            </div>
+        </div>
+
+        <!-- 租管師專區：修繕系統綁定率 -->
+        <div id="page-rentmanager-followup" class="hidden mx-auto space-y-5">
+            <button type="button" onclick="showPage('rentmanager')" class="mb-2 btn btn-sm tone-slate-soft">
+                ← 返回租管師專區
+            </button>
+            <div class="rmf-shell">
+                <header class="rmf-head">
+                    <p class="rmf-kicker">租管師專區</p>
+                    <h2 class="rmf-title" id="rmf-title">修繕系統綁定率</h2>
+                    <p class="rmf-sub" id="rmf-sub">追蹤名單的修繕系統綁定情形。</p>
+                </header>
+                <div class="rmf-body" id="rmf-root" aria-live="polite"></div>
             </div>
         </div>
 
@@ -14304,6 +14327,8 @@
         <script src="./js/rentmgr-perf-data.js?v=20261028-abn-auth"></script>
         <script src="./js/rentmgr-org.js?v=20261026-org-v5"></script>
         <script src="./js/rentmgr-perf.js?v=20261028-abn-auth"></script>
+        <script src="./js/rentmgr-followup-data.js?v=20261130-novisit"></script>
+        <script src="./js/rentmgr-followup.js?v=20261130-term1"></script>
         <script src="./js/newbie-tools.js?v=20261201-noterm2"></script>
         <script src="./js/admin-qa.js?v=20261013-5"></script>
         <script src="./js/ai-tingting.js?v=20261125-prod3x"></script>
@@ -14323,10 +14348,11 @@
         <script src="./js/service-star.js?v=20261202-star5"></script>
         <script src="./js/biz-bonus-data.js?v=20261124-star2bb"></script>
         <script src="./js/biz-bonus.js?v=20261126-wm1"></script>
-        <script src="./js/biz-coverage.js?v=20261115-sheet"></script>
+        <script src="./js/coverage-insured-data.js?v=20261130-honest4"></script>
+        <script src="./js/biz-coverage.js?v=20261130-honest4"></script>
         <script src="./js/hr-report.js?v=20261107-hr12"></script>
         <script src="./js/fin-company-compare.js?v=20261129-finauto2"></script>
-        <script src="./js/fin-report.js?v=20261203-ofform2"></script>
+        <script src="./js/fin-report.js?v=20261206-noinfer3"></script>
         <script src="./js/fin-wizard.js?v=20261129-finauto7"></script>
         <script src="./js/meeting-scoreboard.js?v=20261123-bonus-rank"></script>
         <script src="./js/course-exam-data.js?v=20261118-term-bonus"></script>
@@ -14335,6 +14361,7 @@
         <script src="./js/sim-practice.js?v=20261124-nosim"></script>
         <script src="./js/improve-plan.js?v=20261017-61"></script>
         <script src="./js/growth-compass.js?v=20261124-nosim"></script>
+        <script src="./js/spot-audit-log.js?v=20261203-inlineexpand2"></script>
         <script src="./js/admin-points.js?v=20261203-lvrfix3"></script>
         <script src="./js/spot-notice.js?v=20261013-1"></script>
         <script src="./js/photo-guide-data.js"></script>
@@ -14369,7 +14396,7 @@
         <script src="./js/newbie-exam.js?v=20261030-1"></script>
         <script src="./js/subsidy-checkin.js?v=20260930-1"></script>
         <script src="./js/subsidy-petition.js?v=20261001-3"></script>
-        <script src="./js/admin-cancel-form.js?v=20261119-dash-lvr"></script>
+        <script src="./js/admin-cancel-form.js?v=20261126-agent-rank"></script>
         <script src="./js/admin-calendar-sheet.js?v=20261011-1"></script>
         <script src="./js/admin-calendar.js?v=20261011-5"></script>
         <script src="./js/admin-org.js?v=20261024-orgdoc"></script>
@@ -14377,7 +14404,7 @@
     <script src="./js/petition.js?v=20261018-35"></script>
         <script src="./js/receipt-endorsement-form.js?v=20261125-1to1b"></script>
 <script src="./js/lite-hide-api.js?v=20261109-newbie"></script>
-<script src="./js/site-file-search-index.js?v=20261129-1130"></script>
+<script src="./js/site-file-search-index.js?v=20261204-a4a3rm1"></script>
         <script src="./js/tenant-eligibility-legal.js"></script>
         <script src="./js/tenant-eligibility-regions.js"></script>
         <script src="./js/tenant-eligibility-calc.js"></script>
@@ -16148,6 +16175,7 @@
             { page: 'business-coverage', title: '誠實險', category: '業務主管專區', keywords: '誠實險 誠信險 投保率 未投保 電訪 處長 分機 新媒合' },
             { page: 'business-toolbox', title: '工具箱綁定', category: '業務主管專區', keywords: '工具箱 綁定率 未綁定 正職 兼職 營業處' },
             { page: 'biz-mgr-report', title: '社宅管報儀表板', category: '業務主管專區', keywords: '管報 儀表板 業績 包租率 政策戶 新件 續約 應收帳款' },
+            { file: './admin/coverage-list-dashboard.html', title: '誠實險名單後台', category: '管理工具', keywords: '後台 誠實險 名單 投保 未產件 代管 覆寫 復原' },
             { file: './admin/coverage-call-dashboard.html', title: '誠實險電訪紀錄後台', category: '管理工具', keywords: '後台 誠實險 誠信險 電訪 處長 分機 撥打時間' },
             { file: './admin/biz-system-change-dashboard.html', title: '系統欄位更改通報後台', category: '管理工具', keywords: '後台 admin 系統欄位 更改 通報 業務' },
             { page: 'admin-handover', title: '行政離職交接', category: '行政專區', keywords: '離職 交接 行政 經手 審核 接手 checklist 匯出' },
@@ -16175,6 +16203,7 @@
             { external: 'https://forms.gle/V34gXUqmG9KzYSBA8', title: '領款收據處長照會登記表', category: '表單連結 · 業務', keywords: '領款收據 處長 照會 登記表 星鴻 星華' },
             { external: 'https://docs.google.com/spreadsheets/d/1COcpC8UMpiyKOV6Ccgae6xZDSWoqQluJM6ADdwnvfN0/edit?usp=sharing', title: '領款收據處長照會登記表後台', category: '表單連結 · 業務', keywords: '領款收據 處長 照會 登記表 後台' },
             { page: 'rentmanager-perf', title: '租管師績效中心', category: '租管師專區', keywords: '績效中心 kpi 續約 催收 組織人力 各地區 各地區KPI 週報 月報 週月報 租管績效 領先續約 續轉包 不續約 異常轉業 招租中 包租催收 30天 請法務 法務 呆帳' },
+            { page: 'rentmanager-repair-bind', title: '修繕系統綁定率', category: '租管師專區', keywords: '修繕 綁定率 修繕系統 官方LINE 未綁定 租管師 追蹤名單 轉語音' },
             { page: 'rentmanager', title: 'LINE 照會', category: '租管師專區', keywords: 'LINE 照會 領款收據 送件 主管照會 照會群 一般流程' },
             { page: 'rentmanager', rentmgrItem: 1, title: '續約後客服接手群組服務', category: '租管師專區', keywords: '續約 客服 群組 line 官方line' },
             { page: 'rentmanager', rentmgrItem: 2, title: '信任租不通過條件', category: '租管師專區', keywords: '信任租 徵信 黑名單 監理站罰單 拒往 聯徵 東吳評等 包租' },
@@ -16254,6 +16283,8 @@
             'rentmanager-crossarea-bonus': 'page-rentmanager-crossarea-bonus',
             'rentmanager-perf': 'page-rentmanager-perf',
             'rentmanager-line-endorse': 'page-rentmanager-line-endorse',
+            'rentmanager-repair-bind': 'page-rentmanager-followup',
+            'rentmanager-home-visit': 'page-rentmanager-followup',
             announcement: 'page-business-bonus',
             'manager-bonus': 'page-manager-bonus',
             administration: 'page-administration',
@@ -16320,7 +16351,7 @@
             'page-business', 'page-business-land-value-tax',
             'page-business-income-standards', 'page-business-notary-fee', 'page-business-deposit-refund',
             'page-business-bao-deposit-refund', 'page-business-forms', 'page-business-receipt-print', 'page-business-guide-exam', 'page-business-bonus', 'page-business-coverage', 'page-business-toolbox', 'page-biz-mgr-report', 'page-business-handover', 'page-business-service-star', 'page-business-system-change', 'page-termination',
-            'page-rentmanager', 'page-rentmanager-links', 'page-rentmanager-guide-exam', 'page-rentmanager-crossarea-bonus', 'page-rentmanager-perf', 'page-rentmanager-line-endorse',
+            'page-rentmanager', 'page-rentmanager-links', 'page-rentmanager-guide-exam', 'page-rentmanager-crossarea-bonus', 'page-rentmanager-perf', 'page-rentmanager-line-endorse', 'page-rentmanager-followup',
             'page-announcement', 'page-manager-bonus', 'page-administration', 'page-hr', 'page-hr-report', 'page-hr-onboard', 'page-hr-resign', 'page-finance', 'page-gm-office', 'page-meeting-scoreboard', 'page-biz-supervisor', 'page-admin-qa', 'page-ai-tingting', 'page-admin-points', 'page-petition', 'page-newbie', 'page-calculator', 'page-rent',
             'page-practice-timeline', 'page-collection-case', 'page-mediation-flow', 'page-equip-dep', 'page-practice-templates', 'page-practice-contacts', 'page-lal-generator', 'page-care-visit-notice'
         ];
@@ -16411,7 +16442,9 @@
             'rentmanager-guide-exam': true,
             'rentmanager-crossarea-bonus': true,
             'rentmanager-perf': true,
-            'rentmanager-line-endorse': true
+            'rentmanager-line-endorse': true,
+            'rentmanager-repair-bind': true,
+            'rentmanager-home-visit': true
         };
 
         /** 把網址同步成 ?page=<代號>（首頁則移除），不新增瀏覽紀錄；深連結待處理時不覆寫 */
@@ -16527,8 +16560,6 @@
 
             if (pageName === 'business-deposit-refund') updateDepositRefundCalc();
             if (pageName === 'business-bao-deposit-refund') updateDepositRefundCalcFor('baoref-', 'landlord');
-            if (pageName === 'business-service-star' && window.ServiceStar && typeof window.ServiceStar.onShow === 'function') window.ServiceStar.onShow();
-            if (pageName === 'business' && window.ServiceStar && typeof window.ServiceStar.refreshBanner === 'function') window.ServiceStar.refreshBanner();
             if (pageName === 'lal-generator' && typeof window.initLalGenerator === 'function') {
                 window.initLalGenerator();
             }
@@ -16549,6 +16580,8 @@
             }
             if (pageName === 'administration' && typeof window.adminPointsCardTop === 'function') window.adminPointsCardTop();
             if (pageName === 'admin-points' && typeof window.adminPointsInit === 'function') window.adminPointsInit();
+            if (pageName === 'business-service-star' && window.ServiceStar && typeof window.ServiceStar.onShow === 'function') window.ServiceStar.onShow();
+            if (pageName === 'business' && window.ServiceStar && typeof window.ServiceStar.refreshBanner === 'function') window.ServiceStar.refreshBanner();
             if (pageName === 'administration' && typeof window.petitionBadge === 'function') window.petitionBadge();
             if (pageName === 'petition' && typeof window.petitionInit === 'function') window.petitionInit();
             if (pageName === 'rentmanager') {
@@ -16557,6 +16590,9 @@
             }
             if (pageName === 'rentmanager-perf' && window.RentmgrPerf && typeof window.RentmgrPerf.onShow === 'function') {
                 window.RentmgrPerf.onShow();
+            }
+            if ((pageName === 'rentmanager-repair-bind' || pageName === 'rentmanager-home-visit') && window.RentmgrFollowup && typeof window.RentmgrFollowup.onShow === 'function') {
+                window.RentmgrFollowup.onShow(pageName);
             }
             if (pageName === 'business-guide-exam' && window.BizGuideExam && typeof window.BizGuideExam.mount === 'function') {
                 window.BizGuideExam.mount();
