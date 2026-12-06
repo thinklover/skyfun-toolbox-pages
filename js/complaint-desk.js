@@ -557,7 +557,7 @@
   /* ---------- 地址帶入：媒合編號、代管業務、縣市、期數、處所 ---------- */
   /* 資料來源：管報 Worker 的合約清單（公司系統 Contrat/SearchContracts 的快取，每日 08:00 起更新）。
      1) 優先呼叫 /api/mgr-report/address-lookup（任何已登入者可用，含行政；Worker 核准部署後生效）。
-     2) 還沒部署時（404），退回下載 /api/mgr-report/contracts 在本機比對（只有儲備處經理以上、處長有權限）。
+     2) 查不到端點時（404，備援），退回下載 /api/mgr-report/contracts 在本機比對（只有儲備處經理以上、處長有權限）。
      帶入的欄位都可以手動修改；使用者改過的欄位不會再被覆蓋。 */
   var LOOKUP_FIELDS = ['match', 'agent', 'city', 'phase', 'office'];
   var lookupState = { touched: {}, auto: {}, items: [], timer: null, seq: 0, lastQuery: '', rows: null, applying: false };
