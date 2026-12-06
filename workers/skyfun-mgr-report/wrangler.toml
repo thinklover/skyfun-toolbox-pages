@@ -21,6 +21,14 @@ MATCH_EXTRA_GAP_MS = "300"
 [triggers]
 crons = ["*/2 0-15 * * *"]
 
+# 各地區 KPI 快照（租管師績效中心）：接在上面同一條排程鏈（arrears 之後、match 之前），不新增 cron，詳見 src/kpi-job.js。
+# 都有預設值，要調整才需要加在 [vars]：
+#   KPI_ENABLED = "off"          關掉（預設開）
+#   KPI_FROM_MONTH = "10"        快照只算這個月份起（頁面 10 月起才吃快照）
+#   KPI_OFFICIAL_FROM = "2026-11" 續約清單從哪個月開始抓（到「當月＋2」為止）
+#   KPI_GAP_MS = "1500"          抓公司系統每次請求的間隔
+#   KPI_YEAR                     預設＝台北時間的當年
+
 # Secrets（wrangler secret put，勿寫進此檔）:
 #   SKYFUN_USERNAME
 #   SKYFUN_PASSWORD

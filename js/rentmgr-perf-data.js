@@ -2303,13 +2303,46 @@
     return pickLiveRenewRate(renewByMonth, shiftMonthId(monthId, n), regionId, 'renewRateAll');
   }
 
-  /** 管報口徑快照（靜態檔，aggregates only） */
+  /**
+   * 管報口徑快照（aggregates only）。
+   * 優先讀 skyfun-mgr-report Worker 每天早上自動重算的版本（/api/kpi-snapshot）；讀不到、逾時、或算法說明（defs）
+   * 與頁面內建快照不同（＝Worker 還沒更新到最新算法）時，退回內建靜態檔 data/mgr-kpi-snapshot.json。
+   * 兩份算法一致時取 generatedAt 較新的。
+   */
+  function fetchWithTimeout(url, ms, opts) {
+    if (typeof AbortController !== 'function') return fetch(url, opts);
+    const ctl = new AbortController();
+    const timer = setTimeout(function () { ctl.abort(); }, ms);
+    return fetch(url, Object.assign({}, opts || {}, { signal: ctl.signal })).then(function (r) {
+      clearTimeout(timer);
+      return r;
+    }, function (e) {
+      clearTimeout(timer);
+      throw e;
+    });
+  }
+  function pickMgrSnapshot(st, wk) {
+    const okSt = !!(st && st.months);
+    const okWk = !!(wk && wk.months && wk.generatedAt);
+    if (okWk && !okSt) { wk.__source = 'worker'; return wk; }
+    if (!okWk) { if (okSt) st.__source = 'static'; return okSt ? st : null; }
+    const sameAlgo = JSON.stringify(st.defs || null) === JSON.stringify(wk.defs || null);
+    const wkNewer = Date.parse(wk.generatedAt) >= Date.parse(st.generatedAt || 0);
+    if (sameAlgo && wkNewer) { wk.__source = 'worker'; return wk; }
+    st.__source = 'static';
+    return st;
+  }
   function fetchMgrKpiSnapshot() {
     if (typeof fetch !== 'function') return Promise.resolve(null);
     const v = Math.floor(Date.now() / 600000);
-    return fetch('/data/mgr-kpi-snapshot.json?v=' + v, { cache: 'no-cache' })
+    const staticP = fetch('/data/mgr-kpi-snapshot.json?v=' + v, { cache: 'no-cache' })
       .then(function (r) { return r.ok ? r.json() : null; })
       .catch(function () { return null; });
+    const base = String((typeof window !== 'undefined' && window.MGR_REPORT_API) || 'https://skyfun-mgr-report.dahwork123.workers.dev').replace(/\/$/, '');
+    const workerP = fetchWithTimeout(base + '/api/kpi-snapshot', 6000, { cache: 'no-cache' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; });
+    return Promise.all([staticP, workerP]).then(function (pair) { return pickMgrSnapshot(pair[0], pair[1]); });
   }
   /** 把管報數字掛到各地區 KPI 用的續約資料（不改原本續約分頁用的 byMonth） */
   function attachMgrKpi(renewForRegionKpi, snap) {
@@ -2325,7 +2358,7 @@
       });
       renewForRegionKpi[mid] = Object.assign({}, src, { byRegion: byRegion });
     });
-    return { generatedAt: snap.generatedAt, contractsFetchedAt: snap.contractsFetchedAt, renewalsFetchedAt: snap.renewalsFetchedAt };
+    return { generatedAt: snap.generatedAt, contractsFetchedAt: snap.contractsFetchedAt, renewalsFetchedAt: snap.renewalsFetchedAt, source: snap.__source || 'static' };
   }
 
   /** 從續約某月各地區取即時／最近一週比率（領先月常用） */

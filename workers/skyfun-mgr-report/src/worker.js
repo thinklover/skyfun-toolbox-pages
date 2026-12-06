@@ -5,6 +5,7 @@
  */
 
 import { LOOKUP_DATA } from './lookup-data.js';
+import { advanceKpi, readSnapshot, KPI_KEY } from './kpi-job.js';
 
 var SKYFUN_ORIGIN = 'https://skyfunsystem.com';
 var LOGIN_URL = SKYFUN_ORIGIN + '/Home/Login';
@@ -898,9 +899,14 @@ async function stepJob(env, when, force) {
   var clock = taipei(when);
   var build = (await kvGet(env, KEY.build)) || null;
   var running = build && build.phase && build.phase !== 'done';
-  if (!running && clock.hour < 8 && !force) return { skipped: true, reason: 'before-8' };
+  if (!running && !force && !(build && build.date === clock.key && build.phase === 'done' && !build.kpiDone) && clock.hour < 8) return { skipped: true, reason: 'before-8' };
   if (!running && build && build.date === clock.key && build.phase === 'done' && !force) {
-    return { skipped: true, reason: 'done' };
+    /* 這個版本上線前就已跑完的當天紀錄沒有 kpiDone：補跑一次各地區 KPI 快照（只讀 KV＋抓續約清單），再回到 done。 */
+    if (build.kpiDone) return { skipped: true, reason: 'done' };
+    build.phase = 'kpiFetch';
+    build.kpiAfter = 'done';
+    await kvPut(env, KEY.build, build);
+    running = true;
   }
   if (!running || force) {
     if (!running || (build && build.phase === 'done') || force) {
@@ -922,6 +928,17 @@ async function stepJob(env, when, force) {
       await kvDel(env, KEY.renewBuild);
       await kvDel(env, KEY.arrearsBuild);
     }
+  }
+  /* 欠款抓完（含出錯跳過）要進入 match 之前，先算各地區 KPI 快照；算過或補跑完（kpiDone）就不再進來 */
+  if (build.phase === 'match' && !build.kpiDone) {
+    build.phase = 'kpiFetch';
+    build.kpiAfter = 'match';
+  }
+  if (build.phase === 'kpiFetch' || build.phase === 'kpiCompute') {
+    /* 各地區 KPI 快照（kpi-job.js）：自己負責登入、錯誤處理與不重試 */
+    await advanceKpi(env, kpiDeps(), build, when);
+    await kvPut(env, KEY.build, build);
+    return { ok: true, phase: build.phase, date: build.date };
   }
   var jar = await loginSkyfunHttp(env);
   try {
@@ -949,6 +966,13 @@ async function stepJob(env, when, force) {
   }
   await kvPut(env, KEY.build, build);
   return { ok: true, phase: build.phase, date: build.date };
+}
+
+function kpiDeps() {
+  return {
+    KEY: KEY, kvGet: kvGet, kvPut: kvPut, partKey: partKey, extraPartKey: extraPartKey,
+    login: loginSkyfunHttp, skyfunFetch: skyfunFetch, sleep: sleep, logPhase: logPhase
+  };
 }
 
 function cleanExtraRow(input) {
@@ -1037,6 +1061,14 @@ async function handle(request, env) {
   var path = url.pathname.replace(/\/$/, '') || '/';
   if (request.method === 'OPTIONS') return json({ ok: true }, request, env);
   if (request.method === 'GET' && path === '/') return json({ ok: true, service: 'skyfun-mgr-report' }, request, env);
+  /* 各地區 KPI 快照：只有彙總數字（沒有個資），與工具箱原本公開的 data/mgr-kpi-snapshot.json 同等級，所以不需登入；CORS 仍限工具箱網域。 */
+  if (request.method === 'GET' && path === '/api/kpi-snapshot') {
+    var kpiSnap = await readSnapshot(env, kpiDeps());
+    if (!kpiSnap) return json({ ok: false, error: '尚無快照' }, request, env, 404);
+    var kpiRes = json(Object.assign({ ok: true }, kpiSnap), request, env);
+    kpiRes.headers.set('Cache-Control', 'public, max-age=300');
+    return kpiRes;
+  }
   if (!path.startsWith('/api/mgr-report')) return json({ ok: false, error: '找不到' }, request, env, 404);
 
   var auth = await authorize(request, env);
@@ -1051,6 +1083,18 @@ async function handle(request, env) {
   if (request.method === 'POST' && path === '/api/mgr-report/refresh') {
     var refreshBody = await request.json().catch(function () { return {}; }) || {};
     var scope = String(refreshBody.scope || '').trim();
+    if (scope === 'kpi') {
+      if (!canImport(auth.user)) return json({ ok: false, error: '只有總經理室可以重算各地區 KPI' }, request, env, 403);
+      var kpiQ = await withLock(env, async function () {
+        var cur = (await kvGet(env, KEY.build)) || { date: taipei(new Date()).key, version: String(Date.now()) };
+        if (cur.phase && cur.phase !== 'done') return { busy: true, phase: cur.phase };
+        cur.phase = 'kpiFetch'; cur.kpiAfter = 'done'; cur.kpiDone = undefined; cur.kpiTry = 0; cur.fail = 0;
+        await kvPut(env, KEY.build, cur);
+        return { queued: true };
+      });
+      if (!kpiQ || kpiQ.skipped || kpiQ.busy) return json({ ok: false, error: '更新忙碌中，請稍後再試' }, request, env, 409);
+      return json({ ok: true, message: '已排入各地區 KPI 重算，約 2～4 分鐘內完成（08:00 後的排程才會執行）' }, request, env);
+    }
     if (scope === 'arrears') {
       var arStep = await withLock(env, async function () {
         await kvDel(env, KEY.arrearsBuild);
@@ -1141,6 +1185,8 @@ async function statusPayload(env) {
   var arrears = await kvGet(env, KEY.arrears);
   var renewals = await kvGet(env, KEY.renewals);
   var extra = await kvGet(env, KEY.extraMeta);
+  var kpiSnap = await kvGet(env, KPI_KEY.snapshot);
+  var kpiStatus = await kvGet(env, KPI_KEY.status);
   var queue = (await kvGet(env, KEY.extraQueue)) || [];
   var day = (await kvGet(env, KEY.extraDay + taipei(new Date()).key)) || { queried: 0, stopped: false, reason: '' };
   return {
@@ -1155,6 +1201,11 @@ async function statusPayload(env) {
     staff: { fetchedAt: staff && staff.fetchedAt || null, n: staff && staff.hr && staff.hr.staff ? staff.hr.staff.length : 0, supervisorField: !!(staff && staff.supervisorField) },
     arrears: { fetchedAt: arrears && arrears.fetchedAt || null, n: arrears && arrears.rows ? arrears.rows.length : 0, source: 'ArrearsManagement/Search' },
     renewals: { fetchedAt: renewals && renewals.fetchedAt || null, n: renewals && renewals.n || 0 },
+    kpi: {
+      generatedAt: kpiSnap && kpiSnap.generatedAt || null,
+      officialFetchedAt: kpiSnap && kpiSnap.officialFetchedAt || null,
+      lastRun: kpiStatus || null
+    },
     matchExtra: {
       importedAt: extra && extra.importedAt || null,
       n: extra && extra.n || 0,

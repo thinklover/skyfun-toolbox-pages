@@ -889,11 +889,12 @@
       if (!mm) return mod.leadRenewHint || '';
       let at = '';
       try {
-        at = new Date(mm.renewalsFetchedAt || mm.generatedAt).toLocaleString('zh-TW', {
+        at = new Date(mm.generatedAt || mm.renewalsFetchedAt).toLocaleString('zh-TW', {
           timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false
         });
       } catch (e) { at = ''; }
-      return '10 月起數字依續約清單口徑' + (at ? '（資料 ' + at + '）' : '') +
+      const autoNote = mm.source === 'worker' ? (at ? '（快照 ' + at + ' 更新，每天早上 8 點自動重算）' : '（每天早上 8 點自動重算）') : (at ? '（內建快照 ' + at + '，非自動更新）' : '');
+      return '10 月起數字依續約清單口徑' + autoNote +
         '：應續約以續約清單為準（與不續約明細同一批，物件縣市分區）。當月／領先續約率＝已續約／應續約。' +
         '領先（次月／次次月）算該到期月。已續約＝續約明細已生效／複審中／複審退件／複審通過／待產編（不含預審通過）。' +
         '續轉包率＝已簽回且契約狀態為複審中／複審退件／複審通過／待產編／已生效的同址下一期代管轉包租／（應續約−不續約−包租−招租），同一件只扣一次；不因續約明細類型為代管轉包租就計入。' +
