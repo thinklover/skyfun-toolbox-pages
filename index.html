@@ -4662,6 +4662,7 @@
 <link rel="stylesheet" href="./css/auto-filing.css?v=20261129-dedup1">
 <link rel="stylesheet" href="./css/admin-zone.css?v=20261203-zone3">
         <link rel="stylesheet" href="./css/rentmgr-followup.css?v=20261130-term1">
+        <link rel="stylesheet" href="./css/rentmgr-arrears.css?v=20261206-rma1">
 <link rel="stylesheet" href="./css/ai-tingting.css?v=20261125-prod3x">
 <link rel="stylesheet" href="./css/newbie-ui.css?v=20261016-2">
 <link rel="stylesheet" href="./css/growth-compass.css?v=20261011-8">
@@ -12398,6 +12399,14 @@
                 </span>
                 <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
             </button>
+            <button type="button" class="apt-entry adz-hero adz-hero--indigo adz-hero--mid" onclick="showPage('rentmanager-arrears')">
+                <span class="apt-entry-icon" aria-hidden="true">📞</span>
+                <span class="apt-entry-text">
+                    <strong>AI催收系統</strong>
+                    <small>業務支援管理部呆帳：營運總覽、案件明細</small>
+                </span>
+                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
             </div>
             <div class="adz-folds adz-folds--row3">
             <button type="button" class="af-fold adz-go-card adz-tone-green" onclick="showPage('rentmanager-repair-bind')">
@@ -13624,6 +13633,51 @@
                 </header>
                 <div class="rmf-body" id="rmf-root" aria-live="polite"></div>
             </div>
+        </div>
+
+        <!-- 租管師專區：AI催收系統（營運總覽＋案件明細，只看業務支援管理部） -->
+        <div id="page-rentmanager-arrears" class="hidden mx-auto space-y-5">
+            <button type="button" onclick="showPage('rentmanager')" class="mb-2 btn btn-sm tone-slate-soft">
+                ← 返回租管師專區
+            </button>
+            <div class="rma-shell">
+                <header class="rma-head">
+                    <div class="rma-head-row">
+                        <div>
+                            <p class="rma-kicker">租管師專區</p>
+                            <h2 class="rma-title">AI催收系統｜業務支援管理部</h2>
+                            <p class="rma-sub" id="rma-meta">尚未載入</p>
+                        </div>
+                        <button type="button" class="rma-refresh" id="rma-btn-refresh" title="重新向星鴻載入最新呆帳資料">↻ 重新載入</button>
+                    </div>
+                </header>
+                <nav class="rma-nav" role="tablist" aria-label="催收模組">
+                    <button type="button" class="rma-nav-btn is-active" role="tab" aria-selected="true" data-rma-view="overview">營運總覽</button>
+                    <button type="button" class="rma-nav-btn" role="tab" aria-selected="false" data-rma-view="cases">案件明細</button>
+                </nav>
+                <div class="rma-body" id="rma-root">
+                    <div class="rma-filters">
+                        <div class="rma-filter-top">
+                            <input type="search" class="rma-search" id="rma-query" placeholder="編號／地址／承租人／備註" autocomplete="off">
+                            <button type="button" class="rma-link-btn" id="rma-btn-clear">清除全部條件</button>
+                        </div>
+                        <div class="rma-fgroups" id="rma-filter-groups"></div>
+                    </div>
+                    <div class="rma-scope" id="rma-scope"></div>
+                    <div id="rma-view" aria-live="polite"></div>
+                </div>
+            </div>
+            <div class="rma-modal hidden" id="rma-modal" role="dialog" aria-modal="true" aria-labelledby="rma-modal-title">
+                <div class="rma-modal-card">
+                    <div class="rma-modal-hd">
+                        <h3 id="rma-modal-title">案件明細</h3>
+                        <button type="button" class="rma-btn" id="rma-modal-copy">複製文字</button>
+                        <button type="button" class="rma-btn" id="rma-modal-close">關閉</button>
+                    </div>
+                    <div class="rma-modal-body" id="rma-modal-body"></div>
+                </div>
+            </div>
+            <div class="rma-flash" id="rma-flash" aria-live="polite"></div>
         </div>
 
         <!-- 專區頁面：新人（Magic UI 風格：Bento + Magic Card + Shine Border + Blur Fade） -->
@@ -14919,6 +14973,7 @@
         <script src="./js/rentmgr-perf.js?v=20261206-kpi3"></script>
         <script src="./js/rentmgr-followup-data.js?v=20261130-novisit"></script>
         <script src="./js/rentmgr-followup.js?v=20261130-term1"></script>
+        <script src="./js/rentmgr-arrears.js?v=20261206-rma1"></script>
         <script src="./js/newbie-tools.js?v=20261201-noterm2"></script>
         <script src="./js/admin-qa.js?v=20261013-5"></script>
         <script src="./js/ai-tingting.js?v=20261125-prod3x"></script>
@@ -16802,6 +16857,7 @@
             { external: 'https://forms.gle/V34gXUqmG9KzYSBA8', title: '領款收據處長照會登記表', category: '表單連結 · 業務', keywords: '領款收據 處長 照會 登記表 星鴻 星華' },
             { external: 'https://docs.google.com/spreadsheets/d/1COcpC8UMpiyKOV6Ccgae6xZDSWoqQluJM6ADdwnvfN0/edit?usp=sharing', title: '領款收據處長照會登記表後台', category: '表單連結 · 業務', keywords: '領款收據 處長 照會 登記表 後台' },
             { page: 'rentmanager-perf', title: '租管師績效中心', category: '租管師專區', keywords: '績效中心 kpi 續約 催收 組織人力 各地區 各地區KPI 週報 月報 週月報 租管績效 領先續約 續轉包 不續約 異常轉業 招租中 包租催收 30天 請法務 法務 呆帳' },
+            { page: 'rentmanager-arrears', title: 'AI催收系統（業務支援管理部）', category: '租管師專區', keywords: '催收 AI催收 呆帳 欠租 營運總覽 案件明細 業務支援管理部 遲繳 警示' },
             { page: 'rentmanager-repair-bind', title: '修繕系統綁定率', category: '租管師專區', keywords: '修繕 綁定率 修繕系統 官方LINE 未綁定 租管師 追蹤名單 轉語音' },
             { page: 'rentmanager', title: 'LINE 照會', category: '租管師專區', keywords: 'LINE 照會 領款收據 送件 主管照會 照會群 一般流程' },
             { page: 'rentmanager', rentmgrItem: 1, title: '續約後客服接手群組服務', category: '租管師專區', keywords: '續約 客服 群組 line 官方line' },
@@ -16852,7 +16908,7 @@
             { external: 'https://www.etax.nat.gov.tw/etwmain/etw113w1/address/query', title: '營登查詢系統', category: '外部連結', keywords: '營登 營業登記' },
         ];
         </script>
-        <script src="./js/home-search.js?v=20261206-cd1"></script>
+        <script src="./js/home-search.js?v=20261206-rma1"></script>
         <script>
         const PAGE_ROUTE_MAP = {
             landlord: 'page-landlord',
@@ -16885,6 +16941,7 @@
             'rentmanager-crossarea-bonus': 'page-rentmanager-crossarea-bonus',
             'rentmanager-perf': 'page-rentmanager-perf',
             'rentmanager-line-endorse': 'page-rentmanager-line-endorse',
+            'rentmanager-arrears': 'page-rentmanager-arrears',
             'rentmanager-repair-bind': 'page-rentmanager-followup',
             'rentmanager-home-visit': 'page-rentmanager-followup',
             announcement: 'page-business-bonus',
@@ -16956,7 +17013,7 @@
             'page-business', 'page-business-auto-filing', 'page-business-land-value-tax',
             'page-business-income-standards', 'page-business-notary-fee', 'page-business-591-listing', 'page-business-deposit-refund',
             'page-business-bao-deposit-refund', 'page-business-forms', 'page-business-receipt-print', 'page-business-guide-exam', 'page-business-bonus', 'page-business-coverage', 'page-business-toolbox', 'page-biz-mgr-report', 'page-business-handover', 'page-business-service-star', 'page-business-system-change', 'page-termination',
-            'page-rentmanager', 'page-rentmanager-links', 'page-rentmanager-guide-exam', 'page-rentmanager-crossarea-bonus', 'page-rentmanager-perf', 'page-rentmanager-line-endorse', 'page-rentmanager-followup',
+            'page-rentmanager', 'page-rentmanager-links', 'page-rentmanager-guide-exam', 'page-rentmanager-crossarea-bonus', 'page-rentmanager-perf', 'page-rentmanager-line-endorse', 'page-rentmanager-followup', 'page-rentmanager-arrears',
             'page-announcement', 'page-manager-bonus', 'page-administration', 'page-admin-object-cancel', 'page-hr', 'page-hr-report', 'page-hr-onboard', 'page-hr-resign', 'page-finance', 'page-gm-office', 'page-meeting-scoreboard', 'page-biz-supervisor', 'page-admin-qa', 'page-ai-tingting', 'page-admin-points', 'page-petition', 'page-complaint-desk', 'page-bizsup-guide-exam', 'page-newbie', 'page-calculator', 'page-rent',
             'page-practice-timeline', 'page-collection-case', 'page-mediation-flow', 'page-equip-dep', 'page-practice-templates', 'page-practice-contacts', 'page-lal-generator', 'page-care-visit-notice'
         ];
@@ -17095,6 +17152,7 @@
             'rentmanager-crossarea-bonus': true,
             'rentmanager-perf': true,
             'rentmanager-line-endorse': true,
+            'rentmanager-arrears': true,
             'rentmanager-repair-bind': true,
             'rentmanager-home-visit': true
         };
@@ -17258,6 +17316,9 @@
             }
             if (pageName === 'rentmanager-perf' && window.RentmgrPerf && typeof window.RentmgrPerf.onShow === 'function') {
                 window.RentmgrPerf.onShow();
+            }
+            if (pageName === 'rentmanager-arrears' && window.RentmgrArrears && typeof window.RentmgrArrears.onShow === 'function') {
+                window.RentmgrArrears.onShow();
             }
             if ((pageName === 'rentmanager-repair-bind' || pageName === 'rentmanager-home-visit') && window.RentmgrFollowup && typeof window.RentmgrFollowup.onShow === 'function') {
                 window.RentmgrFollowup.onShow(pageName);
