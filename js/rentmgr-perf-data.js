@@ -2261,12 +2261,11 @@
       const num = e.num != null ? e.num : month.num;
       if (num == null) return undefined;
       const due = e.due != null ? e.due : month.due;
-      const keep = e.keep != null ? e.keep : (month.keep || 0);
       let transfer = e.transfer || 0;
       /* 與不續約明細同一來源：即時 renew-kpi 的 noRenewTransfer（是否異常轉業＝是） */
       const liveT = toNumber(region.live && region.live.noRenewTransfer);
       if (liveT != null) transfer = Math.max(0, liveT);
-      const den = Math.max(0, (due != null ? due : 0) + keep - transfer);
+      const den = Math.max(0, (due != null ? due : 0) - transfer);
       return den > 0 ? mgrPct(num, den) : null;
     }
     return undefined;
@@ -2281,7 +2280,8 @@
       const liveT = toNumber(region.live && region.live.noRenewTransfer);
       if (liveT != null) {
         e.transfer = Math.max(0, liveT);
-        e.den = Math.max(0, (e.due || 0) + (e.keep || 0) - e.transfer);
+        e.den = Math.max(0, (e.due || 0) - e.transfer);
+        e.keep = 0; e.valid = 0;
       }
       return e;
     }
@@ -2292,7 +2292,7 @@
     if (rowKey === 'reLeaseRate') return m.rematch || null;
     return null;
   }
-  /** 領先續約率：目標到期月（查詢月＋n）的當月續約率＝(已續約＋包租有效)／(應續約＋包租應存續)；沒有管報數字時退回原本系統次月續約率 */
+  /** 領先續約率：目標到期月（查詢月＋n）的當月續約率＝已續約／應續約；沒有快照時退回原本系統次月續約率 */
   function pickLeadRate(renewByMonth, monthId, n, regionId) {
     const region = renewByMonth && renewByMonth[monthId] && renewByMonth[monthId].byRegion &&
       renewByMonth[monthId].byRegion[regionId];

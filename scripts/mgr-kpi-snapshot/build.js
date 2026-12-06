@@ -275,13 +275,13 @@ function pack(y, m, metric, cities) {
     doneRows = p1.doneRows || [];
     source = '管報引擎';
   }
-  const kv = keepCover(dueRows, y, m, cities);
-  const dueN = dueRows.length, doneN = doneRows.length, keep = kv.keep, valid = kv.valid;
-  const num = doneN + valid, den = dueN + keep;
-  const p = { num: num, den: den, due: dueN, done: doneN, keep: keep, valid: valid, dueRows: dueRows, doneRows: doneRows };
+  /* 處長指示：續存包租全部拉掉。續約率＝已續約／應續約。 */
+  const dueN = dueRows.length, doneN = doneRows.length;
+  const num = doneN, den = dueN;
+  const p = { num: num, den: den, due: dueN, done: doneN, keep: 0, valid: 0, dueRows: dueRows, doneRows: doneRows };
   return {
-    num: num, den: den, due: dueN, done: doneN, keep: keep, valid: valid,
-    rate: den ? num / den : null, keepNos: kv.keepNos, doneFromReview: 0,
+    num: num, den: den, due: dueN, done: doneN, keep: 0, valid: 0,
+    rate: den ? num / den : null, keepNos: [], doneFromReview: 0,
     conv: convFromDue(dueRows),
     rematch: rematchOf(y, m, cities),
     excl: exclFromPack(p),
@@ -293,7 +293,7 @@ function isAbnTransfer(r) {
   const n = String(r.n || r.matchNo || '');
   return !!(n && ABNORMAL_YES.has(n));
 }
-/** 與「全部」同一套 (已續約＋包租有效)／(應續約＋包租應存續)，只從分母扣除轉業者；若轉業者誤入分子一併扣除。 */
+/** 與「全部」同一套 已續約／應續約，只從分母扣除異常轉業件數；若轉業者誤入分子一併扣除。 */
 function exclFromPack(p) {
   const dueRows = p.dueRows || [];
   const doneRows = p.doneRows || [];
@@ -305,7 +305,7 @@ function exclFromPack(p) {
   return {
     num: num, den: den, rate: den > 0 ? num / den : null,
     done: (p.done || 0) - transferInDone,
-    due: p.due, keep: p.keep, valid: p.valid,
+    due: p.due, keep: 0, valid: 0,
     transfer: transfer, transferInDone: transferInDone
   };
 }
@@ -452,7 +452,7 @@ for (let m = 1; m <= 12; m++) {
   Object.keys(REGION_CITIES).forEach(rid => {
     const cs = REGION_CITIES[rid];
     const mp = pack(YEAR, m, 'month', cs);
-    /* 領先續約率＝目標到期月（次月／次次月）當月的已續約／應續約，分子分母都加續存包租；不再用 12 個月滾動窗 */
+    /* 領先續約率＝目標到期月（次月／次次月）當月的已續約／應續約 */
     months[id][rid] = {
       month: mp,
       lead1: pack(y1m[0], y1m[1], 'month', cs),
@@ -463,14 +463,14 @@ for (let m = 1; m <= 12; m++) {
   process.stderr.write(id + ' ');
 }
 const snap = {
-  source: '管報引擎＋KPI 校正：契約補漏應續約、同址包租判斷續存、複審系列契約算已續約', scope: '業務支援管理部（支援:城市）／全部案件類型',
+  source: '應續約＝續約清單；已續約＝明細已生效／複審系列／待產編（不含續存包租）', scope: '業務支援管理部（支援:城市）／全部案件類型',
   generatedAt: new Date().toISOString(), contractsFetchedAt: meta.fetchedAt, renewalsFetchedAt: ren.fetchedAt,
   defs: {
-    month: '當月續約率＝(已續約＋包租有效)／(應續約＋包租應存續)。應續約＝續約清單（與不續約明細同一批，物件縣市分區）。已續約＝續約明細狀態為已生效／複審中／複審退件／複審通過／待產編（不含預審通過）。續存包租（包租應存續＝包租有效）＝該地區所有租約期間涵蓋目標月、迄日在月底之後、未解約的包租與轉租契約（不限同址，同址只算一件，與當月應續約同址者不重複），分子分母各加同一批。',
-    lead1: '領先續約率_次月＝目標到期月（查詢月＋1）的 (已續約＋包租有效)／(應續約＋包租應存續)；續存包租定義同當月續約率，對象月為目標月',
+    month: '當月續約率＝已續約／應續約。應續約＝續約清單（與不續約明細同一批，物件縣市分區）。已續約＝續約明細狀態為已生效／複審中／複審退件／複審通過／待產編（不含預審通過）。',
+    lead1: '領先續約率_次月＝目標到期月（查詢月＋1）的 已續約／應續約',
     lead2: '領先續約率_次次月＝同上，目標月為查詢月＋2',
     conv: '續轉包率＝代管轉包租／(應續約−不續約−包租−招租)，同一件只扣一次；分子＝同址下一期已簽回的代管轉包租，且契約狀態為複審中／複審退件／複審通過／待產編／已生效（不含預審通過；不因續約明細 ft=代管轉包租就計入）。不續約＝明細狀態「未續約*」；包租＝委託形式轉租／包租；招租＝狀態含招租中或類型含再媒合。',
-    excl: '當月續約率-異常轉業者＝(已續約＋包租有效)／(應續約＋包租應存續 − 異常轉業者)。與「全部」同一應續約與已續約；異常轉業者＝不續約明細「是否異常轉業」勾選「是」（僅從不續約案件中計）。',
+    excl: '當月續約率-異常轉業者＝已續約／（應續約 − 異常轉業者）。與「全部」同一應續約與已續約；異常轉業者＝不續約明細「是否異常轉業」勾選「是」。',
     rematch: '再媒合完成招租＝當月再媒合回來／當月招租中。招租中＝明細狀態含招租中，或類型為到期再媒合／解約再媒合且迄日≦該月底；回來＝同址新約起租日在該月且契約狀態為預審通過／複審系列／待產編／已生效。分子是分母的子集（沒有每日狀態快照，已回來件加回分母）。'
   }, year: YEAR, months
 };

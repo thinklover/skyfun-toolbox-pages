@@ -464,7 +464,7 @@
     if (!frac) return pct;
     return '<span class="rmp-rk-pct">' + pct + '</span><span class="rmp-rk-frac">' + esc(frac) + '</span>';
   }
-  /** 管報分子／分母：已續約(+包租有效)／應續約(+包租應存續)，或續轉包 轉包件／應續約 */
+  /** 管報分子／分母：已續約／應續約，或續轉包 轉包件／應續約 */
   function mgrDetailFrac(det) {
     if (!det) return '';
     if (det.toBao != null && det.den != null) return det.toBao + '/' + det.den;
@@ -489,20 +489,15 @@
         ' 件（仍招租中或之後才回來 ' + det.open + '；回來件已計入分母）';
     }
     if (rowKey === 'renewRateExcl' || det.transfer != null) {
-      const keep = det.keep || 0, valid = det.valid || 0;
-      const due = det.due != null ? det.due : (det.den + (det.transfer || 0) - keep);
-      const done = det.done != null ? det.done : (det.num - valid);
-      return '已續約 ' + done + '＋續存包租(包租有效) ' + valid + '＝' + det.num +
-        '／（應續約 ' + due + '＋續存包租(包租應存續) ' + keep +
-        ' − 轉業者 ' + (det.transfer || 0) + '）＝' + det.den;
+      const due = det.due != null ? det.due : (det.den + (det.transfer || 0));
+      const done = det.done != null ? det.done : det.num;
+      return '已續約 ' + done + '／（應續約 ' + due + ' − 轉業者 ' + (det.transfer || 0) + '）＝' + det.den;
     }
     if (det.num == null || det.den == null) return '';
-    const keep = det.keep || 0, valid = det.valid || 0;
-    const due = det.due != null ? det.due : (det.den - keep);
-    const done = det.done != null ? det.done : (det.num - valid);
+    const due = det.due != null ? det.due : det.den;
+    const done = det.done != null ? det.done : det.num;
     const lead = /leadRenew/.test(rowKey || '') ? '（目標到期月）' : '';
-    return '已續約 ' + done + '＋續存包租(包租有效) ' + valid + '＝' + det.num +
-      '／應續約 ' + due + '＋續存包租(包租應存續) ' + keep + '＝' + det.den + lead;
+    return '已續約 ' + done + '／應續約 ' + due + lead;
   }
   function regionKpiValTd(extraClass, kind, value, goal, mode, regionId, weekIndex, rowKey, det) {
     const title = mgrDetailTitle(rowKey, det);
@@ -898,12 +893,11 @@
           timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false
         });
       } catch (e) { at = ''; }
-      return '10 月起數字依「管報」口徑' + (at ? '（管報資料 ' + at + '）' : '') +
-        '：應續約以續約清單為準（與不續約明細同一批，物件縣市分區）。當月／領先續約率＝(已續約＋包租有效)／(應續約＋包租應存續)；' +
-        '領先（次月／次次月）算該到期月。已續約含續約明細已生效／複審／產編，以及同址下一期契約狀態為複審中／複審退件／複審通過／待產編／已生效。' +
-        '續存包租（包租應存續＝包租有效）＝該地區所有租約期間涵蓋該月、迄日在月底之後、未解約的包租與轉租契約（不限同址，同址只算一件；與該月應續約同址者不重複），分子分母各加同一批（滑鼠移上去可看件數）。' +
+      return '10 月起數字依續約清單口徑' + (at ? '（資料 ' + at + '）' : '') +
+        '：應續約以續約清單為準（與不續約明細同一批，物件縣市分區）。當月／領先續約率＝已續約／應續約。' +
+        '領先（次月／次次月）算該到期月。已續約＝續約明細已生效／複審中／複審退件／複審通過／待產編（不含預審通過）。' +
         '續轉包率＝已簽回且契約狀態為複審中／複審退件／複審通過／待產編／已生效的同址下一期代管轉包租／（應續約−不續約−包租−招租），同一件只扣一次；不因續約明細類型為代管轉包租就計入。' +
-        '再媒合完成招租＝當月再媒合回來／當月招租中（回來件計入分母）。當月續約率-異常轉業者＝與「全部」同一應續約／已續約／續存包租，分母再扣除不續約明細「是否異常轉業」勾選「是」的件數。應續約與不續約明細同一批續約清單（物件縣市分區）。催收 30 天以上管報沒有，沿用原系統口徑。';
+        '再媒合完成招租＝當月再媒合回來／當月招租中（回來件計入分母）。當月續約率-異常轉業者＝已續約／（應續約−不續約明細「是否異常轉業」勾選「是」的件數）。催收 30 天以上管報沒有，沿用原系統口徑。';
     }
     if (view === 'week') {
       title = weekPack.title || '各地區KPI週報';
