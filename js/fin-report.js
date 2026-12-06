@@ -1411,12 +1411,7 @@
     if (!r.ok || data.ok === false || !data.record) return opt;
     const rec = data.record;
     const dep = rec.totalDeposit || rec.depositAmount || rec.deposit || (rec.remittanceSummary && rec.remittanceSummary.deposit) || '';
-    let mgmt = rec.mgmtFee;
-    if (mgmt == null || mgmt === '' || Number(mgmt) === 0) {
-      const lines = rec.ledgerAllLines || rec.ledgerLines || [];
-      const mgmtLine = lines.find((L) => /管理費/.test(String(L.type || L.feeType || '')));
-      if (mgmtLine) mgmt = Number(mgmtLine.receivable || mgmtLine.rent || 0) || '';
-    }
+    const mgmt = rec.mgmtFeeAmount || rec.mgmtFee || '';
     opt.enrichment = {
       rent: rec.rent != null && rec.rent !== '' ? rec.rent : '',
       managementFee: mgmt != null && mgmt !== '' ? mgmt : '',
