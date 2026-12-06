@@ -22,6 +22,8 @@
     ['高雄公會', ['高雄市']],
     ['嘉義市政府', ['嘉義市'], 4]
   ];
+  /* 客訴類型：公司內部客訴不需要縣市／期數／公會；中心／公會客訴才需要 */
+  var TYPES = { internal: '公司內部客訴', guild: '中心/公會客訴' };
   var STATES = {
     draft: '待轉送',
     waiting: '待主管回覆',
@@ -62,6 +64,15 @@
   }
   function displayTime(value) {
     return value ? String(value).replace('T', ' ').split('-').join('/') : '—';
+  }
+
+  /* 舊資料沒有 type，一律當作中心／公會客訴 */
+  function typeOf(item) {
+    return item && item.type === 'internal' ? 'internal' : 'guild';
+  }
+
+  function authorityOf(item) {
+    return typeOf(item) === 'internal' ? '' : authority(item.city, item.phase);
   }
 
   function authority(city, phase) {
@@ -125,7 +136,7 @@
       if (replied) history.push([replied, '主管回覆', [['回覆內容', response]]]);
       if (closed) history.push([closed, '行政結案', []]);
       return {
-        id: id, match: match, city: city, phase: phase, office: office, agent: agent,
+        id: id, type: city ? 'guild' : 'internal', match: match, city: city, phase: phase, office: office, agent: agent,
         address: address, description: description, created: created, forwarded: forwarded,
         deadline: deadline, replied: replied, closed: closed, supervisor: supervisor,
         history: history, response: response
@@ -136,7 +147,8 @@
       make('cd-demo-2', 'DEMO-I40001', '嘉義市', 4, '嘉一處', '林業務（示範）', '嘉義市東區示範路 21 號', '收到嘉義市政府通知，承租人詢問點交後的押金退款進度。', 'overdue'),
       make('cd-demo-3', 'DEMO-I50001', '嘉義市', 5, '嘉一處', '黃業務（示範）', '嘉義市西區示範路 18 號', '臺南公會轉知租金收據資訊有誤，請確認更正方式。', 'draft'),
       make('cd-demo-5', 'DEMO-E50001', '桃園市', 5, '北五處', '吳業務（示範）', '桃園市桃園區示範路 26 號', '公會請公司說明管理費差額，處主管已提供初次回覆。', 'replied'),
-      make('cd-demo-4', 'DEMO-A50001', '臺北市', 5, '北二處', '張業務（示範）', '臺北市北投區示範路 35 號', '公會轉知租客對費用結算明細有疑問。', 'closed')
+      make('cd-demo-4', 'DEMO-A50001', '臺北市', 5, '北二處', '張業務（示範）', '臺北市北投區示範路 35 號', '公會轉知租客對費用結算明細有疑問。', 'closed'),
+      make('cd-demo-6', 'DEMO-C50001', '', '', '北三處', '李業務（示範）', '新北市三重區示範路 8 號', '公司內部反映：租客回報冷氣故障後，業務超過三天未回覆，請處長了解原因。', 'waiting')
     ];
   }
 
@@ -181,6 +193,7 @@
           '<div class="cd-panel-title"><h3 id="cd-tableTitle">客訴案件清單</h3><span class="cd-count" id="cd-resultCount" aria-live="polite"></span></div>' +
           '<div class="cd-filters">' +
             '<input class="cd-control" id="cd-search" type="search" aria-label="搜尋案件" placeholder="搜尋媒合編號、地址或業務">' +
+            '<label><span class="cd-sr">客訴類型</span><select class="cd-control" id="cd-typeFilter"></select></label>' +
             '<label><span class="cd-sr">縣市</span><select class="cd-control" id="cd-cityFilter"></select></label>' +
             '<label><span class="cd-sr">處所</span><select class="cd-control" id="cd-officeFilter"></select></label>' +
             '<label><span class="cd-sr">公會／主管機關</span><select class="cd-control" id="cd-authorityFilter"></select></label>' +
@@ -188,7 +201,7 @@
             '<button type="button" class="cd-btn" id="cd-clear">清除篩選</button>' +
           '</div>' +
           '<div class="cd-table-wrap"><table><thead><tr>' +
-            '<th scope="col">媒合編號／地址</th><th scope="col">處所／代管業務</th><th scope="col">縣市／期數／公會</th>' +
+            '<th scope="col">媒合編號／地址</th><th scope="col">客訴類型</th><th scope="col">處所／代管業務</th><th scope="col">縣市／期數／公會</th>' +
             '<th scope="col">轉送主管</th><th scope="col">回覆期限</th><th scope="col">狀態</th><th scope="col">操作</th>' +
           '</tr></thead><tbody id="cd-caseRows"></tbody></table></div>' +
         '</section>' +
@@ -204,14 +217,16 @@
       '<dialog id="cd-formDialog" aria-labelledby="cd-formTitle"><form id="cd-form">' +
         '<div class="cd-dialog-head"><h3 id="cd-formTitle">新增客訴</h3><button type="button" class="cd-btn cd-close" data-cd-close="formDialog" aria-label="關閉">×</button></div>' +
         '<div class="cd-body"><div class="cd-grid">' +
+          '<label class="cd-field cd-full">客訴類型 <select class="cd-control" name="type" required></select>' +
+            '<span class="cd-helper">登錄後會 LINE 通知該處所的處長。公司內部客訴不需填縣市、期數與公會。</span></label>' +
           '<label class="cd-field">媒合編號 <input class="cd-control" name="match" placeholder="例：B2M5000001" required></label>' +
           '<label class="cd-field">代管業務 <input class="cd-control" name="agent" required></label>' +
-          '<label class="cd-field">縣市 <select class="cd-control" name="city" required></select></label>' +
-          '<label class="cd-field">期數 <input class="cd-control" name="phase" type="number" min="1" step="1" placeholder="例：5" required></label>' +
-          '<label class="cd-field">處所 <select class="cd-control" name="office" required></select></label>' +
-          '<label class="cd-field">隸屬公會／主管機關 <input class="cd-control" name="authorityDisplay" readonly placeholder="依縣市及期數帶入"></label>' +
+          '<label class="cd-field cd-guild-only">縣市 <select class="cd-control" name="city"></select></label>' +
+          '<label class="cd-field cd-guild-only">期數 <input class="cd-control" name="phase" type="number" min="1" step="1" placeholder="例：5"></label>' +
+          '<label class="cd-field">處所（通知該處處長） <select class="cd-control" name="office" required></select></label>' +
+          '<label class="cd-field cd-guild-only">隸屬公會／主管機關 <input class="cd-control" name="authorityDisplay" readonly placeholder="依縣市及期數帶入"></label>' +
           '<label class="cd-field cd-full">地址 <input class="cd-control" name="address" required></label>' +
-          '<label class="cd-field cd-full">客訴內容 <textarea class="cd-control" name="description" required placeholder="記錄公會通知的客訴事由與待確認事項"></textarea></label>' +
+          '<label class="cd-field cd-full">客訴內容 <textarea class="cd-control" name="description" required placeholder="記錄客訴事由與待確認事項（公會通知的客訴，請寫明公會來函內容）"></textarea></label>' +
         '</div>' +
         '<div class="cd-block"><h4>轉送主管</h4><div class="cd-grid">' +
           '<label class="cd-field cd-full">處所負責主管 <input class="cd-control" name="supervisor" placeholder="先選擇處所"><span class="cd-helper">依所選處所帶出職稱，可輸入實際主管姓名。</span></label>' +
@@ -257,7 +272,7 @@
     if (!mounted) return;
     var now = taipeiTime();
     var entries = cases.map(function (item) {
-      return { item: item, status: stateOf(item, now), source: authority(item.city, item.phase) };
+      return { item: item, status: stateOf(item, now), source: authorityOf(item) };
     });
     var statusFilter = $('stateFilter').value;
     $('stats').innerHTML = GROUPS.map(function (g) {
@@ -268,12 +283,14 @@
     }).join('');
 
     var keyword = $('search').value.trim().toLowerCase();
+    var typeFilter = $('typeFilter').value;
     var city = $('cityFilter').value;
     var office = $('officeFilter').value;
     var sourceFilter = $('authorityFilter').value;
     var filtered = entries.filter(function (e) {
       var item = e.item;
       return (!statusFilter || e.status === statusFilter) &&
+        (!typeFilter || typeOf(item) === typeFilter) &&
         (!city || item.city === city) && (!office || item.office === office) &&
         (!sourceFilter || e.source === sourceFilter) &&
         (!keyword || [item.match, item.address, item.agent].some(function (v) {
@@ -285,18 +302,24 @@
     var rows = filtered.map(function (e) {
       var item = e.item;
       var label = e.status === 'overdue' && item.returned ? '補件逾期' : STATES[e.status];
+      var isInternal = typeOf(item) === 'internal';
+      var lineNote = item.lineNotice
+        ? '<small class="cd-line ' + (item.lineNotice.ok ? 'cd-line-ok' : 'cd-line-miss') + '">' +
+          (item.lineNotice.ok ? 'LINE 已通知處長' : 'LINE 未通知到') + '</small>'
+        : '';
       return '<tr>' +
         '<td><strong>' + esc(item.match) + '</strong><small>' + esc(item.address) + '</small></td>' +
+        '<td class="cd-nowrap"><span class="cd-type cd-type-' + typeOf(item) + '">' + TYPES[typeOf(item)] + '</span></td>' +
         '<td class="cd-nowrap">' + esc(item.office) + '<small>' + esc(item.agent) + '</small></td>' +
-        '<td class="cd-nowrap">' + esc(item.city) + '・' + esc(item.phase) + ' 期<small>' + esc(e.source) + '</small></td>' +
+        '<td class="cd-nowrap">' + (isInternal ? '—' : esc(item.city) + '・' + esc(item.phase) + ' 期<small>' + esc(e.source) + '</small>') + '</td>' +
         '<td class="cd-nowrap">' + (item.forwarded ? esc(item.supervisor) + '<small>' + displayTime(item.forwarded) + '</small>' : '—') + '</td>' +
         '<td class="cd-nowrap">' + displayTime(item.returned ? item.returned.deadline : item.deadline) + '</td>' +
-        '<td><span class="cd-badge cd-' + e.status + '">' + label + '</span></td>' +
+        '<td><span class="cd-badge cd-' + e.status + '">' + label + '</span>' + lineNote + '</td>' +
         '<td><button type="button" class="cd-link" data-cd-id="' + esc(item.id) + '">查看</button></td>' +
         '</tr>';
     }).join('');
 
-    var empty = '<tr><td class="cd-empty" colspan="7">' +
+    var empty = '<tr><td class="cd-empty" colspan="8">' +
       (cases.length ? '沒有符合條件的案件' :
         '目前沒有客訴案件。可按「＋ 新增客訴」登錄，或 <button type="button" class="cd-link" id="cd-loadDemo">載入示範案件</button> 先試跑流程。') +
       '</td></tr>';
@@ -313,6 +336,21 @@
     field('authorityDisplay').value = authority(field('city').value, field('phase').value);
   }
 
+  /* 公司內部客訴：隱藏縣市／期數／公會，且不必填；中心／公會客訴：三者都要填 */
+  function applyTypeUi() {
+    var internal = field('type').value === 'internal';
+    Array.prototype.forEach.call($('form').querySelectorAll('.cd-guild-only'), function (label) {
+      label.hidden = internal;
+    });
+    field('city').required = !internal;
+    field('phase').required = !internal;
+    if (internal) {
+      field('city').value = '';
+      field('phase').value = '';
+    }
+    updateAuthority();
+  }
+
   function openForm(item) {
     editing = item || null;
     $('form').reset();
@@ -321,10 +359,11 @@
     ['match', 'city', 'phase', 'office', 'agent', 'address', 'description', 'supervisor', 'deadline'].forEach(function (name) {
       field(name).value = (item && item[name]) || '';
     });
+    field('type').value = item ? typeOf(item) : '';
     field('forwarded').value = taipeiTime();
-    updateAuthority();
+    applyTypeUi();
     $('formDialog').showModal();
-    field('match').focus();
+    field('type').focus();
   }
 
   function submitCase(event) {
@@ -332,19 +371,28 @@
     $('formError').hidden = true;
     var forward = event.submitter && event.submitter.value === 'forward';
     function read(name) { return field(name).value.trim(); }
+    var type = field('type').value === 'internal' ? 'internal' : (field('type').value === 'guild' ? 'guild' : '');
+    var wasEditing = !!editing;
     var item = {
       id: editing ? editing.id : uid(),
+      type: type,
       history: editing ? editing.history.slice() : [],
       created: editing ? editing.created : taipeiTime(),
       supervisor: read('supervisor'),
       forwarded: forward ? read('forwarded') : '',
       deadline: read('deadline'),
-      phase: Number(read('phase'))
+      phase: type === 'guild' ? Number(read('phase')) : '',
+      lineNotice: editing ? editing.lineNotice : undefined
     };
-    ['match', 'city', 'office', 'agent', 'address', 'description'].forEach(function (name) { item[name] = read(name); });
+    ['match', 'office', 'agent', 'address', 'description'].forEach(function (name) { item[name] = read(name); });
+    item.city = type === 'guild' ? read('city') : '';
     var error = '';
-    if (!item.match || !item.agent || !item.address || !item.description) {
-      error = '請完整填寫媒合編號、代管業務、地址及客訴內容。';
+    if (!type) {
+      error = '請選擇客訴類型。';
+    } else if (!item.match || !item.agent || !item.address || !item.description || !item.office) {
+      error = '請完整填寫媒合編號、代管業務、處所、地址及客訴內容。';
+    } else if (type === 'guild' && (!item.city || !item.phase)) {
+      error = '中心／公會客訴請填寫縣市與期數。';
     } else if (forward && (!item.supervisor || !item.forwarded || !item.deadline)) {
       error = '轉送前請填寫處所負責主管、轉送日期時間及必須回覆時間。';
     } else if (forward && item.deadline <= item.forwarded) {
@@ -362,7 +410,70 @@
     var ok = saveItem(item);
     $('formDialog').close();
     render();
-    if (ok) notify(forward ? '已記錄轉送及回覆期限' : '已儲存待轉送案件');
+    /* 新增客訴一律通知處長；編輯待轉送案件時，只有按「儲存並轉送」才再通知一次 */
+    var needNotify = !wasEditing || forward;
+    if (needNotify) {
+      if (ok) notify((forward ? '已記錄轉送及回覆期限' : '已儲存待轉送案件') + '，正在 LINE 通知處長…');
+      runNotify(item.id, wasEditing ? 'forward' : (forward ? 'new-forward' : 'new'));
+    } else if (ok) {
+      notify('已儲存待轉送案件');
+    }
+  }
+
+  /* ---------- LINE 通知該營業處處長 ---------- */
+  /* 後端函式 complaint_desk_notify（supabase/pending-complaint-desk-line/）依處所找「營業處經理」並推播 LINE。
+     函式還沒套用、或處長沒綁 LINE 時，案件仍會留存，並在案件上記錄「LINE 未通知到」可重送。 */
+  async function sendLineToManager(item, kind) {
+    var auth = global.skyfunAuth;
+    if (!auth || typeof auth.rpc !== 'function') return { ok: false, text: '尚未登入，無法送出 LINE 通知' };
+    var token = typeof auth.getToken === 'function' ? auth.getToken() : '';
+    var payload = {
+      kind: kind,
+      type: typeOf(item),
+      match: item.match,
+      office: item.office,
+      agent: item.agent,
+      city: item.city || '',
+      phase: item.phase || '',
+      authority: authorityOf(item),
+      address: item.address,
+      description: item.description,
+      supervisor: item.supervisor || '',
+      forwarded: item.forwarded || '',
+      deadline: item.deadline || ''
+    };
+    try {
+      var res = await auth.rpc('complaint_desk_notify', { p_token: token, p_data: payload });
+      if (!res || res.ok === false) return { ok: false, text: (res && res.error) || 'LINE 通知失敗' };
+      if (res.recipients > 0) {
+        var names = (res.managers || []).join('、');
+        var miss = (res.notBound || []).length ? '（' + res.notBound.join('、') + ' 尚未綁定 LINE）' : '';
+        return { ok: true, text: '已 LINE 通知處長 ' + names + miss };
+      }
+      return { ok: false, text: res.error || '沒有可通知的處長' };
+    } catch (e) {
+      var msg = String((e && e.message) || e || '');
+      if (/complaint_desk_notify|could not find|PGRST202|schema cache/i.test(msg)) {
+        return { ok: false, text: 'LINE 通知功能尚未啟用（資料庫函式還沒套用）' };
+      }
+      return { ok: false, text: 'LINE 通知失敗：' + msg };
+    }
+  }
+
+  async function runNotify(id, kind) {
+    var item = cases.filter(function (c) { return c.id === id; })[0];
+    if (!item) return;
+    var result = await sendLineToManager(item, kind);
+    item = cases.filter(function (c) { return c.id === id; })[0] || item;
+    var time = taipeiTime();
+    var updated = Object.assign({}, item, {
+      lineNotice: { time: time, ok: result.ok, text: result.text },
+      history: caseHistory(item).concat([[time, result.ok ? 'LINE 已通知處長' : 'LINE 未通知到處長', [['結果', result.text]]]])
+    });
+    saveItem(updated);
+    render();
+    if (selectedId === id && $('detailDialog').open) openDetails(updated);
+    notify(result.ok ? '✅ ' + result.text : '⚠️ ' + result.text + '。可在案件明細按「重新 LINE 通知處長」。');
   }
 
   /* ---------- 明細 ---------- */
@@ -385,11 +496,14 @@
     selectedId = item.id;
     var returned = item.returned;
     var statusText = status === 'overdue' && returned ? '補件逾期' : STATES[status];
+    var internal = typeOf(item) === 'internal';
     var facts = [
       ['媒合編號', item.match], ['案件狀態', statusText],
-      ['地址', item.address], ['代管業務', item.agent],
-      ['縣市／期數', item.city + '・' + item.phase + ' 期'], ['隸屬公會／主管機關', authority(item.city, item.phase)],
-      ['處所', item.office], ['處所負責主管', item.supervisor || '—'],
+      ['客訴類型', TYPES[typeOf(item)]], ['代管業務', item.agent],
+      ['地址', item.address], ['處所', item.office],
+      ['縣市／期數', internal ? '—' : item.city + '・' + item.phase + ' 期'], ['隸屬公會／主管機關', internal ? '—' : authorityOf(item)],
+      ['處所負責主管', item.supervisor || '—'],
+      ['LINE 通知處長', item.lineNotice ? displayTime(item.lineNotice.time) + '　' + item.lineNotice.text : '尚未通知'],
       ['建檔時間', displayTime(item.created)], ['首次轉送日期時間', displayTime(item.forwarded)],
       ['首次回覆期限', displayTime(item.deadline)], ['結案時間', displayTime(item.closed)]
     ];
@@ -418,13 +532,13 @@
       '<div class="cd-block"><h4>客訴內容</h4><p class="cd-copy">' + esc(item.description) + '</p></div>' +
       '<div class="cd-block"><h4>處理歷程</h4><ol class="cd-history">' + log + '</ol></div>' + replyForm;
     var actions = ['<button type="button" class="cd-btn" data-cd-close="detailDialog">關閉</button>'];
+    if (status !== 'closed') actions.push('<button type="button" class="cd-btn" id="cd-renotify">重新 LINE 通知處長</button>');
     if (status === 'draft') actions.push('<button type="button" class="cd-btn cd-primary" id="cd-editDraft">編輯／轉送主管</button>');
     if (active) actions.push('<button type="submit" class="cd-btn cd-primary" form="cd-replyForm">儲存' + replyLabel + '</button>');
     if (status === 'replied') {
-      actions.push(
-        '<button type="button" class="cd-btn" id="cd-returnCase">公會退件／轉送</button>',
-        '<button type="button" class="cd-btn cd-primary" id="cd-finishCase">是否結案</button>'
-      );
+      /* 公會退件只適用中心／公會客訴 */
+      if (!internal) actions.push('<button type="button" class="cd-btn" id="cd-returnCase">公會退件／轉送</button>');
+      actions.push('<button type="button" class="cd-btn cd-primary" id="cd-finishCase">是否結案</button>');
     }
     $('detailActions').innerHTML = actions.join('');
     if (!$('detailDialog').open) $('detailDialog').showModal();
@@ -517,6 +631,12 @@
     $('cityFilter').innerHTML = optionsHtml(CITIES, '全部縣市');
     $('officeFilter').innerHTML = optionsHtml(OFFICES, '全部處所');
     $('authorityFilter').innerHTML = optionsHtml(RULES.map(function (r) { return r[0]; }).concat(['待確認']), '全部公會／機關');
+    $('typeFilter').innerHTML = '<option value="">全部客訴類型</option>' + Object.keys(TYPES).map(function (key) {
+      return '<option value="' + key + '">' + TYPES[key] + '</option>';
+    }).join('');
+    field('type').innerHTML = '<option value="">請選客訴類型</option>' + Object.keys(TYPES).map(function (key) {
+      return '<option value="' + key + '">' + TYPES[key] + '</option>';
+    }).join('');
     $('stateFilter').innerHTML = '<option value="">全部狀態</option>' + Object.keys(STATES).map(function (key) {
       return '<option value="' + key + '">' + STATES[key] + '</option>';
     }).join('');
@@ -527,7 +647,7 @@
     $('showCases').addEventListener('click', function () { showView(false); });
     $('newCase').addEventListener('click', function () { openForm(); });
     $('search').addEventListener('input', render);
-    var filterNames = ['cityFilter', 'officeFilter', 'authorityFilter', 'stateFilter'];
+    var filterNames = ['typeFilter', 'cityFilter', 'officeFilter', 'authorityFilter', 'stateFilter'];
     filterNames.forEach(function (name) { $(name).addEventListener('change', render); });
     $('clear').addEventListener('click', function () {
       $('search').value = '';
@@ -562,6 +682,14 @@
         openForm(selectedCase());
       }
       if (event.target.id === 'cd-returnCase') showReturnForm(selectedCase());
+      if (event.target.id === 'cd-renotify') {
+        var target = selectedCase();
+        if (target) {
+          event.target.disabled = true;
+          notify('正在 LINE 通知處長…');
+          runNotify(target.id, 'resend');
+        }
+      }
       if (event.target.id === 'cd-finishCase') {
         $('decisionForm').reset();
         $('decisionDialog').showModal();
@@ -576,6 +704,7 @@
     $('returnForm').addEventListener('submit', submitReturn);
     $('decisionForm').addEventListener('submit', submitDecision);
     $('form').addEventListener('submit', submitCase);
+    field('type').addEventListener('change', applyTypeUi);
     field('city').addEventListener('change', updateAuthority);
     field('phase').addEventListener('input', updateAuthority);
     field('office').addEventListener('change', function () {

@@ -98,6 +98,14 @@
 #page-complaint-desk .cd-badge.cd-replied { background: #e9e6fc; color: #4b3aab; }
 #page-complaint-desk .cd-badge.cd-closed { background: #def4ed; color: #086353; }
 #page-complaint-desk .cd-badge.cd-returned { background: #ffeadc; color: #943b0d; }
+#page-complaint-desk .cd-type {
+    display: inline-block; white-space: nowrap; border-radius: 8px; padding: 4px 8px;
+    font-size: 13px; font-weight: 700; background: #eef2ff; color: #3730a3;
+}
+#page-complaint-desk .cd-type.cd-type-internal { background: #ecfdf5; color: #065f46; }
+#page-complaint-desk td small.cd-line { margin-top: 6px; font-weight: 650; }
+#page-complaint-desk td small.cd-line-ok { color: #087f5b; }
+#page-complaint-desk td small.cd-line-miss { color: #a92538; }
 #page-complaint-desk .cd-link { border: 0; background: transparent; color: var(--cd-blue); font-weight: 750; white-space: nowrap; padding: 8px 2px; }
 #page-complaint-desk .cd-link:hover { text-decoration: underline; }
 

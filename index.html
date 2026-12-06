@@ -4680,7 +4680,7 @@
 <link rel="stylesheet" href="./css/meeting-scoreboard.css?v=20261123-bonus-rank">
 <link rel="stylesheet" href="./css/zone-hub.css?v=20261203-zone5">
 <link rel="stylesheet" href="./css/zone-wide.css?v=20261203-zonewide1">
-<link rel="stylesheet" href="./css/complaint-desk.css?v=20261206-cd1">
+<link rel="stylesheet" href="./css/complaint-desk.css?v=20261206-cd2">
 <!-- cover-deploy 20261107-escrow-staff -->
 </head>
 <body data-pages-static="1" class="min-h-screen py-6 md:py-10 toolbox-auth-pending" data-layout="desktop">
@@ -5147,7 +5147,7 @@
                 <div>
                     <p class="adz-kicker">星鴻社宅工具箱</p>
                     <h2 class="adz-title">🏛️ 行政專區</h2>
-                    <p class="adz-sub">績效中心、行政問答、簽呈、表單、註銷物件與行事曆</p>
+                    <p class="adz-sub">績效中心、客訴處理、簽呈、表單、註銷物件與行事曆</p>
                 </div>
             </header>
 
@@ -5183,17 +5183,13 @@
                 <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
             </button>
 
-            <button type="button" class="apt-entry aqa-entry adz-hero adz-hero--qa" id="aqa-entry" onclick="showPage('admin-qa')">
-                <span class="apt-entry-icon" aria-hidden="true">💬</span>
+            <button type="button" class="apt-entry adz-hero adz-hero--qa" id="adz-complaint-desk-hero" onclick="sessionStorage.setItem('cd-back','administration'); showPage('complaint-desk')">
+                <span class="apt-entry-icon" aria-hidden="true">📨</span>
                 <span class="apt-entry-text">
-                    <strong>行政問答</strong>
-                    <small>提問、回答都能賺點數，每業績月前三名有獎金</small>
+                    <strong>客訴處理</strong>
+                    <small>公司內部、中心／公會客訴登錄，LINE 通知處長，追蹤回覆期限</small>
                 </span>
                 <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
-                <span class="adz-hero-board">
-                    <span class="adz-top-label">本業績月 排行榜前三名</span>
-                    <span class="adz-top" id="aqa-card-top"></span>
-                </span>
             </button>
             </div>
 
@@ -5466,10 +5462,6 @@
 
             <button type="button" class="af-fold adz-go-card" id="adz-petition-card" onclick="showPage('petition')">
                 <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">✍️</i>簽呈簽核</span><span class="af-summary-hint">三方電子簽名 · 總經理決行</span><span class="pt-entry-badge" id="pt-entry-badge" hidden></span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
-            </button>
-
-            <button type="button" class="af-fold adz-go-card" id="adz-complaint-desk-card" onclick="sessionStorage.setItem('cd-back','administration'); showPage('complaint-desk')">
-                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">📨</i>客訴處理專區</span><span class="af-summary-hint">公會通知 · 轉送主管 · 回覆期限</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
             </button>
             </div>
             <p class="ait-admin-link"><a href="./admin/ai-tingting-dashboard.html" target="_blank" rel="noopener">管理員：AI婷婷對話紀錄後台 →</a></p>
@@ -14898,7 +14890,7 @@
         <script src="./js/handover-core.js?v=20261123-sop-fix2"></script>
         <script src="./js/biz-handover.js?v=20261123-sop-fix2"></script>
         <script src="./js/admin-handover.js?v=20261123-sop-fix2"></script>
-        <script src="./js/complaint-desk.js?v=20261206-cd1"></script>
+        <script src="./js/complaint-desk.js?v=20261206-cd2"></script>
         <script src="./js/biz-system-change.js?v=20261204-sysiss7"></script>
         <script src="./js/service-star-xlsx.js?v=20261202-star5"></script>
         <script src="./js/service-star.js?v=20261202-star5"></script>
@@ -16738,7 +16730,7 @@
             { file: './admin/coverage-call-dashboard.html', title: '誠實險電訪紀錄後台', category: '管理工具', keywords: '後台 誠實險 誠信險 電訪 處長 分機 撥打時間' },
             { file: './admin/biz-system-change-dashboard.html', title: '系統欄位更改通報後台', category: '管理工具', keywords: '後台 admin 系統欄位 更改 通報 業務' },
             { page: 'admin-handover', title: '行政離職交接', category: '行政專區', keywords: '離職 交接 行政 經手 審核 接手 checklist 匯出' },
-            { page: 'complaint-desk', title: '客訴處理專區', category: '行政專區', keywords: '客訴 客訴處理 公會 公會通知 轉送 主管 回覆期限 退件 補件 結案 逾期 處所 處主管 區協理 嘉義市政府 臺南公會 台北公會 新北公會 桃園公會 台中公會 高雄公會' },
+            { page: 'complaint-desk', title: '客訴處理專區', category: '行政專區', keywords: '客訴 客訴處理 公司內部客訴 中心客訴 公會客訴 LINE 通知處長 公會 公會通知 轉送 主管 回覆期限 退件 補件 結案 逾期 處所 處主管 區協理 嘉義市政府 臺南公會 台北公會 新北公會 桃園公會 台中公會 高雄公會' },
             { page: 'termination', title: '催收解約專區', category: '首頁專區', keywords: '催收 解約 退租 終止 退還 欠租 存證信函' },
             { page: 'equip-dep', title: '設備損壞賠償試算', category: '催收解約專區', keywords: '點交 解約點交 設備 損壞 賠償 折舊 殘值 耐用年限 家電 家具 冷氣 冰箱 洗衣機' },
             { page: 'newbie-business', title: '業務新人專線', category: '新人專區', keywords: '業務 新人 開發房東 場勘 收資料 路線圖 快篩' },
