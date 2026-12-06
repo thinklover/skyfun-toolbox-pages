@@ -1,7 +1,7 @@
 /* 業務主管專區：處長代管案件移轉（交接清單）
  * 案件清單：公司系統「媒合管理」（代管姓名＝處長、已生效；同地址的包租＋轉租算一件），由 Worker /api/biz/escrow-cases 唯讀取得。
  * 預設顯示「自己的案件」；簡為倢／邱奕棋／黃怡婷可切換看全部處長（權限由 Worker 與資料庫判斷，前端只負責顯示）。
- * 交接勾選（客服已在小群／修繕保險公證費已申請完畢／房客無呆帳）：存資料庫函式 escrow_handover_*（supabase/pending-escrow-handover/）；
+ * 交接勾選（客服已在小群／修繕保險公證費已申請完畢／房客無呆帳／客服已確認完成）：存資料庫函式 escrow_handover_*（supabase/pending-escrow-handover/）；
  * 函式還沒套用時，勾選只暫存在這台電腦並明確標示。抓不到案件就顯示「無資料」，不補數字。 */
 (function (global) {
     'use strict';
@@ -11,8 +11,10 @@
     var FIELDS = [
         { key: 'group', label: '客服已在小群' },
         { key: 'apply', label: '修繕／保險／公證費已申請完畢' },
-        { key: 'arrears', label: '房客無呆帳' }
+        { key: 'arrears', label: '房客無呆帳' },
+        { key: 'confirm', label: '客服已確認完成' }
     ];
+    var TOTAL = FIELDS.length;
 
     var state = {
         loading: false,
@@ -75,12 +77,17 @@
         try { global.localStorage.setItem(LOCAL_KEY, JSON.stringify(map)); } catch (e) { /* ignore */ }
     }
 
+    function blankCheck() {
+        var o = {};
+        FIELDS.forEach(function (f) { o[f.key] = false; });
+        return o;
+    }
     function checkOf(c) {
-        return state.checks[c.caseKey] || { group: false, apply: false, arrears: false };
+        return state.checks[c.caseKey] || blankCheck();
     }
     function doneCount(c) {
         var k = checkOf(c);
-        return (k.group ? 1 : 0) + (k.apply ? 1 : 0) + (k.arrears ? 1 : 0);
+        return FIELDS.reduce(function (n, f) { return n + (k[f.key] ? 1 : 0); }, 0);
     }
 
     /* ---------- 載入 ---------- */
@@ -171,7 +178,7 @@
     function visibleList() {
         var q = state.q.trim().toLowerCase();
         return baseList().filter(function (c) {
-            if (state.onlyOpen && doneCount(c) === 3) return false;
+            if (state.onlyOpen && doneCount(c) === TOTAL) return false;
             if (state.hideExpired && c.expired) return false;
             if (!q) return true;
             return [c.address, c.landlordName, c.tenantName, c.manager, c.office, (c.matchNos || []).join(' ')]
@@ -230,12 +237,12 @@
 
         var base = baseList();
         var list = visibleList();
-        var full = base.filter(function (c) { return doneCount(c) === 3; }).length;
+        var full = base.filter(function (c) { return doneCount(c) === TOTAL; }).length;
         var expired = base.filter(function (c) { return c.expired; }).length;
 
         html += '<div class="bze-stats">' +
             stat('案件數', base.length, '') +
-            stat('三項都勾完，可移交', full, 'ok') +
+            stat('四項都勾完，可移交', full, 'ok') +
             stat('還有未勾', base.length - full, base.length - full ? 'warn' : '') +
             stat('契約已到期', expired, expired ? 'warn' : '') +
             '</div>';
@@ -282,7 +289,7 @@
             var k = checkOf(c);
             var n = doneCount(c);
             var can = state.all || c.manager === state.me;
-            html += '<tr class="' + (n === 3 ? 'bze-done' : '') + '">' +
+            html += '<tr class="' + (n === TOTAL ? 'bze-done' : '') + '">' +
                 '<td class="bze-nowrap">' + (idx + 1) + '</td>' +
                 (showMgr ? '<td class="bze-nowrap">' + esc(canon(c.office)) + '</td><td class="bze-nowrap">' + esc(c.manager) + '</td>' : '') +
                 '<td class="bze-addr">' + esc(c.address) + '</td>' +
@@ -295,7 +302,7 @@
                     return '<td class="bze-chkcell"><input type="checkbox" data-bze-case="' + esc(c.caseKey) + '" data-bze-mgr="' + esc(c.manager) +
                         '" data-bze-field="' + f.key + '" aria-label="' + esc(f.label) + '"' + (k[f.key] ? ' checked' : '') + (can ? '' : ' disabled') + '></td>';
                 }).join('') +
-                '<td>' + (n === 3 ? '<span class="bze-tag bze-tag--ok">可移交</span>' : '<span class="bze-tag">缺 ' + (3 - n) + ' 項</span>') + '</td>' +
+                '<td>' + (n === TOTAL ? '<span class="bze-tag bze-tag--ok">可移交</span>' : '<span class="bze-tag">缺 ' + (TOTAL - n) + ' 項</span>') + '</td>' +
                 '</tr>';
         });
         html += '</tbody></table></div>';
@@ -315,13 +322,14 @@
 
     /* ---------- 勾選 ---------- */
     async function toggle(caseKey, manager, field, value) {
-        var prev = Object.assign({ group: false, apply: false, arrears: false }, state.checks[caseKey] || {});
+        var prev = Object.assign(blankCheck(), state.checks[caseKey] || {});
         var next = Object.assign({}, prev, { caseKey: caseKey, manager: manager });
         next[field] = value;
         state.checks[caseKey] = next;
         if (!state.dbOn) {
             var local = readLocal();
-            local[caseKey] = { caseKey: caseKey, manager: manager, group: !!next.group, apply: !!next.apply, arrears: !!next.arrears };
+            local[caseKey] = { caseKey: caseKey, manager: manager };
+            FIELDS.forEach(function (f) { local[caseKey][f.key] = !!next[f.key]; });
             writeLocal(local);
             render();
             return;
@@ -354,7 +362,7 @@
             rows.push([canon(c.office), c.manager, c.kind, c.address, c.landlordName, c.tenantName,
                 roc(c.leaseStart), roc(c.leaseEnd), (c.matchNos || []).join(' ')]
                 .concat(FIELDS.map(function (f) { return k[f.key] ? '是' : '否'; }))
-                .concat([doneCount(c) === 3 ? '可移交' : '缺 ' + (3 - doneCount(c)) + ' 項']));
+                .concat([doneCount(c) === TOTAL ? '可移交' : '缺 ' + (TOTAL - doneCount(c)) + ' 項']));
         });
         var blob = new Blob(['\ufeff' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n')], { type: 'text/csv;charset=utf-8' });
         var a = document.createElement('a');

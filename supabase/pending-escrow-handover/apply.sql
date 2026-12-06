@@ -1,7 +1,7 @@
 -- 業務主管專區「處長代管案件移轉」：交接勾選存檔（待核准，尚未套用）
 -- 新增 1 張資料表、3 個函式；不改既有資料表與函式。依賴：public.admin_qa_user_id(token)、public.toolbox_accounts。
 --
--- 每件案件有三個勾選：客服已在小群、修繕／保險／公證費已申請完畢、房客無呆帳。
+-- 每件案件有四個勾選：客服已在小群、修繕／保險／公證費已申請完畢、房客無呆帳、客服已確認完成。
 -- 誰能看／能勾：
 --   簡為倢、邱奕棋、黃怡婷 → 全部處長的案件都能看、都能勾。
 --   營業處經理／儲備處經理／儲備營業處經理 → 只能看、只能勾自己名下（代管姓名＝自己）的案件。
@@ -14,9 +14,12 @@ create table if not exists public.escrow_handover_checks (
   c_group boolean not null default false,      -- 客服已在小群
   c_apply boolean not null default false,      -- 修繕／保險／公證費已申請完畢
   c_arrears boolean not null default false,    -- 房客無呆帳
+  c_confirm boolean not null default false,    -- 客服已確認完成
   updated_by text not null default '',
   updated_at timestamptz not null default now()
 );
+-- 若之前已建過表（只有三個勾選），補上第四個欄位
+alter table public.escrow_handover_checks add column if not exists c_confirm boolean not null default false;
 create index if not exists escrow_handover_checks_manager_idx on public.escrow_handover_checks (manager);
 alter table public.escrow_handover_checks enable row level security;
 revoke all on public.escrow_handover_checks from anon, authenticated;
@@ -68,7 +71,7 @@ begin
     'items', coalesce((
       select json_agg(json_build_object(
         'caseKey', c.case_key, 'manager', c.manager,
-        'group', c.c_group, 'apply', c.c_apply, 'arrears', c.c_arrears,
+        'group', c.c_group, 'apply', c.c_apply, 'arrears', c.c_arrears, 'confirm', c.c_confirm,
         'updatedBy', c.updated_by, 'updatedAt', c.updated_at))
       from public.escrow_handover_checks c
       where (v_scope ->> 'all')::boolean or c.manager = v_scope ->> 'me'
@@ -77,7 +80,7 @@ end;
 $function$;
 grant execute on function public.escrow_handover_list(text) to anon, authenticated;
 
--- 設定單一勾選。p_field：group／apply／arrears
+-- 設定單一勾選。p_field：group／apply／arrears／confirm
 create or replace function public.escrow_handover_set(p_token text, p_case_key text, p_manager text, p_field text, p_value boolean)
 returns json
 language plpgsql
@@ -98,7 +101,7 @@ begin
   end if;
   v_me := v_scope ->> 'me';
   v_all := (v_scope ->> 'all')::boolean;
-  if p_field not in ('group', 'apply', 'arrears') then
+  if p_field not in ('group', 'apply', 'arrears', 'confirm') then
     return json_build_object('ok', false, 'error', '欄位不正確');
   end if;
   if v_key = '' or char_length(v_key) > 300 or v_mgr = '' or char_length(v_mgr) > 40 then
@@ -113,20 +116,21 @@ begin
     return json_build_object('ok', false, 'forbidden', true, 'error', '只能勾選自己名下的案件');
   end if;
 
-  insert into public.escrow_handover_checks (case_key, manager, c_group, c_apply, c_arrears, updated_by, updated_at)
+  insert into public.escrow_handover_checks (case_key, manager, c_group, c_apply, c_arrears, c_confirm, updated_by, updated_at)
   values (v_key, v_mgr,
-    p_field = 'group' and v_val, p_field = 'apply' and v_val, p_field = 'arrears' and v_val,
+    p_field = 'group' and v_val, p_field = 'apply' and v_val, p_field = 'arrears' and v_val, p_field = 'confirm' and v_val,
     v_me, now())
   on conflict (case_key) do update set
     c_group = case when p_field = 'group' then v_val else public.escrow_handover_checks.c_group end,
     c_apply = case when p_field = 'apply' then v_val else public.escrow_handover_checks.c_apply end,
     c_arrears = case when p_field = 'arrears' then v_val else public.escrow_handover_checks.c_arrears end,
+    c_confirm = case when p_field = 'confirm' then v_val else public.escrow_handover_checks.c_confirm end,
     updated_by = v_me,
     updated_at = now();
 
   return json_build_object('ok', true, 'item', (
     select json_build_object('caseKey', c.case_key, 'manager', c.manager,
-      'group', c.c_group, 'apply', c.c_apply, 'arrears', c.c_arrears,
+      'group', c.c_group, 'apply', c.c_apply, 'arrears', c.c_arrears, 'confirm', c.c_confirm,
       'updatedBy', c.updated_by, 'updatedAt', c.updated_at)
     from public.escrow_handover_checks c where c.case_key = v_key));
 end;
