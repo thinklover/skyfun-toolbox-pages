@@ -186,35 +186,55 @@ function pack(y, m, metric, cities) {
 function isNoRenew(r) { return /^未續約/.test(String(r.st || r.raw || '')); }
 function isBaoCt(r) { return /轉租|包租/.test(String(r.ct || '')); }
 function isLeasing(r) { return /招租中/.test(String(r.st || r.raw || '')) || /再媒合/.test(String(r.ft || '')); }
+/** 代管轉包租分子：必須有同址（或 rel 指向本筆）的下一期契約，ft＝代管轉包租，且契約狀態已進入複審系列或之後。不因續約明細 ft＝代管轉包租就計入。不含預審通過。 */
+function signedToBaoSt(st) {
+  const s = String(st || '');
+  if (/已停用|暫存|已刪除|已到期|已解約/.test(s)) return false;
+  return /複審|待產編|產編|^已生效|已生效（|已生效\(/.test(s);
+}
 const toBaoAddr = (function () {
   const m = new Map();
   (g.ROWS || []).forEach(x => {
     if (x.ft !== '代管轉包租') return;
-    if (/已停用|已刪除|暫存/.test(x.st || '')) return;
+    if (!signedToBaoSt(x.st)) return;
     const k = g.leaseAddrKey(x);
     if (k && !String(k).startsWith('id:')) {
       if (!m.has(k)) m.set(k, []);
       m.get(k).push(x);
     }
+    const rel = String(x.rel || '').trim();
+    if (rel) {
+      const rk = 'rel:' + rel;
+      if (!m.has(rk)) m.set(rk, []);
+      m.get(rk).push(x);
+    }
   });
   return m;
 })();
 function isToBao(r) {
-  if (String(r.ft || '') === '代管轉包租') return true;
   const le = g.rocToDate(r.le);
+  if (!le) return false;
+  const ls = g.rocToDate(r.ls);
   const addr = g.rnLeaseAddr(r);
   const n = String(r.n || '');
-  const list = (addr && !String(addr).startsWith('id:')) ? (toBaoAddr.get(addr) || []) : [];
+  const list = [];
+  if (addr && !String(addr).startsWith('id:')) list.push(...(toBaoAddr.get(addr) || []));
+  if (n) list.push(...(toBaoAddr.get('rel:' + n) || []));
+  const lo = le.getTime() - 7 * 86400000, hi = le.getTime() + 90 * 86400000;
+  const seen = new Set();
   for (let i = 0; i < list.length; i++) {
     const x = list[i];
-    if (x.id === r.id || x.id === r.cid) continue;
-    if (n && String(x.rel || '').trim() === n) return true;
+    if (x.id === r.id || x.id === r.cid || seen.has(x.id)) continue;
+    seen.add(x.id);
     const xs = g.rocToDate(x.ls);
-    if (le && xs && Math.abs(xs.getTime() - le.getTime()) <= 90 * 86400000) return true;
+    if (!xs) continue;
+    if (ls && xs.getTime() <= ls.getTime()) continue;
+    if (xs.getTime() < lo || xs.getTime() > hi) continue;
+    return true;
   }
   return false;
 }
-/** 續轉包率：分母＝應續約 − 不續約 − 包租 − 招租（同一件只扣一次）；分子＝應續約中已辦代管轉包租（明細 ft 或同址新約 ft＝代管轉包租）。迄日月份與當月續約率相同。 */
+/** 續轉包率：分母＝應續約 − 不續約 − 包租 − 招租（同一件只扣一次）；分子＝同址下一期已簽回的代管轉包租（契約狀態為複審中／複審退件／複審通過／待產編／已生效）。不看明細 ft。迄日月份與當月續約率相同。 */
 function convFromDue(dueRows) {
   const due = (dueRows || []).length;
   let noRenew = 0, bao = 0, leasing = 0, toBao = 0, sub = 0;
@@ -323,7 +343,7 @@ const snap = {
     month: '當月續約率＝(已續約＋包租有效)／(應續約＋包租應存續)。應續約以續約清單為準（契約補漏）。已續約＝續約明細狀態含已生效／複審／產編，或同址已有下一期契約且契約狀態為複審中／複審退件／複審通過／待產編／已生效。續存包租＝同址既有包租迄日跨過該月底。',
     lead1: '領先續約率_次月＝目標到期月（查詢月＋1）的 (已續約＋包租有效)／(應續約＋包租應存續)；續存包租＝同址既有包租迄日跨過該月底（或管報 cle＞月底）',
     lead2: '領先續約率_次次月＝同上，目標到期月為查詢月＋2',
-    conv: '續轉包率＝代管轉包租／(應續約−不續約−包租−招租)，同一件只扣一次；分子＝應續約中 ft=代管轉包租或同址新約 ft=代管轉包租（迄日月份）。不續約＝明細狀態「未續約*」；包租＝委託形式轉租／包租；招租＝狀態含招租中或類型含再媒合。',
+    conv: '續轉包率＝代管轉包租／(應續約−不續約−包租−招租)，同一件只扣一次；分子＝同址下一期已簽回的代管轉包租，且契約狀態為複審中／複審退件／複審通過／待產編／已生效（不含預審通過；不因續約明細 ft=代管轉包租就計入）。不續約＝明細狀態「未續約*」；包租＝委託形式轉租／包租；招租＝狀態含招租中或類型含再媒合。',
     rematch: '再媒合完成招租＝當月再媒合回來／當月招租中。招租中＝明細狀態含招租中，或類型為到期再媒合／解約再媒合且迄日≦該月底；回來＝同址新約起租日在該月且契約狀態為預審通過／複審系列／待產編／已生效。分子是分母的子集（沒有每日狀態快照，已回來件加回分母）。'
   }, year: YEAR, months
 };
