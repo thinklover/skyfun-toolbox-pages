@@ -27,12 +27,139 @@ Object.assign(w, {
   MGR_REPORT_STAMP: '', MGR_REPORT_NOTICES: '', Chart: function () {}, html2canvas: function () {}
 });
 let src = fs.readFileSync(R + 'app.js', 'utf8');
+
+/* 修 1：續存包租。match-extra 的 cle 常被寫成「轉租迄日」，管報原條件 cle>月底 在 116/1、116/2 會全部落空。
+   改為：原條件仍適用；否則改看同址、起租日不大於本筆轉租、迄日跨過該月底、非停用刪除的包租契約。
+   下一期才送件的新包租（起租日晚於本筆轉租）不算續存，那是已續約／新約。 */
+const KEEP_OLD = `  function rnSubletKeepOpen(r) {
+    if (!rnIsSubletCt(r)) return false;
+    const lp = rnLeasePeriod(r);
+    const le = rocToDate(r.le);
+    if (!le) return false;
+    const mStart = monthStart(le);
+    const mEnd = monthEnd(le);
+    if (!rnCoverMonth(lp.cls, lp.cle, mStart, mEnd)) return false;
+    if (!lp.cle || lp.cle.getTime() <= mEnd.getTime()) return false;
+    return true;
+  }`;
+const KEEP_NEW = `  function rnBaoKeepIndex() {
+    return cachedPool('rnBaoKeepIdx', () => {
+      const m = new Map();
+      (ROWS || []).forEach(x => {
+        if (!String(x.ct || '').includes('包租')) return;
+        if (/已停用|已刪除|暫存/.test(x.st || '')) return;
+        const k = leaseAddrKey(x);
+        if (!k || String(k).startsWith('id:')) return;
+        if (!m.has(k)) m.set(k, []);
+        m.get(k).push(x);
+      });
+      return m;
+    });
+  }
+  function rnSubletKeepOpen(r) {
+    if (!rnIsSubletCt(r)) return false;
+    const lp = rnLeasePeriod(r);
+    const le = rocToDate(r.le);
+    if (!le) return false;
+    const mStart = monthStart(le);
+    const mEnd = monthEnd(le);
+    if (lp.cls && lp.cle && rnCoverMonth(lp.cls, lp.cle, mStart, mEnd) && lp.cle.getTime() > mEnd.getTime()) return true;
+    const addr = rnLeaseAddr(r);
+    const ls = rocToDate(r.ls);
+    const list = (addr && !String(addr).startsWith('id:')) ? (rnBaoKeepIndex().get(addr) || []) : [];
+    for (let i = 0; i < list.length; i++) {
+      const x = list[i];
+      const xls = rocToDate(x.ls), xle = rocToDate(x.le);
+      if (!xls || !xle) continue;
+      if (ls && xls.getTime() > ls.getTime()) continue;
+      if (xle.getTime() > mEnd.getTime()) return true;
+    }
+    return false;
+  }`;
+if (!src.includes(KEEP_OLD)) { console.error('rnSubletKeepOpen block not found'); process.exit(4); }
+src = src.replace(KEEP_OLD, KEEP_NEW);
+
+/* 修 2：已續約。管報原條件看續約明細狀態（已生效／複審／產編）。再加：同一地址已有下一期契約，且契約狀態為複審系列（複審中、複審退件、複審通過、待產編、已生效）。不含預審。 */
+const DONE_OLD = `  function rnFinishPack(due, keep, valid) {
+    const done = due.filter(r => rnDoneSt(r.st || r.raw));`;
+const DONE_NEW = `  function rnReviewContractSt(st) {
+    const s = String(st || '');
+    if (/已停用|暫存|已刪除|已到期|已解約/.test(s)) return false;
+    return /複審|待產編|產編|^已生效|已生效（|已生效\\(/.test(s);
+  }
+  function rnNextByAddr() {
+    return cachedPool('rnNextByAddr', () => {
+      const m = new Map();
+      (ROWS || []).forEach(x => {
+        if (!rnReviewContractSt(x.st)) return;
+        const k = leaseAddrKey(x);
+        if (k && !String(k).startsWith('id:')) {
+          if (!m.has(k)) m.set(k, []);
+          m.get(k).push(x);
+        }
+        const rel = String(x.rel || '').trim();
+        if (rel) {
+          const rk = 'rel:' + rel;
+          if (!m.has(rk)) m.set(rk, []);
+          m.get(rk).push(x);
+        }
+      });
+      return m;
+    });
+  }
+  function rnHasRenewedContract(r) {
+    const le = rocToDate(r.le);
+    const addr = rnLeaseAddr(r);
+    if (!le || !addr || String(addr).startsWith('id:')) return false;
+    const lo = le.getTime() - 7 * 86400000, hi = le.getTime() + 90 * 86400000;
+    const selfId = r.cid || r.id;
+    const idx = rnNextByAddr();
+    const list = (idx.get(addr) || []).concat(idx.get('rel:' + String(r.n || '')) || []);
+    for (let i = 0; i < list.length; i++) {
+      const x = list[i];
+      if (x.id === selfId || x.id === r.id) continue;
+      if (String(x.rel || '').trim() === String(r.n || '') && r.n) return true;
+      const xs = rocToDate(x.ls);
+      if (!xs || xs.getTime() < lo || xs.getTime() > hi) continue;
+      return true;
+    }
+    return false;
+  }
+  function rnFinishPack(due, keep, valid) {
+    const done = due.filter(r => rnDoneSt(r.st || r.raw) || rnHasRenewedContract(r));`;
+if (!src.includes(DONE_OLD)) { console.error('rnFinishPack block not found'); process.exit(5); }
+src = src.replace(DONE_OLD, DONE_NEW);
+
 const idx = src.lastIndexOf('})();');
-src = src.slice(0, idx) + '\nwindow.__gt={rnMonthPack,rnMonthConv,rnFinishPack,uniqueByRnAddr,state,CASE_LEAVES};\n' + src.slice(idx);
+src = src.slice(0, idx) + '\nwindow.__gt={rnMonthPack,rnMonthConv,rnFinishPack,uniqueByRnAddr,state,CASE_LEAVES,RENEWALS,ROWS,rnIsDueCt,rocToDate};\n' + src.slice(idx);
 w.eval(src);
 const g = w.__gt; if (!g) { console.error('管報 engine failed to load'); process.exit(3); }
 // 管報 的「案件類型」是畫面篩選（預設只有新媒合）；續約率要看全部到期案件，所以用「全部案件類型」
 g.state.types = [...g.CASE_LEAVES];
+
+/* 修 3：續約清單是應續約的來源。管報 KV 的續約明細會漏件（例如桃園 星鴻桃園C2M10500044 在清單上、不在 renewals）。
+   用契約補：代管／轉租／包租、非停用刪除暫存、迄日有效、尚未出現在續約明細。狀態用「尚未設定」，
+   不沿用契約的「已生效」（那是本期還沒到期，不是已續約）。同址去重仍由 uniqueByRnAddr 處理。 */
+(function supplementRenewals() {
+  const haveN = new Set(), haveId = new Set();
+  g.RENEWALS.forEach(r => { if (r.n) haveN.add(String(r.n)); haveId.add(r.id); if (r.cid) haveId.add(r.cid); });
+  let n = 0;
+  (g.ROWS || []).forEach(c => {
+    if (!g.rnIsDueCt(c)) return;
+    if (/已停用|已刪除|暫存|已解約/.test(c.st || '')) return;
+    const le = g.rocToDate(c.le);
+    if (!le) return;
+    /* 只補「現在還會出現在續約清單」的月份：本月起迄（115/12 起）。更早的已到期案本來就不在現行清單。 */
+    if (le.getTime() < new Date(YEAR, 11, 1).getTime()) return;
+    if ((c.n && haveN.has(String(c.n))) || haveId.has(c.id)) return;
+    const row = { id: c.id, cid: c.id, st: '尚未設定', raw: '尚未設定', ct: c.ct, ft: c.ft || '', ag: '', of: '', ls: c.ls, le: c.le, n: c.n || '', _fromContract: true };
+    g.RENEWALS.push(row);
+    if (c.n) haveN.add(String(c.n));
+    haveId.add(c.id);
+    n += 1;
+  });
+  process.stderr.write('supplemented renewals from contracts: ' + n + '\n');
+})();
 const REGION_CITIES = {
   all: null, tpe: ['臺北市'], ntpc: ['新北市'], tyn: ['桃園市'], txg: ['臺中市'], chw: ['彰化縣'],
   nan: ['南投縣'], cyi: ['嘉義市', '嘉義縣'], tnn: ['臺南市'], khh: ['高雄市']
@@ -46,7 +173,9 @@ function pack(y, m, metric, cities) {
     due.push(...(p.dueRows || [])); keep.push(...(p.keepRows || [])); valid.push(...(p.validRows || []));
   });
   const p = g.rnFinishPack(byId(due), byId(keep), byId(valid));
-  return { num: p.num, den: p.den, due: p.due, done: p.done, keep: p.keep, valid: p.valid, rate: p.den ? p.num / p.den : null };
+  const keepNos = (p.keepRows || []).map(r => r.n).filter(Boolean).slice(0, 4);
+  const doneFromReview = (p.doneRows || []).filter(r => !/已生效|複審|產編/.test(String(r.st || r.raw || ''))).length;
+  return { num: p.num, den: p.den, due: p.due, done: p.done, keep: p.keep, valid: p.valid, rate: p.den ? p.num / p.den : null, keepNos: keepNos, doneFromReview: doneFromReview };
 }
 function conv(y, m, cities, monthDue) {
   const due = [], toLease = [];
@@ -83,11 +212,11 @@ for (let m = 1; m <= 12; m++) {
   process.stderr.write(id + ' ');
 }
 const snap = {
-  source: '管報 mgr-report/app.js（rnMonthPack 當月公式；領先＝次月／次次月單月，非 12 個月窗）', scope: '業務支援管理部（支援:城市）／全部案件類型',
+  source: '管報引擎＋KPI 校正：契約補漏應續約、同址包租判斷續存、複審系列契約算已續約', scope: '業務支援管理部（支援:城市）／全部案件類型',
   generatedAt: new Date().toISOString(), contractsFetchedAt: meta.fetchedAt, renewalsFetchedAt: ren.fetchedAt,
   defs: {
-    month: '當月續約率＝(已續約＋包租有效)／(應續約＋包租應存續)，迄日在該月、同址去重、排除已停用／已刪除',
-    lead1: '領先續約率_次月＝目標到期月（查詢月＋1）的 (已續約＋包租有效)／(應續約＋包租應存續)；續存包租＝管報包租應存續／包租有效',
+    month: '當月續約率＝(已續約＋包租有效)／(應續約＋包租應存續)。應續約以續約清單為準（契約補漏）。已續約＝續約明細狀態含已生效／複審／產編，或同址已有下一期契約且契約狀態為複審中／複審退件／複審通過／待產編／已生效。續存包租＝同址既有包租迄日跨過該月底。',
+    lead1: '領先續約率_次月＝目標到期月（查詢月＋1）的 (已續約＋包租有效)／(應續約＋包租應存續)；續存包租＝同址既有包租迄日跨過該月底（或管報 cle＞月底）',
     lead2: '領先續約率_次次月＝同上，目標到期月為查詢月＋2',
     conv: '續轉包率＝代管轉包租簽約件數(起租日在該月)／該月應續約件數(管報續約代轉包 toLease／due)'
   }, year: YEAR, months
