@@ -448,6 +448,9 @@
       overflow-x: auto; padding: 2px 0 4px;
     }
     .pflow.is-wide .pnode { min-width: 0; }
+    .pflow.is-4 .pnode { min-width: 0; }
+    .pflow.is-4 .pnode-btn { padding: 16px 10px; }
+    .pflow.is-4 .pnode-btn .ttl { font-size: 15.5px; }
     .pnode {
       flex: 1 1 0; min-width: 140px;
       display: flex; align-items: stretch; gap: 0;
@@ -2411,6 +2414,8 @@
     @media (max-width: 900px) {
       .pflow { flex-wrap: wrap; gap: 8px; }
       .pnode { min-width: 0; flex: 1 1 calc(50% - 12px); }
+      .pflow.is-4 .pnode-btn { padding: 16px 10px; min-height: 104px; }
+      .pflow.is-4 .parrow { flex-basis: 20px; font-size: 22px; }
       .parrow { display: none; }
       .head {
         grid-template-columns: 1fr;
@@ -2597,27 +2602,34 @@
           process: [
             {
               title: '現場面訪／貼單',
-              why: '出發前務必帶<b>合約書</b>（避免管理員／鄰居以為是陌生人、不同意進入社區），並備妥<b>解約單、本票、還款協議書</b>。未遇人或不開門時，將<b>家訪通知單</b>貼在<b>門縫處</b>（開門必會碰到／看到，較不易被風吹走或路人撕掉，也能證明有到過現場）。可用下方家訪單產生器。遇人時要問清<b>確定還款日</b>，並加簽<b>解約單、本票、還款協議書</b>。',
-              focus: '帶合約書進社區|遇人加簽解約單／本票／協議書|家訪單貼門縫',
+              why: '出發前務必帶<b>合約書</b>（避免管理員／鄰居以為是陌生人、不同意進入社區）。未遇人或不開門時，將<b>家訪通知單</b>貼在<b>門縫處</b>（開門必會碰到／看到，較不易被風吹走或路人撕掉，也能證明有到過現場）。可用下方家訪單產生器。遇人時要問清<b>確定還款日</b>；加簽解約單、本票、還款協議書請看下一步。',
+              focus: '帶合約書進社區|家訪單貼門縫',
               visitScript: true
             },
             {
+              title: '遇人加簽／解約單・本票・協議書',
+              why: '遇人加簽是為了<b>確認還款意願與日期</b>，並保全後續<b>本票裁定</b>與<b>解約</b>。出發前備妥<b>解約單、本票、還款協議書</b>；問清確定還款日後，請房客當場簽署。簽完<b>拍照留存</b>，<b>正本帶回</b>。',
+              focus: '備妥三份文件|簽完拍照、正本帶回',
+              signScript: true
+            },
+            {
               title: '拍照＋LINE 告知',
-              why: '張貼後務必<b>拍照／錄影</b>（含門牌、門縫處通知單、時間地點可辨識），再用 LINE 告知已張貼。照片＋訊息＝雙重留證，之後升級才站得住。',
-              focus: '門縫貼單拍照|LINE 告知已張貼',
+              why: '張貼後務必<b>拍照／錄影</b>（含門牌、門縫處通知單、時間地點可辨識）；若已加簽，一併拍下<b>已簽署的解約單、本票、還款協議書</b>。再用 LINE 告知已張貼／已簽署。照片＋訊息＝雙重留證，之後升級才站得住。',
+              focus: '門縫貼單拍照|已簽文件一併拍照|LINE 告知',
               postLineTpl: true
             },
             {
               title: '星鴻系統／填催收紀錄',
-              why: '面訪後到星鴻系統：先點「<b>此次明細</b>」展開案件 → 填「<b>當月催收紀錄</b>」並按「儲存備註」→ 在催收流程 Step 2 填「<b>實地訪查日</b>」並上傳「<b>實地訪查照片</b>」。沒入檔＝這階段還沒做完。',
-              focus: '此次明細＋儲存備註|訪查日＋上傳照片',
+              why: '面訪後到星鴻系統：先點「<b>此次明細</b>」展開案件 → 填「<b>當月催收紀錄</b>」（含是否遇人、承諾還款日、是否已加簽三文件）並按「儲存備註」→ 在催收流程 Step 2 填「<b>實地訪查日</b>」並上傳「<b>實地訪查照片</b>」（含貼單／門牌，以及已簽署文件照片）。沒入檔＝這階段還沒做完。',
+              focus: '此次明細＋儲存備註|訪查日＋上傳照片與簽文件',
               recordGuideVisit: true
             }
           ],
           tips: [
-            '出發帶合約書：進社區較不易被擋；並備妥解約單、本票、還款協議書，遇人時加簽。',
+            '出發帶合約書：進社區較不易被擋；並備妥解約單、本票、還款協議書，供下一步加簽。',
+            '遇人時加簽三文件：問清確定還款日，請房客簽解約單、本票、還款協議書；簽完拍照留存，正本帶回。',
             '未遇人：改貼「家訪通知單」於門縫處——開門必會碰到／看到，較不易被風吹走或路人撕掉，也能證明有到過現場。',
-            '要留下：面訪時間、是否遇人、門縫貼單照片與 LINE 截圖。紅線：不可換鎖、斷水斷電、清空物品、擅自闖入。'
+            '要留下：面訪時間、是否遇人、門縫貼單照片、已簽文件照片與 LINE 截圖。紅線：不可換鎖、斷水斷電、清空物品、擅自闖入。'
           ]
         },
         {
@@ -2746,7 +2758,7 @@
       }
 
       function renderFlowchart(steps) {
-        var wide = steps.length <= 3 ? ' is-wide' : '';
+        var wide = steps.length <= 3 ? ' is-wide' : (steps.length === 4 ? ' is-4' : '');
         var nodes = steps.map(function (p, i) {
           var arrow = i < steps.length - 1 ? '<div class="parrow" aria-hidden="true">›</div>' : '';
           return '<div class="pnode">' +
@@ -2861,15 +2873,43 @@
         '</div>';
       }
 
+      function renderSignScript() {
+        return renderScriptSteps(
+          '✍️ 業務操作（遇人加簽三文件）',
+          '未遇人則先完成貼單與留證，加簽待下次遇人再補。本票填寫依本頁既有「本票正確寫法」（0914 業務周會），勿自行增減欄位或塗改。',
+          [
+            { t: '出發前備妥三份文件', s: '出發除合約書外，備妥<b>解約單、本票、還款協議書</b>，以免遇人時無法當場簽署。' },
+            { t: '遇人：問清還款日並加簽', s: '先問清<b>確定還款日</b>（幾月幾號前），再請房客簽署<b>解約單、本票、還款協議書</b>。' },
+            { t: '本票票面核對', s: '依既有教材：金額<b>國字大寫、勿塗改</b>，填<b>發票日</b>與<b>到期日</b>，發票人親簽（蓋章可；指印須兩見證人）；受款人為星鴻股份有限公司。注意：發票日≠付款日；未填付款日＝見票即付。' },
+            { t: '簽完拍照、正本帶回', s: '三份文件簽完當場<b>拍照留存</b>，<b>正本帶回</b>公司保管；下一步再連同貼單照片 LINE 告知並入檔。' }
+          ],
+          [
+            { label: '📂 開啟 0914 業務周會（本票教材）', href: '../weekly-meeting/?q=%E6%9C%AC%E7%A5%A8', soft: true }
+          ]
+        ) +
+          '<div class="guide" style="margin-top:14px">' +
+            '<div class="guide-head"><h3>📖 業務周會教材｜本票怎麼簽（有圖）</h3></div>' +
+            '<div class="guide-shots">' +
+              '<div class="guide-shot">' +
+                '<div class="guide-shot-label"><b>1</b>圖一｜本票正確寫法與使用重點</div>' +
+                '<figure class="guide-fig">' +
+                  '<img src="./assets/note-fill-guide.jpg?v=20261018-19" alt="0914業務周會：本票正確寫法與使用重點（填寫範例）" loading="lazy" />' +
+                  '<figcaption>來源：0914 業務周會《本票正確寫法與使用》· 紅框＝發票人姓名／身分證／地址／電話務必填齊</figcaption>' +
+                '</figure>' +
+              '</div>' +
+            '</div>' +
+          '</div>';
+      }
+
       function renderVisitScript() {
         var lines = [
           {
-            t: '出發前＋到場：帶合約書與加簽文件、對址再敲門',
-            s: '攜帶<b>合約書</b>（避免被當陌生人進不了社區），並備妥<b>解約單、本票、還款協議書</b>。核對地址與門牌無誤後再敲門／按鈴；全程禮貌，不可強行闖入或換鎖。'
+            t: '出發前＋到場：帶合約書、對址再敲門',
+            s: '攜帶<b>合約書</b>（避免被當陌生人進不了社區）。核對地址與門牌無誤後再敲門／按鈴；全程禮貌，不可強行闖入或換鎖。加簽文件請依下一步備妥。'
           },
           {
-            t: '遇人：自我介紹＋釘死還款日＋加簽文件',
-            s: '您好，我是星鴻社會住宅○○，租金尚未入帳特來關心，也確認您是否仍住此。方便說明未繳原因嗎？請給一個<b>明確還款日</b>（幾月幾號前），我幫您記入催收紀錄。並加簽<b>解約單、本票、還款協議書</b>。'
+            t: '遇人：自我介紹＋釘死還款日',
+            s: '您好，我是星鴻社會住宅○○，租金尚未入帳特來關心，也確認您是否仍住此。方便說明未繳原因嗎？請給一個<b>明確還款日</b>（幾月幾號前），我幫您記入催收紀錄。加簽解約單、本票、還款協議書請看下一步。'
           },
           {
             t: '未遇人／不開門：通知單貼門縫',
@@ -2882,7 +2922,7 @@
         ];
         var opsBody = '<div class="scriptbox">' +
           '<h3>🏠 業務話術／操作（現場面訪／貼單）</h3>' +
-          '<p class="script-note">高專包租呆帳重點：務必依催收流程。家訪先帶合約書，並備妥解約單、本票、還款協議書；遇人時加簽。不開門／不在家則家訪通知單貼門縫。</p>' +
+          '<p class="script-note">高專包租呆帳重點：務必依催收流程。家訪先帶合約書；不開門／不在家則家訪通知單貼門縫。遇人加簽請看下一步。</p>' +
           '<ol>' + lines.map(function (x, i) {
             return '<li><span class="sn">' + (i + 1) + '</span><div><div>' + x.t + '</div><p class="say">' + x.s + '</p></div></li>';
           }).join('') + '</ol>' +
@@ -2893,8 +2933,8 @@
               'visit-ops',
               '🏠 業務話術／操作',
               [
-                '出發前帶<b>合約書</b>與加簽文件，對址後再敲門',
-                '遇人：釘死<b>還款日</b>，並加簽解約單、本票、還款協議書',
+                '出發前帶<b>合約書</b>，對址後再敲門',
+                '遇人：自我介紹並釘死<b>還款日</b>',
                 '未遇人／不開門：通知單貼<b>門縫</b>',
                 '當場記下結果，拍照並 LINE 告知'
               ],
@@ -2991,7 +3031,7 @@
         ].join('\n');
         return '<div class="msgbox" id="cf-postline">' +
           '<h3>💬 貼單後 LINE 告知範本</h3>' +
-          '<p class="script-note" style="margin:0 0 8px;font-size:14px;font-weight:600;color:#64748b;">拍照後可複製貼上，並一併留下截圖。</p>' +
+          '<p class="script-note" style="margin:0 0 8px;font-size:14px;font-weight:600;color:#64748b;">拍照後可複製貼上，並一併留下截圖。若已加簽，請一併拍下解約單、本票、還款協議書。</p>' +
           '<div class="msg-actions">' +
             '<button type="button" class="soft" id="cf-post-copy">複製內容</button>' +
           '</div>' +
@@ -4166,8 +4206,8 @@
           '</div>' +
           '<ol class="guide-steps">' +
             '<li><span class="gn">1</span><span>找到案件後點右上角「<b>此次明細</b>」展開。</span></li>' +
-            '<li><span class="gn">2</span><span>往下找到「<b>當月催收紀錄</b>」，輸入面訪時間、是否遇人、貼單／對談內容、<b>承諾還款日</b>，再按「<b>儲存備註</b>」。</span></li>' +
-            '<li><span class="gn">3</span><span>到催收流程 <b>Step 2（訪查）</b>：填「<b>實地訪查日</b>」，並上傳「<b>實地訪查照片</b>」（可貼單／門牌／信箱照片，可多選）。<b>第一封存證信函</b>改到第 3 階段再填。</span></li>' +
+            '<li><span class="gn">2</span><span>往下找到「<b>當月催收紀錄</b>」，輸入面訪時間、是否遇人、貼單／對談內容、<b>承諾還款日</b>、是否已加簽解約單／本票／還款協議書，再按「<b>儲存備註</b>」。</span></li>' +
+            '<li><span class="gn">3</span><span>到催收流程 <b>Step 2（訪查）</b>：填「<b>實地訪查日</b>」，並上傳「<b>實地訪查照片</b>」（可貼單／門牌／信箱，以及<b>已簽署文件照片</b>，可多選）。<b>第一封存證信函</b>改到第 3 階段再填。</span></li>' +
           '</ol>' +
           '<div class="guide-shots">' +
             '<div class="guide-shot">' +
@@ -4182,7 +4222,7 @@
               '<div class="guide-shot-label"><b>2</b>圖二｜填實地訪查日＋上傳訪查照片</div>' +
               '<figure class="guide-fig">' +
                 '<img src="./assets/stage2-visit-upload-guide.jpg?v=20261017-48" alt="圖二：星鴻系統催收流程 Step 2，填實地訪查日並上傳實地訪查照片" loading="lazy" />' +
-                '<figcaption>紅框＝填「實地訪查日」　·　上傳「實地訪查照片」（可多選，最多 5 檔）。第一封存證信函請到第 3 階段再填。</figcaption>' +
+                '<figcaption>紅框＝填「實地訪查日」　·　上傳「實地訪查照片」（可多選，最多 5 檔，含已簽署文件）。第一封存證信函請到第 3 階段再填。</figcaption>' +
               '</figure>' +
             '</div>' +
           '</div>' +
@@ -4244,6 +4284,7 @@
         if (p.msgTpl) extra = renderMsgBox();
         else if (p.talkScript) extra = renderTalkScript();
         else if (p.visitScript) extra = renderVisitScript();
+        else if (p.signScript) extra = renderSignScript();
         else if (p.postLineTpl) extra = renderPostLineTip();
         else if (p.lalGuide) extra = renderLalGuide();
         else if (p.lalTrack) extra = renderLalTrack();

@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  const CF = './docs/collection-flow/?v=20261206-visit2';
+  const CF = './docs/collection-flow/?v=20261206-visit3';
 
   const STEPS = [
     {
@@ -35,9 +35,10 @@
       focus: ['遇人加簽三文件', '門縫貼家訪單'],
       when: '訊息／電話仍無結果時到現場確認。建議逾期 <b>7～14 日</b>內完成面訪或貼單。遇人時請加簽<strong>解約單、本票、還款協議書</strong>。',
       how: [
-        { t: '現場面訪／貼單', d: '出發帶<strong>合約書</strong>，並備妥<strong>解約單、本票、還款協議書</strong>；未遇人將<strong>家訪通知單貼門縫</strong>；遇人要問清還款日並加簽。' },
-        { t: '拍照＋LINE 告知', d: '貼單後拍照（門牌／門縫／時間可辨）並 LINE 告知，雙重留證。' },
-        { t: '星鴻系統入檔', d: '填當月催收紀錄 → 催收流程 Step 2 填實地訪查日並上傳訪查照片。' }
+        { t: '現場面訪／貼單', d: '出發帶<strong>合約書</strong>；未遇人將<strong>家訪通知單貼門縫</strong>；遇人要問清還款日。加簽請看下一步。' },
+        { t: '遇人加簽三文件', d: '備妥<strong>解約單、本票、還款協議書</strong>；遇人問清還款日後加簽，簽完拍照、正本帶回。' },
+        { t: '拍照＋LINE 告知', d: '貼單後拍照（門牌／門縫／時間可辨）；已簽文件一併拍照，並 LINE 告知。' },
+        { t: '星鴻系統入檔', d: '填當月催收紀錄（含是否加簽）→ 催收流程 Step 2 填實地訪查日並上傳訪查與簽署文件照片。' }
       ],
       tools: [
         { label: '家訪單產生器', kind: '開啟', page: 'care-visit-notice' },
