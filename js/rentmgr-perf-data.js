@@ -2255,17 +2255,18 @@
     if (metricKey === 'reLeaseRate' && m.rematch) {
       return m.rematch.den > 0 ? mgrPct(m.rematch.num, m.rematch.den) : null;
     }
-    if (metricKey === 'renewRateExcl' && m.month) {
-      /* 管報沒有「異常轉業者」；同一份管報分子分母，只把系統標記的異常轉業件從分母扣掉 */
-      const t = Math.max(0, toNumber(region.live && region.live.noRenewTransfer) || 0);
-      return mgrPct(m.month.num, Math.max(0, m.month.den - t));
+    if (metricKey === 'renewRateExcl') {
+      const e = (m.month && m.month.excl) || m.excl;
+      if (!e) return undefined;
+      return e.den > 0 ? mgrPct(e.num, e.den) : null;
     }
     return undefined;
   }
   function mgrPackForRow(region, rowKey) {
     const m = region && region.mgr;
     if (!m) return null;
-    if (rowKey === 'renewRate' || rowKey === 'renewRateExcl' || rowKey === 'renewRateAll') return m.month || null;
+    if (rowKey === 'renewRateExcl') return (m.month && m.month.excl) || m.excl || null;
+    if (rowKey === 'renewRate' || rowKey === 'renewRateAll') return m.month || null;
     if (rowKey === 'leadRenewNext' || rowKey === 'mgrLead1') return m.lead1 || null;
     if (rowKey === 'leadRenewNext2' || rowKey === 'mgrLead2') return m.lead2 || null;
     if (rowKey === 'toBaoRate') return m.conv || null;
@@ -2320,6 +2321,8 @@
       const mv = mgrMetricValue(region, metricKey);
       if (mv !== undefined) return mv;
     }
+    /* 異常轉業者改吃快照（未續約-轉業者）；沒有快照時不回退試算表／工具箱勾選 */
+    if (metricKey === 'renewRateExcl') return null;
     /* 優先月級系統快照（含 0%）；避免落到試算表週格舊值（例如誤顯示 10%） */
     if (region && region.live) {
       let raw = region.live[metricKey];
@@ -2502,7 +2505,8 @@
     function pastSnapValue(rowKey, c) {
       if (!c) return null;
       if (rowKey === 'renewRate') return parseOverviewNumber(c.renewRateAll, 'rate');
-      if (rowKey === 'renewRateExcl') return parseOverviewNumber(c.renewRateExcl, 'rate');
+      /* 異常轉業者改用月級快照；週快照／試算表舊口徑不再採用 */
+      if (rowKey === 'renewRateExcl') return null;
       if (rowKey === 'toBaoRate') {
         const raw = c.toBaoRate != null && c.toBaoRate !== '' ? c.toBaoRate : deriveToBaoRate(c);
         return parseOverviewNumber(raw, 'rate');
@@ -2528,14 +2532,24 @@
             row.key
           );
           if (det) cell.mgrDetail = det;
+          /* 10 月起：當月續約率（全部／異常轉業者）一律用月級管報快照，含已過週，兩者口徑一致且後者 ≥ 前者 */
+          const mgrRegion = renewBlock && renewBlock.byRegion && renewBlock.byRegion[rid];
+          const forceMgrRenew = (row.key === 'renewRate' || row.key === 'renewRateExcl') &&
+            Number(monthId) >= ANNUAL_LIVE_FROM_MONTH && mgrRegion && mgrRegion.mgr;
           for (let wi = 0; wi < weekN; wi++) {
+            if (row.key === 'renewRateExcl' && !forceMgrRenew) {
+              weeks[wi] = null; /* 沒有快照的月份不沿用試算表／週快照舊口徑 */
+              continue;
+            }
             if (synth) {
               const phase = sheetWeekPhase(monthId, wi);
               let sv = null;
-              if (phase === 'current') sv = liveValueForRow(row.key, rid, Math.min(wi, weekN - 1));
+              if (forceMgrRenew && (phase === 'current' || phase === 'past')) {
+                sv = liveValueForRow(row.key, rid, Math.min(wi, weekN - 1));
+              } else if (phase === 'current') sv = liveValueForRow(row.key, rid, Math.min(wi, weekN - 1));
               else if (phase === 'past') sv = pastSnapValue(row.key, snapCellFor(wi, rid));
               weeks[wi] = sv != null ? sv : null;
-              if (det && phase === 'current' && sv != null) weeksDetail[wi] = det;
+              if (det && sv != null && (phase === 'current' || (forceMgrRenew && phase === 'past'))) weeksDetail[wi] = det;
               continue;
             }
             const isLive = liveWis.indexOf(wi) >= 0 || wi >= SHEET_WEEK_COLS;
@@ -2550,12 +2564,14 @@
               Number(monthId) >= 10 &&
               weeks[wi] != null &&
               Number(weeks[wi]) === 0;
-            if (!isLive && !forceCollect && !sheetToBaoZero && weeks[wi] != null) continue;
-            if (!isLive && !forceCollect && !sheetToBaoZero && wi < SHEET_WEEK_COLS) continue;
+            if (!isLive && !forceCollect && !sheetToBaoZero && !forceMgrRenew && weeks[wi] != null) continue;
+            if (!isLive && !forceCollect && !sheetToBaoZero && !forceMgrRenew && wi < SHEET_WEEK_COLS) continue;
             const v = liveValueForRow(row.key, rid, Math.min(wi, weekN - 1));
             if (v != null) {
               weeks[wi] = v;
               if (det) weeksDetail[wi] = det;
+            } else if (row.key === 'renewRateExcl') {
+              weeks[wi] = null;
             }
           }
           cell.weeks = weeks;
@@ -2619,8 +2635,9 @@
           byMonth[m] = {
             ly: st.ly != null ? st.ly : null,
             target: st.target != null ? st.target : defaultAnnualTarget(def.key, m),
-            actual: st.actual != null ? st.actual : null,
-            source: 'sheet-image'
+            /* 1–9 月異常轉業者舊圖面／試算表口徑無法重現，留白 */
+            actual: def.key === 'renewRateExcl' ? null : (st.actual != null ? st.actual : null),
+            source: def.key === 'renewRateExcl' ? '' : 'sheet-image'
           };
           continue;
         }
