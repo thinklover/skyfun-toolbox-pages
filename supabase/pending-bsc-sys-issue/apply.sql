@@ -27,7 +27,8 @@ $function$;
 revoke all on function public.biz_system_change_normalize_node(text) from public;
 grant execute on function public.biz_system_change_normalize_node(text) to anon, authenticated;
 
--- 解析並檢查契約狀態。每張單都必填契約狀態、走系統問題流程。
+-- 解析並檢查契約狀態。新版頁每張單都送 systemIssue=true，此時契約狀態必填、走系統問題流程。
+-- 舊版正式頁（物件／房客／合約、不送契約狀態）在新頁上線前仍可送單，避免套用後舊頁被擋。
 -- 修改範圍讀需修改節點。任何狀態／節點都可送單（可自行修改的擋關改在轉管理員）。
 create or replace function public.biz_system_change_parse_system_issue(p_data jsonb)
 returns json
@@ -37,7 +38,17 @@ as $function$
 declare
   d jsonb := coalesce(p_data, '{}'::jsonb);
   v_status text := trim(coalesce(d->>'contractStatus', ''));
+  v_flag text := lower(trim(coalesce(d->>'systemIssue', '')));
+  v_on boolean := v_flag in ('true', 't', '1');
 begin
+  -- 舊客戶端不送 systemIssue、也不送契約狀態：放行且不走系統問題流程。
+  if not v_on and v_status = '' then
+    return json_build_object(
+      'ok', true,
+      'systemIssue', false,
+      'contractStatus', ''
+    );
+  end if;
   if v_status not in ('預審中', '預審通過', '預審退件', '複審中', '複審退件', '複審通過', '待產編', '已生效') then
     return json_build_object('ok', false, 'error', '請選擇契約狀態');
   end if;
