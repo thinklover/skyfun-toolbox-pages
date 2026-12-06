@@ -26,6 +26,7 @@
         { page: 'rentmanager-crossarea-bonus', title: '租賃管理部獎金辦法', category: '租管師專區', keywords: '獎金 kpi' },
         { page: 'rentmanager-guide-exam', title: '執行要點考試', category: '租管師專區', keywords: '執行要點 考試 題庫 補考 成績 196題 全部' },
         { page: 'rentmanager-perf', title: '租管師績效中心', category: '租管師專區', keywords: 'kpi 各地區 週報' },
+        { page: 'rentmanager-arrears', title: 'AI催收系統（業務支援管理部）', category: '租管師專區', keywords: '催收 呆帳 欠租 營運總覽 案件明細 業務支援管理部' },
         { page: 'rentmanager-repair-bind', title: '修繕系統綁定率', category: '租管師專區', keywords: '修繕 綁定率 修繕系統 未綁定' },
         { page: 'care-visit-notice', title: '家訪單產生器', category: '催收解約專區', keywords: '家訪 關懷' },
         { file: './admin/rentmgr-report-dashboard.html', title: '租賃管理部月報', category: '管理工具', keywords: '月報 ppt' },
@@ -242,6 +243,7 @@
         'rentmanager-crossarea-bonus': true,
         'rentmanager-perf': true,
         'rentmanager-line-endorse': true,
+        'rentmanager-arrears': true,
         'rentmanager-repair-bind': true,
         'rentmanager-home-visit': true
     };
