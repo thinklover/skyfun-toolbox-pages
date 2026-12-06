@@ -1,7 +1,8 @@
 /**
  * 客訴處理專區（行政專區、業務主管專區共用）
  * 登錄公會通知、轉送處所主管、追蹤回覆期限、公會退件／結案。
- * 操作原型：資料只存在本機瀏覽器 localStorage，不寫入任何遠端資料庫。
+ * 資料：資料庫函式（supabase/pending-complaint-desk-store/）套用後存公司資料庫並可由後台查看／刪除；
+ *       還沒套用時只存本機瀏覽器 localStorage。
  * DOM id 一律加 cd- 前綴；localStorage key：skyfun-complaint-desk-v1
  */
 (function (global) {
@@ -126,7 +127,100 @@
     cases = exists
       ? cases.map(function (row) { return row.id === item.id ? item : row; })
       : [item].concat(cases);
-    return persist();
+    var ok = persist();
+    pushRemote(item);
+    return ok;
+  }
+
+  /* ---------- 資料庫同步（supabase/pending-complaint-desk-store/） ----------
+     函式已套用：案件存公司資料庫，行政與業務主管看到同一份，刪除只能到後台（admin/complaint-desk-dashboard.html）。
+     函式還沒套用：維持原本只存這台電腦瀏覽器的做法（localStorage 一直都會留一份當暫存）。 */
+  var remote = { on: false, pending: 0, queue: Promise.resolve(), syncing: false, error: '' };
+  var MIGRATED_KEY = 'skyfun-complaint-desk-migrated-v1';
+
+  function isDemoId(id) { return String(id || '').indexOf('cd-demo-') === 0; }
+
+  function authReady() {
+    var a = global.skyfunAuth;
+    return a && typeof a.rpc === 'function' && typeof a.getToken === 'function' && a.getToken() ? a : null;
+  }
+
+  function updateProtoNote() {
+    var el = $('proto');
+    if (!el) return;
+    el.textContent = remote.on
+      ? '案件存在公司資料庫，行政與業務主管看到同一份；要刪除案件請到後台。'
+      : '操作原型：案件資料只存在這台電腦的瀏覽器，不會同步給其他人。' + (remote.error ? '（資料庫尚未啟用）' : '');
+  }
+
+  function pushRemote(item) {
+    var auth = authReady();
+    if (!remote.on || !auth || isDemoId(item.id)) return;
+    remote.pending++;
+    remote.queue = remote.queue.then(function () {
+      return auth.rpc('complaint_desk_save', { p_token: auth.getToken(), p_case: item });
+    }).then(function (res) {
+      if (res && res.ok === false) {
+        if (res.deleted) {
+          cases = cases.filter(function (c) { return c.id !== item.id; });
+          persist();
+          if ($('detailDialog') && $('detailDialog').open && selectedId === item.id) $('detailDialog').close();
+          render();
+          notify('這個案件已被後台刪除。');
+        } else {
+          notify('案件已存在本機，但同步到資料庫失敗：' + (res.error || '未知錯誤'));
+        }
+      }
+    }).catch(function (e) {
+      notify('案件已存在本機，但同步到資料庫失敗：' + (e && e.message ? e.message : e));
+    }).then(function () { remote.pending--; });
+  }
+
+  async function syncFromServer() {
+    var auth = authReady();
+    if (!auth || remote.syncing || remote.pending > 0) return;
+    remote.syncing = true;
+    try {
+      var res = await auth.rpc('complaint_desk_list', { p_token: auth.getToken() });
+      if (remote.pending > 0) return;
+      if (!res || res.ok === false || !Array.isArray(res.items)) {
+        remote.on = false;
+        remote.error = (res && res.error) || '資料庫沒有回應';
+        updateProtoNote();
+        render();
+        return;
+      }
+      remote.on = true;
+      remote.error = '';
+      var server = res.items.filter(function (c) { return c && c.id; });
+      var failed = [];
+      var migrated = false;
+      try { migrated = global.localStorage.getItem(MIGRATED_KEY) === '1'; } catch (e) { migrated = false; }
+      if (!migrated) {
+        /* 這台電腦第一次連上資料庫：把本機原本登錄的真實案件（不含示範）上傳一次 */
+        var onServer = {};
+        server.forEach(function (c) { onServer[c.id] = 1; });
+        var mine = cases.filter(function (c) { return !isDemoId(c.id) && !onServer[c.id]; });
+        for (var i = 0; i < mine.length; i++) {
+          var r = await auth.rpc('complaint_desk_save', { p_token: auth.getToken(), p_case: mine[i] });
+          if (r && r.ok) server.push(mine[i]);
+          else if (!(r && r.deleted)) failed.push(mine[i]);
+        }
+        if (!failed.length) {
+          try { global.localStorage.setItem(MIGRATED_KEY, '1'); } catch (e) { /* 存不了就下次再試 */ }
+        }
+      }
+      cases = server.concat(failed);
+      persist();
+      updateProtoNote();
+      render();
+    } catch (e) {
+      remote.on = false;
+      remote.error = e && e.message ? e.message : String(e);
+      updateProtoNote();
+    } finally {
+      remote.syncing = false;
+    }
   }
 
   function examples() {
@@ -197,7 +291,7 @@
         '<div class="cd-heading"><div>' +
           '<div class="cd-title" role="heading" aria-level="2" id="cd-pageTitle">📨 客訴處理專區</div>' +
           '<p>登錄公會通知、轉送處所主管，追蹤回覆期限。</p>' +
-          '<p class="cd-proto">操作原型：案件資料只存在這台電腦的瀏覽器，不會同步給其他人。</p>' +
+          '<p class="cd-proto" id="cd-proto">操作原型：案件資料只存在這台電腦的瀏覽器，不會同步給其他人。</p>' +
         '</div><div class="cd-heading-actions">' +
           '<button type="button" class="cd-btn" id="cd-showRules">公會對照</button>' +
           '<button type="button" class="cd-btn cd-primary" id="cd-newCase">＋ 新增客訴</button>' +
@@ -335,7 +429,8 @@
 
     var empty = '<tr><td class="cd-empty" colspan="8">' +
       (cases.length ? '沒有符合條件的案件' :
-        '目前沒有客訴案件。可按「＋ 新增客訴」登錄，或 <button type="button" class="cd-link" id="cd-loadDemo">載入示範案件</button> 先試跑流程。') +
+        '目前沒有客訴案件。可按「＋ 新增客訴」登錄' +
+        (remote.on ? '。' : '，或 <button type="button" class="cd-link" id="cd-loadDemo">載入示範案件</button> 先試跑流程。')) +
       '</td></tr>';
     $('caseRows').innerHTML = rows || empty;
   }
@@ -679,6 +774,7 @@
     $('caseRows').addEventListener('click', function (event) {
       var demo = event.target.closest('#cd-loadDemo');
       if (demo) {
+        if (remote.on) return;
         cases = examples();
         if (persist()) notify('已載入示範案件（資料只在本機）');
         render();
@@ -733,6 +829,8 @@
       if (!page || page.classList.contains('hidden')) return;
       var stats = $('stats');
       if (stats && !stats.contains(document.activeElement)) render();
+      /* 已連資料庫：每分鐘更新一次別人的新增與後台刪除；有視窗開著（可能正在填）就先不動 */
+      if (remote.on && !page.querySelector('dialog[open]')) syncFromServer();
     }, 60000);
     return true;
   }
@@ -766,7 +864,9 @@
     cases = loadCases();
     showView(false);
     bindBack();
+    updateProtoNote();
     render();
+    syncFromServer();
   }
 
   global.complaintDeskInit = init;
