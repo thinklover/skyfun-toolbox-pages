@@ -4680,7 +4680,7 @@
 <link rel="stylesheet" href="./css/fin-report.css?v=20261203-hmctr1">
 <link rel="stylesheet" href="./css/fin-wizard.css?v=20261129-finauto7">
 <link rel="stylesheet" href="./css/meeting-scoreboard.css?v=20261123-bonus-rank">
-<link rel="stylesheet" href="./css/zone-hub.css?v=20261203-zone5">
+<link rel="stylesheet" href="./css/zone-hub.css?v=20261206-hub1">
 <link rel="stylesheet" href="./css/zone-wide.css?v=20261203-zonewide1">
 <link rel="stylesheet" href="./css/complaint-desk.css?v=20261206-cd2">
 <!-- cover-deploy 20261107-escrow-staff -->
@@ -7988,7 +7988,7 @@
                 <div>
                     <p class="adz-kicker">星鴻社宅工具箱</p>
                     <h2 class="adz-title">👔 業務主管專區</h2>
-                    <p class="adz-sub">誠實險、工具箱綁定、管報與主管工具，一次掌握營業處狀態。</p>
+                    <p class="adz-sub">客訴處理、代管案件移轉、管報與主管工具，一次掌握營業處狀態。</p>
                 </div>
             </header>
 
@@ -8004,19 +8004,19 @@
             </button>
             </div>
             <div class="adz-quick adz-quick--featured adz-quick--2x2">
-            <button type="button" class="apt-entry adz-hero adz-hero--teal" onclick="showPage('business-coverage')">
-                <span class="apt-entry-icon" aria-hidden="true">🛡️</span>
+            <button type="button" class="apt-entry adz-hero adz-hero--cyan" id="bz-complaint-desk-card" onclick="sessionStorage.setItem('cd-back','biz-supervisor'); showPage('complaint-desk')">
+                <span class="apt-entry-icon" aria-hidden="true">📨</span>
                 <span class="apt-entry-text">
-                    <strong>誠實險</strong>
-                    <small>各營業處投保率；點未投保名單看新媒合與處長電訪</small>
+                    <strong>客訴處理專區</strong>
+                    <small>公會通知 · 轉送主管 · 回覆期限</small>
                 </span>
                 <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
             </button>
-            <button type="button" class="apt-entry adz-hero adz-hero--violet" onclick="showPage('business-toolbox')">
-                <span class="apt-entry-icon" aria-hidden="true">📱</span>
+            <button type="button" class="apt-entry adz-hero adz-hero--gold" id="bz-case-transfer-card" onclick="showPage('biz-mgr-case-transfer')">
+                <span class="apt-entry-icon" aria-hidden="true">🔁</span>
                 <span class="apt-entry-text">
-                    <strong>工具箱綁定</strong>
-                    <small>各營業處綁定率，掌握尚未使用工具箱的同仁</small>
+                    <strong>處長代管案件移轉</strong>
+                    <small>承接、移交租管部與自管規定</small>
                 </span>
                 <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
             </button>
@@ -8051,16 +8051,16 @@
             </div>
 
             <div class="adz-folds adz-folds--two">
-            <button type="button" class="af-fold adz-go-card" id="bz-complaint-desk-card" onclick="sessionStorage.setItem('cd-back','biz-supervisor'); showPage('complaint-desk')">
-                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">📨</i>客訴處理專區</span><span class="af-summary-hint">公會通知 · 轉送主管 · 回覆期限</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
+            <button type="button" class="af-fold adz-go-card adz-tone-green" id="bz-coverage-card" onclick="showPage('business-coverage')">
+                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">🛡️</i>誠實險</span><span class="af-summary-hint">各營業處投保率；點未投保名單看新媒合與處長電訪</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
             </button>
 
             <button type="button" class="af-fold adz-go-card adz-tone-violet" id="bz-guide-exam-card" onclick="showPage('bizsup-guide-exam')">
                 <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">📝</i>執行要點考試</span><span class="af-summary-hint">196 題全考、補考到過、成績公開</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
             </button>
 
-            <button type="button" class="af-fold adz-go-card adz-tone-amber" id="bz-case-transfer-card" onclick="showPage('biz-mgr-case-transfer')">
-                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">🔁</i>處長代管案件移轉</span><span class="af-summary-hint">承接、移交租管部與自管規定</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
+            <button type="button" class="af-fold adz-go-card adz-tone-violet" id="bz-toolbox-card" onclick="showPage('business-toolbox')">
+                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">📱</i>工具箱綁定</span><span class="af-summary-hint">各營業處綁定率，掌握尚未使用工具箱的同仁</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
             </button>
             </div>
         </div>
