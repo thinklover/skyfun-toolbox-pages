@@ -16,15 +16,7 @@
         { key: '14', label: '14～29天', short: '14天警示', min: 14, max: 29, cls: 'a14' },
         { key: '30', label: '30天以上', short: '30天警示', min: 30, max: Infinity, cls: 'a30' }
     ];
-    var STAGE = {
-        1: { label: '一｜LINE催繳', cls: 's1', range: '逾期 1～3 天' },
-        2: { label: '二｜AI電話', cls: 's2', range: '逾期 4～7 天' },
-        3: { label: '三｜家訪貼單', cls: 's3', range: '逾期 8～14 天' },
-        4: { label: '四｜存證信函', cls: 's4', range: '逾期 15 天以上' }
-    };
     var FILTER_DEFS = [
-        ['risk', '風險程度'],
-        ['stage', '催收階段'],
         ['alert', '遲繳級距'],
         ['status', '催收狀態'],
         ['city', '物件縣市']
@@ -47,7 +39,7 @@
     };
 
     function emptyFilters() {
-        return { q: '', risk: [], stage: [], alert: [], status: [], city: [] };
+        return { q: '', alert: [], status: [], city: [] };
     }
 
     function $(id) { return document.getElementById(id); }
@@ -100,20 +92,6 @@
         }
         return ALERTS[0];
     }
-    function stageOf(days) {
-        var d = Number(days) || 0;
-        if (d <= 3) return 1;
-        if (d <= 7) return 2;
-        if (d <= 14) return 3;
-        return 4;
-    }
-    function inferRisk(c) {
-        var blob = (c.note || '') + (c.status || '');
-        if (c.maxDays >= 15 || /法務|拒繳|消極|未接|失聯/.test(blob)) return '高';
-        if (c.maxDays >= 8) return '中';
-        if (c.maxDays >= 4) return '低';
-        return '';
-    }
     function pickCaseNote(lines) {
         var notes = lines.map(function (l) { return String(l.note || '').trim(); }).filter(Boolean);
         if (!notes.length) return '';
@@ -153,10 +131,8 @@
             c.memo = lastLine;
             c.lineCount = c.lines.length;
             c.alert = alertOf(c.maxDays);
-            c.stage = stageOf(c.maxDays);
-            c.risk = inferRisk(c);
             c.search = [c.caseId, c.office, c.staff, c.city, c.type, c.address, c.tenant, c.leaseStart, c.leaseEnd,
-                c.statuses.join(' '), c.notes.join(' '), c.risk, STAGE[c.stage].label].join(' ').toLowerCase();
+                c.statuses.join(' '), c.notes.join(' ')].join(' ').toLowerCase();
             return c;
         });
     }
@@ -258,8 +234,6 @@
         var q = f.q.toLowerCase();
         return state.cases.filter(function (c) {
             if (q && c.search.indexOf(q) < 0) return false;
-            if (f.risk.length && !(f.risk.indexOf(c.risk) >= 0 || (f.risk.indexOf('') >= 0 && !c.risk))) return false;
-            if (f.stage.length && f.stage.indexOf(String(c.stage)) < 0) return false;
             if (f.alert.length && f.alert.indexOf(c.alert.key) < 0) return false;
             if (f.status.length && !c.statuses.some(function (s) { return f.status.indexOf(s) >= 0; })) return false;
             if (f.city.length && f.city.indexOf(c.city) < 0) return false;
@@ -268,15 +242,11 @@
     }
     function optionsFor(key) {
         if (key === 'alert') return ALERTS.map(function (a) { return a.key; });
-        if (key === 'stage') return ['1', '2', '3', '4'];
-        if (key === 'risk') return ['高', '中', '低', ''];
         if (key === 'status') return uniq([].concat.apply([], state.cases.map(function (c) { return c.statuses; })));
         return uniq(state.cases.map(function (c) { return c.city; }));
     }
     function labelOption(key, v) {
         if (key === 'alert') { var a = ALERTS.filter(function (x) { return x.key === v; })[0]; return a ? a.label : v; }
-        if (key === 'stage') return STAGE[v] ? STAGE[v].label : v;
-        if (key === 'risk') return v || '未標';
         return v;
     }
     function buildFilters() {
@@ -322,14 +292,6 @@
     }
 
     /* ---------- 畫面 ---------- */
-    function riskBadge(c) {
-        if (!c.risk) return '<span class="rma-muted">—</span>';
-        return '<span class="rma-risk rma-risk--' + (c.risk === '高' ? 'high' : c.risk === '中' ? 'mid' : 'low') + '">' + esc(c.risk) + '</span>';
-    }
-    function stageBadge(c) {
-        var st = STAGE[c.stage] || STAGE[1];
-        return '<span class="rma-badge rma-badge--' + st.cls + '" title="' + esc(st.range) + '">' + esc(st.label) + '</span>';
-    }
     function alertBadge(c) {
         return '<span class="rma-alert-tag rma-alert-tag--' + c.alert.cls + '">' + esc(c.alert.short) + '</span>';
     }
@@ -355,25 +317,18 @@
             return '<button type="button" class="rma-alert-card rma-alert-card--' + a.cls + '" data-rma-exact="' + a.key + '"><small>' + a.label +
                 '</small><b>' + fmt(x.length) + ' 案</b><span>' + money(sum(x)) + '</span></button>';
         }).join('');
-        var stageHtml = [1, 2, 3, 4].map(function (k) {
-            var x = rows.filter(function (c) { return c.stage === k; });
-            return '<div class="rma-stage-row"><div><b>' + esc(STAGE[k].label) + '</b><small>' + esc(STAGE[k].range) + '｜' + fmt(x.length) + ' 案</small></div><strong>' + money(sum(x)) + '</strong></div>';
-        }).join('');
         var prioRows = priority.map(function (c) {
             return '<tr class="rma-click" data-rma-case="' + esc(c.caseId) + '"><td class="rma-left">' + alertBadge(c) + '</td><td>' + fmt(c.maxDays) + ' 天</td>' +
                 '<td class="rma-left">' + esc(c.tenant || '—') + '</td><td class="rma-amount">' + money(c.amount) + '</td>' +
                 '<td class="rma-left">' + esc(c.address) + '</td><td>' + fmt(c.lineCount) + '</td></tr>';
         }).join('') || '<tr><td colspan="6" class="rma-empty">沒有符合條件的案件</td></tr>';
         return '<div class="rma-kpis">' + kpiHtml + '</div>' +
-            '<div class="rma-grid2"><section class="rma-panel"><div class="rma-panel-hd"><h3>遲繳警示帶</h3><p>點擊級距查看案件，案件以最長欠租天數分類</p></div><div class="rma-panel-body"><div class="rma-alert-grid">' + alertHtml + '</div></div></section>' +
-            '<section class="rma-panel"><div class="rma-panel-hd"><h3>催收階段分布</h3><p>依最長欠租天數對應階段</p></div><div class="rma-panel-body">' + stageHtml + '</div></section></div>' +
+            '<div class="rma-grid2"><section class="rma-panel"><div class="rma-panel-hd"><h3>遲繳警示帶</h3><p>點擊級距查看案件，案件以最長欠租天數分類</p></div><div class="rma-panel-body"><div class="rma-alert-grid">' + alertHtml + '</div></div></section></div>' +
             '<section class="rma-panel"><div class="rma-panel-hd"><h3>優先追蹤</h3><p>依最長欠租天數、欠款金額排序前 10 案；點案件查看完整應收明細</p></div>' +
             '<div class="rma-table-wrap"><table class="rma-table"><thead><tr><th class="rma-left">警示</th><th>欠租天數</th><th class="rma-left">承租人</th><th>欠款金額</th><th class="rma-left">租賃地址</th><th>應收筆數</th></tr></thead><tbody>' + prioRows + '</tbody></table></div></section>';
     }
 
     var COLS = [
-        { key: 'risk', label: '風險', sort: 'risk', cell: function (c) { return riskBadge(c); } },
-        { key: 'stage', label: '階段', sort: 'stage', cell: function (c) { return stageBadge(c); } },
         { key: 'days', label: '欠租天數', sort: 'maxDays', num: true, cell: function (c) { return fmt(c.maxDays) + ' 天'; } },
         { key: 'amount', label: '欠款', sort: 'amount', num: true, cls: 'rma-amount', cell: function (c) { return money(c.amount); } },
         { key: 'leaseStart', label: '合約起租', sort: 'leaseStart', cell: function (c) { return fmtDate(c.leaseStart); } },
@@ -393,12 +348,9 @@
             var c;
             if (typeof av === 'string' || typeof bv === 'string') c = String(av || '').localeCompare(String(bv || ''), 'zh-Hant', { numeric: true });
             else c = (Number(av) || 0) - (Number(bv) || 0);
-            if (s.key === 'risk') c = riskRank(a.risk) - riskRank(b.risk);
             return c * mul || String(a.caseId).localeCompare(String(b.caseId), 'zh-Hant');
         });
     }
-    function riskRank(r) { return r === '高' ? 3 : r === '中' ? 2 : r === '低' ? 1 : 0; }
-
     function pagerHtml(pages) {
         var start = Math.max(1, Math.min(pages - 8, state.page - 4));
         var out = '';
@@ -488,7 +440,7 @@
         state.currentId = id;
         $('rma-modal-title').textContent = c.caseId;
         var facts = [
-            ['風險程度', riskBadge(c)], ['催收階段', stageBadge(c)], ['欠租天數', fmt(c.maxDays) + ' 天'], ['遲繳級距', alertBadge(c)],
+            ['欠租天數', fmt(c.maxDays) + ' 天'], ['遲繳級距', alertBadge(c)],
             ['合約起租', fmtDate(c.leaseStart)], ['迄日', fmtDate(c.leaseEnd)], ['營業處', esc(c.office)], ['代管人員', esc(c.staff)],
             ['承租人', esc(c.tenant || '—')], ['委託類型', esc(c.type || '—')], ['欠款金額', '<b class="rma-amount">' + money(c.amount) + '</b>'], ['催收狀態', esc(c.status || '—')],
             ['物件縣市', esc(c.city || '—')], ['應收筆數', fmt(c.lineCount)]
