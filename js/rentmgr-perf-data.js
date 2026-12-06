@@ -615,7 +615,7 @@
 
   /** 續約週格額外欄（不進續約分頁列，但供各地區 KPI 爬數） */
   /* reLeaseRate／reLeaseDone：再媒合完成招租。之前漏列，Worker 算好的數字沒進頁面，整列只剩試算表 0%／空白 */
-  const LIVE_EXTRA_KEYS = ['toBaoRate', 'toBao', 'baoRenewBao', 'noRenewAll', 'reLeaseRate', 'reLeaseDone'];
+  const LIVE_EXTRA_KEYS = ['toBaoRate', 'toBao', 'baoRenewBao', 'noRenewAll', 'reLeaseRate', 'reLeaseDone', 'noRenewTransfer', 'due'];
 
   function emptyMetricRow() {
     const row = {};
@@ -2256,16 +2256,35 @@
       return m.rematch.den > 0 ? mgrPct(m.rematch.num, m.rematch.den) : null;
     }
     if (metricKey === 'renewRateExcl') {
-      const e = (m.month && m.month.excl) || m.excl;
-      if (!e) return undefined;
-      return e.den > 0 ? mgrPct(e.num, e.den) : null;
+      const month = m.month || {};
+      const e = month.excl || m.excl || {};
+      const num = e.num != null ? e.num : month.num;
+      if (num == null) return undefined;
+      const due = e.due != null ? e.due : month.due;
+      const keep = e.keep != null ? e.keep : (month.keep || 0);
+      let transfer = e.transfer || 0;
+      /* 與不續約明細同一來源：即時 renew-kpi 的 noRenewTransfer（是否異常轉業＝是） */
+      const liveT = toNumber(region.live && region.live.noRenewTransfer);
+      if (liveT != null) transfer = Math.max(0, liveT);
+      const den = Math.max(0, (due != null ? due : 0) + keep - transfer);
+      return den > 0 ? mgrPct(num, den) : null;
     }
     return undefined;
   }
   function mgrPackForRow(region, rowKey) {
     const m = region && region.mgr;
     if (!m) return null;
-    if (rowKey === 'renewRateExcl') return (m.month && m.month.excl) || m.excl || null;
+    if (rowKey === 'renewRateExcl') {
+      const e0 = (m.month && m.month.excl) || m.excl;
+      if (!e0) return null;
+      const e = Object.assign({}, e0);
+      const liveT = toNumber(region.live && region.live.noRenewTransfer);
+      if (liveT != null) {
+        e.transfer = Math.max(0, liveT);
+        e.den = Math.max(0, (e.due || 0) + (e.keep || 0) - e.transfer);
+      }
+      return e;
+    }
     if (rowKey === 'renewRate' || rowKey === 'renewRateAll') return m.month || null;
     if (rowKey === 'leadRenewNext' || rowKey === 'mgrLead1') return m.lead1 || null;
     if (rowKey === 'leadRenewNext2' || rowKey === 'mgrLead2') return m.lead2 || null;

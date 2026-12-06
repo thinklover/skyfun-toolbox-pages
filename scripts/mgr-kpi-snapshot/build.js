@@ -17,6 +17,12 @@ const w = new JSDOM(html, { runScripts: 'outside-only', pretendToBeVisual: true,
 let rows = []; for (let i = 0; i < meta.parts; i++) rows = rows.concat(rd('c' + i + '.json'));
 let ex = []; for (let i = 0; i < xm.parts; i++) ex = ex.concat(rd('x' + i + '.json'));
 const ren = rd('renewals.json'), arr = rd('arrears.json');
+let OFFICIAL = null, ABNORMAL_YES = new Set();
+try { OFFICIAL = rd('official-renewals.json'); } catch (e) { OFFICIAL = null; }
+try {
+  const ab = rd('official-abnormal.json');
+  (ab.yes || ab.matchNos || []).forEach(n => { if (n) ABNORMAL_YES.add(String(n)); });
+} catch (e) {}
 const idClass = {}, nlClass = {};
 rows.forEach(r => { if (r.id == null) return; if (r.i) idClass[r.id] = r.i; if (r.nl != null && r.nl !== '') nlClass[r.id] = r.nl; });
 Object.assign(w, {
@@ -166,7 +172,87 @@ const REGION_CITIES = {
 };
 const byId = a => { const m = new Map(); a.forEach(r => m.set(r.id, r)); return [...m.values()]; };
 function setOf(city) { const s = new Set(['業務支援管理部']); if (city) s.supportCity = city; return s; }
+function officialKey(y, m) { return (y - 1911) + '-' + m; }
+function officialRawRows(y, m, cities) {
+  if (!OFFICIAL) return null;
+  const pack = OFFICIAL[officialKey(y, m)];
+  if (!pack || !Array.isArray(pack.rows)) return null;
+  if (!cities) return pack.rows.slice();
+  const allow = new Set(cities);
+  return pack.rows.filter(r => allow.has(String(r.objectCity || r.registerCity || '').trim()));
+}
+function mapOfficial(r) {
+  return {
+    id: r.id || r.contractId, cid: r.contractId || r.id,
+    n: r.matchNo || r.n || '', st: r.renewalStatus || r.st || '', raw: r.renewalStatusRaw || r.renewalStatus || r.raw || '',
+    ct: r.entrustType || r.ct || '', ft: r.caseType || r.ft || '',
+    ls: r.leaseStart || r.ls || '', le: r.leaseEnd || r.le || '',
+    addr: r.rentAddress || r.addr || r.ad || '', city: r.objectCity || r.city || '', of: r.escrowOffice || r.of || ''
+  };
+}
+/** 已續約＝續約明細狀態為已生效／複審中／複審退件／複審通過／待產編（不含預審通過）。 */
+function isOfficialDone(r) {
+  const s = String(r.st || r.raw || '');
+  if (/預審/.test(s) && !/已生效|複審通過|待產編/.test(s)) return false;
+  return /已生效|複審|待產編/.test(s);
+}
+function normAddr(a) { return String(a || '').replace(/\s+/g, '').toLowerCase(); }
+const baoByAddr = (function () {
+  const m = new Map();
+  (g.ROWS || []).forEach(x => {
+    if (!String(x.ct || '').includes('包租')) return;
+    if (/已停用|已刪除|暫存|已解約|已到期/.test(x.st || '')) return;
+    const k = normAddr(x.addr || x.ad || '');
+    if (!k) return;
+    if (!m.has(k)) m.set(k, []);
+    m.get(k).push(x);
+  });
+  return m;
+})();
+/** 續存包租：應續約轉租同址、已在跑的包租（起租日不大於本筆轉租、迄日跨過該月底），且尚未終止。只把「仍有效」的包租同時加進分子（包租有效）與分母（包租應存續），解約中／已解約不加。 */
+function officialKeepValid(dueRows, y, m) {
+  const mEnd = new Date(y, m, 0, 23, 59, 59, 999);
+  const keepIds = new Set(), validIds = new Set(), keepNos = [];
+  (dueRows || []).forEach(r => {
+    if (!/轉租|包租/.test(String(r.ct || ''))) return;
+    const addr = normAddr(r.addr);
+    const ls = g.rocToDate(r.ls), le = g.rocToDate(r.le);
+    const list = addr ? (baoByAddr.get(addr) || []) : [];
+    list.forEach(x => {
+      if (x.id === r.id || x.id === r.cid) return;
+      const xls = g.rocToDate(x.ls), xle = g.rocToDate(x.le);
+      if (!xle || xle.getTime() <= mEnd.getTime()) return;
+      if (ls && xls && xls.getTime() > ls.getTime()) return;
+      if (le && xls && xls.getTime() > le.getTime()) return;
+      if (keepIds.has(x.id)) return;
+      /* 仍有效：已生效／複審／待產編，且非解約中／已解約／已停用 */
+      if (/解約中|已解約|已停用|已到期|已刪除|暫存/.test(x.st || '')) return;
+      if (!/已生效|複審|待產編/.test(x.st || '')) return;
+      keepIds.add(x.id);
+      validIds.add(x.id);
+      if (x.n && keepNos.length < 4) keepNos.push(x.n);
+    });
+  });
+  return { keep: keepIds.size, valid: validIds.size, keepNos: keepNos };
+}
 function pack(y, m, metric, cities) {
+  const off = officialRawRows(y, m, cities);
+  if (off) {
+    const dueRows = off.map(mapOfficial);
+    const doneRows = dueRows.filter(isOfficialDone);
+    const kv = officialKeepValid(dueRows, y, m);
+    const due = dueRows.length, done = doneRows.length, keep = kv.keep, valid = kv.valid;
+    const num = done + valid, den = due + keep;
+    const p = { num: num, den: den, due: due, done: done, keep: keep, valid: valid, dueRows: dueRows, doneRows: doneRows };
+    return {
+      num: num, den: den, due: due, done: done, keep: keep, valid: valid,
+      rate: den ? num / den : null, keepNos: kv.keepNos, doneFromReview: 0,
+      conv: convFromDue(dueRows),
+      rematch: rematchOf(y, m, cities),
+      excl: exclFromPack(p),
+      source: '續約清單'
+    };
+  }
   const due = [], keep = [], valid = [];
   (cities || [null]).forEach(c => {
     const p = g.rnMonthPack(y, m, metric, setOf(c));
@@ -184,9 +270,10 @@ function pack(y, m, metric, cities) {
     excl: exclFromPack(p)
   };
 }
-/** 異常轉業者＝續約明細狀態「未續約-轉業者」（含此開頭）。不含「提前解約-房東轉業者」。 */
+/** 異常轉業者＝不續約明細「是否異常轉業」勾選「是」（工具箱旗標）。快照若無旗標檔，件數由畫面即時 renew-kpi 補上。 */
 function isAbnTransfer(r) {
-  return String(r.st || r.raw || '').indexOf('未續約-轉業者') === 0;
+  const n = String(r.n || r.matchNo || '');
+  return !!(n && ABNORMAL_YES.has(n));
 }
 /** 與「全部」同一套 (已續約＋包租有效)／(應續約＋包租應存續)，只從分母扣除轉業者；若轉業者誤入分子一併扣除。 */
 function exclFromPack(p) {
@@ -361,11 +448,11 @@ const snap = {
   source: '管報引擎＋KPI 校正：契約補漏應續約、同址包租判斷續存、複審系列契約算已續約', scope: '業務支援管理部（支援:城市）／全部案件類型',
   generatedAt: new Date().toISOString(), contractsFetchedAt: meta.fetchedAt, renewalsFetchedAt: ren.fetchedAt,
   defs: {
-    month: '當月續約率＝(已續約＋包租有效)／(應續約＋包租應存續)。應續約以續約清單為準（契約補漏）。已續約＝續約明細狀態含已生效／複審／產編，或同址已有下一期契約且契約狀態為複審中／複審退件／複審通過／待產編／已生效。續存包租＝同址既有包租迄日跨過該月底。',
+    month: '當月續約率＝(已續約＋包租有效)／(應續約＋包租應存續)。應續約＝續約清單（與不續約明細同一批，物件縣市分區，不把轉租從應續約挪走）。已續約＝續約明細狀態為已生效／複審中／複審退件／複審通過／待產編（不含預審通過）。續存包租＝同址仍有效（未解約、三年期未到期）的包租，同時加進分子與分母。',
     lead1: '領先續約率_次月＝目標到期月（查詢月＋1）的 (已續約＋包租有效)／(應續約＋包租應存續)；續存包租＝同址既有包租迄日跨過該月底（或管報 cle＞月底）',
     lead2: '領先續約率_次次月＝同上，目標到期月為查詢月＋2',
     conv: '續轉包率＝代管轉包租／(應續約−不續約−包租−招租)，同一件只扣一次；分子＝同址下一期已簽回的代管轉包租，且契約狀態為複審中／複審退件／複審通過／待產編／已生效（不含預審通過；不因續約明細 ft=代管轉包租就計入）。不續約＝明細狀態「未續約*」；包租＝委託形式轉租／包租；招租＝狀態含招租中或類型含再媒合。',
-    excl: '當月續約率-異常轉業者＝(已續約＋包租有效)／(應續約＋包租應存續 − 未續約-轉業者)。與「全部」同一公式，只把續約明細狀態為「未續約-轉業者」的件從分母扣除（若誤入分子一併扣除）。不含提前解約-房東轉業者，也不用工具箱「異常轉業」勾選。',
+    excl: '當月續約率-異常轉業者＝(已續約＋包租有效)／(應續約＋包租應存續 − 異常轉業者)。與「全部」同一應續約與已續約；異常轉業者＝不續約明細「是否異常轉業」勾選「是」（僅從不續約案件中計）。',
     rematch: '再媒合完成招租＝當月再媒合回來／當月招租中。招租中＝明細狀態含招租中，或類型為到期再媒合／解約再媒合且迄日≦該月底；回來＝同址新約起租日在該月且契約狀態為預審通過／複審系列／待產編／已生效。分子是分母的子集（沒有每日狀態快照，已回來件加回分母）。'
   }, year: YEAR, months
 };
