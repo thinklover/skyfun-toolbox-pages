@@ -4481,7 +4481,7 @@
             #page-business, #page-business-forms, #page-business-receipt-print, #page-business-notary-fee,
             #page-business-deposit-refund, #page-business-bao-deposit-refund, #page-business-income-standards,
             #page-business-guide-exam, #page-business-land-value-tax,
-            #page-rentmanager-guide-exam, #page-rentmanager-links, #page-rentmanager-crossarea-bonus, #page-rentmanager-line-endorse, #page-rentmanager-followup
+            #page-admin-object-cancel, #page-bizsup-guide-exam, #page-rentmanager-guide-exam, #page-rentmanager-links, #page-rentmanager-crossarea-bonus, #page-rentmanager-line-endorse, #page-rentmanager-followup
         ) h2 {
             font-family: var(--font-display);
             letter-spacing: 0.02em;
@@ -4493,7 +4493,7 @@
             #page-business, #page-business-forms, #page-business-receipt-print, #page-business-notary-fee,
             #page-business-deposit-refund, #page-business-bao-deposit-refund, #page-business-income-standards,
             #page-business-guide-exam, #page-business-land-value-tax,
-            #page-rentmanager-guide-exam, #page-rentmanager-links, #page-rentmanager-crossarea-bonus, #page-rentmanager-line-endorse, #page-rentmanager-followup
+            #page-admin-object-cancel, #page-bizsup-guide-exam, #page-rentmanager-guide-exam, #page-rentmanager-links, #page-rentmanager-crossarea-bonus, #page-rentmanager-line-endorse, #page-rentmanager-followup
         ) > div.rounded-\[2rem\],
         .app-panel :is(
             #page-landlord, #page-announcement, #page-manager-bonus, #page-landlord-house-tax,
@@ -4501,7 +4501,7 @@
             #page-business, #page-business-forms, #page-business-receipt-print, #page-business-notary-fee,
             #page-business-deposit-refund, #page-business-bao-deposit-refund, #page-business-income-standards,
             #page-business-guide-exam, #page-business-land-value-tax,
-            #page-rentmanager-guide-exam, #page-rentmanager-links, #page-rentmanager-crossarea-bonus, #page-rentmanager-line-endorse, #page-rentmanager-followup
+            #page-admin-object-cancel, #page-bizsup-guide-exam, #page-rentmanager-guide-exam, #page-rentmanager-links, #page-rentmanager-crossarea-bonus, #page-rentmanager-line-endorse, #page-rentmanager-followup
         ) > .bg-gradient-to-br.rounded-\[2rem\] {
             border: 1px solid var(--line);
             box-shadow: var(--shadow-card);
@@ -4679,6 +4679,7 @@
 <link rel="stylesheet" href="./css/meeting-scoreboard.css?v=20261123-bonus-rank">
 <link rel="stylesheet" href="./css/zone-hub.css?v=20261203-zone5">
 <link rel="stylesheet" href="./css/zone-wide.css?v=20261203-zonewide1">
+<link rel="stylesheet" href="./css/complaint-desk.css?v=20261206-cd2">
 <!-- cover-deploy 20261107-escrow-staff -->
 </head>
 <body data-pages-static="1" class="min-h-screen py-6 md:py-10 toolbox-auth-pending" data-layout="desktop">
@@ -5145,7 +5146,7 @@
                 <div>
                     <p class="adz-kicker">星鴻社宅工具箱</p>
                     <h2 class="adz-title">🏛️ 行政專區</h2>
-                    <p class="adz-sub">績效中心、行政問答、簽呈、表單、註銷物件與行事曆</p>
+                    <p class="adz-sub">績效中心、客訴處理、簽呈、表單、註銷物件與行事曆</p>
                 </div>
             </header>
 
@@ -5181,17 +5182,13 @@
                 <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
             </button>
 
-            <button type="button" class="apt-entry aqa-entry adz-hero adz-hero--qa" id="aqa-entry" onclick="showPage('admin-qa')">
-                <span class="apt-entry-icon" aria-hidden="true">💬</span>
+            <button type="button" class="apt-entry adz-hero adz-hero--qa" id="adz-complaint-desk-hero" onclick="sessionStorage.setItem('cd-back','administration'); showPage('complaint-desk')">
+                <span class="apt-entry-icon" aria-hidden="true">📨</span>
                 <span class="apt-entry-text">
-                    <strong>行政問答</strong>
-                    <small>提問、回答都能賺點數，每業績月前三名有獎金</small>
+                    <strong>客訴處理</strong>
+                    <small>公司內部、中心／公會客訴登錄，LINE 通知處長，追蹤回覆期限</small>
                 </span>
                 <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
-                <span class="adz-hero-board">
-                    <span class="adz-top-label">本業績月 排行榜前三名</span>
-                    <span class="adz-top" id="aqa-card-top"></span>
-                </span>
             </button>
             </div>
 
@@ -5333,8 +5330,45 @@
                 </div>
             </details>
 
-            <details class="admin-tools-card admin-tools-card--compact af-fold" id="cancel-obj-zone">
-                <summary class="admin-tools-title af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">🗑️</i>星鴻註銷物件申請</span><span class="af-summary-hint">解編儀表板 · 申請列表 · 簽呈上傳 · 完成勾選</span><span class="af-chevron" aria-hidden="true">▾</span></summary>
+            <button type="button" class="af-fold adz-go-card admin-tools-card admin-tools-card--compact" id="adz-object-cancel-card" onclick="showPage('admin-object-cancel')">
+                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">🗑️</i>星鴻註銷物件申請</span><span class="af-summary-hint">解編儀表板 · 申請列表 · 簽呈上傳 · 完成勾選</span><span class="af-chevron adz-go" aria-hidden="true">→</span></span>
+            </button>
+
+
+            <details class="admin-tools-card admin-tools-card--compact af-fold" id="admin-meeting-zone">
+                <summary class="admin-tools-title af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">🗓️</i>行政週會</span><span class="af-summary-hint">週會簡報 · 線上小考</span><span class="af-chevron" aria-hidden="true">▾</span></summary>
+                <div id="admin-meeting-root" class="amt"></div>
+            </details>
+            </div>
+
+            <div class="adz-folds adz-folds--two">
+            <button type="button" class="af-fold adz-go-card" id="adz-admin-handover-card" onclick="showPage('admin-handover')">
+                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">🤝</i>離職交接</span><span class="af-summary-hint">經手案件 · 進度勾選 · 匯出 CSV</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
+            </button>
+
+            <button type="button" class="af-fold adz-go-card" id="adz-petition-card" onclick="showPage('petition')">
+                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">✍️</i>簽呈簽核</span><span class="af-summary-hint">三方電子簽名 · 總經理決行</span><span class="pt-entry-badge" id="pt-entry-badge" hidden></span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
+            </button>
+            </div>
+            <p class="ait-admin-link"><a href="./admin/ai-tingting-dashboard.html" target="_blank" rel="noopener">管理員：AI婷婷對話紀錄後台 →</a></p>
+
+            <section class="adz-cal" id="admin-calendar" aria-label="行政行事曆"></section>
+            <section class="adz-org" id="admin-org" aria-label="行政組織總覽"></section>
+        </div>
+
+        <!-- 行政專區：星鴻註銷物件申請・解編儀表板 -->
+        <div id="page-admin-object-cancel" class="hidden max-w-6xl mx-auto space-y-4">
+            <button type="button" onclick="showPage('administration')" class="mb-2 btn btn-sm tone-slate-soft">
+                ← 返回行政專區
+            </button>
+            <header class="adz-head">
+                <div>
+                    <p class="adz-kicker">行政專區</p>
+                    <h2 class="adz-title">🗑️ 星鴻註銷物件申請・解編儀表板</h2>
+                    <p class="adz-sub">統計本區註銷申請；同意／不同意解編後才算結案</p>
+                </div>
+            </header>
+            <div id="cancel-obj-zone">
                 <section class="acf-dash" id="acf-dash" aria-label="解編儀表板">
                     <div class="acf-dash-head">
                         <div>
@@ -5364,7 +5398,7 @@
                             <span class="acf-label">申請處所</span>
                             <select name="dept" id="acf-dept" required>
                                 <option value="">請選擇</option>
-                                <option>北一處</option><option>北二處</option><option>北三處</option><option>北四處</option><option>北五處</option>
+                                <option>北一處</option><option>新北二處</option><option>北四處</option><option>北五處</option>
                                 <option>桃一處</option><option>宜一處</option><option>基一處</option><option>彰一處</option><option>投一處</option>
                                 <option>竹一處</option><option>中一處</option><option>中二處</option><option>中三處</option><option>中四處</option>
                                 <option>中五處</option><option>中六處</option><option>嘉一處</option><option>南一處</option><option>南二處</option>
@@ -5449,27 +5483,7 @@
                     <div class="acf-line-body" id="acf-line-body" hidden></div>
                 </div>
                 <p class="acf-admin-link"><a href="./admin/object-cancel-dashboard.html" target="_blank" rel="noopener">管理員：註銷申請後台 ↗</a></p>
-            </details>
-
-            <details class="admin-tools-card admin-tools-card--compact af-fold" id="admin-meeting-zone">
-                <summary class="admin-tools-title af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">🗓️</i>行政週會</span><span class="af-summary-hint">週會簡報 · 線上小考</span><span class="af-chevron" aria-hidden="true">▾</span></summary>
-                <div id="admin-meeting-root" class="amt"></div>
-            </details>
             </div>
-
-            <div class="adz-folds adz-folds--two">
-            <button type="button" class="af-fold adz-go-card" id="adz-admin-handover-card" onclick="showPage('admin-handover')">
-                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">🤝</i>離職交接</span><span class="af-summary-hint">經手案件 · 進度勾選 · 匯出 CSV</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
-            </button>
-
-            <button type="button" class="af-fold adz-go-card" id="adz-petition-card" onclick="showPage('petition')">
-                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">✍️</i>簽呈簽核</span><span class="af-summary-hint">三方電子簽名 · 總經理決行</span><span class="pt-entry-badge" id="pt-entry-badge" hidden></span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
-            </button>
-            </div>
-            <p class="ait-admin-link"><a href="./admin/ai-tingting-dashboard.html" target="_blank" rel="noopener">管理員：AI婷婷對話紀錄後台 →</a></p>
-
-            <section class="adz-cal" id="admin-calendar" aria-label="行政行事曆"></section>
-            <section class="adz-org" id="admin-org" aria-label="行政組織總覽"></section>
         </div>
 
         <!-- 行政專區：離職交接 -->
@@ -5478,6 +5492,15 @@
                 ← 返回行政專區
             </button>
             <div id="admin-handover-root"></div>
+        </div>
+
+        <!-- 客訴處理專區（行政專區、業務主管專區共用） -->
+        <div id="page-complaint-desk" class="hidden max-w-6xl mx-auto space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <button type="button" id="cd-back-btn" class="mb-2 btn btn-sm tone-slate-soft">← 返回行政專區</button>
+                <a class="text-sm font-bold text-violet-700 hover:underline" href="./admin/complaint-desk-dashboard.html" target="_blank" rel="noopener">客訴後台（查看／刪除）→</a>
+            </div>
+            <div id="cd-root"></div>
         </div>
 
         <!-- AI婷婷 問答（行政／業務主管／租管師專區共用） -->
@@ -8021,6 +8044,34 @@
                 </span>
                 <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
             </button>
+            </div>
+
+            <div class="adz-folds adz-folds--two">
+            <button type="button" class="af-fold adz-go-card" id="bz-complaint-desk-card" onclick="sessionStorage.setItem('cd-back','biz-supervisor'); showPage('complaint-desk')">
+                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">📨</i>客訴處理專區</span><span class="af-summary-hint">公會通知 · 轉送主管 · 回覆期限</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
+            </button>
+
+            <button type="button" class="af-fold adz-go-card adz-tone-violet" id="bz-guide-exam-card" onclick="showPage('bizsup-guide-exam')">
+                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">📝</i>執行要點考試</span><span class="af-summary-hint">196 題全考、補考到過、成績公開</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
+            </button>
+            </div>
+        </div>
+
+        <!-- 業務主管專區：執行要點考試（題庫與行政同一份；196 題一次考完，補考到滿分；公開成績） -->
+        <div id="page-bizsup-guide-exam" class="hidden max-w-4xl mx-auto space-y-6">
+            <button type="button" onclick="showPage('biz-supervisor')" class="mb-4 btn btn-sm tone-slate-soft">
+                ← 返回業務主管專區
+            </button>
+            <div class="bg-white rounded-[2rem] p-6 border border-violet-200 shadow-lg space-y-5">
+                <div>
+                    <h2 class="text-3xl font-bold text-violet-900 mb-2">📝 執行要點考試</h2>
+                    <p class="text-slate-600 text-sm leading-relaxed">題庫與行政「執行要點」同一份，共 196 題全部一次考完。沒有全對就用同一組題目補考，一直補考到通過（滿分）為止；下方成績板公開顯示姓名與分數。</p>
+                </div>
+                <div id="bizsup-guide-exam-root"></div>
+                <div>
+                    <h3 class="text-lg font-bold text-slate-800 mb-2">公開成績板</h3>
+                    <div id="bizsup-guide-exam-board"></div>
+                </div>
             </div>
         </div>
 
@@ -14337,12 +14388,15 @@
         <script src="./js/admin-points-charts.js?v=20261109-zoom"></script>
         <script src="./js/admin-training-content.js?v=20261118-term-bonus-exam"></script>
         <script src="./js/guide-exam-data.js?v=20261010-1"></script>
-        <script src="./js/guide-exam.js?v=20261015-1"></script>
+        <script src="./js/guide-exam.js?v=20261206-roster1"></script>
         <script src="./js/biz-guide-exam.js?v=20261029-hide"></script>
         <script src="./js/rentmgr-guide-exam.js?v=20261123-196"></script>
+        <script src="./js/bizsup-guide-exam.js?v=20261206-bgx1"></script>
         <script src="./js/handover-core.js?v=20261123-sop-fix2"></script>
         <script src="./js/biz-handover.js?v=20261123-sop-fix2"></script>
         <script src="./js/admin-handover.js?v=20261123-sop-fix2"></script>
+        <script src="./js/office-directory.js?v=20261206-od1"></script>
+        <script src="./js/complaint-desk.js?v=20261206-cd5"></script>
         <script src="./js/biz-system-change.js?v=20261203-hou2"></script>
         <script src="./js/service-star-xlsx.js?v=20261202-star5"></script>
         <script src="./js/service-star.js?v=20261202-star5"></script>
@@ -14362,7 +14416,7 @@
         <script src="./js/improve-plan.js?v=20261017-61"></script>
         <script src="./js/growth-compass.js?v=20261124-nosim"></script>
         <script src="./js/spot-audit-log.js?v=20261203-inlineexpand2"></script>
-        <script src="./js/admin-points.js?v=20261203-lvrfix3"></script>
+        <script src="./js/admin-points.js?v=20261206-newhire1"></script>
         <script src="./js/spot-notice.js?v=20261013-1"></script>
         <script src="./js/photo-guide-data.js"></script>
         <script src="./js/photo-guide-preview.js"></script>
@@ -14396,7 +14450,7 @@
         <script src="./js/newbie-exam.js?v=20261030-1"></script>
         <script src="./js/subsidy-checkin.js?v=20260930-1"></script>
         <script src="./js/subsidy-petition.js?v=20261001-3"></script>
-        <script src="./js/admin-cancel-form.js?v=20261126-agent-rank"></script>
+        <script src="./js/admin-cancel-form.js?v=20261206-admk1"></script>
         <script src="./js/admin-calendar-sheet.js?v=20261011-1"></script>
         <script src="./js/admin-calendar.js?v=20261011-5"></script>
         <script src="./js/admin-org.js?v=20261024-orgdoc"></script>
@@ -16162,7 +16216,7 @@
             { file: './admin/admin-points-dashboard.html', title: '行政績效中心後台（報表、組長登錄、考試成績、改善計畫）', category: '管理工具', keywords: '後台 admin 行政績效中心 行政點數表 每月進度報表 手填點數 審件抽查 客訴 教育訓練 執行要點 考試 成績 補考 改善計畫 人力明細' },
             { file: './admin/rentmgr-report-dashboard.html', title: '租賃管理部月報一鍵產出', category: '管理工具', keywords: '後台 admin 租管 月報 PPT 簡報 不續約 催收 績效 租賃管理部 租管部月報 各地區KPI 週報 週月報' },
             { file: './admin/object-cancel-dashboard.html', title: '註銷物件申請後台', category: '管理工具', keywords: '後台 admin 註銷 註銷物件 註銷物件申請 物件註銷 行政 管理部 承接業者 解編 同意解編' },
-            { page: 'administration', title: '星鴻註銷物件申請・解編儀表板', category: '行政專區', keywords: '解編 解編儀表板 註銷 同意解編 不同意解編 承接業者 註銷物件' },
+            { page: 'admin-object-cancel', title: '星鴻註銷物件申請・解編儀表板', category: '行政專區', keywords: '解編 解編儀表板 註銷 同意解編 不同意解編 承接業者 註銷物件' },
             { file: './admin/subsidy-checkin-dashboard.html', title: '財補打卡紀錄後台', category: '管理工具', keywords: '後台 admin 財補 打卡 每日打卡 照片 上傳 Excel 匯出 財補計畫照片上傳 簽呈 展延' },
             { page: 'business-notary-fee', title: '租賃公證費試算', category: '業務專區', keywords: '公證 公證費 租賃公證 119條' },
             { page: 'business-forms', title: '各式表單', category: '業務專區', keywords: '表單 場勘 押金讓渡 領款收據 切結書 300億切結 115Y 自願撤案 帳戶變更 租金補貼 116 三百億 申請書 包租代管 複審 檢核 還款 協議 欠租' },
@@ -16179,6 +16233,7 @@
             { file: './admin/coverage-call-dashboard.html', title: '誠實險電訪紀錄後台', category: '管理工具', keywords: '後台 誠實險 誠信險 電訪 處長 分機 撥打時間' },
             { file: './admin/biz-system-change-dashboard.html', title: '系統欄位更改通報後台', category: '管理工具', keywords: '後台 admin 系統欄位 更改 通報 業務' },
             { page: 'admin-handover', title: '行政離職交接', category: '行政專區', keywords: '離職 交接 行政 經手 審核 接手 checklist 匯出' },
+            { page: 'complaint-desk', title: '客訴處理專區', category: '行政專區', keywords: '客訴 客訴處理 公司內部客訴 中心客訴 公會客訴 LINE 通知處長 公會 公會通知 轉送 主管 回覆期限 退件 補件 結案 逾期 處所 處主管 區協理 嘉義市政府 臺南公會 台北公會 新北公會 桃園公會 台中公會 高雄公會' },
             { page: 'termination', title: '催收解約專區', category: '首頁專區', keywords: '催收 解約 退租 終止 退還 欠租 存證信函' },
             { page: 'equip-dep', title: '設備損壞賠償試算', category: '催收解約專區', keywords: '點交 解約點交 設備 損壞 賠償 折舊 殘值 耐用年限 家電 家具 冷氣 冰箱 洗衣機' },
             { page: 'newbie-business', title: '業務新人專線', category: '新人專區', keywords: '業務 新人 開發房東 場勘 收資料 路線圖 快篩' },
@@ -16191,6 +16246,7 @@
             { page: 'newbie-playbook', title: '新人業務開發心法', category: '新人專區', keywords: '心法 開發 業務技巧  playbook' },
             { page: 'rentmanager', title: '租管師專區', category: '首頁專區', keywords: '租管師 租管 sop 流程' },
             { page: 'rentmanager-links', title: '會議表單連結', category: '租管師專區', keywords: '表單 連結 續約明細 星鴻系統' },
+            { page: 'bizsup-guide-exam', title: '執行要點考試', category: '業務主管專區', keywords: '執行要點 考試 題庫 主管考試 業務主管 補考 成績 公開成績 196題 全部 通過' },
             { page: 'rentmanager-guide-exam', title: '執行要點考試', category: '租管師專區', keywords: '執行要點 考試 題庫 租管考試 補考 成績 公開成績 196題 全部' },
             { page: 'rentmanager-crossarea-bonus', title: '租賃管理部獎金辦法', category: '租管師專區', keywords: '獎金 kpi 考核 獎金辦法 續轉包 跨區' },
             { external: 'https://forms.gle/ZFwBJa2ps6TK2RCv5', title: '跨區派案回報表單', category: '表單連結 · 業務', keywords: '跨區 派案 回報 表單 漏件 跨區派案 填表' },
@@ -16236,6 +16292,7 @@
             { page: 'fin-report', title: '財務部問題回報', category: '財會專區', keywords: '財務 包租 金流 退押 催收 止付 商辦 回報表單' },
             { file: './admin/fin-report-dashboard.html', title: '財務部問題回報後台', category: '管理工具', keywords: '財務 回報 會計 後台 下載' },
             { file: './admin/hr-report-dashboard.html', title: '人資問題回報後台', category: '管理工具', keywords: '人資 回報 出勤 附件 會計 後台 下載' },
+            { file: './admin/complaint-desk-dashboard.html', title: '客訴處理後台', category: '管理工具', keywords: '客訴 客訴處理 後台 案件 查看 刪除 公會 處長 LINE' },
             { page: 'gm-office', title: '總經理室專區', category: '首頁專區', keywords: '總經理室 總經理 決策 經營 分數 獎金 記分板' },
             { page: 'meeting-scoreboard', title: '會議計分中心', category: '總經理室專區', keywords: '會議 計分 加減分 排行 系統會議 月會 主管 專案 分數 獎金 記分板' },
 
@@ -16252,7 +16309,7 @@
             { external: 'https://www.etax.nat.gov.tw/etwmain/etw113w1/address/query', title: '營登查詢系統', category: '外部連結', keywords: '營登 營業登記' },
         ];
         </script>
-        <script src="./js/home-search.js?v=20261203-finoff1"></script>
+        <script src="./js/home-search.js?v=20261206-cd1"></script>
         <script>
         const PAGE_ROUTE_MAP = {
             landlord: 'page-landlord',
@@ -16303,6 +16360,9 @@
             'admin-points': 'page-admin-points',
             petition: 'page-petition',
             'admin-handover': 'page-admin-handover',
+            'admin-object-cancel': 'page-admin-object-cancel',
+            'complaint-desk': 'page-complaint-desk',
+            'bizsup-guide-exam': 'page-bizsup-guide-exam',
             'newbie-business': 'page-newbie-business',
             'newbie-rentmgr': 'page-newbie-rentmgr',
             'newbie-roadmap': 'page-newbie-roadmap',
@@ -16352,7 +16412,7 @@
             'page-business-income-standards', 'page-business-notary-fee', 'page-business-deposit-refund',
             'page-business-bao-deposit-refund', 'page-business-forms', 'page-business-receipt-print', 'page-business-guide-exam', 'page-business-bonus', 'page-business-coverage', 'page-business-toolbox', 'page-biz-mgr-report', 'page-business-handover', 'page-business-service-star', 'page-business-system-change', 'page-termination',
             'page-rentmanager', 'page-rentmanager-links', 'page-rentmanager-guide-exam', 'page-rentmanager-crossarea-bonus', 'page-rentmanager-perf', 'page-rentmanager-line-endorse', 'page-rentmanager-followup',
-            'page-announcement', 'page-manager-bonus', 'page-administration', 'page-hr', 'page-hr-report', 'page-hr-onboard', 'page-hr-resign', 'page-finance', 'page-gm-office', 'page-meeting-scoreboard', 'page-biz-supervisor', 'page-admin-qa', 'page-ai-tingting', 'page-admin-points', 'page-petition', 'page-newbie', 'page-calculator', 'page-rent',
+            'page-announcement', 'page-manager-bonus', 'page-administration', 'page-admin-object-cancel', 'page-hr', 'page-hr-report', 'page-hr-onboard', 'page-hr-resign', 'page-finance', 'page-gm-office', 'page-meeting-scoreboard', 'page-biz-supervisor', 'page-admin-qa', 'page-ai-tingting', 'page-admin-points', 'page-petition', 'page-complaint-desk', 'page-bizsup-guide-exam', 'page-newbie', 'page-calculator', 'page-rent',
             'page-practice-timeline', 'page-collection-case', 'page-mediation-flow', 'page-equip-dep', 'page-practice-templates', 'page-practice-contacts', 'page-lal-generator', 'page-care-visit-notice'
         ];
 
@@ -16395,6 +16455,12 @@
             document.body.classList.toggle('is-subpage', !isHome);
             chrome?.classList.toggle('hidden', isHome);
             if (titleEl && !isHome) titleEl.textContent = resolvePageTitle(pageName);
+            const kicker = chrome?.querySelector('.app-chrome-kicker');
+            if (kicker) {
+                const items = (window.SITE_SEARCH_INDEX || []).filter((item) => item.page === pageName);
+                const cat = (items.find((item) => item.category && item.category !== '首頁專區') || items[0] || {}).category;
+                kicker.textContent = (!isHome && cat && cat !== '首頁專區' && cat !== '管理工具') ? cat : '星鴻社宅工具箱';
+            }
             if (chromeUser && homeLabel) {
                 const text = String(homeLabel.textContent || '').split('·')[0].trim();
                 if (!isHome && text) {
@@ -16417,6 +16483,7 @@
             'admin-qa': true,
             'admin-points': true,
             'admin-handover': true,
+            'admin-object-cancel': true,
             petition: true
         };
         const BIZ_SUPERVISOR_PAGES = {
@@ -16424,7 +16491,8 @@
             'business-coverage': true,
             'business-toolbox': true,
             'biz-mgr-report': true,
-            'manager-bonus': true
+            'manager-bonus': true,
+            'bizsup-guide-exam': true
         };
         const FINANCE_PAGES = {
             finance: true,
@@ -16481,6 +16549,16 @@
                 );
                 if (!aitOk) {
                     window.alert('AI婷婷問答僅限行政、業務主管或租管師專區權限使用。');
+                    pageName = 'home';
+                }
+            }
+            if (pageName === 'complaint-desk') {
+                const cdOk = !!(
+                    window.skyfunAuth?.canEnterAdminZone?.()
+                    || window.skyfunAuth?.canEnterBizSupervisor?.()
+                );
+                if (!cdOk) {
+                    window.alert('客訴處理專區僅限行政專區或業務主管專區權限使用。');
                     pageName = 'home';
                 }
             }
@@ -16579,7 +16657,9 @@
                 window.aiTingtingInit();
             }
             if (pageName === 'administration' && typeof window.adminPointsCardTop === 'function') window.adminPointsCardTop();
+            if (pageName === 'admin-object-cancel' && typeof window.adminCancelFormOnShow === 'function') window.adminCancelFormOnShow();
             if (pageName === 'admin-points' && typeof window.adminPointsInit === 'function') window.adminPointsInit();
+            if (pageName === 'complaint-desk' && typeof window.complaintDeskInit === 'function') window.complaintDeskInit();
             if (pageName === 'business-service-star' && window.ServiceStar && typeof window.ServiceStar.onShow === 'function') window.ServiceStar.onShow();
             if (pageName === 'business' && window.ServiceStar && typeof window.ServiceStar.refreshBanner === 'function') window.ServiceStar.refreshBanner();
             if (pageName === 'administration' && typeof window.petitionBadge === 'function') window.petitionBadge();
@@ -16599,6 +16679,9 @@
             }
             if (pageName === 'rentmanager-guide-exam' && window.RentmgrGuideExam && typeof window.RentmgrGuideExam.mount === 'function') {
                 window.RentmgrGuideExam.mount();
+            }
+            if (pageName === 'bizsup-guide-exam' && window.BizsupGuideExam && typeof window.BizsupGuideExam.mount === 'function') {
+                window.BizsupGuideExam.mount();
             }
             if ((pageName === 'fin-report' || pageName === 'finance') && window.FinReport && typeof window.FinReport.onShow === 'function') {
                 window.FinReport.onShow();
@@ -16684,7 +16767,8 @@
 
         function resolvePageTitle(pageName) {
             if (!pageName || pageName === 'home') return '首頁';
-            const hit = (window.SITE_SEARCH_INDEX || []).find((item) => item.page === pageName);
+            const items = (window.SITE_SEARCH_INDEX || []).filter((item) => item.page === pageName);
+            const hit = items.find((item) => item.category === '首頁專區') || items[0];
             return hit?.title || '工具箱';
         }
 

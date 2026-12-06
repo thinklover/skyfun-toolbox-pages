@@ -232,6 +232,7 @@
         'admin-qa': true,
         'admin-points': true,
         'admin-handover': true,
+        'admin-object-cancel': true,
         petition: true
     };
     const RENTMANAGER_ZONE_SEARCH_PAGES = {
@@ -258,6 +259,15 @@
     function adminZoneSearchOk(item) {
         const page = item && item.page;
         const cat = String((item && item.category) || '');
+        if (page === 'bizsup-guide-exam') {
+            return window.skyfunAuth?.canEnterBizSupervisor?.() === true;
+        }
+        if (page === 'complaint-desk') {
+            return !!(
+                window.skyfunAuth?.canEnterAdminZone?.()
+                || window.skyfunAuth?.canEnterBizSupervisor?.()
+            );
+        }
         if (page === 'ai-tingting') {
             return !!(
                 window.skyfunAuth?.canEnterAdminZone?.()
