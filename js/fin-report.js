@@ -1410,10 +1410,10 @@
     const data = await r.json().catch(() => ({}));
     if (!r.ok || data.ok === false || !data.record) return opt;
     const rec = data.record;
-    const dep = rec.totalDeposit || rec.depositAmount || rec.deposit || (rec.remittanceSummary && rec.remittanceSummary.deposit) || '';
+    const dep = rec.depositAmountSystem != null ? rec.depositAmountSystem : '';
     const mgmt = rec.mgmtFeeAmount != null ? rec.mgmtFeeAmount : '';
     opt.enrichment = {
-      rent: rec.rent != null && rec.rent !== '' ? rec.rent : '',
+      rent: rec.rentSystem != null ? rec.rentSystem : (rec.rent != null && rec.rent !== '' ? rec.rent : ''),
       managementFee: mgmt != null && mgmt !== '' ? mgmt : '',
       deposit: dep,
       depositMonths: rec.depositMonths || '',
