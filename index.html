@@ -4661,7 +4661,7 @@
 <link rel="stylesheet" href="./css/spot-audit-log.css?v=20261203-inlineexpand2">
 <link rel="stylesheet" href="./css/auto-filing.css?v=20261129-dedup1">
 <link rel="stylesheet" href="./css/admin-zone.css?v=20261203-zone3">
-<link rel="stylesheet" href="./css/biz-case-transfer.css?v=20261206-bct1">
+<link rel="stylesheet" href="./css/biz-case-transfer.css?v=20261206-bct2">
         <link rel="stylesheet" href="./css/rentmgr-followup.css?v=20261130-term1">
         <link rel="stylesheet" href="./css/rentmgr-arrears.css?v=20261206-rma1">
 <link rel="stylesheet" href="./css/ai-tingting.css?v=20261125-prod3x">
@@ -11864,11 +11864,21 @@
         </div>
 
         <!-- 業務主管專區：處長代管案件移轉（代管案件獎金｜承接、移交與自管；115/10/22 修訂） -->
-        <div id="page-biz-mgr-case-transfer" class="hidden max-w-6xl mx-auto space-y-4">
+        <div id="page-biz-mgr-case-transfer" class="hidden max-w-7xl mx-auto space-y-4">
             <button type="button" onclick="showPage('biz-supervisor')" class="mb-2 btn btn-sm tone-slate-soft">
                 ← 返回業務主管專區
             </button>
             <div class="bct-shell">
+                <div class="bze-wrap">
+                    <div class="bze-head">
+                        <h2>🔁 處長代管案件移轉</h2>
+                        <p>預設顯示你名下的代管案件。要移轉回公司前，逐件確認並勾選三項：客服已在小群、修繕／保險／公證費已申請完畢、房客無呆帳。</p>
+                    </div>
+                    <div id="bze-root"><p class="bze-note">讀取中…</p></div>
+                </div>
+                <details class="bct-rules">
+                <summary>移轉規定：代管案件獎金｜承接、移交與自管（115/10/22 修訂）</summary>
+                <div class="bct-rules-body">
                 <h2 class="bct-title">代管案件獎金<span>承接、移交與自管</span></h2>
                 <p class="bct-meta"><span>營業處經理名下案件</span><span>115/10/22 修訂</span><span><b>115 年第 12 業績月起適用</b></span></p>
 
@@ -11927,6 +11937,8 @@
                         <p>因房東或租客居住外地、拒絕會面、<strong>聯繫至少 2 次仍無法約見</strong>，或其他經經理認定的客觀因素，致無法面訪時，得改以電話、LINE、視訊等方式聯繫，並留存完整通話紀錄、對話截圖或其他佐證。</p>
                     </div>
                 </section>
+                </div>
+                </details>
             </div>
         </div>
 
@@ -15062,6 +15074,7 @@
         <script src="./js/biz-handover.js?v=20261123-sop-fix2"></script>
         <script src="./js/admin-handover.js?v=20261123-sop-fix2"></script>
         <script src="./js/office-directory.js?v=20261206-od1"></script>
+        <script src="./js/biz-escrow-handover.js?v=20261206-bze1"></script>
         <script src="./js/complaint-desk.js?v=20261206-cd5"></script>
         <script src="./js/biz-system-change.js?v=20261204-sysiss7"></script>
         <script src="./js/service-star-xlsx.js?v=20261202-star5"></script>
@@ -17403,6 +17416,9 @@
             }
             if (pageName === 'rentmanager-guide-exam' && window.RentmgrGuideExam && typeof window.RentmgrGuideExam.mount === 'function') {
                 window.RentmgrGuideExam.mount();
+            }
+            if (pageName === 'biz-mgr-case-transfer' && window.BizEscrowHandover && typeof window.BizEscrowHandover.onShow === 'function') {
+                window.BizEscrowHandover.onShow();
             }
             if (pageName === 'bizsup-guide-exam' && window.BizsupGuideExam && typeof window.BizsupGuideExam.mount === 'function') {
                 window.BizsupGuideExam.mount();
