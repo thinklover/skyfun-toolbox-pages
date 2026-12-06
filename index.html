@@ -4661,6 +4661,7 @@
 <link rel="stylesheet" href="./css/spot-audit-log.css?v=20261203-inlineexpand2">
 <link rel="stylesheet" href="./css/auto-filing.css?v=20261129-dedup1">
 <link rel="stylesheet" href="./css/admin-zone.css?v=20261203-zone3">
+<link rel="stylesheet" href="./css/biz-case-transfer.css?v=20261206-bct1">
         <link rel="stylesheet" href="./css/rentmgr-followup.css?v=20261130-term1">
         <link rel="stylesheet" href="./css/rentmgr-arrears.css?v=20261206-rma1">
 <link rel="stylesheet" href="./css/ai-tingting.css?v=20261125-prod3x">
@@ -8056,6 +8057,10 @@
 
             <button type="button" class="af-fold adz-go-card adz-tone-violet" id="bz-guide-exam-card" onclick="showPage('bizsup-guide-exam')">
                 <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">📝</i>執行要點考試</span><span class="af-summary-hint">196 題全考、補考到過、成績公開</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
+            </button>
+
+            <button type="button" class="af-fold adz-go-card adz-tone-amber" id="bz-case-transfer-card" onclick="showPage('biz-mgr-case-transfer')">
+                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">🔁</i>處長代管案件移轉</span><span class="af-summary-hint">承接、移交租管部與自管規定</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
             </button>
             </div>
         </div>
@@ -11856,6 +11861,73 @@
                 ← 返回業務專區
             </button>
             <div id="biz-handover-root"></div>
+        </div>
+
+        <!-- 業務主管專區：處長代管案件移轉（代管案件獎金｜承接、移交與自管；115/10/22 修訂） -->
+        <div id="page-biz-mgr-case-transfer" class="hidden max-w-6xl mx-auto space-y-4">
+            <button type="button" onclick="showPage('biz-supervisor')" class="mb-2 btn btn-sm tone-slate-soft">
+                ← 返回業務主管專區
+            </button>
+            <div class="bct-shell">
+                <h2 class="bct-title">代管案件獎金<span>承接、移交與自管</span></h2>
+                <p class="bct-meta"><span>營業處經理名下案件</span><span>115/10/22 修訂</span><span><b>115 年第 12 業績月起適用</b></span></p>
+
+                <div class="bct-grid">
+                    <section class="bct-card">
+                        <div class="bct-head"><h3>指定轄下業務承接</h3></div>
+                        <div class="bct-body">
+                            <p class="bct-plain">承接業務須同時符合兩項資格</p>
+                            <div class="bct-check"><i aria-hidden="true">✓</i><strong>副理級以上</strong></div>
+                            <div class="bct-check"><i aria-hidden="true">✓</i><strong>近 6 個月內<br>實動至少 <em>5</em> 個月</strong></div>
+                            <div class="bct-note"><b>間媒招租中案件</b>僅能指定業務承接，<br>不得回歸公司。</div>
+                        </div>
+                    </section>
+
+                    <section class="bct-card">
+                        <div class="bct-head bct-head--navy"><h3>移交公司租管部</h3><span class="bct-tag">限直媒案件</span></div>
+                        <div class="bct-body">
+                            <p class="bct-lead">間媒案件轉由業務承接。</p>
+                            <div class="bct-sec"><b>申請作業</b><p>核對房東、租客的修繕、保險及公證等申請。確認是否完成、無須修繕或補助已申請待核撥。</p></div>
+                            <div class="bct-sec"><b>繳租狀況</b><p>確認租客是否持續正常繳租、有無呆帳應收款。</p></div>
+                            <div class="bct-pay"><span>依規定完成並移交</span><strong>1,000<small> 元／件</small></strong></div>
+                        </div>
+                    </section>
+
+                    <section class="bct-card">
+                        <div class="bct-head bct-head--sand"><h3>營業處經理自行管理</h3><span class="bct-tag">兩項均須達標</span></div>
+                        <div class="bct-body">
+                            <div class="bct-kpi"><span>指標 1</span>營業處提前續約率達 85%</div>
+                            <div class="bct-kpi"><span>指標 2</span>當月新媒合件數、實動人數均須達標</div>
+                            <div class="bct-table-wrap">
+                                <table class="bct-table">
+                                    <thead><tr><th>營業處</th><th>新媒合件數</th><th>實動人數</th></tr></thead>
+                                    <tbody>
+                                        <tr><td>一般營業處</td><td>30 件以上</td><td>8 人以上</td></tr>
+                                        <tr><td>設立一年內</td><td>20 件以上</td><td>6 人以上</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div class="bct-pen">
+                                <div>1 項指標未達<strong>代管費 8 折</strong></div>
+                                <div>2 項指標均未達<strong>獎金 5 折</strong></div>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+
+                <section class="bct-resign">
+                    <div class="bct-resign-head"><span>業務離職案件</span><h3>移交租管部前須完成三項任務</h3></div>
+                    <div class="bct-steps">
+                        <div class="bct-step"><i aria-hidden="true">1</i><div><strong>實地拜訪房東及租客</strong><p>留存現場照片或其他佐證。</p></div></div>
+                        <div class="bct-step"><i aria-hidden="true">2</i><div><strong>確認已加入案件 LINE 群組</strong><p>主動聯繫房東及租客，接手服務。</p></div></div>
+                        <div class="bct-step"><i aria-hidden="true">3</i><div><strong>完成至少 1 項實質服務，並留存佐證</strong><p>如修繕、設備巡檢、房東或租客訪談、保險、補助、續約、招租或客訴處理。</p></div></div>
+                    </div>
+                    <div class="bct-except">
+                        <b>面訪例外</b>
+                        <p>因房東或租客居住外地、拒絕會面、<strong>聯繫至少 2 次仍無法約見</strong>，或其他經經理認定的客觀因素，致無法面訪時，得改以電話、LINE、視訊等方式聯繫，並留存完整通話紀錄、對話截圖或其他佐證。</p>
+                    </div>
+                </section>
+            </div>
         </div>
 
         <!-- 業務主管專區：誠實險 -->
@@ -16826,6 +16898,7 @@
             { page: 'business-bonus', title: '業務獎金辦法', category: '業務專區', keywords: '獎金 獎金辦法 高專 星財補 點獎金 激勵 婚育 知悉 儀表板 媒合費 代管費 簽呈 公告 通知 公司 第9 第10 第11 業績月 1150824 服務之星 獎勵 1151120' },
             { page: 'business-coverage', title: '誠實險', category: '業務主管專區', keywords: '誠實險 誠信險 投保率 未投保 電訪 處長 分機 新媒合' },
             { page: 'business-toolbox', title: '工具箱綁定', category: '業務主管專區', keywords: '工具箱 綁定率 未綁定 正職 兼職 營業處' },
+            { page: 'biz-mgr-case-transfer', title: '處長代管案件移轉', category: '業務主管專區', keywords: '處長 代管 案件 移轉 移交 承接 自管 租管部 離職 1000 代管費 獎金 提前續約率 面訪 營業處經理' },
             { page: 'biz-mgr-report', title: '社宅管報儀表板', category: '業務主管專區', keywords: '管報 儀表板 業績 包租率 政策戶 新件 續約 應收帳款' },
             { file: './admin/coverage-list-dashboard.html', title: '誠實險名單後台', category: '管理工具', keywords: '後台 誠實險 名單 投保 未產件 代管 覆寫 復原' },
             { file: './admin/coverage-call-dashboard.html', title: '誠實險電訪紀錄後台', category: '管理工具', keywords: '後台 誠實險 誠信險 電訪 處長 分機 撥打時間' },
@@ -16908,7 +16981,7 @@
             { external: 'https://www.etax.nat.gov.tw/etwmain/etw113w1/address/query', title: '營登查詢系統', category: '外部連結', keywords: '營登 營業登記' },
         ];
         </script>
-        <script src="./js/home-search.js?v=20261206-rma1"></script>
+        <script src="./js/home-search.js?v=20261206-bct1"></script>
         <script>
         const PAGE_ROUTE_MAP = {
             landlord: 'page-landlord',
@@ -16934,6 +17007,7 @@
             'business-coverage': 'page-business-coverage',
             'business-toolbox': 'page-business-toolbox',
             'biz-mgr-report': 'page-biz-mgr-report',
+            'biz-mgr-case-transfer': 'page-biz-mgr-case-transfer',
             termination: 'page-termination',
             rentmanager: 'page-rentmanager',
             'rentmanager-links': 'page-rentmanager-links',
@@ -17012,7 +17086,7 @@
             'page-newbie-roadmap', 'page-newbie-glossary', 'page-newbie-screening', 'page-newbie-quest', 'page-newbie-subsidy', 'page-newbie-transcript',
             'page-business', 'page-business-auto-filing', 'page-business-land-value-tax',
             'page-business-income-standards', 'page-business-notary-fee', 'page-business-591-listing', 'page-business-deposit-refund',
-            'page-business-bao-deposit-refund', 'page-business-forms', 'page-business-receipt-print', 'page-business-guide-exam', 'page-business-bonus', 'page-business-coverage', 'page-business-toolbox', 'page-biz-mgr-report', 'page-business-handover', 'page-business-service-star', 'page-business-system-change', 'page-termination',
+            'page-business-bao-deposit-refund', 'page-business-forms', 'page-business-receipt-print', 'page-business-guide-exam', 'page-business-bonus', 'page-business-coverage', 'page-business-toolbox', 'page-biz-mgr-report', 'page-biz-mgr-case-transfer', 'page-business-handover', 'page-business-service-star', 'page-business-system-change', 'page-termination',
             'page-rentmanager', 'page-rentmanager-links', 'page-rentmanager-guide-exam', 'page-rentmanager-crossarea-bonus', 'page-rentmanager-perf', 'page-rentmanager-line-endorse', 'page-rentmanager-followup', 'page-rentmanager-arrears',
             'page-announcement', 'page-manager-bonus', 'page-administration', 'page-admin-object-cancel', 'page-hr', 'page-hr-report', 'page-hr-onboard', 'page-hr-resign', 'page-finance', 'page-gm-office', 'page-meeting-scoreboard', 'page-biz-supervisor', 'page-admin-qa', 'page-ai-tingting', 'page-admin-points', 'page-petition', 'page-complaint-desk', 'page-bizsup-guide-exam', 'page-newbie', 'page-calculator', 'page-rent',
             'page-practice-timeline', 'page-collection-case', 'page-mediation-flow', 'page-equip-dep', 'page-practice-templates', 'page-practice-contacts', 'page-lal-generator', 'page-care-visit-notice'
@@ -17132,6 +17206,7 @@
             'business-coverage': true,
             'business-toolbox': true,
             'biz-mgr-report': true,
+            'biz-mgr-case-transfer': true,
             'manager-bonus': true,
             'bizsup-guide-exam': true
         };

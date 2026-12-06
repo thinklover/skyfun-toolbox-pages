@@ -23,6 +23,7 @@
         { page: 'business-bonus', title: '業務獎金辦法', category: '業務專區', keywords: '獎金 高專 星財補 知悉' },
         { page: 'business-coverage', title: '誠實險', category: '業務主管專區', keywords: '誠實險 誠信險 投保 電訪 未投保' },
         { page: 'business-toolbox', title: '工具箱綁定', category: '業務主管專區', keywords: '工具箱 綁定 未綁定' },
+        { page: 'biz-mgr-case-transfer', title: '處長代管案件移轉', category: '業務主管專區', keywords: '處長 代管 案件 移轉 移交 承接 自管 租管部 離職 代管費 獎金 提前續約率 面訪' },
         { page: 'rentmanager-crossarea-bonus', title: '租賃管理部獎金辦法', category: '租管師專區', keywords: '獎金 kpi' },
         { page: 'rentmanager-guide-exam', title: '執行要點考試', category: '租管師專區', keywords: '執行要點 考試 題庫 補考 成績 196題 全部' },
         { page: 'rentmanager-perf', title: '租管師績效中心', category: '租管師專區', keywords: 'kpi 各地區 週報' },
@@ -261,7 +262,7 @@
     function adminZoneSearchOk(item) {
         const page = item && item.page;
         const cat = String((item && item.category) || '');
-        if (page === 'bizsup-guide-exam') {
+        if (page === 'bizsup-guide-exam' || page === 'biz-mgr-case-transfer') {
             return window.skyfunAuth?.canEnterBizSupervisor?.() === true;
         }
         if (page === 'complaint-desk') {

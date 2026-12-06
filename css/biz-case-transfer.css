@@ -1,0 +1,202 @@
+/* 業務主管專區：處長代管案件移轉（所有規則限定在 #page-biz-mgr-case-transfer，前綴 bct-） */
+#page-biz-mgr-case-transfer .bct-shell {
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 1.5rem;
+    padding: 1.5rem 1.25rem 1.75rem;
+    box-shadow: 0 10px 30px -18px rgba(15, 23, 42, .35);
+}
+#page-biz-mgr-case-transfer .bct-title {
+    margin: 0;
+    font-size: 1.75rem;
+    line-height: 1.25;
+    font-weight: 800;
+    color: #1f2937;
+    letter-spacing: .02em;
+}
+#page-biz-mgr-case-transfer .bct-title span {
+    display: inline-block;
+    margin-left: .55rem;
+    padding-left: .75rem;
+    border-left: 3px solid #c9a96a;
+    font-size: 1.45rem;
+}
+#page-biz-mgr-case-transfer .bct-meta {
+    margin: .6rem 0 1.1rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem 1rem;
+    font-size: .85rem;
+    color: #475569;
+}
+#page-biz-mgr-case-transfer .bct-meta b { color: #1f2937; font-weight: 700; }
+#page-biz-mgr-case-transfer .bct-meta span + span { padding-left: 1rem; border-left: 1px solid #cbd5e1; }
+
+#page-biz-mgr-case-transfer .bct-grid {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 900px) {
+    #page-biz-mgr-case-transfer .bct-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+#page-biz-mgr-case-transfer .bct-card {
+    border: 1px solid #e2e8f0;
+    border-radius: 1rem;
+    overflow: hidden;
+    background: #fff;
+    display: flex;
+    flex-direction: column;
+}
+#page-biz-mgr-case-transfer .bct-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    flex-wrap: wrap;
+    padding: .85rem 1rem;
+    background: #eef2f7;
+    color: #1f2937;
+}
+#page-biz-mgr-case-transfer .bct-head h3 { margin: 0; font-size: 1.1rem; font-weight: 800; color: #1f2937; }
+#page-biz-mgr-case-transfer .bct-head--navy h3 { color: #fff; }
+#page-biz-mgr-case-transfer .bct-head--sand h3 { color: #3b2f1a; }
+#page-biz-mgr-case-transfer .bct-head--navy { background: #1b2a49; color: #fff; }
+#page-biz-mgr-case-transfer .bct-head--sand { background: #f1e8d6; color: #3b2f1a; }
+#page-biz-mgr-case-transfer .bct-tag {
+    font-size: .72rem;
+    font-weight: 700;
+    padding: .2rem .6rem;
+    border-radius: 999px;
+    background: #fff;
+    color: #475569;
+    border: 1px solid #e2e8f0;
+    white-space: nowrap;
+}
+#page-biz-mgr-case-transfer .bct-head--sand .bct-tag { background: #e7d9bb; border-color: #d9c79b; color: #5b4720; }
+#page-biz-mgr-case-transfer .bct-body {
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: .75rem;
+    flex: 1;
+    font-size: .92rem;
+    color: #334155;
+}
+#page-biz-mgr-case-transfer .bct-lead { margin: 0; font-weight: 800; color: #1f2937; font-size: 1rem; }
+#page-biz-mgr-case-transfer .bct-plain { margin: 0; color: #64748b; }
+#page-biz-mgr-case-transfer .bct-check { display: flex; align-items: flex-start; gap: .6rem; }
+#page-biz-mgr-case-transfer .bct-check i {
+    flex: none;
+    width: 1.3rem; height: 1.3rem;
+    margin-top: .2rem;
+    border-radius: 999px;
+    background: #e8e2d4;
+    color: #7a5f2a;
+    font-style: normal;
+    font-size: .8rem;
+    line-height: 1.3rem;
+    text-align: center;
+    font-weight: 800;
+}
+#page-biz-mgr-case-transfer .bct-check strong { display: block; font-size: 1.15rem; color: #1f2937; line-height: 1.4; }
+#page-biz-mgr-case-transfer .bct-check strong em { font-style: normal; color: #1b2a49; font-size: 1.3rem; }
+#page-biz-mgr-case-transfer .bct-note {
+    margin-top: auto;
+    padding: .75rem .9rem;
+    border-radius: .75rem;
+    background: #f5efe2;
+}
+#page-biz-mgr-case-transfer .bct-note b { display: block; color: #7a5f2a; margin-bottom: .15rem; }
+#page-biz-mgr-case-transfer .bct-sec { border-top: 1px solid #e2e8f0; padding-top: .6rem; }
+#page-biz-mgr-case-transfer .bct-sec b { display: block; color: #7a5f2a; margin-bottom: .15rem; }
+#page-biz-mgr-case-transfer .bct-sec p { margin: 0; }
+#page-biz-mgr-case-transfer .bct-pay {
+    margin-top: auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    padding: .8rem .9rem;
+    border-radius: .75rem;
+    background: #f5efe2;
+    font-weight: 700;
+    color: #1f2937;
+}
+#page-biz-mgr-case-transfer .bct-pay strong { font-size: 1.7rem; color: #1b2a49; white-space: nowrap; }
+#page-biz-mgr-case-transfer .bct-pay strong small { font-size: .9rem; font-weight: 700; }
+#page-biz-mgr-case-transfer .bct-kpi { display: flex; align-items: center; gap: .6rem; }
+#page-biz-mgr-case-transfer .bct-kpi span {
+    flex: none;
+    font-size: .74rem;
+    font-weight: 800;
+    padding: .2rem .55rem;
+    border-radius: .4rem;
+    background: #efe4cb;
+    color: #6b5424;
+}
+#page-biz-mgr-case-transfer .bct-table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+#page-biz-mgr-case-transfer .bct-table th,
+#page-biz-mgr-case-transfer .bct-table td { padding: .5rem .4rem; text-align: center; border-top: 1px solid #e2e8f0; }
+#page-biz-mgr-case-transfer .bct-table thead th { background: #f8fafc; color: #64748b; font-weight: 700; border-top: 0; }
+#page-biz-mgr-case-transfer .bct-table td:first-child { font-weight: 700; color: #1f2937; }
+#page-biz-mgr-case-transfer .bct-table td:not(:first-child) { font-weight: 800; color: #1b2a49; }
+#page-biz-mgr-case-transfer .bct-table-wrap { border: 1px solid #e2e8f0; border-radius: .6rem; overflow: hidden; }
+#page-biz-mgr-case-transfer .bct-pen { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin-top: auto; }
+#page-biz-mgr-case-transfer .bct-pen div {
+    padding: .65rem .75rem;
+    border-radius: .65rem;
+    background: #1b2a49;
+    color: #cbd5e1;
+    font-size: .78rem;
+}
+#page-biz-mgr-case-transfer .bct-pen strong { display: block; margin-top: .15rem; font-size: 1.25rem; color: #fff; }
+
+#page-biz-mgr-case-transfer .bct-resign {
+    margin-top: 1rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 1rem;
+    padding: 1rem;
+}
+#page-biz-mgr-case-transfer .bct-resign-head { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-bottom: .9rem; }
+#page-biz-mgr-case-transfer .bct-resign-head span {
+    background: #1b2a49; color: #fff; font-weight: 800; font-size: .85rem;
+    padding: .3rem .8rem; border-radius: .5rem;
+}
+#page-biz-mgr-case-transfer .bct-resign-head h3 { margin: 0; font-size: 1.15rem; font-weight: 800; color: #1f2937; }
+#page-biz-mgr-case-transfer .bct-steps { display: grid; gap: .9rem; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 900px) {
+    #page-biz-mgr-case-transfer .bct-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    #page-biz-mgr-case-transfer .bct-step + .bct-step { border-left: 1px solid #e2e8f0; padding-left: .9rem; }
+}
+#page-biz-mgr-case-transfer .bct-step { display: flex; gap: .6rem; align-items: flex-start; }
+#page-biz-mgr-case-transfer .bct-step i {
+    flex: none;
+    width: 1.6rem; height: 1.6rem;
+    border-radius: .4rem;
+    background: #efe4cb;
+    color: #6b5424;
+    font-style: normal; font-weight: 800; text-align: center; line-height: 1.6rem;
+}
+#page-biz-mgr-case-transfer .bct-step strong { display: block; color: #1f2937; font-size: 1rem; }
+#page-biz-mgr-case-transfer .bct-step p { margin: .2rem 0 0; font-size: .88rem; color: #475569; }
+#page-biz-mgr-case-transfer .bct-except {
+    margin-top: 1rem;
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    background: #f3f4f6;
+    border-radius: .75rem;
+    padding: .85rem 1rem;
+    font-size: .9rem;
+    color: #334155;
+}
+#page-biz-mgr-case-transfer .bct-except b { flex: none; color: #1f2937; font-size: 1rem; }
+#page-biz-mgr-case-transfer .bct-except p { margin: 0; flex: 1 1 18rem; line-height: 1.7; }
+#page-biz-mgr-case-transfer .bct-except p strong { color: #1f2937; }
+
+/* 業務主管專區首頁：底部三張卡片排成一列 */
+@media (min-width: 900px) {
+    #page-biz-supervisor .adz-folds.adz-folds--two { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
