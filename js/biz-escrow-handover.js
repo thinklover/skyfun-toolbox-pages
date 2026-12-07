@@ -9,10 +9,10 @@
     var RPA_BASE = String(global.SKYFUN_RPA_BASE || 'https://skyfun-arrears-rpa.dahwork123.workers.dev').replace(/\/$/, '');
     var LOCAL_KEY = 'bze-local-checks-v1';
     var FIELDS = [
-        { key: 'group', label: '客服已在小群' },
-        { key: 'apply', label: '修繕／保險／公證費已申請完畢' },
-        { key: 'arrears', label: '房客無呆帳' },
-        { key: 'confirm', label: '客服已確認完成' }
+        { key: 'group', label: '客服已在小群', thHtml: '客服已在<br>小群' },
+        { key: 'apply', label: '修繕／保險／公證費已申請完畢', thHtml: '修繕／保險／<br>公證費已申請完畢' },
+        { key: 'arrears', label: '房客無呆帳', thHtml: '房客無<br>呆帳' },
+        { key: 'confirm', label: '客服已確認完成', thHtml: '客服已<br>確認完成' }
     ];
     var TOTAL = FIELDS.length;
 
@@ -283,7 +283,7 @@
         html += '<div class="bze-scroll"><table class="bze-table"><thead><tr><th>#</th>' +
             (showMgr ? '<th>處別</th><th>處長</th>' : '') +
             '<th>租賃地址</th><th>類型</th><th>房東</th><th>房客</th><th>契約期間</th>' +
-            FIELDS.map(function (f) { return '<th class="bze-th-chk">' + esc(f.label) + '</th>'; }).join('') +
+            FIELDS.map(function (f) { return '<th class="bze-th-chk">' + (f.thHtml || esc(f.label)) + '</th>'; }).join('') +
             '<th>狀態</th></tr></thead><tbody>';
         list.forEach(function (c, idx) {
             var k = checkOf(c);
@@ -293,10 +293,10 @@
                 '<td class="bze-nowrap">' + (idx + 1) + '</td>' +
                 (showMgr ? '<td class="bze-nowrap">' + esc(canon(c.office)) + '</td><td class="bze-nowrap">' + esc(c.manager) + '</td>' : '') +
                 '<td class="bze-addr">' + esc(c.address) + '</td>' +
-                '<td class="bze-nowrap">' + esc(c.kind) + '</td>' +
+                '<td class="bze-nowrap bze-text">' + esc(c.kind) + '</td>' +
                 '<td class="bze-name">' + (esc(c.landlordName) || '<span class="bze-dim">無資料</span>') + '</td>' +
                 '<td class="bze-name">' + (esc(c.tenantName) || '<span class="bze-dim">無資料</span>') + '</td>' +
-                '<td class="bze-nowrap">' + esc(roc(c.leaseStart) || '—') + ' ～ ' + esc(roc(c.leaseEnd) || '—') +
+                '<td class="bze-nowrap bze-text">' + esc(roc(c.leaseStart) || '—') + ' ～ ' + esc(roc(c.leaseEnd) || '—') +
                 (c.expired ? ' <span class="bze-tag bze-tag--warn">已到期</span>' : '') + '</td>' +
                 FIELDS.map(function (f) {
                     return '<td class="bze-chkcell"><input type="checkbox" data-bze-case="' + esc(c.caseKey) + '" data-bze-mgr="' + esc(c.manager) +
