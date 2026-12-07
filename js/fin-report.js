@@ -1341,8 +1341,11 @@
       tn?.contractType, ll?.contractType,
       tn?.contratType, ll?.contratType
     );
-    const mgmtFlag = en.mgmtInCompany != null ? en.mgmtInCompany : (tn?.mgmtInCompany ?? ll?.mgmtInCompany);
-    setMgmtInCompany(mgmtFlag);
+    if (opt.enrichment && Object.prototype.hasOwnProperty.call(en, 'mgmtInCompany')) {
+      setMgmtInCompany(en.mgmtInCompany);
+    } else {
+      setMgmtInCompany(tn?.mgmtInCompany ?? ll?.mgmtInCompany);
+    }
     resetCompanyCompare();
     resetInlineAcks();
   }
@@ -1364,7 +1367,7 @@
         row.contratTypeName = en.caseType;
         row.contractType = en.caseType;
       }
-      if (en.mgmtInCompany != null) row.mgmtInCompany = en.mgmtInCompany;
+      if (Object.prototype.hasOwnProperty.call(en, 'mgmtInCompany')) row.mgmtInCompany = en.mgmtInCompany;
     };
     const wantNo = String(opt.tenant?.matchNo || opt.landlord?.matchNo || '');
     const wantName = String(opt.tenant?.name || opt.landlord?.name || '');

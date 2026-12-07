@@ -136,7 +136,8 @@
       if (companyMissing && (userVal == null || String(userVal).trim() === '')) {
         ok = true;
       } else if (companyMissing) {
-        ok = false;
+        // 公司系統沒有「列入公司應收」資料時，不判成不符、不擋送出
+        ok = (key === 'mgmtInCompany');
       } else if (kind === 'money') {
         ok = moneyEqual(userVal, companyVal);
       } else if (kind === 'date') {
