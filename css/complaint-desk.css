@@ -164,3 +164,12 @@
     #page-complaint-desk .cd-actions,
     #page-complaint-desk .cd-dialog-head { padding-left: 14px; padding-right: 14px; }
 }
+#page-complaint-desk .cd-addr-pick { gap: 8px; padding: 10px 12px; border: 1px dashed var(--cd-border); border-radius: 9px; background: #fafbff; }
+#page-complaint-desk .cd-addr-pick .cd-btn { justify-self: start; }
+
+/* 20261207 guild1：主管附件清單 */
+#page-complaint-desk .cd-files { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+#page-complaint-desk .cd-files li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; padding: 8px 10px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; }
+#page-complaint-desk .cd-files a { color: #4338ca; font-weight: 650; word-break: break-all; }
+#page-complaint-desk .cd-files a.cd-dl { font-size: 13px; padding: 2px 8px; border: 1px solid #c7d2fe; border-radius: 999px; background: #eef2ff; }
+#page-complaint-desk .cd-files small { color: #64748b; }
