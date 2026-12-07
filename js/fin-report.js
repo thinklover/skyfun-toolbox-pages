@@ -114,11 +114,24 @@
   const PKG_SIGN_TO_DISTRICT = [PKG_NEW, PKG_RENEW_SUB];
   const DOCS_PATH_SIGN = '簽呈';
 
+  function pkgDocsPaths() {
+    return Array.from(document.querySelectorAll('#page-finance input[name="fin-pkg-docs-path"]:checked')).map((x) => x.value);
+  }
+
+  /** 複選：「簽呈」以所選簽呈類型取代；未選類型就先不列入 */
+  function resolvePkgDocsList() {
+    return pkgDocsPaths()
+      .map((p) => (p === DOCS_PATH_SIGN ? (checked('fin-pkg-docs-sign') || '') : p))
+      .filter(Boolean);
+  }
+
   function resolvePkgDocs() {
-    const path = checked('fin-pkg-docs-path');
-    if (!path) return '';
-    if (path === DOCS_PATH_SIGN) return checked('fin-pkg-docs-sign') || '';
-    return path;
+    return resolvePkgDocsList().join('、');
+  }
+
+  function pkgDocsFileLabel(list) {
+    const names = (list || []).map((d) => (DOCS_FILE_LABEL[d] || d).replace(/上傳$/, ''));
+    return names.length ? names.join('、') + '上傳' : '必檢附資料上傳';
   }
 
   /** 房東／房客異動：各原因逐項上傳（key 同時當 state.files 鍵） */
@@ -501,7 +514,10 @@
     const missing = [];
     if (!val('fin-cmp-deposit')) missing.push('押金');
     if (!val('fin-cmp-case-type')) missing.push('案件類型');
-    if (missing.length) bits.push('尚未帶到：' + missing.join('、') + '，請人工補齊');
+    if (missing.length) {
+      const why = opts && opts.enrichError ? '（公司系統回覆：' + opts.enrichError + '）' : '';
+      bits.push('尚未帶到：' + missing.join('、') + why + '，請人工補齊');
+    }
     setLookupStatus(bits.join('。'), false, 'ok');
   }
 
@@ -995,10 +1011,10 @@
     return String(n);
   }
 
-  function setCaseTypeFromCompany(raw) {
+  function setCaseTypeFromCompany() {
     const el = $('fin-cmp-case-type');
     if (!el) return;
-    const mapped = mapCompanyCaseType(raw);
+    const mapped = mapCompanyCaseType.apply(null, Array.from(arguments));
     if (!mapped) {
       el.value = '';
       return;
@@ -1028,11 +1044,20 @@
       const hit = aliases.find((a) => a[1].test(s));
       if (hit) return hit[0];
     }
-    const n = Number(parts[0]);
-    if (n === 0) return '代管';
-    if (n === 1) return '包租';
-    if (n === 2) return '轉租';
-    return parts[0];
+    return '';
+  }
+
+  /* 只吃合約類型欄位（contractType／contratType）的數字：0 代管、1 包租、2 轉租；來源代碼不能拿來對 */
+  function caseTypeFromCodes() {
+    for (const x of Array.from(arguments)) {
+      const s = String(x == null ? '' : x).trim();
+      if (!/^\d+$/.test(s)) continue;
+      const n = Number(s);
+      if (n === 0) return '代管';
+      if (n === 1) return '包租';
+      if (n === 2) return '轉租';
+    }
+    return '';
   }
 
   const REC_NONE = '沒有費用要入應收';
@@ -1334,12 +1359,14 @@
     if (mgmtEl) mgmtEl.value = moneyText(mgmt);
     if (depEl) depEl.value = moneyText(dep);
     setCaseTypeFromCompany(
-      en.caseType,
-      tn?.caseType, ll?.caseType,
-      tn?.contratTypeName, ll?.contratTypeName,
-      tn?.contratFromType, ll?.contratFromType,
-      tn?.contractType, ll?.contractType,
-      tn?.contratType, ll?.contratType
+      mapCompanyCaseType(
+        en.caseType,
+        tn?.caseType, ll?.caseType,
+        tn?.contratTypeName, ll?.contratTypeName,
+        tn?.contratFromType, ll?.contratFromType,
+        tn?.contractType, ll?.contractType,
+        tn?.contratType, ll?.contratType
+      ) || caseTypeFromCodes(tn?.contractType, ll?.contractType, tn?.contratType, ll?.contratType)
     );
     if (opt.enrichment && Object.prototype.hasOwnProperty.call(en, 'mgmtInCompany')) {
       setMgmtInCompany(en.mgmtInCompany);
@@ -1401,6 +1428,7 @@
       if (ll?.leaseStart) q.set('leaseStart', ll.leaseStart);
     }
     const path = (tn?.name || tn?.matchNo) ? '/termination/lookup' : '/termination/bao-lookup';
+    if (path === '/termination/lookup') q.set('fallback', 'contract');
     const r = await fetch(RPA_BASE + path + '?' + q.toString(), {
       headers: rpaHeaders(),
       cache: 'no-store'
@@ -1411,7 +1439,11 @@
       throw err;
     }
     const data = await r.json().catch(() => ({}));
-    if (!r.ok || data.ok === false || !data.record) return opt;
+    if (!r.ok || data.ok === false || !data.record) {
+      opt.enrichError = String(data.message || data.error || ('HTTP ' + r.status));
+      return opt;
+    }
+    delete opt.enrichError;
     const rec = data.record;
     const dep = rec.depositAmountSystem != null ? rec.depositAmountSystem : '';
     const mgmt = rec.mgmtFeeAmount != null ? rec.mgmtFeeAmount : '';
@@ -1423,7 +1455,7 @@
       mgmtInCompany: rec.mgmtInCompanyRaw,
       caseType: mapCompanyCaseType(
         rec.contratFromType, rec.caseType, rec.contratTypeName, rec.contractType, rec.contratType
-      ),
+      ) || caseTypeFromCodes(rec.contractType, rec.contratType),
       source: path
     };
     attachEnrichmentToSnap(state.companySnapshot, opt);
@@ -1487,10 +1519,11 @@
       renderLeasePick(options, picked.id);
       setLookupStatus(ex.message || String(ex), true);
       if (ex && ex.stopHttp) return; // 403／429／500：停止，不重試、不再打公司系統
+      picked.enrichError = ex.message || String(ex);
     }
     applyLeaseOption(picked);
     renderLeasePick(options, picked.id);
-    setAutofillOkStatus({ leaseCount: options.length });
+    setAutofillOkStatus({ leaseCount: options.length, enrichError: picked.enrichError });
     await runCompanyCompare();
   }
 
@@ -3007,8 +3040,9 @@
     const genKind = checked('fin-gen-kind');
 
     const depositType = checked('fin-deposit-type');
-    const docsPath = checked('fin-pkg-docs-path');
-    const pkgDocs = resolvePkgDocs();
+    const docsPaths = pkgDocsPaths();
+    const pkgDocsList = resolvePkgDocsList();
+    const pkgDocs = pkgDocsList.join('、');
     const hasRoommate = checked('fin-has-roommate');
     applyReceivableUi();
     const receivableChecked = Array.from(document.querySelectorAll('#page-finance input[name="fin-receivable"]:checked')).map((x) => x.value);
@@ -3019,13 +3053,13 @@
     const showTopup = issue === ISSUE_PKG && pkgItem === PKG_RENEW_PKG;
     const showTopupAmt = showTopup && renewTopup === '是';
     const showDepositFile = showDeposit && !!depositType;
-    const showSignPick = showDocs && docsPath === DOCS_PATH_SIGN;
+    const showSignPick = showDocs && docsPaths.includes(DOCS_PATH_SIGN);
     const showDocsFile = showDocs && !!pkgDocs;
     const showReceivableOther = showIntake && receivableChecked.includes('其他');
     const showRoommateYes = issue === ISSUE_PKG && pkgItem === PKG_REMATCH && hasRoommate === '有';
 
     syncDepositOptions(pkgItem);
-    syncUploadLabels(depositType, pkgDocs, pkgItem);
+    syncUploadLabels(depositType, pkgDocsList, pkgItem);
 
     document.querySelectorAll('#page-finance [data-fin-panel]').forEach((el) => {
       const keys = String(el.getAttribute('data-fin-panel') || '').split('|');
@@ -3062,7 +3096,7 @@
       }
       else if (rule === 'docs-to-district') {
         ok = showDocs && PKG_SIGN_TO_DISTRICT.includes(pkgItem) &&
-          (docsPath === '信任租' || docsPath === DOCS_PATH_SIGN);
+          (docsPaths.includes('信任租') || docsPaths.includes(DOCS_PATH_SIGN));
       }
       else if (rule === 'deposit-file') ok = showDepositFile;
       else if (rule === 'docs-file') ok = showDocsFile;
@@ -3463,15 +3497,16 @@
     });
   }
 
-  function syncUploadLabels(depositType, pkgDocs, pkgItem) {
+  function syncUploadLabels(depositType, pkgDocsList, pkgItem) {
+    const list = Array.isArray(pkgDocsList) ? pkgDocsList : [];
     const depLab = $('fin-files-deposit-label');
     if (depLab) depLab.textContent = DEPOSIT_FILE_LABEL[depositType] || '押金證明上傳';
     const docsLab = $('fin-files-sign-label');
-    if (docsLab) docsLab.textContent = DOCS_FILE_LABEL[pkgDocs] || '必檢附資料上傳';
+    if (docsLab) docsLab.textContent = pkgDocsFileLabel(list);
     const docsHint = $('fin-files-sign-hint');
     if (docsHint) {
       const toDistrict = PKG_SIGN_TO_DISTRICT.includes(pkgItem) &&
-        (pkgDocs === '信任租' || DOCS_WITH_SIGN.includes(pkgDocs));
+        list.some((d) => d === '信任租' || DOCS_WITH_SIGN.includes(d));
       docsHint.textContent = toDistrict
         ? '請依所選項目上傳對應檔案（圖片／PDF／Word／Excel）。信任租或簽呈呈至區協理即可。'
         : '請依所選項目上傳對應檔案（圖片／PDF／Word／Excel）。';
@@ -3826,12 +3861,13 @@
       if (payload.depositType && (fileCount.deposit || 0) < 1) {
         return '請上傳' + (DEPOSIT_FILE_LABEL[payload.depositType] || '押金證明').replace(/上傳$/, '');
       }
-      if (PKG_INTAKE.includes(payload.pkgItem) && payload.pkgItem !== PKG_RENEW_PKG && !payload.pkgDocs) {
-        if (checked('fin-pkg-docs-path') === DOCS_PATH_SIGN) return '請選簽呈類型';
-        return '請選包租必檢附資料';
+      if (PKG_INTAKE.includes(payload.pkgItem) && payload.pkgItem !== PKG_RENEW_PKG) {
+        const paths = pkgDocsPaths();
+        if (!paths.length) return '請選包租必檢附資料';
+        if (paths.includes(DOCS_PATH_SIGN) && !checked('fin-pkg-docs-sign')) return '請選簽呈類型';
       }
       if (payload.pkgDocs && (fileCount.sign || 0) < 1) {
-        return '請上傳' + (DOCS_FILE_LABEL[payload.pkgDocs] || '必檢附資料').replace(/上傳$/, '');
+        return '請上傳' + pkgDocsFileLabel(String(payload.pkgDocs).split('、')).replace(/上傳$/, '');
       }
       if (PKG_INTAKE.includes(payload.pkgItem) && (!Array.isArray(payload.receivable) || !payload.receivable.length)) {
         return '請選入應收費用';
@@ -4101,7 +4137,7 @@
     if (btn) { btn.disabled = true; btn.textContent = '送出中…'; }
     try {
       const depositLabel = DEPOSIT_FILE_LABEL[payload.depositType] || '押金證明';
-      const docsLabel = DOCS_FILE_LABEL[payload.pkgDocs] || '必檢附資料';
+      const docsLabel = pkgDocsFileLabel(String(payload.pkgDocs || '').split('、').filter(Boolean));
       const llDocGroups = Object.values(LL_DOC_SETS).flat().map((d) => ({ key: d.key, label: '異動｜' + d.label }));
       const groups = [
         { key: 'contract', label: '契約書+行政檢核表' },
@@ -4174,7 +4210,7 @@
               await enrichLeaseFromCompany(opt);
               applyLeaseOption(opt);
               renderLeasePick(state.leaseOptions, opt.id);
-              setAutofillOkStatus({ leaseCount: (state.leaseOptions || []).length });
+              setAutofillOkStatus({ leaseCount: (state.leaseOptions || []).length, enrichError: opt.enrichError });
               await runCompanyCompare();
             } catch (ex) {
               setLookupStatus(ex.message || String(ex), true);
@@ -4517,7 +4553,7 @@
         const wrap = document.getElementById('fin-biz-income-legacy-wrap');
         if (wrap) wrap.hidden = false;
       }
-      const el = document.querySelector('#page-finance input[type="radio"][name="' + CSS.escape(name) + '"][value="' + CSS.escape(v) + '"]');
+      const el = document.querySelector('#page-finance input:is([type="radio"],[type="checkbox"])[name="' + CSS.escape(name) + '"][value="' + CSS.escape(v) + '"]');
       if (el) el.checked = true;
     });
     Object.entries(fields.ids || {}).forEach(([id, value]) => {
