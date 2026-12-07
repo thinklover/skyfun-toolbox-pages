@@ -1,6 +1,8 @@
 # 客訴處理專區：回覆期限前 3 小時／到期當下再提醒主管（待核准）
 
-前台預覽已上測試站（不會發送 LINE）。這份 SQL **還沒套用**；等處長說「套用」再跑 `apply.sql`。
+> **已套用**：2026-12-07 23:2x（臺灣時間），處長說「套用」；Supabase 專案 xpbownhiedurytlyqszu，migration `complaint_desk_remind_20261207`。已用 rollback 交易驗證。客訴 LINE 到期提醒開關 `complaint_desk_remind_line` 仍為 `off`；管報 Worker 尚未部署。
+
+前台預覽已上測試站（不會發送 LINE）。（以下為套用前的說明）這份 SQL 原本還沒套用；等處長說「套用」再跑 `apply.sql`。
 管報 Worker 的掛鉤已寫好，**不要自行部署**，等處長核准後再部署 `skyfun-mgr-report`。
 
 ## 做了什麼

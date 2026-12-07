@@ -1,6 +1,8 @@
 # 客訴專區：回覆公會、主管附件、重新開啟、租賃管理部（待核准）
 
-`apply.sql` **還沒套用**。要在 store → line → remind → hide-people → add-person 之後套用。回滾：`rollback.sql`。
+> **已套用**：2026-12-07 23:2x（臺灣時間），處長說「套用」；Supabase 專案 xpbownhiedurytlyqszu，migration `complaint_desk_guild_reply_20261207`。已用 rollback 交易驗證。
+
+`apply.sql` 已於 2026-12-07 套用。要在 store → line → remind → hide-people → add-person 之後套用。回滾：`rollback.sql`。
 
 ## SQL 內容
 
