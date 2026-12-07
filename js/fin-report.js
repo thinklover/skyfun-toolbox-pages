@@ -995,10 +995,10 @@
     return String(n);
   }
 
-  function setCaseTypeFromCompany(raw) {
+  function setCaseTypeFromCompany() {
     const el = $('fin-cmp-case-type');
     if (!el) return;
-    const mapped = mapCompanyCaseType(raw);
+    const mapped = mapCompanyCaseType.apply(null, Array.from(arguments));
     if (!mapped) {
       el.value = '';
       return;
