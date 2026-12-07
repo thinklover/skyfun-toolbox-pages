@@ -294,8 +294,8 @@
                 (showMgr ? '<td class="bze-nowrap">' + esc(canon(c.office)) + '</td><td class="bze-nowrap">' + esc(c.manager) + '</td>' : '') +
                 '<td class="bze-addr">' + esc(c.address) + '</td>' +
                 '<td class="bze-nowrap">' + esc(c.kind) + '</td>' +
-                '<td>' + (esc(c.landlordName) || '<span class="bze-dim">無資料</span>') + '</td>' +
-                '<td>' + (esc(c.tenantName) || '<span class="bze-dim">無資料</span>') + '</td>' +
+                '<td class="bze-name">' + (esc(c.landlordName) || '<span class="bze-dim">無資料</span>') + '</td>' +
+                '<td class="bze-name">' + (esc(c.tenantName) || '<span class="bze-dim">無資料</span>') + '</td>' +
                 '<td class="bze-nowrap">' + esc(roc(c.leaseStart) || '—') + ' ～ ' + esc(roc(c.leaseEnd) || '—') +
                 (c.expired ? ' <span class="bze-tag bze-tag--warn">已到期</span>' : '') + '</td>' +
                 FIELDS.map(function (f) {
