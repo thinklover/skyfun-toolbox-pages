@@ -8,7 +8,6 @@ import { LOOKUP_DATA } from './lookup-data.js';
 import { advanceKpi, readSnapshot, KPI_KEY } from './kpi-job.js';
 import { handleAddressLookup } from './address-lookup.js';
 import { advanceRenewalsWindowed } from './renew-fetch.js';
-import { runComplaintRemind } from './complaint-remind.js';
 
 var SKYFUN_ORIGIN = 'https://skyfunsystem.com';
 var LOGIN_URL = SKYFUN_ORIGIN + '/Home/Login';
@@ -1248,17 +1247,6 @@ export default {
     }
   },
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil((async function () {
-      try {
-        var remind = await runComplaintRemind(env, {
-          supabaseUrl: String(env.SUPABASE_URL || DEFAULT_SUPABASE_URL).replace(/\/$/, ''),
-          supabaseAnon: String(env.SUPABASE_ANON_KEY || DEFAULT_SUPABASE_ANON).trim()
-        });
-        logPhase('complaint-remind', remind || {});
-      } catch (err) {
-        logPhase('complaint-remind', { ok: false, error: String(err && err.message || err) });
-      }
-    })());
     ctx.waitUntil((async function () {
       try {
         var when = new Date(controller.scheduledTime || Date.now());

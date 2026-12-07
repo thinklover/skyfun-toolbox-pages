@@ -2,6 +2,8 @@
 
 > **已套用**：2026-12-07 23:2x（臺灣時間），處長說「套用」；Supabase 專案 xpbownhiedurytlyqszu，migration `complaint_desk_remind_20261207`。已用 rollback 交易驗證。客訴 LINE 到期提醒開關 `complaint_desk_remind_line` 仍為 `off`；管報 Worker 尚未部署。
 
+> **排程已改（t618u）**：不再使用管報 Worker；Worker 掛勾已從 repo 移出（從未部署）。下方「排程選擇」「Worker」相關段落為舊方案，僅供參考。新方案見 `supabase/pending-complaint-desk-remind-cron/`（Supabase pg_cron，資料庫內直接發送，不需新密鑰）。
+
 前台預覽已上測試站（不會發送 LINE）。（以下為套用前的說明）這份 SQL 原本還沒套用；等處長說「套用」再跑 `apply.sql`。
 管報 Worker 的掛鉤已寫好，**不要自行部署**，等處長核准後再部署 `skyfun-mgr-report`。
 
