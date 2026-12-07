@@ -40,6 +40,3 @@ crons = ["*/2 0-15 * * *"]
 #   SKYFUN_USERNAME
 #   SKYFUN_PASSWORD
 # 選填：SUPABASE_URL、SUPABASE_ANON_KEY（不設則沿用工具箱公開的 anon 設定）
-# 客訴到期提醒（不新增 cron，掛在上面同一條 */2 0-15 * * *）：
-#   OPS_ALERT_SECRET  與資料庫 line_settings.ops_alert_secret 相同；沒有此值時略過提醒、不會發 LINE。
-#   實際發送還要 SQL 套用，且 toolbox_settings.complaint_desk_remind_line = on（預設 off）。
