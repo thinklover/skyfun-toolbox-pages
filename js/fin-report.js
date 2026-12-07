@@ -501,7 +501,10 @@
     const missing = [];
     if (!val('fin-cmp-deposit')) missing.push('押金');
     if (!val('fin-cmp-case-type')) missing.push('案件類型');
-    if (missing.length) bits.push('尚未帶到：' + missing.join('、') + '，請人工補齊');
+    if (missing.length) {
+      const why = opts && opts.enrichError ? '（公司系統回覆：' + opts.enrichError + '）' : '';
+      bits.push('尚未帶到：' + missing.join('、') + why + '，請人工補齊');
+    }
     setLookupStatus(bits.join('。'), false, 'ok');
   }
 
@@ -1411,7 +1414,11 @@
       throw err;
     }
     const data = await r.json().catch(() => ({}));
-    if (!r.ok || data.ok === false || !data.record) return opt;
+    if (!r.ok || data.ok === false || !data.record) {
+      opt.enrichError = String(data.message || data.error || ('HTTP ' + r.status));
+      return opt;
+    }
+    delete opt.enrichError;
     const rec = data.record;
     const dep = rec.depositAmountSystem != null ? rec.depositAmountSystem : '';
     const mgmt = rec.mgmtFeeAmount != null ? rec.mgmtFeeAmount : '';
@@ -1487,10 +1494,11 @@
       renderLeasePick(options, picked.id);
       setLookupStatus(ex.message || String(ex), true);
       if (ex && ex.stopHttp) return; // 403／429／500：停止，不重試、不再打公司系統
+      picked.enrichError = ex.message || String(ex);
     }
     applyLeaseOption(picked);
     renderLeasePick(options, picked.id);
-    setAutofillOkStatus({ leaseCount: options.length });
+    setAutofillOkStatus({ leaseCount: options.length, enrichError: picked.enrichError });
     await runCompanyCompare();
   }
 
@@ -4174,7 +4182,7 @@
               await enrichLeaseFromCompany(opt);
               applyLeaseOption(opt);
               renderLeasePick(state.leaseOptions, opt.id);
-              setAutofillOkStatus({ leaseCount: (state.leaseOptions || []).length });
+              setAutofillOkStatus({ leaseCount: (state.leaseOptions || []).length, enrichError: opt.enrichError });
               await runCompanyCompare();
             } catch (ex) {
               setLookupStatus(ex.message || String(ex), true);
