@@ -219,6 +219,8 @@
           ['案件編號', r.id], ['登錄人', r.createdBy || '—'], ['最後更新人', r.updatedBy || '—'], ['最後更新', fmt(r.updatedAt)],
           ['建檔時間', disp(it.created)], ['首次轉送', disp(it.forwarded)], ['首次回覆期限', disp(it.deadline)], ['結案時間', disp(it.closed)],
           ['處所負責主管', it.supervisor || '—'],
+          ['回覆公會時間', internal ? '—' : (it.guildReplied ? disp(it.guildReplied) : '—')],
+          ['公會退件次數', String((it.returns || []).length)],
           ['LINE 通知處長', it.lineNotice ? disp(it.lineNotice.time) + '　' + (it.lineNotice.text || '') : '尚未通知'],
           ['縣市／期數', internal ? '—' : (it.city || '') + '・' + (it.phase || '') + ' 期']
         ];
@@ -230,8 +232,15 @@
           const msgs = (row[2] || []).map((d) => '<div class="muted">' + esc(d[0]) + '：<span class="copy">' + esc(d[1]) + '</span></div>').join('');
           return '<li><b>' + esc(row[1]) + '</b> <span class="muted">' + esc(disp(row[0])) + '</span>' + msgs + '</li>';
         }).join('');
+        const files = (Array.isArray(it.attachments) ? it.attachments : []).map((a) => {
+          const ok = /^https:\/\//.test(String(a.url || ''));
+          const dl = String(a.url || '') + (String(a.url || '').indexOf('?') >= 0 ? '&' : '?') + 'download=' + encodeURIComponent(a.name || 'file');
+          return '<li>' + (ok ? '<a href="' + esc(a.url) + '" target="_blank" rel="noopener noreferrer">' + esc(a.name || '附件') + '</a> <a href="' + esc(dl) + '" rel="noopener noreferrer">下載</a>' : esc(a.name || '附件')) +
+            ' <span class="muted">' + esc([a.by, disp(a.time)].filter(Boolean).join('・')) + '</span></li>';
+        }).join('');
         return '<dl class="detail-grid">' + grid + '</dl>' +
           '<div class="mb-2"><div class="muted">客訴內容</div><div class="copy">' + esc(it.description || '—') + '</div></div>' +
+          (files ? '<div class="mb-2"><div class="muted">主管附件</div><ul class="hist">' + files + '</ul></div>' : '') +
           '<div><div class="muted">處理歷程</div><ul class="hist">' + (hist || '<li class="muted">沒有紀錄</li>') + '</ul></div>';
       }
 
@@ -268,7 +277,7 @@
         const st = document.getElementById('f-state');
         st.innerHTML = '<option value="">全部狀態</option>' + Object.keys(STATES).map((k) => '<option value="' + k + '">' + STATES[k] + '</option>').join('');
         const fo = document.getElementById('f-office');
-        const offices = OD ? OD.list() : [];
+        const offices = (OD ? OD.list() : []).concat(['租賃管理部']);
         allRows.forEach((r) => { const o = officeOf(r.data || {}); if (o && offices.indexOf(o) < 0) offices.push(o); });
         fo.innerHTML = '<option value="">全部處所</option>' + offices.map((o) => '<option value="' + esc(o) + '">' + esc(o) + '</option>').join('');
       }
@@ -307,7 +316,8 @@
       const REGIONS = [
         ['北區', ['北一處', '新北二處', '北四處', '北五處', '基一處', '宜一處']],
         ['中區', ['桃一處', '竹一處', '中一處', '中二處', '中三處', '中四處', '中五處', '中六處', '彰一處', '嘉一處']],
-        ['南區', ['南一處', '南二處', '高一處', '高二處']]
+        ['南區', ['南一處', '南二處', '高一處', '高二處']],
+        ['部門', ['租賃管理部']]
       ];
       const HEAD_TITLES = ['營業處經理', '儲備處經理', '儲備營業處經理'];
       const REGION_TITLES = ['營業區協理', '區協理'];
