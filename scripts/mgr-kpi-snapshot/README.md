@@ -20,9 +20,11 @@
 
 ## Worker 排程流程（不新增 cron，接在每天 08:00 起的 `*/2 0-15 * * *` 更新鏈）
 
-`contracts → staff → renewals → arrears → kpiFetch → kpiCompute → match → done`
+`contracts → kpiFetch → kpiCompute → staff → renewals → arrears → match → done`
 
-- `kpiFetch`：登入公司系統抓「續約清單」（業務支援管理部；2026-11 到當月＋2，每月 1 頁，約 8 次請求、約 1.3 MB、間隔 1.5 秒）。只留 13 欄寫 KV `mgr-report:kpi:official`（不存姓名／電話／帳號）。403／429／5xx 立刻停止、當天不重試。
+KPI 排在合約抓完之後（約 08:18～08:20 就有當天快照），不再等「續約明細」和「欠款」。KPI 不讀 KV 的續約明細：10 月（沒有續約清單、走管報引擎的月份）的續約明細由 `kpiFetch` 自己抓（約 600 列、2 頁）一併存進 `mgr-report:kpi:official` 的 `engine` 欄位；與全量續約明細版本逐字相同（已用傾印驗證）。
+
+- `kpiFetch`：登入公司系統抓「續約清單」（業務支援管理部；2026-11 到當月＋2，每月 1 頁，約 10 次請求（含 10 月引擎月份 2 頁）、約 0.9 MB、間隔 1.5 秒）。只留 13 欄寫 KV `mgr-report:kpi:official`（不存姓名／電話／帳號）。403／429／5xx 立刻停止、當天不重試。
 - `kpiCompute`：不連公司系統，讀 KV 重算（約 1～2 秒 CPU），寫 `mgr-report:kpi:snapshot`；失敗保留上一版。
 - 狀態：`GET /api/mgr-report/status` 的 `kpi` 欄位（登入後）；手動重算：`POST /api/mgr-report/refresh {"scope":"kpi"}`（僅總經理室）。
 
@@ -31,3 +33,13 @@
 - 異常轉業者旗標（`official-abnormal.json`）Worker 沒有來源，快照的異常轉業件數為 0，頁面本來就用即時 `renew-kpi` 的 `noRenewTransfer` 覆蓋，數字不受影響。
 - 快照只算 10 月起（頁面 10 月起才使用）；跨年（116 年）後需調整 `KPI_YEAR`／頁面的年份。
 - 自訂起訖日需要 Worker 另開 API，尚未做。
+
+## 續約明細減量抓法（`src/renew-fetch.js`）
+
+原本每天全量抓約 3 萬筆續約明細（約 103 頁、約 52 分鐘、約 52 MB）。現在預設：
+
+- 迄租月份下限 `113/01`（更舊的不抓、也從 KV 清掉），上限＝今年起第 3 年底。
+- 每天只重抓「視窗」（當月前 3 個月～後 3 個月，約 3.8k 筆）＋「輪替月份」（每 7 天輪完所有月份，每天約 3.5k 筆），其餘沿用 KV 舊資料；以 id 去重合併。
+- KV 沒有舊資料、或 `RENEW_MODE=full` 時整批全抓；`RENEW_MODE=legacy` 完全退回舊的全量抓法（緊急開關）。
+- 安全：403／429／5xx 立刻停止、保留舊資料、當天不重試；任一範圍列數不等於系統回報總數就整批放棄；合併後少於舊資料 90% 也放棄。
+- 可調（都有預設）：`RENEW_LE_FROM`、`RENEW_LE_TO`、`RENEW_WINDOW_BEFORE`、`RENEW_WINDOW_AFTER`、`RENEW_PAGES_PER_TICK`。
