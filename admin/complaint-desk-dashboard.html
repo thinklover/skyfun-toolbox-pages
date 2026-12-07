@@ -31,6 +31,8 @@
     .copy { white-space: pre-wrap; word-break: break-word; }
     .hist { margin: 0.25rem 0 0 1rem; padding: 0; list-style: disc; }
     .hist li { margin-bottom: 0.3rem; }
+    #v-hidden-box summary { cursor: pointer; }
+    #v-hidden-box[open] summary { margin-bottom: 0.15rem; }
   </style>
 </head>
 <body class="p-4 md:p-6 max-w-[96rem] mx-auto space-y-4">
@@ -108,6 +110,19 @@
           <tbody id="v-rows"></tbody>
         </table>
       </div>
+
+      <details class="hidden border border-slate-200 rounded-xl bg-white p-3" id="v-hidden-box">
+        <summary class="font-bold text-slate-700 text-sm">已刪除（可復原）<span id="v-hidden-count" class="muted font-normal ml-1"></span></summary>
+        <p class="muted mt-2">這些人已從上方名單隱藏，後台指定的可看範圍也已清除。不會刪除工具箱帳號或案件。按「復原」可再回到名單；若刪除前有後台指定範圍，會一併還原。</p>
+        <div class="overflow-auto mt-2" style="max-height: 16rem">
+          <table class="w-full">
+            <thead>
+              <tr><th>姓名</th><th>職稱</th><th>單位</th><th>刪除前可看</th><th>刪除時間</th><th>操作</th></tr>
+            </thead>
+            <tbody id="v-hidden-rows"></tbody>
+          </table>
+        </div>
+      </details>
 
       <div class="hidden border border-violet-200 bg-violet-50 rounded-xl p-3 space-y-3" id="v-editor">
         <div class="flex flex-wrap items-center gap-3">
@@ -295,6 +310,8 @@
       const REGION_TITLES = ['營業區協理', '區協理'];
       let vAccounts = [];
       let vMap = {};
+      let vHidden = [];
+      let vHideReady = false;
       let vEditing = '';
 
       function vSetMsg(t, isErr) {
@@ -341,7 +358,8 @@
             '<td class="whitespace-nowrap">' + (custom ? '<span class="badge closed">後台指定</span>' : '<span class="badge">預設</span>') + '</td>' +
             '<td class="whitespace-nowrap">' +
               '<button type="button" class="btn btn-ghost btn-small" data-vset="' + esc(a.name) + '">設定</button> ' +
-              (custom ? '<button type="button" class="btn btn-ghost btn-small" data-vclear="' + esc(a.name) + '">改回預設</button>' : '') +
+              (custom ? '<button type="button" class="btn btn-ghost btn-small" data-vclear="' + esc(a.name) + '">改回預設</button> ' : '') +
+              '<button type="button" class="btn-danger btn-small" data-vhide="' + esc(a.name) + '">刪除</button>' +
             '</td></tr>';
         }).join('') || '<tr><td colspan="6" class="muted" style="text-align:center;padding:1rem">沒有符合的同仁</td></tr>';
       }
@@ -382,13 +400,21 @@
           vAccounts = Array.isArray(data.accounts) ? data.accounts : [];
           vMap = {};
           (data.viewers || []).forEach((v) => { vMap[v.name] = v; });
+          vHideReady = Array.isArray(data.hidden);
+          vHidden = vHideReady ? data.hidden : [];
+          const hiddenNames = {};
+          vHidden.forEach((h) => { hiddenNames[h.name] = true; });
           // 已被指定、但不在符合身分名單內的人（例如指定其他同仁）也要看得到
           (data.viewers || []).forEach((v) => {
+            if (hiddenNames[v.name]) return;
             if (!vAccounts.some((a) => a.name === v.name)) vAccounts.push({ name: v.name, jobTitle: '', team: '' });
           });
+          vAccounts = vAccounts.filter((a) => !hiddenNames[a.name]);
           document.getElementById('v-other-list').innerHTML = vAccounts.map((a) => '<option value="' + esc(a.name) + '"></option>').join('');
-          vSetMsg('共 ' + vAccounts.length + ' 位同仁，已指定範圍 ' + Object.keys(vMap).length + ' 位');
+          vSetMsg('共 ' + vAccounts.length + ' 位同仁，已指定範圍 ' + Object.keys(vMap).length + ' 位'
+            + (vHidden.length ? '，已刪除 ' + vHidden.length + ' 位（可復原）' : ''));
           vRender();
+          vRenderHidden();
         } catch (e) {
           const t = e.message || String(e);
           vSetMsg(/complaint_desk_admin_viewers|could not find|schema cache|PGRST202/i.test(t)
@@ -421,6 +447,70 @@
           vSetMsg('已改回預設：' + name);
         } catch (e) {
           window.alert('操作失敗：' + (e.message || e));
+        }
+      }
+      function vPrevRangeText(h) {
+        if (!h || !h.hadCustom) return '預設（指定範圍已清除）';
+        if (h.all) return '全部處所';
+        const offs = (h.offices || []).map((o) => (OD ? OD.canonical(o) : o));
+        return offs.length ? offs.join('、') : '只看自己登錄的案件';
+      }
+      function vRenderHidden() {
+        const box = document.getElementById('v-hidden-box');
+        const count = document.getElementById('v-hidden-count');
+        if (!vHideReady) {
+          box.classList.add('hidden');
+          return;
+        }
+        box.classList.remove('hidden');
+        count.textContent = vHidden.length ? '（' + vHidden.length + ' 位）' : '（目前沒有）';
+        document.getElementById('v-hidden-rows').innerHTML = vHidden.length
+          ? vHidden.map((h) =>
+              '<tr>' +
+              '<td class="whitespace-nowrap"><b>' + esc(h.name) + '</b></td>' +
+              '<td class="whitespace-nowrap">' + esc(h.jobTitle || '—') + '</td>' +
+              '<td class="whitespace-nowrap">' + esc(h.team || '—') + '</td>' +
+              '<td>' + esc(vPrevRangeText(h)) + '</td>' +
+              '<td class="whitespace-nowrap">' + esc(fmt(h.hiddenAt)) + '</td>' +
+              '<td class="whitespace-nowrap"><button type="button" class="btn btn-ghost btn-small" data-vrestore="' + esc(h.name) + '">復原</button></td>' +
+              '</tr>'
+            ).join('')
+          : '<tr><td colspan="6" class="muted" style="text-align:center;padding:1rem">目前沒有已刪除的同仁</td></tr>';
+      }
+      function vSqlPending(err) {
+        return /complaint_desk_admin_hide_person|complaint_desk_admin_restore_person|could not find|schema cache|PGRST202/i.test(String(err || ''));
+      }
+      async function vHide(name) {
+        const a = vAccounts.find((x) => x.name === name) || { name: name, team: '' };
+        const unit = a.team || '—';
+        if (!window.confirm('確定要把「' + name + '」（' + unit + '）從這份名單刪除嗎？\n\n不會刪除他的工具箱帳號或案件，只是從名單隱藏，並清掉後台指定的可看範圍。之後可在下方「已刪除（可復原）」還原。')) return;
+        try {
+          const res = await rpc('complaint_desk_admin_hide_person', { p_secret: secret, p_name: name });
+          if (!res || res.ok === false) throw new Error((res && res.error) || '刪除失敗');
+          if (vEditing === name) vCloseEditor();
+          await loadViewers();
+          vSetMsg('已從名單刪除：' + name + '（' + unit + '）。可在下方復原。');
+        } catch (e) {
+          const t = e.message || String(e);
+          window.alert(vSqlPending(t)
+            ? '刪除功能的資料庫還沒套用（supabase/pending-complaint-desk-hide-people），請處長說「套用」後才會生效。'
+            : '刪除失敗：' + t);
+        }
+      }
+      async function vRestore(name) {
+        const h = vHidden.find((x) => x.name === name);
+        const unit = (h && h.team) || '—';
+        if (!window.confirm('確定要復原「' + name + '」（' + unit + '）到名單嗎？\n若刪除前有後台指定的可看範圍，會一併還原。')) return;
+        try {
+          const res = await rpc('complaint_desk_admin_restore_person', { p_secret: secret, p_name: name });
+          if (!res || res.ok === false) throw new Error((res && res.error) || '復原失敗');
+          await loadViewers();
+          vSetMsg('已復原：' + name + '（' + unit + '）');
+        } catch (e) {
+          const t = e.message || String(e);
+          window.alert(vSqlPending(t)
+            ? '復原功能的資料庫還沒套用（supabase/pending-complaint-desk-hide-people），請處長說「套用」後才會生效。'
+            : '復原失敗：' + t);
         }
       }
 
@@ -477,11 +567,21 @@
         const s = e.target.closest('[data-vset]');
         if (s) { vOpenEditor(s.getAttribute('data-vset')); return; }
         const c = e.target.closest('[data-vclear]');
-        if (c) vClear(c.getAttribute('data-vclear'));
+        if (c) { vClear(c.getAttribute('data-vclear')); return; }
+        const h = e.target.closest('[data-vhide]');
+        if (h) vHide(h.getAttribute('data-vhide'));
+      });
+      document.getElementById('v-hidden-rows').addEventListener('click', (e) => {
+        const r = e.target.closest('[data-vrestore]');
+        if (r) vRestore(r.getAttribute('data-vrestore'));
       });
       document.getElementById('v-other-btn').addEventListener('click', () => {
         const name = document.getElementById('v-other').value.trim();
         if (!name) { vSetMsg('請輸入同仁姓名', true); return; }
+        if (vHidden.some((h) => h.name === name)) {
+          vSetMsg('「' + name + '」已從名單刪除，請先在下方「已刪除（可復原）」復原再設定', true);
+          return;
+        }
         vOpenEditor(name);
       });
       document.getElementById('v-offices').addEventListener('click', (e) => {
