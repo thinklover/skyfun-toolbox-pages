@@ -7,6 +7,7 @@
 import { LOOKUP_DATA } from './lookup-data.js';
 import { advanceKpi, readSnapshot, KPI_KEY } from './kpi-job.js';
 import { handleAddressLookup } from './address-lookup.js';
+import { advanceRenewalsWindowed } from './renew-fetch.js';
 import { runComplaintRemind } from './complaint-remind.js';
 
 var SKYFUN_ORIGIN = 'https://skyfunsystem.com';
@@ -563,7 +564,15 @@ async function fetchStaff(env, jar) {
   logPhase('staff', { done: true, total: hr.length, ms: Date.now() - t0 });
 }
 
-async function advanceRenewals(env, jar, build) {
+async function advanceRenewals(env, jar, build, when) {
+  /* 預設改用「視窗＋輪替」減量抓法（renew-fetch.js）；RENEW_MODE=legacy 退回下面原本的全量抓法。 */
+  if (String(env.RENEW_MODE || '').toLowerCase() !== 'legacy') {
+    await advanceRenewalsWindowed(env, {
+      KEY: KEY, kvGet: kvGet, kvPut: kvPut, kvDel: kvDel, skyfunFetch: skyfunFetch, logPhase: logPhase,
+      SEARCH_URL: RENEW_SEARCH_URL, ORIGIN: SKYFUN_ORIGIN
+    }, jar, build, when || new Date());
+    return;
+  }
   var t0 = Date.now();
   var state = (await kvGet(env, KEY.renewBuild)) || { page: 1, rows: [], st: {}, total: 0 };
   var pages = 0;
@@ -931,10 +940,11 @@ async function stepJob(env, when, force) {
       await kvDel(env, KEY.arrearsBuild);
     }
   }
-  /* 欠款抓完（含出錯跳過）要進入 match 之前，先算各地區 KPI 快照；算過或補跑完（kpiDone）就不再進來 */
-  if (build.phase === 'match' && !build.kpiDone) {
+  /* 各地區 KPI 快照排在合約抓完之後、其他階段之前（它只需要今天的合約＋自己抓的續約清單，不等續約明細／欠款）；
+     算過或補跑完（kpiDone）就不再進來。保底：若走到 match 還沒算過（例如部署當天中途），也在那裡補算。 */
+  if ((build.phase === 'staff' || build.phase === 'match') && !build.kpiDone) {
+    build.kpiAfter = build.phase;
     build.phase = 'kpiFetch';
-    build.kpiAfter = 'match';
   }
   if (build.phase === 'kpiFetch' || build.phase === 'kpiCompute') {
     /* 各地區 KPI 快照（kpi-job.js）：自己負責登入、錯誤處理與不重試 */
@@ -949,7 +959,7 @@ async function stepJob(env, when, force) {
       await fetchStaff(env, jar);
       build.phase = 'renewals';
       build.fail = 0;
-    } else if (build.phase === 'renewals') await advanceRenewals(env, jar, build);
+    } else if (build.phase === 'renewals') await advanceRenewals(env, jar, build, when);
     else if (build.phase === 'arrears') await advanceArrears(env, jar, build);
     else if (build.phase === 'match') {
       // 每輪補抓 MATCH_EXTRA_PER_TICK 筆，直到佇列清空、達每日上限或今天停止。

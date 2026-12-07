@@ -2,9 +2,9 @@
  * 租管師績效中心「各地區 KPI」快照：每天排程自動重算（不再人工重建＋重新部署）。
  *
  * 排程流程（接在 mgr-report 每天 08:00 的更新鏈上，用同一個 cron，不新增 cron）：
- *   contracts → staff → renewals → arrears → kpiFetch → kpiCompute → match → done
- *   kpiFetch   ：登入公司系統，抓「續約清單」（業務支援管理部，約 4 個月、每月 1 頁），只留計算用的 13 個欄位寫入 KV。
- *   kpiCompute ：不連公司系統。讀 KV 裡剛更新好的合約／續約／管報補充資料，用管報同一套引擎重算，寫入 KV 快照。
+ *   contracts → kpiFetch → kpiCompute → staff → renewals → arrears → match → done
+ *   kpiFetch   ：登入公司系統，抓「續約清單」（業務支援管理部，約 4 個月、每月 1 頁）＋引擎月份（10 月）的續約明細，只留計算用欄位寫入 KV。
+ *   kpiCompute ：不連公司系統。讀 KV 裡今天剛更新好的合約＋管報補充資料＋kpiFetch 暫存，用管報同一套引擎重算，寫入 KV 快照。
  * 失敗一律保留上一版快照；遇到 403／429／5xx 立刻停止，當天不重試（隔天排程再來）。
  *
  * KV key（都在既有的 MGR_REPORT_KV，不新增 namespace）：
@@ -13,6 +13,7 @@
  *   mgr-report:kpi:status    最近一次執行結果（成功／失敗原因、耗時、抓取量）
  */
 import { buildKpiSnapshot, slimContract, makeInterner } from './kpi-snapshot.js';
+import { slimRenewal } from './renew-fetch.js';
 
 var ORIGIN = 'https://skyfunsystem.com';
 export var KPI_KEY = {
@@ -43,6 +44,19 @@ export function officialMonths(env, when, year) {
   var last = Math.min(year * 12 + 12 + 2, now.y * 12 + now.m + 2);
   var list = [];
   for (var idx = fy * 12 + fm; idx <= last && list.length < 8; idx++) {
+    var y = Math.floor((idx - 1) / 12), m = ((idx - 1) % 12) + 1;
+    list.push({ y: y, m: m, roc: y - 1911 });
+  }
+  return list;
+}
+
+/** 沒有「續約清單」的月份（KPI_FROM_MONTH 到續約清單起算月的前一個月，預設只有 10 月）仍走管報引擎，引擎要吃這幾個月、全處別的續約明細。 */
+export function engineMonths(env, year) {
+  var from = String((env && env.KPI_OFFICIAL_FROM) || '2026-11').split('-');
+  var oi = (Number(from[0]) || 2026) * 12 + (Number(from[1]) || 11);
+  var fi = year * 12 + envNum(env, 'KPI_FROM_MONTH', 10);
+  var list = [];
+  for (var idx = fi; idx < oi && list.length < 6; idx++) {
     var y = Math.floor((idx - 1) / 12), m = ((idx - 1) % 12) + 1;
     list.push({ y: y, m: m, roc: y - 1911 });
   }
@@ -121,11 +135,44 @@ export async function fetchOfficial(env, deps, when, year) {
     if (!rows.length || rows.length !== total) throw new Error('續約清單 ' + mo.roc + '/' + mo.m + ' 列數不完整（' + rows.length + '／' + total + '），已放棄');
     out[mo.roc + '-' + mo.m] = { total: total, rows: rows };
   }
-  return { official: out, calls: calls, bytes: bytes, months: months.map(function (x) { return x.roc + '-' + x.m; }) };
+  /* 引擎月份的續約明細（全處別、精簡欄位）。KPI 因此不再依賴「續約明細」階段的全量資料。 */
+  var engine = {};
+  var emonths = engineMonths(env, year);
+  for (var e = 0; e < emonths.length; e++) {
+    var em = emonths[e];
+    var erows = [], epage = 1, etotal = 0;
+    while (epage <= maxPages) {
+      await deps.sleep(gap);
+      var eres = await deps.skyfunFetch(jar, ORIGIN + '/Renewal/SearchRenewals', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', Referer: ORIGIN + '/Renewal/Renewal_Index' },
+        body: JSON.stringify({
+          leaseEndStart: em.roc + '/' + p2(em.m) + '/01',
+          leaseEndEnd: em.roc + '/' + p2(em.m) + '/' + p2(lastDay(em.y, em.m)),
+          page: epage, pageSize: 300
+        })
+      });
+      calls += 1;
+      checkRes(eres, '續約明細 ' + em.roc + '/' + em.m);
+      var etext = await eres.text();
+      bytes += etext.length;
+      var ed = null;
+      try { ed = JSON.parse(etext); } catch (x) { ed = null; }
+      if (!ed || ed.success === false) throw new Error('續約明細回傳格式錯誤（' + em.roc + '/' + em.m + '）');
+      var elist = Array.isArray(ed.data) ? ed.data : [];
+      etotal = Number(ed.totalCount) || 0;
+      for (var q = 0; q < elist.length; q++) erows.push(slimRenewal(elist[q]));
+      if (elist.length < 300 || erows.length >= etotal) break;
+      epage += 1;
+    }
+    if (erows.length !== etotal) throw new Error('續約明細 ' + em.roc + '/' + em.m + ' 列數不完整（' + erows.length + '／' + etotal + '），已放棄');
+    engine[em.roc + '-' + em.m] = { total: etotal, rows: erows };
+  }
+  return { official: out, engine: engine, calls: calls, bytes: bytes, months: months.map(function (x) { return x.roc + '-' + x.m; }) };
 }
 
 /** 讀 KV 裡的合約／管報補充資料／續約，邊讀邊精簡＋共用字串。deps：{ kvGet, partKey, extraPartKey, KEY } */
-async function readInputs(env, deps) {
+async function readInputs(env, deps, off) {
   var K = deps.KEY;
   var meta = await deps.kvGet(env, K.meta);
   if (!meta || !meta.parts) throw new Error('KV 沒有合約資料');
@@ -147,8 +194,16 @@ async function readInputs(env, deps) {
       xp = null;
     }
   }
-  var ren = await deps.kvGet(env, K.renewals);
-  if (!ren || !Array.isArray(ren.rows)) throw new Error('KV 沒有續約明細');
+  var ren;
+  if (off && off.engine) {
+    /* 引擎月份的續約明細由 kpiFetch 自己抓（不依賴續約明細階段的 KV） */
+    var erows = [];
+    Object.keys(off.engine).forEach(function (k) { off.engine[k].rows.forEach(function (r) { erows.push(r); }); });
+    ren = { fetchedAt: off.fetchedAt, n: erows.length, st: {}, rows: erows };
+  } else {
+    ren = await deps.kvGet(env, K.renewals);
+    if (!ren || !Array.isArray(ren.rows)) throw new Error('KV 沒有續約明細');
+  }
   for (var c = 0; c < ren.rows.length; c++) I(ren.rows[c]);
   var arr = await deps.kvGet(env, K.arrears);
   return { meta: meta, rows: rows, ex: ex, ren: ren, arr: arr || { rows: [] } };
@@ -159,7 +214,7 @@ export async function computeAndStore(env, deps, when, year) {
   var t0 = Date.now();
   var off = await deps.kvGet(env, KPI_KEY.official);
   if (!off || !off.official) throw new Error('沒有續約清單暫存檔，無法計算');
-  var inp = await readInputs(env, deps);
+  var inp = await readInputs(env, deps, off);
   var snap = buildKpiSnapshot({
     rows: inp.rows, ex: inp.ex, ren: inp.ren, arr: inp.arr, official: off.official,
     contractsMeta: inp.meta, year: year, fromMonth: envNum(env, 'KPI_FROM_MONTH', 10)
@@ -195,7 +250,7 @@ export async function advanceKpi(env, deps, build, when) {
     var t0 = Date.now();
     try {
       var got = await fetchOfficial(env, deps, when, year);
-      await deps.kvPut(env, KPI_KEY.official, { fetchedAt: new Date().toISOString(), official: got.official });
+      await deps.kvPut(env, KPI_KEY.official, { fetchedAt: new Date().toISOString(), official: got.official, engine: got.engine });
       status = Object.assign({}, status, { fetch: { ok: true, at: new Date().toISOString(), ms: Date.now() - t0, calls: got.calls, bytes: got.bytes, months: got.months } });
       build.phase = 'kpiCompute';
       build.kpiTry = 0;
