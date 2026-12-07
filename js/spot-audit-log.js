@@ -536,52 +536,43 @@
       </div>`;
   }
 
+  function itemKind(it) {
+    return it.result === 'pass' || it.result === 'fail' || it.result === 'pending' ? it.result : normResult(it.result ?? it['結果']) || 'pending';
+  }
   function recordDetailHtml(r) {
     const shown = visibleItems(r);
     const rows = shown.length
-      ? shown
-          .map(
-            (x) => `<tr class="sal-item sal-item--${x.result}">
-          <td class="sal-no">${esc(x.no)}</td>
-          <td class="sal-wrap">${esc(x.content)}</td>
-          <td>${badge(x.result)}</td>
-          <td class="sal-wrap">${esc(x.reason) || '<span class="sal-dim">—</span>'}</td>
-          <td class="sal-wrap">${esc(x.rule) || '<span class="sal-dim">—</span>'}</td>
-        </tr>`
-          )
-          .join('')
-      : `<tr><td colspan="5" class="sal-dim">沒有不通過或待確認的檢查點</td></tr>`;
+      ? `<ul class="sal-findings">${shown
+          .map((x) => {
+            const k = itemKind(x);
+            const label = k === 'fail' ? '不通過' : '待確認';
+            const mark = k === 'fail' ? '✕' : '!';
+            const reason = String(x.reason || '').trim();
+            return `<li class="sal-finding sal-finding--${k}">
+          <span class="sal-finding-mark" aria-label="${label}" title="${label}">${mark}</span>
+          <span class="sal-finding-body"><span class="sal-finding-id">${esc(x.no)}</span><span class="sal-finding-content">${esc(x.content)}</span>${reason ? `<span class="sal-finding-reason">${esc(reason)}</span>` : ''}</span>
+        </li>`;
+          })
+          .join('')}</ul>`
+      : `<p class="sal-dim sal-findings-empty">沒有不通過或待確認的檢查點</p>`;
     const n = r.notify;
     const notify = n
-      ? `<div class="sal-notify">
-          <div class="sal-notify-head">📣 不通過通知草稿 <span class="sal-tag ${n.status === 'sent' ? 'is-sent' : 'is-todo'}">${n.status === 'sent' ? '已標示通知' : '待通知'}</span>
-            <span class="sal-test">只產草稿，不會發 LINE</span></div>
-          <div class="sal-targets">待通知對象：${n.targets.map((t) => `<span class="sal-target"><small>${esc(t.role)}</small>${esc(t.name)}</span>`).join('')}</div>
-          <pre class="sal-draft">${esc(n.draft)}</pre>
-          <div class="sal-actions">
-            <button type="button" class="apt-btn" data-sal-copy="${esc(r.id)}">複製通知草稿</button>
-            ${r.demo ? '' : `<button type="button" class="apt-btn-lite" data-sal-sent="${esc(r.id)}">${n.status === 'sent' ? '改回待通知' : '標示為已通知'}</button>`}
+      ? `<div class="sal-notify" data-sal-draft="${esc(r.id)}">
+          <div class="sal-notify-bar">
+            <span class="sal-tag ${n.status === 'sent' ? 'is-sent' : 'is-todo'}">${n.status === 'sent' ? '已標示通知' : '待通知'}</span>
+            <span class="sal-targets">待通知對象：${n.targets.map((t) => `<span class="sal-target">${esc(t.name)}<small>${esc(t.role)}</small></span>`).join('')}</span>
+            <span class="sal-actions">
+              <button type="button" class="apt-btn-lite" data-sal-copy="${esc(r.id)}">複製草稿</button>
+              <button type="button" class="apt-btn-lite" data-sal-draft-toggle>展開</button>
+              ${r.demo ? '' : `<button type="button" class="apt-btn-lite" data-sal-sent="${esc(r.id)}">${n.status === 'sent' ? '改回待通知' : '標示為已通知'}</button>`}
+            </span>
+          </div>
+          <div class="sal-draft-wrap" hidden>
+            <pre class="sal-draft">${esc(n.draft)}</pre>
           </div>
         </div>`
       : '';
-    return `<div class="sal-detail">
-        <div class="sal-meta">
-          <span><small>抽查時間</small>${esc(fmtTime(r.checkedAt)) || '（舊紀錄未記時間）'}</span>
-          <span><small>案號</small>${esc(r.caseNo) || '—'}</span>
-          <span><small>地址</small>${esc(r.address) || '—'}</span>
-          <span><small>案件類別</small>${esc(r.caseType)}</span>
-          <span><small>案件日期</small>${esc(r.caseDate) || '—'}</span>
-          <span><small>審件人</small>${esc(r.reviewer)}</span>
-          <span><small>抽查人</small>${esc(r.checker) || '—'}</span>
-          <span><small>小組長</small>${esc(r.leader) || '—'}</span>
-          <span><small>整體</small>${badge(r.overall)}</span>
-        </div>
-        <div class="apt-table-wrap"><table class="apt-table sal-items">
-          <thead><tr><th>編號</th><th>檢查點內容</th><th>結果</th><th>原因</th><th>規則來源</th></tr></thead>
-          <tbody>${rows}</tbody>
-        </table></div>
-        ${notify}
-      </div>`;
+    return `<div class="sal-detail">${rows}${notify}</div>`;
   }
 
   const clip = (t, n) => {
@@ -600,29 +591,28 @@
   /** 一個案號展開：各環節明細（＝原本每一筆的內容），通知與標示已通知仍按各筆 ext_id */
   function groupDetailHtml(g) {
     const latestIds = new Set(g.stages.map((r) => r.id));
-    const meta = `<div class="sal-meta">
-          <span><small>最新抽查時間</small>${esc(fmtTime(g.checkedAt)) || '（舊紀錄未記時間）'}</span>
-          <span><small>案號</small>${esc(g.caseNo) || '—'}</span>
-          <span><small>地址</small>${esc(g.address) || '—'}</span>
-          <span><small>環節</small>${typesHtml(g)}</span>
-          <span><small>小組長</small>${esc(g.leaders.join('、')) || '—'}</span>
-          <span><small>整體</small>${badge(g.overall)}</span>
-          <span><small>檢查點通過</small>${g.passN}／${g.totalN}</span>
-        </div>`;
     const blocks = g.records
       .map((r) => {
         const c = recCounts(r);
         const revs = uniq([r.reviewer, ...r.items.map((x) => String(x['該環節審件人'] || '').trim())]);
+        const meta = [
+          r.caseNo ? `案號 ${r.caseNo}` : '',
+          r.caseDate ? `案件日期 ${r.caseDate}` : '',
+          r.leader ? `小組長 ${r.leader}` : '小組長 —',
+          fmtTime(r.checkedAt) || '時間未記'
+        ].filter(Boolean).join(' · ');
         return `<div class="sal-stage-block">
-          <div class="sal-stage-head"><span class="apt-spot-node">${esc(r.caseType)}</span> ${badge(r.overall)}
+          <div class="sal-stage-head">
+            <span class="apt-spot-node">${esc(r.caseType)}</span> ${badge(r.overall)}
             <span class="sal-stage-rev">審件人：<b>${esc(revs.join('、')) || '—'}</b></span>
             <span class="sal-stage-count">通過 ${c.pass} 項</span>
-            <small>${esc(fmtTime(r.checkedAt))}${latestIds.has(r.id) ? '' : '・較舊一筆，不計入整體'}</small></div>
+            <span class="sal-stage-meta">${esc(meta)}${latestIds.has(r.id) ? '' : ' · 較舊一筆，不計入整體'}</span>
+          </div>
           ${recordDetailHtml(r)}
         </div>`;
       })
       .join('');
-    return `<div class="sal-group-detail">${meta}${blocks}</div>`;
+    return `<div class="sal-group-detail">${blocks}</div>`;
   }
 
   function importHtml() {
@@ -688,7 +678,7 @@
         : st.dateMode === 'range'
           ? '這個區間還沒有抽查紀錄'
           : '還沒有抽查紀錄';
-    return `<section class="sal" id="sal-root" data-sal-build="20261203-inlineexpand2">
+    return `<section class="sal" id="sal-root" data-sal-build="20261207-spotslim1">
         <h4 class="apt-sec-title">自動化抽查<small>抽查小幫手每抽一件就留一筆：抽查時間、案件、每個檢查點與整體結果；與「小組長抽查」分開，不影響內部審件良率與點數</small></h4>
         ${TEST_SITE ? '<p class="sal-banner">🧪 測試版：紀錄讀寫資料庫的自動化抽查紀錄表（與小組長抽查、內部審件良率分開）；不發 LINE，只產通知草稿。「示範資料」是假資料，只在畫面上顯示、不寫入資料庫。</p>' : ''}
         ${st.dbLoading ? '<p class="apt-sub-note">讀取抽查紀錄中…</p>' : ''}
@@ -836,10 +826,22 @@
       runImport(text);
       return;
     }
+    const draftToggle = t.closest('[data-sal-draft-toggle]');
+    if (draftToggle) {
+      const box = draftToggle.closest('[data-sal-draft]');
+      const wrap = box?.querySelector('.sal-draft-wrap');
+      if (wrap) {
+        const open = wrap.hasAttribute('hidden');
+        if (open) wrap.removeAttribute('hidden');
+        else wrap.setAttribute('hidden', '');
+        draftToggle.textContent = open ? '收起' : '展開';
+      }
+      return;
+    }
     const copy = t.closest('[data-sal-copy]');
     if (copy) {
       const r = find(copy.dataset.salCopy);
-      if (r?.notify) navigator.clipboard?.writeText(r.notify.draft).then(() => flash('通知草稿已複製。', 'ok'), () => flash('複製失敗，請手動選取。', 'warn'));
+      if (r?.notify) navigator.clipboard?.writeText(r.notify.draft).then(() => flash('草稿已複製。', 'ok'), () => flash('複製失敗，請手動選取。', 'warn'));
       return;
     }
     const sent = t.closest('[data-sal-sent]');
@@ -915,7 +917,7 @@
   });
 
   window.SpotAuditLog = {
-    BUILD: '20261203-inlineexpand2',
+    BUILD: '20261207-spotslim1',
     TEST_SITE,
     CASE_TYPES,
     page,

@@ -107,3 +107,27 @@
 .sal-err, .sal-pend { overflow-wrap: anywhere; white-space: normal; }
 #page-admin-points .sal .sal-table td.sal-errs, #page-admin-points .sal .sal-table td.sal-types { white-space: normal !important; }
 #page-admin-points .sal .sal-table td.sal-errs .sal-err, #page-admin-points .sal .sal-table td.sal-errs .sal-pend { white-space: normal !important; }
+
+/* 展開明細精簡（20261207-spotslim1）：一列一個檢查點，重複資料併入標題，草稿預設收合 */
+.sal-stage-head { gap: 0.4rem 0.7rem; margin-bottom: 0.4rem; }
+.sal-stage-meta { color: #64748b; font-size: 0.8rem; font-weight: 700; }
+.sal-findings { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; }
+.sal-findings-empty { margin: 0.2rem 0 0.4rem; }
+.sal-finding { display: grid; grid-template-columns: 1.15rem 1fr; gap: 0.4rem; align-items: start; padding: 0.32rem 0.5rem; border-radius: 0.4rem; border-left: 3px solid transparent; font-size: 0.88rem; line-height: 1.45; }
+.sal-finding--fail { background: #fef2f2; border-left-color: #dc2626; }
+.sal-finding--pending { background: #fefce8; border-left-color: #ca8a04; }
+.sal-finding-mark { font-weight: 900; text-align: center; }
+.sal-finding--fail .sal-finding-mark { color: #b91c1c; }
+.sal-finding--pending .sal-finding-mark { color: #a16207; }
+.sal-finding-body { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.45rem; min-width: 0; }
+.sal-finding-id { font-weight: 800; color: #0f172a; }
+.sal-finding-content { font-weight: 700; color: #1e293b; }
+.sal-finding-reason { color: #64748b; font-weight: 600; }
+.sal-finding-reason::before { content: "· "; color: #94a3b8; }
+.sal-notify { padding: 0.45rem 0.65rem; border: 1px solid #fecaca; border-radius: 0.55rem; background: #fff; }
+.sal-notify-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.7rem; }
+.sal-notify-bar .sal-targets { margin: 0; flex: 1 1 12rem; }
+.sal-notify-bar .sal-target { flex-direction: row; align-items: baseline; gap: 0.3rem; padding: 0.1rem 0.45rem; }
+.sal-notify-bar .sal-actions { margin-top: 0; }
+.sal-draft-wrap { margin-top: 0.45rem; }
+#page-admin-points .sal .sal-finding-body, #page-admin-points .sal .sal-stage-meta, #page-admin-points .sal .sal-notify-bar { text-align: left !important; }
