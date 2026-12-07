@@ -30,6 +30,7 @@ rsync -a \
   --exclude '.dev.vars' \
   --exclude 'DEPLOY-SOURCE.md' \
   --exclude 'assets/lal/*.ttf' \
+  --exclude 'archive/' \
   "$SRC/" "$DEST/"
 
 # 匯出目錄不要帶 ignore 規則，以免 wrangler 誤跳過 functions/_config.js

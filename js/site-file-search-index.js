@@ -45,7 +45,6 @@
         { file: './docs/photo-guides/台中_屋況照片拍攝重點.pptx', title: '台中屋況照片拍攝重點', category: '檔案 · PPTX · 場勘照', keywords: '場勘 物件照 拍攝 台中 屋況 範本' },
         { file: './公告 房屋租賃終止協議書_點交清單暨費用結算表改版.pdf', title: '房屋租賃終止協議書（點交清單暨費用結算表改版）', category: '檔案 · PDF · 催收解約專區', keywords: '解約 解約單 包租 轉租 代租 終止協議 點交 費用結算 空白 表單' },
         { file: './docs/forms/押金讓渡書.pdf', title: '押金讓渡書', category: '檔案 · PDF · 業務專區', keywords: '押金 讓渡 表單' },
-        { file: './領款收據.pdf', title: '領款收據', category: '檔案 · PDF · 租管師專區', keywords: '領款 收據 包租 押金' },
         { file: './docs/公證費用標準表.pdf', title: '公證費用標準表', category: '檔案 · PDF · 業務專區', keywords: '公證 公證費 標準表 費用' },
         { file: './docs/租賃管理部-跨區管理獎金辦法-1150120版.docx', title: '租賃管理部-跨區管理獎金辦法', category: '檔案 · DOCX · 獎金辦法', keywords: '獎金 獎金辦法 跨區 管理 租賃管理部 kpi' },
         { file: './docs/獎金辦法-租管師獎金暨考核辦法-1140211版.docx', title: '租管師獎金暨考核辦法', category: '檔案 · DOCX · 獎金辦法', keywords: '獎金 獎金辦法 考核 租管師 點數 kpi' },
