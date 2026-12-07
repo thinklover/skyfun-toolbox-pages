@@ -1031,11 +1031,20 @@
       const hit = aliases.find((a) => a[1].test(s));
       if (hit) return hit[0];
     }
-    const n = Number(parts[0]);
-    if (n === 0) return '代管';
-    if (n === 1) return '包租';
-    if (n === 2) return '轉租';
-    return parts[0];
+    return '';
+  }
+
+  /* 只吃合約類型欄位（contractType／contratType）的數字：0 代管、1 包租、2 轉租；來源代碼不能拿來對 */
+  function caseTypeFromCodes() {
+    for (const x of Array.from(arguments)) {
+      const s = String(x == null ? '' : x).trim();
+      if (!/^\d+$/.test(s)) continue;
+      const n = Number(s);
+      if (n === 0) return '代管';
+      if (n === 1) return '包租';
+      if (n === 2) return '轉租';
+    }
+    return '';
   }
 
   const REC_NONE = '沒有費用要入應收';
@@ -1337,12 +1346,14 @@
     if (mgmtEl) mgmtEl.value = moneyText(mgmt);
     if (depEl) depEl.value = moneyText(dep);
     setCaseTypeFromCompany(
-      en.caseType,
-      tn?.caseType, ll?.caseType,
-      tn?.contratTypeName, ll?.contratTypeName,
-      tn?.contratFromType, ll?.contratFromType,
-      tn?.contractType, ll?.contractType,
-      tn?.contratType, ll?.contratType
+      mapCompanyCaseType(
+        en.caseType,
+        tn?.caseType, ll?.caseType,
+        tn?.contratTypeName, ll?.contratTypeName,
+        tn?.contratFromType, ll?.contratFromType,
+        tn?.contractType, ll?.contractType,
+        tn?.contratType, ll?.contratType
+      ) || caseTypeFromCodes(tn?.contractType, ll?.contractType, tn?.contratType, ll?.contratType)
     );
     if (opt.enrichment && Object.prototype.hasOwnProperty.call(en, 'mgmtInCompany')) {
       setMgmtInCompany(en.mgmtInCompany);
@@ -1404,6 +1415,7 @@
       if (ll?.leaseStart) q.set('leaseStart', ll.leaseStart);
     }
     const path = (tn?.name || tn?.matchNo) ? '/termination/lookup' : '/termination/bao-lookup';
+    if (path === '/termination/lookup') q.set('fallback', 'contract');
     const r = await fetch(RPA_BASE + path + '?' + q.toString(), {
       headers: rpaHeaders(),
       cache: 'no-store'
@@ -1430,7 +1442,7 @@
       mgmtInCompany: rec.mgmtInCompanyRaw,
       caseType: mapCompanyCaseType(
         rec.contratFromType, rec.caseType, rec.contratTypeName, rec.contractType, rec.contratType
-      ),
+      ) || caseTypeFromCodes(rec.contractType, rec.contratType),
       source: path
     };
     attachEnrichmentToSnap(state.companySnapshot, opt);

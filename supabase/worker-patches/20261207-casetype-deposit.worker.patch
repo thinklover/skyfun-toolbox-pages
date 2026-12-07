@@ -1,8 +1,39 @@
 diff --git a/shared/skyfun-core.js b/shared/skyfun-core.js
-index a2beebc..82f065c 100644
+index a2beebc..30d5928 100644
 --- a/shared/skyfun-core.js
 +++ b/shared/skyfun-core.js
-@@ -10127,6 +10127,20 @@ function resolveSystemContractMoney(sources = []) {
+@@ -2423,6 +2423,30 @@ var worker_default = {
+         return json(result, request, env);
+       } catch (err) {
+         const msg = String(err.message || err);
++        if (url.searchParams.get("fallback") === "contract") {
++          try {
++            const rec = await lookupContractMoneyOnly(env, {
++              tenantName: url.searchParams.get("tenantName"),
++              address: url.searchParams.get("address"),
++              leaseStart: url.searchParams.get("leaseStart"),
++              matchNo: url.searchParams.get("matchNo")
++            });
++            if (rec) {
++              return json(
++                {
++                  ok: true,
++                  partial: true,
++                  source: "skyfun-arrears-rpa",
++                  message: `\u50AC\u6536\u8CC7\u6599\u67E5\u8A62\u5931\u6557\uFF08${msg}\uFF09\uFF0C\u5DF2\u53EA\u5E36\u5165\u5408\u7D04\u8CC7\u6599`,
++                  record: rec
++                },
++                request,
++                env
++              );
++            }
++          } catch (_) {
++          }
++        }
+         return json(
+           {
+             ok: false,
+@@ -10127,6 +10151,20 @@ function resolveSystemContractMoney(sources = []) {
    }
    return { rent, depositAmount, depositMonths };
  }
@@ -23,7 +54,7 @@ index a2beebc..82f065c 100644
  function contractRowId(row) {
    const base = row && typeof row === "object" ? row.raw && typeof row.raw === "object" ? row.raw : row : null;
    const s = String(pickField(base, ["id", "contratId", "contractId"]) ?? "").trim();
-@@ -10150,7 +10164,9 @@ async function fetchContractDetailById(jar, id) {
+@@ -10150,7 +10188,9 @@ async function fetchContractDetailById(jar, id) {
  }
  async function ensureSysDetail(jar, row, existing) {
    const hasSys = (o) => o && typeof o === "object" && ["feeHoaRelet", "houseManagementFeeCompany", "depositAmount"].some((k) => pickField(o, [k]) !== void 0);
@@ -34,7 +65,7 @@ index a2beebc..82f065c 100644
    const byId = await fetchContractDetailById(jar, contractRowId(row));
    return byId || existing || null;
  }
-@@ -10483,6 +10499,8 @@ __name22(mapLedgerItem, "mapLedgerItem");
+@@ -10483,6 +10523,8 @@ __name22(mapLedgerItem, "mapLedgerItem");
  function inferMgmtFromRentReceivable(rows) {
    const diffs = [];
    for (const r of rows || []) {
@@ -43,7 +74,7 @@ index a2beebc..82f065c 100644
      const rent = Number(r.rent) || 0;
      const rec = Number(r.receivable) || 0;
      if (rent < 1e3 || rec < 1e3) continue;
-@@ -11383,6 +11401,7 @@ async function lookupBaoTerminationLease(env, { landlordName, address, leaseStar
+@@ -11383,6 +11425,7 @@ async function lookupBaoTerminationLease(env, { landlordName, address, leaseStar
      record.depositMonthsSystem = null;
      record.rentSystem = null;
    }
@@ -51,11 +82,72 @@ index a2beebc..82f065c 100644
    let message = `\u5DF2\u5E36\u5165\u5305\u79DF\u5951\u7D04\uFF08\u623F\u6771 ${record.landlordName}\uFF09`;
    if (virtualAccount) message += `\uFF0C\u865B\u64EC\u5E33\u865F ${virtualAccount}\uFF08\u570B\u6CF0\u897F\u9580\u5206\u884C\uFF09`;
    else message += "\u3002\u672A\u53D6\u5230\u865B\u64EC\u5E33\u865F\uFF0C\u8ACB\u81EA\u884C\u586B\uFF08\u9280\u884C\u56FA\u5B9A\u570B\u6CF0\u897F\u9580\u5206\u884C\uFF09";
-@@ -11847,6 +11866,7 @@ ${detailHit?.html || ""}`);
+@@ -11669,6 +11712,9 @@ function pickContractHit(rows, { tenantName, address, matchNo, leaseStart } = {}
+     return { r, score, addrScore: addressMatchScore(r.address, address) };
+   });
+   scored.sort((a, b) => b.score - a.score || b.addrScore - a.addrScore);
++  /* 案件編號完全相符就是同一份合約，不因地址寫法不同（25樓／二十五樓）丟掉 */
++  const exact = wantNo ? scored.filter((s) => String(s.r.matchNo || "").trim() === wantNo) : [];
++  if (exact.length) return exact[0].r;
+   const withAddr = wantAddr ? scored.filter((s) => s.addrScore >= 8) : scored;
+   const pool = withAddr.length ? withAddr : [];
+   return pool[0] ? pool[0].r : null;
+@@ -11847,6 +11893,7 @@ ${detailHit?.html || ""}`);
      record.depositMonthsSystem = null;
      record.rentSystem = null;
    }
-+  Object.assign(record, contractTypeRaw(contractHit));
++  Object.assign(record, contractTypeRaw(contractHit || contractDetail));
    let message = "\u5DF2\u5E36\u5165\u50AC\u6536\u7E3D\u660E\u7D30";
    if (virtualAccount) message += `\uFF0C\u865B\u64EC\u5E33\u865F ${virtualAccount}`;
    if (signDate) message += `\u3002\u7C3D\u7D04\u65E5 ${signDate}`;
+@@ -11869,6 +11916,50 @@ ${detailHit?.html || ""}`);
+ __name(lookupTerminationLease, "lookupTerminationLease");
+ __name2(lookupTerminationLease, "lookupTerminationLease");
+ __name22(lookupTerminationLease, "lookupTerminationLease");
++/* 財務回報備援：轉租查詢因催收資料出錯時，只查合約帶租金／管理費／押金／案件類型（不碰催收、不推算） */
++async function lookupContractMoneyOnly(env, { tenantName, address, leaseStart, matchNo }) {
++  const name = String(tenantName || "").trim();
++  const addr = String(address || "").trim();
++  const wantMatch = String(matchNo || "").trim();
++  const username = String(env.SKYFUN_USERNAME || "").trim();
++  const password = String(env.SKYFUN_PASSWORD || "").trim();
++  if (!username || !password || (!wantMatch && !addr)) return null;
++  const jar = await loginSkyfunHttp({ username, password });
++  const leaseYmd = parseYmd2(leaseStart);
++  const leaseWant = leaseYmd ? ymdToRoc(leaseYmd) : leaseStart || "";
++  const want = { tenantName: name, address: addr, matchNo: wantMatch, leaseStart: leaseWant };
++  let contractHit = null;
++  if (wantMatch) {
++    contractHit = pickContractHit(await searchContractsForTermination(jar, { matchNo: wantMatch }), want);
++  }
++  if (!contractHit && addr) {
++    contractHit = pickContractHit(await searchContractsForTermination(jar, { tenantName: name || void 0, address: addr }), want);
++  }
++  if (!contractHit) return null;
++  let contractDetail = null;
++  try {
++    contractDetail = await fetchContractDetail(jar, contractHit.matchNo || wantMatch);
++  } catch {
++    contractDetail = null;
++  }
++  const sysDetail = await ensureSysDetail(jar, contractHit, contractDetail);
++  const sources = [sysDetail, contractDetail, contractHit.raw || contractHit];
++  const sysMgmt = resolveContractMgmt(sources);
++  const sysMoney = resolveSystemContractMoney(sources);
++  return {
++    matchNo: contractHit.matchNo || wantMatch,
++    tenantName: contractHit.tenantName || name,
++    address: contractHit.address || addr,
++    rent: Number(contractHit.rent) || 0,
++    mgmtFeeAmount: sysMgmt.fee,
++    mgmtInCompanyRaw: sysMgmt.inCompany,
++    depositAmountSystem: sysMoney.depositAmount,
++    depositMonthsSystem: sysMoney.depositMonths,
++    rentSystem: sysMoney.rent,
++    ...contractTypeRaw(contractHit),
++    partial: true
++  };
++}
+ 
+ // ===== split-preview: Supabase 清冊快取 + 增量同步（改版新增）=====
+ var ROSTER_SYNC_JOB = "roster-daily";
