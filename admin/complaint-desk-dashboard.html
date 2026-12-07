@@ -140,6 +140,28 @@
         <p id="v-add-msg" class="text-sm min-h-[1.25rem]"></p>
       </div>
 
+      <div class="overflow-auto border border-slate-200 rounded-xl bg-white" style="max-height: 24rem">
+        <table class="w-full">
+          <thead>
+            <tr><th>姓名</th><th>職稱</th><th>單位</th><th>目前可看</th><th>來源</th><th>操作</th></tr>
+          </thead>
+          <tbody id="v-rows"></tbody>
+        </table>
+      </div>
+
+      <details class="hidden border border-slate-200 rounded-xl bg-white p-3" id="v-hidden-box">
+        <summary class="font-bold text-slate-700 text-sm">已刪除（可復原）<span id="v-hidden-count" class="muted font-normal ml-1"></span></summary>
+        <p class="muted mt-2">這些人已從上方名單隱藏，後台指定的可看範圍也已清除。不會刪除工具箱帳號或案件。按「復原」可再回到名單；若刪除前有後台指定範圍，會一併還原。</p>
+        <div class="overflow-auto mt-2" style="max-height: 16rem">
+          <table class="w-full">
+            <thead>
+              <tr><th>姓名</th><th>職稱</th><th>單位</th><th>刪除前可看</th><th>刪除時間</th><th>操作</th></tr>
+            </thead>
+            <tbody id="v-hidden-rows"></tbody>
+          </table>
+        </div>
+      </details>
+
     </div>
   </section>
 
@@ -334,8 +356,15 @@
       let vTitleReady = false;
       let vAccountTitle = '';
 
+      function vEl(id) { return document.getElementById(id); }
+      function vSetHtml(id, html) {
+        const el = vEl(id);
+        if (el) el.innerHTML = html;
+        return el;
+      }
       function vSetMsg(t, isErr) {
-        const el = document.getElementById('v-msg');
+        const el = vEl('v-msg');
+        if (!el) return;
         el.textContent = t || '';
         el.className = 'text-sm min-h-[1.25rem] ' + (isErr ? 'err' : 'text-slate-500');
       }
@@ -368,7 +397,9 @@
       }
       function vRender() {
         const list = vFiltered();
-        document.getElementById('v-rows').innerHTML = list.map((a) => {
+        const rows = vEl('v-rows');
+        if (!rows) return;
+        rows.innerHTML = list.map((a) => {
           const custom = !!vMap[a.name];
           return '<tr>' +
             '<td class="whitespace-nowrap"><b>' + esc(a.name) + '</b></td>' +
@@ -384,7 +415,9 @@
         }).join('') || '<tr><td colspan="6" class="muted" style="text-align:center;padding:1rem">沒有符合的同仁</td></tr>';
       }
       function vOfficeBoxes(checked) {
-        document.getElementById('v-offices').innerHTML = REGIONS.map((g) => {
+        const host = vEl('v-offices');
+        if (!host) return;
+        host.innerHTML = REGIONS.map((g) => {
           const boxes = g[1].map((o) =>
             '<label class="text-sm mr-3 inline-block"><input type="checkbox" class="v-office" value="' + esc(o) + '"' + (checked.indexOf(o) >= 0 ? ' checked' : '') + ' /> ' + esc(o) + '</label>'
           ).join('');
@@ -545,15 +578,17 @@
         return offs.length ? offs.join('、') : '只看自己登錄的案件';
       }
       function vRenderHidden() {
-        const box = document.getElementById('v-hidden-box');
-        const count = document.getElementById('v-hidden-count');
+        const box = vEl('v-hidden-box');
+        const count = vEl('v-hidden-count');
+        const hiddenRows = vEl('v-hidden-rows');
+        if (!box || !count || !hiddenRows) return;
         if (!vHideReady) {
           box.classList.add('hidden');
           return;
         }
         box.classList.remove('hidden');
         count.textContent = vHidden.length ? '（' + vHidden.length + ' 位）' : '（目前沒有）';
-        document.getElementById('v-hidden-rows').innerHTML = vHidden.length
+        hiddenRows.innerHTML = vHidden.length
           ? vHidden.map((h) =>
               '<tr>' +
               '<td class="whitespace-nowrap"><b>' + esc(h.name) + '</b></td>' +
@@ -806,7 +841,8 @@
       ['v-search', 'v-filter'].forEach((id) => {
         document.getElementById(id).addEventListener(id === 'v-search' ? 'input' : 'change', vRender);
       });
-      document.getElementById('v-rows').addEventListener('click', (e) => {
+      const vRowsEl = vEl('v-rows');
+      if (vRowsEl) vRowsEl.addEventListener('click', (e) => {
         const s = e.target.closest('[data-vset]');
         if (s) { vOpenEditor(s.getAttribute('data-vset')); return; }
         const c = e.target.closest('[data-vclear]');
@@ -814,7 +850,8 @@
         const h = e.target.closest('[data-vhide]');
         if (h) vHide(h.getAttribute('data-vhide'));
       });
-      document.getElementById('v-hidden-rows').addEventListener('click', (e) => {
+      const vHiddenRowsEl = vEl('v-hidden-rows');
+      if (vHiddenRowsEl) vHiddenRowsEl.addEventListener('click', (e) => {
         const r = e.target.closest('[data-vrestore]');
         if (r) vRestore(r.getAttribute('data-vrestore'));
       });
