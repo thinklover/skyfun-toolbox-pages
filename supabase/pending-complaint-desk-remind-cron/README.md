@@ -1,4 +1,8 @@
-# 客訴到期提醒：改用 Supabase pg_cron（待核准）
+# 客訴到期提醒：改用 Supabase pg_cron（已套用）
+
+> **已套用**：2026-12-07 23:32（臺灣時間），處長說「套用」（t620u）；Supabase 專案 xpbownhiedurytlyqszu，migration `complaint_desk_remind_cron_20261207`。套用前確認 cron job 尚不存在，只套用一次。驗證：`complaint-desk-remind` 排程 `*/2 0-15 * * *` 且 active；開關 `complaint_desk_remind_line` 仍為 `off`；23:34 首次自動執行 status=succeeded、無錯誤；提醒紀錄 0 筆、沒有 sent；沒有呼叫 LINE（pg_net 對 api.line.me 佇列為 0）。
+
+（以下為套用前的說明。）
 
 處長決定（t618u）：提醒不再掛管報 Worker `skyfun-mgr-report`，改成獨立排程。
 
