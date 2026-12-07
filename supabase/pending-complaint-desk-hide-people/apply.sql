@@ -1,4 +1,4 @@
--- 客訴後台：可從「誰可以看哪些處所的案件」名單軟刪除同仁（待核准，尚未套用）
+-- 客訴後台：可從「誰可以看哪些處所的案件」名單軟刪除同仁（已套用 2026-12-07 10:31 台北時間 UTC+8，migration complaint_desk_hide_people）
 -- 新增 1 張表、2 個函式；更新 complaint_desk_scope、complaint_desk_admin_viewers、complaint_desk_admin_set_viewer。
 -- 不改 toolbox_accounts，不刪除登入帳號或客訴案件。
 -- 專案：xpbownhiedurytlyqszu

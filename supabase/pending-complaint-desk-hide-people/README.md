@@ -1,10 +1,10 @@
-# 客訴後台：從「誰可以看哪些處所的案件」名單刪除同仁（待核准，尚未套用）
+# 客訴後台：從「誰可以看哪些處所的案件」名單刪除同仁 — 已套用（2026-12-07 10:31 台北時間 UTC+8，為倢核准；migration `complaint_desk_hide_people`）
 
-這份 SQL **還沒套用**。套用前，測試站後台會顯示「刪除」按鈕，但按下後會提示要先套用本檔。
+已套用到共用 Supabase 專案 `xpbownhiedurytlyqszu`。測試站前端先前已上線；套用後重新整理測試頁即可刪除／復原。撤銷用 `rollback.sql`。
 
 ## 做了什麼
 
-- 新增資料表 `complaint_desk_hidden_people`（軟刪除名單，含刪除前的後台指定範圍快照）。RLS 開啟，不開放前台直接讀寫。
+- 新增資料表 `complaint_desk_hidden_people`（軟刪除名單，含刪除前的後台指定範圍快照）。RLS 開啟，沒有 policy，並撤銷 anon／authenticated 的直接讀寫。
 - 新增函式：`complaint_desk_admin_hide_person`、`complaint_desk_admin_restore_person`（後台總管密碼）。
 - 更新 `complaint_desk_admin_viewers`：主名單排除已刪除的人，並回傳 `hidden` 給「已刪除（可復原）」。
 - 更新 `complaint_desk_admin_set_viewer`：已刪除的人要先復原才能再設定。
