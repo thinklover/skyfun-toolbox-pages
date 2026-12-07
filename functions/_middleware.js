@@ -34,7 +34,7 @@ a{display:inline-block;margin-top:14px;padding:10px 18px;border-radius:10px;back
 }
 
 /** 部署腳本、Worker 原始碼、Functions 原始碼等非網站檔：一律 404（不論是否登入） */
-const HIDDEN_PREFIXES = ['/functions/', '/scripts/', '/workers/', '/services/', '/.github/', '/.vscode/', '/supabase/'];
+const HIDDEN_PREFIXES = ['/functions/', '/scripts/', '/workers/', '/services/', '/.github/', '/.vscode/', '/supabase/', '/archive/'];
 
 function isHidden(pathname) {
   let p = pathname;
@@ -48,6 +48,12 @@ export async function onRequest(context) {
   const url = new URL(request.url);
   if (isHidden(url.pathname)) {
     return new Response('Not Found\n', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
+  }
+  // 舊版無版次領款收據：不提供原檔，改轉到套印頁（不必先通過檔案登入牆）
+  let pathDec = url.pathname;
+  try { pathDec = decodeURIComponent(url.pathname); } catch { /* keep */ }
+  if (pathDec === '/領款收據.pdf' || pathDec === '/docs/forms/領款收據.pdf') {
+    return Response.redirect(new URL('/?page=business-receipt-print', url).toString(), 302);
   }
   if (!isProtected(url.pathname)) return next();
 
