@@ -14,6 +14,20 @@
     const auth = () => window.skyfunAuth;
     const token = () => auth()?.getToken?.() || '';
 
+    // 同意解編／不同意解編／撤銷決定：只有 邱奕棋、黃怡婷、簡為倢（處長 12/08 14:55）。
+    // 以帳號 id 判斷（簡為倢取在職的 F131150102；停用的 jeff 不含）。後端 object_cancel_decide 同步檢查。
+    const DECIDE_ACCOUNT_IDS = new Set([
+        '4fcc3bee-a9ec-4781-a5db-d3048e2a4559', // 邱奕棋 Q123993548
+        'b4b00e86-6ebd-4aa4-8e7f-e7ddc3638e69', // 黃怡婷 R223145009
+        '5b1090c3-3404-4d11-8dec-c4c253e94e5c'  // 簡為倢 F131150102
+    ]);
+    const DECIDE_DENIED_MSG = '只有邱奕棋、黃怡婷、簡為倢可以審核解編';
+    function canDecide() {
+        if (typeof state.serverCanDecide === 'boolean') return state.serverCanDecide;
+        const u = auth()?.getUser?.();
+        return !!(u && DECIDE_ACCOUNT_IDS.has(String(u.id || '')));
+    }
+
     const state = {
         items: [],
         counts: {},
@@ -21,6 +35,7 @@
         query: '',
         openId: null,
         rejecting: null,
+        serverCanDecide: null,
         files: {},
         busy: false,
         loaded: false,
@@ -497,7 +512,7 @@
                 (item.adminNote ? '<p class="acf-reject-reason">' + (done ? '備註：' : '原因：') + esc(item.adminNote) + '</p>' : '') +
                 '<p class="acf-done-by acf-done-by--flat">由 ' + esc(item.doneByName || '—') + ' 於 ' + esc(fmtTime(item.handledAt)) + ' 審核</p>' +
                 '<p class="acf-done-by acf-done-by--flat' + (item.decisionLineAt ? '' : ' acf-line-miss') + '">' + line + '</p>' +
-                '<div class="acf-reject-btns"><button type="button" class="acf-reject-btn acf-reject-btn--muted" data-decide="reset" data-id="' + item.id + '">撤銷決定</button></div>' +
+                (canDecide() ? '<div class="acf-reject-btns"><button type="button" class="acf-reject-btn acf-reject-btn--muted" data-decide="reset" data-id="' + item.id + '">撤銷決定</button></div>' : '') +
                 '</div>';
         } else {
             const kind = state.rejecting?.id === item.id ? state.rejecting.kind : '';
@@ -510,7 +525,12 @@
                     '<button type="button" class="acf-reject-btn acf-reject-btn--muted" data-decide-cancel>取消</button>' +
                     '</div></div>'
                 : '';
-            handle = '<div class="acf-box">' +
+            handle = !canDecide()
+                ? '<div class="acf-box">' +
+                    '<p class="acf-box-title">🗳️ 審核</p>' +
+                    '<p class="acf-done-by acf-done-by--flat">尚未審核。同意解編、不同意解編由邱奕棋、黃怡婷、簡為倢處理。</p>' +
+                    '</div>'
+                : '<div class="acf-box">' +
                 '<p class="acf-box-title">🗳️ 審核（決定後會 LINE 通知送件人' + (item.userName ? ' ' + esc(item.userName) : '') + '）</p>' +
                 (kind ? '' :
                     '<div class="acf-reject-btns">' +
@@ -798,6 +818,7 @@
             const res = await rpc('object_cancel_list', { p_token: token(), p_query: state.query, p_status: state.filter, p_limit: 500 });
             state.items = res.items || [];
             state.counts = res.counts || {};
+            if (typeof res.canDecide === 'boolean') state.serverCanDecide = res.canDecide;
             state.loaded = true;
             if (state.openId && !state.items.some((it) => it.id === state.openId)) state.openId = null;
             renderList();
@@ -862,6 +883,7 @@
     }
 
     async function decide(id, kind, btn) {
+        if (!canDecide()) { detailMsg(DECIDE_DENIED_MSG, 'err'); return; }
         let note = '';
         if (kind === 'reset') {
             if (!window.confirm('確定撤銷這筆的審核決定？會回到「未審核」，原因／備註會清掉（不會另外通知送件人）。')) return;
@@ -930,6 +952,7 @@
             if (del) { deleteFile(Number(del.dataset.delFile)); return; }
             const open = e.target.closest('[data-decide-open]');
             if (open) {
+                if (!canDecide()) { detailMsg(DECIDE_DENIED_MSG, 'err'); return; }
                 state.rejecting = { id: Number(open.dataset.id), kind: open.dataset.decideOpen };
                 renderList();
                 $('acf-reject-reason')?.focus();
