@@ -1882,7 +1882,9 @@
     if (!el.options.length) el.innerHTML = officeOptionsHtml('');
     const u = sessionUser();
     const name = String(u.name || u.displayName || '').trim();
-    const team = String(u.team || '').trim();
+    // 帳號單位若寫「新北二處」統一成「北二處」（處長 12/08）；北三處在財會名單仍是獨立選項，不動
+    let team = String(u.team || '').trim();
+    if (team === '新北二處') team = '北二處';
     if (name && $('fin-full-name') && !$('fin-full-name').value) $('fin-full-name').value = name;
     if (team && !el.value) {
       if (OFFICES.includes(team)) el.value = team;

@@ -117,14 +117,23 @@
         el.className = 'acf-msg' + (kind ? ' is-' + kind : '');
     }
 
+    function officeBei2(v) {
+        const OD = window.OfficeDirectory;
+        const s = String(v || '').trim();
+        if (OD && typeof OD.canonical === 'function') return OD.canonical(s);
+        return (s === '新北二處' || s === '北三處') ? '北二處' : s;
+    }
+
     function prefill() {
         const user = auth()?.getUser ? auth().getUser() : null;
         if (!user) return;
         const applicant = $('acf-applicant');
         if (applicant && !applicant.value) applicant.value = user.name || user.username || '';
         const dept = $('acf-dept');
-        if (dept && !dept.value && user.team && [...dept.options].some((o) => o.value === user.team)) {
-            dept.value = user.team;
+        // 新北二處／北三處 統一成 北二處（處長 12/08）
+        const team = officeBei2(user.team);
+        if (dept && !dept.value && team && [...dept.options].some((o) => o.value === team)) {
+            dept.value = team;
         }
     }
 
