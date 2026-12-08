@@ -14,9 +14,9 @@
   var BACK_KEY = 'cd-back';
 
   var CITIES = '新北市 臺北市 宜蘭縣 基隆市 桃園市 新竹縣 新竹市 臺中市 南投縣 彰化縣 嘉義市 嘉義縣 臺南市 高雄市'.split(' ');
-  /* 營業處名單與處長：共用 js/office-directory.js（北二、北三已合併為新北二處；下拉顯示處長名字） */
+  /* 營業處名單與處長：共用 js/office-directory.js（北二、北三合併後統一叫北二處；下拉顯示處長名字） */
   var OD = global.OfficeDirectory || {
-    list: function () { return '北一處 新北二處 北四處 北五處 宜一處 基一處 桃一處 竹一處 中一處 中二處 中三處 中四處 中五處 中六處 彰一處 嘉一處 南一處 南二處 高一處 高二處'.split(' '); },
+    list: function () { return '北一處 北二處 北四處 北五處 宜一處 基一處 桃一處 竹一處 中一處 中二處 中三處 中四處 中五處 中六處 彰一處 嘉一處 南一處 南二處 高一處 高二處'.split(' '); },
     canonical: function (v) { return v; },
     label: function (v) { return v; },
     same: function (a, b) { return a === b; }
@@ -304,7 +304,7 @@
       return '<option value="' + esc(v) + '">' + esc(v) + '</option>';
     }).join('');
   }
-  /** 處所選單：值是處名，文字後面帶處長（例：新北二處（涂雅雯）） */
+  /** 處所選單：值是處名，文字後面帶處長（例：北二處（涂雅雯）） */
   function officeOptionsHtml(placeholder) {
     function opt(v) { return '<option value="' + esc(v) + '">' + esc(officeLabel(v)) + '</option>'; }
     return '<option value="">' + esc(placeholder) + '</option>' +
