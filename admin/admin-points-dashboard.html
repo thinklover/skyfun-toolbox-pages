@@ -973,6 +973,22 @@
       function toolboxToken() {
         return toolboxSession()?.supabaseToken || '';
       }
+      // 後台改審核狀態（同意／不同意／撤銷決定）只限 邱奕棋、黃怡婷、簡為倢（在職帳號），需同時帶工具箱登入 token（後端 object_cancel_admin_update 檢查）。
+      const CANCEL_DECIDE_ACCOUNT_IDS = new Set([
+        '4fcc3bee-a9ec-4781-a5db-d3048e2a4559', // 邱奕棋
+        'b4b00e86-6ebd-4aa4-8e7f-e7ddc3638e69', // 黃怡婷
+        '5b1090c3-3404-4d11-8dec-c4c253e94e5c'  // 簡為倢（在職）
+      ]);
+      function canDecideCancelHere() {
+        const u = toolboxSession()?.user;
+        return !!(u && CANCEL_DECIDE_ACCOUNT_IDS.has(String(u.id || '')));
+      }
+      function cancelDecideHint() {
+        if (canDecideCancelHere()) return '';
+        return toolboxToken()
+          ? '更改審核狀態（同意／不同意／撤銷決定）只限邱奕棋、黃怡婷、簡為倢。'
+          : '更改審核狀態需要先在工具箱登入（限邱奕棋、黃怡婷、簡為倢）。';
+      }
       function toolboxName() {
         return String(toolboxSession()?.user?.name || '').trim();
       }
@@ -5215,7 +5231,10 @@
             <td>${esc(CANCEL_ST[status] || status)}</td>
             <td><textarea class="cancel-a-note" rows="2" style="min-width:9rem" maxlength="2000" placeholder="不同意原因／備註">${esc(r.adminNote || '')}</textarea></td>
             <td style="white-space:nowrap">
-              ${status === 'pending' ? `
+              ${!canDecideCancelHere() ? `
+                <button type="button" class="btn btn-ghost btn-sm" data-cancel-a-act="note" data-id="${id}">儲存備註</button>
+                <div class="muted" style="white-space:normal;max-width:12rem">${esc(cancelDecideHint())}</div>
+              ` : status === 'pending' ? `
                 <button type="button" class="btn btn-main btn-sm" data-cancel-a-act="done" data-id="${id}">同意解編</button>
                 <button type="button" class="btn btn-del" data-cancel-a-act="rejected" data-id="${id}">不同意</button>
               ` : `
@@ -5258,6 +5277,22 @@
         const tr = e.target.closest('tr[data-cancel-a-id]');
         if (!id || !tr || !kind) return;
         const note = String(tr.querySelector('.cancel-a-note')?.value || '').trim();
+        if (kind === 'note') {
+          // 只存原因／備註：帶目前狀態，狀態不變，後端只檢查後台密碼
+          const cur = cancelA.rows.find((r) => Number(r.id) === id);
+          btn.disabled = true;
+          try {
+            await rpc('object_cancel_admin_update', { p_id: id, p_status: (cur && cur.status) || 'pending', p_admin_note: note, p_token: toolboxToken() });
+            if (cur) cur.adminNote = note;
+            say('已儲存備註', true);
+          } catch (err) {
+            say(err.message || String(err));
+          } finally {
+            btn.disabled = false;
+          }
+          return;
+        }
+        if (!canDecideCancelHere()) { say(cancelDecideHint()); return; }
         if (kind === 'rejected' && !note) {
           say('不同意解編請先填原因');
           tr.querySelector('.cancel-a-note')?.focus();
@@ -5267,7 +5302,7 @@
         if (!confirm('確定' + (labels[kind] || kind) + '？')) return;
         btn.disabled = true;
         try {
-          await rpc('object_cancel_admin_update', { p_id: id, p_status: kind, p_admin_note: note });
+          await rpc('object_cancel_admin_update', { p_id: id, p_status: kind, p_admin_note: note, p_token: toolboxToken() });
           const row = cancelA.rows.find((r) => Number(r.id) === id);
           if (row) {
             row.status = kind;

@@ -187,6 +187,27 @@
       const charts = {};
       let client = null;
       let secret = '';
+      const AUTH_STORAGE_KEY = 'skyfun-toolbox-auth-supabase-v1';
+      // 後台改審核狀態（同意／不同意／改回未審核）只限 邱奕棋、黃怡婷、簡為倢（在職帳號），需同時帶工具箱登入 token（後端 object_cancel_admin_update 檢查）。
+      const DECIDE_ACCOUNT_IDS = new Set([
+        '4fcc3bee-a9ec-4781-a5db-d3048e2a4559', // 邱奕棋
+        'b4b00e86-6ebd-4aa4-8e7f-e7ddc3638e69', // 黃怡婷
+        '5b1090c3-3404-4d11-8dec-c4c253e94e5c'  // 簡為倢（在職）
+      ]);
+      function toolboxSession() {
+        try { return JSON.parse(localStorage.getItem(AUTH_STORAGE_KEY) || 'null'); } catch { return null; }
+      }
+      function toolboxToken() { return toolboxSession()?.supabaseToken || ''; }
+      function canDecideHere() {
+        const u = toolboxSession()?.user;
+        return !!(u && DECIDE_ACCOUNT_IDS.has(String(u.id || '')));
+      }
+      function decideHint() {
+        if (canDecideHere()) return '';
+        return toolboxToken()
+          ? '更改審核狀態（同意／不同意／改回未審核）只限邱奕棋、黃怡婷、簡為倢。'
+          : '更改審核狀態需要先在工具箱登入（限邱奕棋、黃怡婷、簡為倢）。';
+      }
       let allItems = [];
       let items = [];
       let openId = null;
@@ -569,9 +590,12 @@
           '<label class="block text-xs text-slate-400">原因／備註（不同意時填寫，會一起 LINE 給送件人）</label>' +
           '<textarea id="admin-note" rows="2" maxlength="1000" class="w-full">' + esc(it.adminNote || '') + '</textarea>' +
           '<div class="flex flex-wrap gap-2">' +
-          '<button type="button" class="act bg-emerald-600 text-white" data-act="done">同意解編</button>' +
-          '<button type="button" class="act bg-rose-700 text-white" data-act="rejected">不同意解編</button>' +
-          '<button type="button" class="act border border-slate-500" data-act="pending">改回未審核</button>' +
+          (canDecideHere()
+            ? '<button type="button" class="act bg-emerald-600 text-white" data-act="done">同意解編</button>' +
+              '<button type="button" class="act bg-rose-700 text-white" data-act="rejected">不同意解編</button>' +
+              '<button type="button" class="act border border-slate-500" data-act="pending">改回未審核</button>'
+            : '<button type="button" class="act border border-slate-500" data-act="note">儲存備註</button>' +
+              '<p class="text-xs text-amber-300 w-full">' + esc(decideHint()) + '</p>') +
           '<button type="button" class="act border border-teal-600 text-teal-300" data-act="notify">' + (it.lineNotifiedAt ? '重發主管 LINE 通知' : '發送主管 LINE 通知') + '</button>' +
           '<button type="button" class="act border border-rose-800 text-rose-300 ml-auto" data-act="delete">刪除</button>' +
           '</div><p id="detail-msg" class="text-sm text-slate-400"></p></div>';
@@ -620,8 +644,16 @@
             if (!confirm('確定刪除這筆申請？已上傳的簽呈也會一起刪除，無法復原。')) return;
             await fn({ action: 'admin_delete', id: it.id });
             openId = null;
+          } else if (kind === 'note') {
+            // 只存原因／備註：帶目前狀態，狀態不變，後端只檢查後台密碼
+            await rpc('object_cancel_admin_update', { p_secret: secret, p_id: it.id, p_status: it.status || 'pending', p_admin_note: $('admin-note').value, p_token: toolboxToken() });
+            await loadList();
+            const m = $('detail-msg');
+            if (m) m.textContent = '已儲存備註';
+            return;
           } else {
-            const res = await rpc('object_cancel_admin_update', { p_secret: secret, p_id: it.id, p_status: kind, p_admin_note: $('admin-note').value });
+            if (!canDecideHere()) throw new Error(decideHint());
+            const res = await rpc('object_cancel_admin_update', { p_secret: secret, p_id: it.id, p_status: kind, p_admin_note: $('admin-note').value, p_token: toolboxToken() });
             await loadList();
             const m = $('detail-msg');
             if (m && kind !== 'pending') m.textContent = res.lineRecipients ? '已 LINE 通知送件人' : res.lineError ? '送件人 LINE 未通知：' + res.lineError : '';
