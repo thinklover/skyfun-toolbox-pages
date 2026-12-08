@@ -2,10 +2,13 @@
 -- 規則（處長 12/08 決定）：
 --   * 看全部＆處理全部：財務部、總經理室、簡為倢／黃怡婷／邱奕棋（不變）
 --   * 其他人（行政管理部、業務…）：自己的案件＋「代理對象」的案件
+--   * 行政小組長（侯思廷＝北區、童翊桓＝中區、李芷琳＝南區；以人力明細 admin_points_staff「組長」欄的在職組員
+--     所在地區推算，與前台 VIEW_AREA 一致）：再加上「管轄地區內」的案件。
+--     案件對應地區＝案件地址（payload.address，沒有則 clientInfo）的縣市 → 北／中／南區；沒有地址的案件（商辦部等）不歸任何區。
 --   * 代理關係（雙向）：admin_org_chart 每列「A 的代理人是 B」→ A、B 互相看得到、處理得到對方的案件。
 --     A 那一列須「在職」；B 不必在組織圖有列（例如業務林信良、童翊桓）。姓名去空白後比對。
 --   * 業務原有範圍不擴大：只多代理對象的案件。業務本身仍不能處理（fin_report_is_finance 閘門不變）。
--- 動到的函式：新增 fin_report_can_view_all / fin_report_proxy_names / fin_report_can_touch；
+-- 動到的函式：新增 fin_report_can_view_all / fin_report_proxy_names / fin_report_area_of_region / fin_report_area_of_address / fin_report_leader_areas / fin_report_can_touch(uuid, fin_reports)；
 --   改 fin_report_list_for_finance、fin_report_mine、fin_report_finance_set_status、fin_report_finance_reject。
 --   fin_report_is_finance、fin_report_row_json 不動。
 -- 回滾：rollback.sql（原函式為 2026-12-08 從共用資料庫唯讀讀出）
@@ -64,8 +67,57 @@ as $$
   where x.n <> (select nm from me);
 $$;
 
--- 可不可以處理／檢視這個案件擁有者的案件：看全部的人，或自己的案件，或代理對象的案件
-create or replace function public.fin_report_can_touch(p_uid uuid, p_owner uuid)
+-- 地區對照：人力明細部別（台北、新北、台中…）或縣市（台北市、新竹縣、臺中市…）→ 北區／中區／南區（同前台 TAKEUP_AREAS；東部及離島不歸區）
+create or replace function public.fin_report_area_of_region(p_region text)
+returns text
+language sql
+immutable
+set search_path = public
+as $$
+  select case
+    when x in ('台北', '新北', '基隆', '桃園', '宜蘭', '新竹', '苗栗', '大台北') then '北區'
+    when x in ('台中', '彰化', '南投', '雲林') then '中區'
+    when x in ('嘉義', '台南', '高雄', '屏東') then '南區'
+    else ''
+  end
+  from (
+    select regexp_replace(translate(btrim(coalesce(p_region, '')), '臺', '台'), '[市縣]$', '') as x
+  ) t;
+$$;
+
+-- 案件地址 → 地區：取開頭的縣市（容許前面有郵遞區號／空白）
+create or replace function public.fin_report_area_of_address(p_addr text)
+returns text
+language sql
+immutable
+set search_path = public
+as $$
+  select public.fin_report_area_of_region(
+    substring(translate(coalesce(p_addr, ''), '臺', '台') from '^[\s0-9]*([^\s0-9]{2}[縣市])')
+  );
+$$;
+
+-- 這個人管轄的地區（行政小組長）：人力明細「組長」欄＝我、在職的組員，其所在地區對應的北／中／南區
+create or replace function public.fin_report_leader_areas(p_uid uuid)
+returns text[]
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(array_agg(distinct public.fin_report_area_of_region(s.region)), '{}'::text[])
+  from public.toolbox_accounts me
+  join public.admin_points_staff s
+    on regexp_replace(coalesce(s.leader, ''), '\s', '', 'g') = regexp_replace(coalesce(me.name, ''), '\s', '', 'g')
+  where me.id = p_uid
+    and me.status = 'active'
+    and btrim(coalesce(me.name, '')) <> ''
+    and s.status = '在職'
+    and public.fin_report_area_of_region(s.region) <> '';
+$$;
+
+-- 可不可以檢視／處理這個案件：看全部的人、自己的案件、代理對象（雙向）的案件、小組長管轄地區的案件
+create or replace function public.fin_report_can_touch(p_uid uuid, p_row public.fin_reports)
 returns boolean
 language sql
 stable
@@ -73,22 +125,28 @@ security definer
 set search_path = public
 as $$
   select public.fin_report_can_view_all(p_uid)
-      or (p_owner is not null and p_owner = p_uid)
+      or (p_row.user_id is not null and p_row.user_id = p_uid)
       or (
-        p_owner is not null
+        p_row.user_id is not null
         and exists (
           select 1 from public.toolbox_accounts o
-          where o.id = p_owner
+          where o.id = p_row.user_id
             and regexp_replace(coalesce(o.name, ''), '\s', '', 'g') = any (public.fin_report_proxy_names(p_uid))
         )
+      )
+      or (
+        public.fin_report_area_of_address(coalesce(nullif(p_row.payload->>'address', ''), nullif(p_row.payload->>'clientInfo', ''), ''))
+          = any (public.fin_report_leader_areas(p_uid))
       );
 $$;
 
 revoke all on function public.fin_report_can_view_all(uuid) from public, anon, authenticated;
 revoke all on function public.fin_report_proxy_names(uuid) from public, anon, authenticated;
-revoke all on function public.fin_report_can_touch(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.fin_report_leader_areas(uuid) from public, anon, authenticated;
+revoke all on function public.fin_report_can_touch(uuid, public.fin_reports) from public, anon, authenticated;
 
--- 前台案件清單（財務可視者）：非「看全部」者只回自己＋代理對象案件（先過濾再 limit）
+-- 前台案件清單（財務可視者）：非「看全部」者只回自己＋代理對象＋（小組長）管轄地區案件（先過濾再 limit）
+-- 代理對象案件標 viaProxy；只因管轄地區看到的案件標 viaArea
 create or replace function public.fin_report_list_for_finance(p_token text, p_limit integer default 100)
 returns json
 language plpgsql
@@ -100,6 +158,7 @@ declare
   v_lim int := greatest(1, least(coalesce(p_limit, 100), 300));
   v_all boolean;
   v_names text[];
+  v_areas text[];
 begin
   if v_uid is null then
     return json_build_object('ok', false, 'error', '請先登入工具箱');
@@ -109,25 +168,35 @@ begin
   end if;
   v_all := public.fin_report_can_view_all(v_uid);
   v_names := case when v_all then '{}'::text[] else public.fin_report_proxy_names(v_uid) end;
+  v_areas := case when v_all then '{}'::text[] else public.fin_report_leader_areas(v_uid) end;
   return json_build_object(
     'ok', true,
     'scope', case when v_all then 'all' else 'own' end,
     'rows', coalesce((
       select json_agg(
         case
-          when v_all or r.user_id = v_uid then public.fin_report_row_json(r)
-          else (public.fin_report_row_json(r)::jsonb || jsonb_build_object('viaProxy', true))::json
+          when v_all or r.user_id = v_uid then public.fin_report_row_json(r.rec)
+          when r.is_proxy then (public.fin_report_row_json(r.rec)::jsonb || jsonb_build_object('viaProxy', true))::json
+          else (public.fin_report_row_json(r.rec)::jsonb || jsonb_build_object('viaArea', true))::json
         end
         order by r.created_at desc, r.id desc
       )
       from (
-        select x.* from public.fin_reports x
+        select x as rec, x.id, x.created_at, x.user_id,
+               exists (
+                 select 1 from public.toolbox_accounts a
+                 where a.id = x.user_id
+                   and regexp_replace(coalesce(a.name, ''), '\s', '', 'g') = any (v_names)
+               ) as is_proxy
+        from public.fin_reports x
         where v_all
            or x.user_id = v_uid
            or x.user_id in (
                 select a.id from public.toolbox_accounts a
                 where regexp_replace(coalesce(a.name, ''), '\s', '', 'g') = any (v_names)
               )
+           or public.fin_report_area_of_address(coalesce(nullif(x.payload->>'address', ''), nullif(x.payload->>'clientInfo', ''), ''))
+                = any (v_areas)
         order by x.created_at desc, x.id desc
         limit v_lim
       ) r
@@ -136,7 +205,7 @@ begin
 end;
 $$;
 
--- 填單人／業務：自己送出的案件＋代理對象的案件（代理對象案件多 userName、viaProxy；仍不含附件網址與明細）
+-- 填單人／業務：自己送出的案件＋代理對象案件（viaProxy）＋（小組長）管轄地區案件（viaArea）；他人案件多 userName，仍不含附件網址與明細
 create or replace function public.fin_report_mine(p_token text)
 returns json
 language plpgsql
@@ -146,11 +215,13 @@ as $$
 declare
   v_uid uuid := public.admin_qa_user_id(p_token);
   v_names text[];
+  v_areas text[];
 begin
   if v_uid is null then
     return json_build_object('ok', false, 'error', '請先登入工具箱');
   end if;
   v_names := public.fin_report_proxy_names(v_uid);
+  v_areas := public.fin_report_leader_areas(v_uid);
   return json_build_object(
     'ok', true,
     'rows', coalesce((
@@ -159,19 +230,29 @@ begin
         select
           r.created_at,
           r.id,
-          case when r.user_id = v_uid then b.obj
-               else (b.obj::jsonb || jsonb_build_object(
-                       'viaProxy', true,
-                       'userName', coalesce(nullif(r.user_name, ''), nullif(r.full_name, ''), '')
-                     ))::json
+          case
+            when r.user_id = v_uid then b.obj
+            else (b.obj::jsonb
+                  || jsonb_build_object('userName', coalesce(nullif(r.user_name, ''), nullif(r.full_name, ''), ''))
+                  || case when r.is_proxy then jsonb_build_object('viaProxy', true)
+                          else jsonb_build_object('viaArea', true) end
+                 )::json
           end as obj
         from (
-          select * from public.fin_reports x
+          select x.*,
+                 exists (
+                   select 1 from public.toolbox_accounts a
+                   where a.id = x.user_id
+                     and regexp_replace(coalesce(a.name, ''), '\s', '', 'g') = any (v_names)
+                 ) as is_proxy
+          from public.fin_reports x
           where x.user_id = v_uid
              or x.user_id in (
                   select a.id from public.toolbox_accounts a
                   where regexp_replace(coalesce(a.name, ''), '\s', '', 'g') = any (v_names)
                 )
+             or public.fin_report_area_of_address(coalesce(nullif(x.payload->>'address', ''), nullif(x.payload->>'clientInfo', ''), ''))
+                  = any (v_areas)
           order by x.created_at desc, x.id desc
           limit 80
         ) r
@@ -233,7 +314,7 @@ begin
   if not found then
     return json_build_object('ok', false, 'error', '找不到此回報單');
   end if;
-  if not public.fin_report_can_touch(v_uid, v_row.user_id) then
+  if not coalesce(public.fin_report_can_touch(v_uid, v_row), false) then
     return json_build_object('ok', false, 'error', '只能處理自己與代理對象的案件');
   end if;
 
@@ -298,7 +379,7 @@ begin
   if not found then
     return json_build_object('ok', false, 'error', '找不到此回報單');
   end if;
-  if not public.fin_report_can_touch(v_uid, v_row.user_id) then
+  if not coalesce(public.fin_report_can_touch(v_uid, v_row), false) then
     return json_build_object('ok', false, 'error', '只能處理自己與代理對象的案件');
   end if;
   if coalesce(v_row.status, 'submitted') = 'rejected' then

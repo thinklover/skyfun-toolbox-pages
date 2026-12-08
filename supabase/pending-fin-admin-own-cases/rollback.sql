@@ -216,7 +216,10 @@ begin
 end;
 $$;
 
-drop function if exists public.fin_report_can_touch(uuid, uuid);
+drop function if exists public.fin_report_can_touch(uuid, public.fin_reports);
+drop function if exists public.fin_report_leader_areas(uuid);
+drop function if exists public.fin_report_area_of_address(text);
+drop function if exists public.fin_report_area_of_region(text);
 drop function if exists public.fin_report_proxy_names(uuid);
 drop function if exists public.fin_report_can_view_all(uuid);
 notify pgrst, 'reload schema';
