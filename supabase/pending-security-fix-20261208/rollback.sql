@@ -1,6 +1,8 @@
 -- 處長 12/08 安全修正 — 回滾（Claude Code 撰寫）。未經處長同意不要執行。
 -- 測試站與正式站共用同一個資料庫，執行即正式生效。
--- 還原 apply.sql 的 A～D：函式恢復線上 live-defs 12/08 原版、policy 恢復原定義、grant 還原、刪除新表。
+-- 還原 apply.sql 的 A～D：函式恢復線上 live-defs 12/08 原版（live-defs 沒有的
+-- toolbox_set_my_team、admin_points_ops_secret_ok 以 repo 定義為準）、policy 恢復原定義、
+-- grant 還原、刪除 helper 函式與新表。
 
 begin;
 
@@ -91,7 +93,7 @@ create policy admin_qa_images_public_read on storage.objects
   for select to public using (bucket_id = 'admin-qa-images');
 
 -- =====================================================================
--- C. toolbox_update_identity、toolbox_register 恢復 live-defs 原版
+-- C. toolbox_update_identity、toolbox_register 恢復 live-defs 原版；toolbox_set_my_team 恢復 repo 原版
 -- =====================================================================
 CREATE OR REPLACE FUNCTION public.toolbox_update_identity(p_token text, p_id_no text, p_name text)
  RETURNS json
@@ -183,9 +185,53 @@ end;
 $function$
 ;
 
+-- C-3. toolbox_set_my_team 恢復 repo supabase/toolbox-identity.sql 原版（不檢查處別白名單）
+CREATE OR REPLACE FUNCTION public.toolbox_set_my_team(p_token text, p_team text)
+ RETURNS json
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_sess public.toolbox_sessions%rowtype; v_user public.toolbox_accounts%rowtype; v_team text;
+begin
+  if coalesce(trim(p_token), '') = '' then return json_build_object('ok', false, 'error', '請先登入'); end if;
+  select * into v_sess from public.toolbox_sessions where token = trim(p_token) and expires_at >= now();
+  if not found then return json_build_object('ok', false, 'error', '登入已失效'); end if;
+  select * into v_user from public.toolbox_accounts where id = v_sess.user_id for update;
+  if not found or v_user.status <> 'active' then return json_build_object('ok', false, 'error', '帳號未核准或已停用'); end if;
+  if coalesce(trim(v_user.team), '') <> '' then return json_build_object('ok', false, 'error', '處別已設定，如需修改請洽管理員'); end if;
+  v_team := trim(coalesce(p_team, ''));
+  if v_team = '' then return json_build_object('ok', false, 'error', '請選擇處別'); end if;
+  update public.toolbox_accounts set team = v_team where id = v_user.id;
+  v_user.team := v_team;
+  return json_build_object('ok', true, 'user', public.toolbox_user_payload(v_user));
+end;
+$function$
+;
+
 -- =====================================================================
--- D. toolbox_check_admin、toolbox_check_accounts_admin 恢復 live-defs 原版，再刪新表
+-- D. admin_points_ops_secret_ok 恢復原順序（repo supabase/admin-points-lease-due-remind.sql 原版，
+--    ops_alert_secret 在 line_settings）；toolbox_check_admin、toolbox_check_accounts_admin 恢復
+--    live-defs 原版；再刪 helper 函式與新表
 -- =====================================================================
+CREATE OR REPLACE FUNCTION public.admin_points_ops_secret_ok(p_secret text)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select coalesce(p_secret, '') <> ''
+    and (
+      public.toolbox_check_admin(p_secret)
+      or exists (
+        select 1 from public.line_settings s
+        where s.key = 'ops_alert_secret' and s.value = p_secret
+      )
+    );
+$function$
+;
+
 CREATE OR REPLACE FUNCTION public.toolbox_check_accounts_admin(p_secret text)
  RETURNS boolean
  LANGUAGE plpgsql
@@ -232,6 +278,8 @@ end;
 $function$
 ;
 
+drop function if exists public.toolbox_admin_req_ip();
+drop function if exists public.toolbox_admin_is_service();
 drop table if exists public.toolbox_admin_auth_failures;
 
 commit;

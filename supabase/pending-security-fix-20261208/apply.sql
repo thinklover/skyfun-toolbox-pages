@@ -245,23 +245,114 @@ $function$
 ;
 
 -- =====================================================================
--- D. 後台密碼暴力嘗試（中等5）
+-- C-3. toolbox_set_my_team：自行補設處別時也套用與 toolbox_register 相同的處別白名單
+--      （不含總經理室），不在清單 → 「此處別需由管理員設定」。
+--      以 repo supabase/toolbox-identity.sql 定義為底（live-defs 匯出檔內無此函式）。
+-- =====================================================================
+CREATE OR REPLACE FUNCTION public.toolbox_set_my_team(p_token text, p_team text)
+ RETURNS json
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare v_sess public.toolbox_sessions%rowtype; v_user public.toolbox_accounts%rowtype; v_team text;
+begin
+  if coalesce(trim(p_token), '') = '' then return json_build_object('ok', false, 'error', '請先登入'); end if;
+  select * into v_sess from public.toolbox_sessions where token = trim(p_token) and expires_at >= now();
+  if not found then return json_build_object('ok', false, 'error', '登入已失效'); end if;
+  select * into v_user from public.toolbox_accounts where id = v_sess.user_id for update;
+  if not found or v_user.status <> 'active' then return json_build_object('ok', false, 'error', '帳號未核准或已停用'); end if;
+  if coalesce(trim(v_user.team), '') <> '' then return json_build_object('ok', false, 'error', '處別已設定，如需修改請洽管理員'); end if;
+  v_team := trim(coalesce(p_team, ''));
+  if v_team = '' then return json_build_object('ok', false, 'error', '請選擇處別'); end if;
+  -- 12/08 安全修正：只接受註冊選單內的處別（不含總經理室），與 toolbox_register 同一份清單
+  if not (v_team = any (array[
+    '北一處', '北二處', '北三處', '北四處', '北五處', '基一處', '桃一處', '竹一處', '宜一處',
+    '中一處', '中二處', '中三處', '中四處', '中五處', '中六處', '彰一處', '嘉一處',
+    '南一處', '南二處', '高一處', '高二處',
+    '行政管理部', '租賃管理部', '電銷部', '客服部', '客滿部', '財務部', '商辦部'
+  ])) then
+    return json_build_object('ok', false, 'error', '此處別需由管理員設定');
+  end if;
+  update public.toolbox_accounts set team = v_team where id = v_user.id;
+  v_user.team := v_team;
+  return json_build_object('ok', true, 'user', public.toolbox_user_payload(v_user));
+end;
+$function$
+;
+
+-- =====================================================================
+-- D. 後台密碼暴力嘗試（中等5）— 依來源 IP 鎖定
 --    失敗紀錄表：RLS 開啟、不給 anon/authenticated 任何權限（只有 SECURITY DEFINER 函式寫入）。
---    最近 10 分鐘失敗 >= 30 次 → 直接 return false（鎖定，含正確密碼）；
---    比對失敗 → 記錄一筆並 pg_sleep(1)。
+--    service_role 呼叫（Edge Function）：不檢查鎖定、不記錄失敗、不 sleep。
+--    其他呼叫：同一 IP 最近 10 分鐘失敗 >= 20 次 → 直接 return false（不 sleep，含正確密碼）；
+--              ip = 'unknown'（取不到來源 IP）時門檻改 200。
+--    比對失敗 → 記錄 (kind, ip) 並 pg_sleep(0.5)。
 --    有 STABLE 函式會呼叫 toolbox_check_admin，寫入可能失敗（唯讀交易），所以 insert 包 exception。
 --    簽名與回傳型別不變（toolbox_check_admin 有 97 個呼叫者）。
 -- =====================================================================
 create table if not exists public.toolbox_admin_auth_failures (
   id bigserial primary key,
   at timestamptz not null default now(),
-  kind text
+  kind text,
+  ip text
 );
+alter table public.toolbox_admin_auth_failures add column if not exists ip text;
 create index if not exists toolbox_admin_auth_failures_at_idx
   on public.toolbox_admin_auth_failures (at);
+create index if not exists toolbox_admin_auth_failures_ip_at_idx
+  on public.toolbox_admin_auth_failures (ip, at);
 alter table public.toolbox_admin_auth_failures enable row level security;
 revoke all on table public.toolbox_admin_auth_failures from public, anon, authenticated;
 revoke all on sequence public.toolbox_admin_auth_failures_id_seq from public, anon, authenticated;
+
+-- 來源 IP：cf-connecting-ip → x-forwarded-for 第一段 → 'unknown'；任何例外回 'unknown'
+CREATE OR REPLACE FUNCTION public.toolbox_admin_req_ip()
+ RETURNS text
+ LANGUAGE plpgsql
+ STABLE
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_headers json;
+  v_ip text;
+begin
+  v_headers := nullif(current_setting('request.headers', true), '')::json;
+  v_ip := trim(coalesce(v_headers ->> 'cf-connecting-ip', ''));
+  if v_ip = '' then
+    v_ip := trim(split_part(coalesce(v_headers ->> 'x-forwarded-for', ''), ',', 1));
+  end if;
+  if v_ip = '' then
+    return 'unknown';
+  end if;
+  return v_ip;
+exception when others then
+  return 'unknown';
+end;
+$function$
+;
+revoke execute on function public.toolbox_admin_req_ip() from public, anon, authenticated;
+
+-- 是否為 service_role 呼叫（Edge Function 以 SUPABASE_SERVICE_ROLE_KEY 呼叫）；例外回 false
+CREATE OR REPLACE FUNCTION public.toolbox_admin_is_service()
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+begin
+  return coalesce(
+    (nullif(current_setting('request.jwt.claims', true), '')::json ->> 'role') = 'service_role',
+    false
+  );
+exception when others then
+  return false;
+end;
+$function$
+;
+revoke execute on function public.toolbox_admin_is_service() from public, anon, authenticated;
 
 CREATE OR REPLACE FUNCTION public.toolbox_check_admin(p_secret text)
  RETURNS boolean
@@ -273,17 +364,23 @@ declare
   v_admin text;
   v_accounts text;
   s text := coalesce(p_secret, '');
+  v_service boolean;
+  v_ip text;
   v_fail int;
 begin
   if s = '' then
     return false;
   end if;
-  -- 12/08 安全修正：10 分鐘內失敗 >= 30 次即鎖定
-  select count(*) into v_fail
-  from public.toolbox_admin_auth_failures
-  where at > now() - interval '10 minutes';
-  if v_fail >= 30 then
-    return false;
+  v_service := public.toolbox_admin_is_service();
+  if not v_service then
+    -- 12/08 安全修正：同一 IP 10 分鐘內失敗 >= 20 次即鎖定（ip 為 unknown 時 200 次）
+    v_ip := public.toolbox_admin_req_ip();
+    select count(*) into v_fail
+    from public.toolbox_admin_auth_failures
+    where ip = v_ip and at > now() - interval '10 minutes';
+    if v_fail >= (case when v_ip = 'unknown' then 200 else 20 end) then
+      return false;
+    end if;
   end if;
   select value into v_admin from public.toolbox_settings where key = 'admin_secret';
   select value into v_accounts from public.toolbox_settings where key = 'accounts_admin_secret';
@@ -293,12 +390,14 @@ begin
   if coalesce(v_accounts, '') <> '' and v_accounts = s then
     return true;
   end if;
-  begin
-    insert into public.toolbox_admin_auth_failures(kind) values ('admin');
-  exception when others then
-    null;
-  end;
-  perform pg_sleep(1);
+  if not v_service then
+    begin
+      insert into public.toolbox_admin_auth_failures(kind, ip) values ('admin', v_ip);
+    exception when others then
+      null;
+    end;
+    perform pg_sleep(0.5);
+  end if;
   return false;
 end;
 $function$
@@ -313,30 +412,62 @@ AS $function$
 declare
   v text;
   s text := coalesce(p_secret, '');
+  v_service boolean;
+  v_ip text;
   v_fail int;
 begin
   if s = '' then
     return false;
   end if;
-  -- 12/08 安全修正：10 分鐘內失敗 >= 30 次即鎖定
-  select count(*) into v_fail
-  from public.toolbox_admin_auth_failures
-  where at > now() - interval '10 minutes';
-  if v_fail >= 30 then
-    return false;
+  v_service := public.toolbox_admin_is_service();
+  if not v_service then
+    -- 12/08 安全修正：同一 IP 10 分鐘內失敗 >= 20 次即鎖定（ip 為 unknown 時 200 次）
+    v_ip := public.toolbox_admin_req_ip();
+    select count(*) into v_fail
+    from public.toolbox_admin_auth_failures
+    where ip = v_ip and at > now() - interval '10 minutes';
+    if v_fail >= (case when v_ip = 'unknown' then 200 else 20 end) then
+      return false;
+    end if;
   end if;
   select value into v from public.toolbox_settings where key = 'accounts_admin_secret';
   if coalesce(v, '') <> '' and v = s then
     return true;
   end if;
-  begin
-    insert into public.toolbox_admin_auth_failures(kind) values ('accounts_admin');
-  exception when others then
-    null;
-  end;
-  perform pg_sleep(1);
+  if not v_service then
+    begin
+      insert into public.toolbox_admin_auth_failures(kind, ip) values ('accounts_admin', v_ip);
+    exception when others then
+      null;
+    end;
+    perform pg_sleep(0.5);
+  end if;
   return false;
 end;
+$function$
+;
+
+-- admin_points_ops_secret_ok：先比對 ops_alert_secret，比對到就 true，沒有才呼叫 toolbox_check_admin
+-- （避免排程／Worker 用 ops 密碼時被記成後台密碼失敗並 sleep）。
+-- 原始定義以 repo supabase/admin-points-lease-due-remind.sql 為準：ops_alert_secret 存在
+-- public.line_settings（不是 toolbox_settings）；live-defs 匯出檔內無此函式。
+-- language sql / stable / security definer / search_path = public / 簽名不變；create or replace 保留原有 grant。
+CREATE OR REPLACE FUNCTION public.admin_points_ops_secret_ok(p_secret text)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  -- 用 CASE 而非 OR：PostgreSQL 不保證 OR 的求值順序，CASE 保證先比對 ops 密碼
+  select case
+    when coalesce(p_secret, '') = '' then false
+    when exists (
+      select 1 from public.line_settings s
+      where s.key = 'ops_alert_secret' and s.value = p_secret
+    ) then true
+    else public.toolbox_check_admin(p_secret)
+  end;
 $function$
 ;
 
