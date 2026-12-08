@@ -893,9 +893,9 @@
   }
 
   /* ---------- LINE 通知該營業處處長 ---------- */
-  /* 開關：處長指示先關閉客訴 LINE 通知（20261207）。要重新打開，把下面改成 true，
-     或在頁面載入前設 window.SKYFUN_COMPLAINT_LINE_NOTIFY = true。程式與資料庫函式都保留。 */
-  var LINE_NOTIFY_ENABLED = false;
+  /* 開關：20261207 處長指示先關閉客訴 LINE 通知；20261208 12:20 處長指示「客訴專區的LINE通知要開啟」，改回 true。
+     也可以在頁面載入前設 window.SKYFUN_COMPLAINT_LINE_NOTIFY = true。到期提醒（期限前 3 小時／逾期）是另一個開關，在資料庫 complaint_desk_remind_line。 */
+  var LINE_NOTIFY_ENABLED = true;
   function lineNotifyOn() { return LINE_NOTIFY_ENABLED || global.SKYFUN_COMPLAINT_LINE_NOTIFY === true; }
   /* 後端函式 complaint_desk_notify（supabase/pending-complaint-desk-line/）依處所找「營業處經理」並推播 LINE。
      函式還沒套用、或處長沒綁 LINE 時，案件仍會留存，並在案件上記錄「LINE 未通知到」可重送。 */
