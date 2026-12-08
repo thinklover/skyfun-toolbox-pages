@@ -1933,7 +1933,9 @@
       fullName: String(r.fullName || r.userName || '').trim(),
       office: String(r.office || '').trim(),
       viaProxy: !!r.viaProxy,
-      viaArea: !!r.viaArea
+      viaArea: !!r.viaArea,
+      viaMember: !!r.viaMember,
+      canHandle: !!r.canHandle
     };
   }
 
@@ -2412,8 +2414,15 @@
     }
   }
 
+  /** 能不能處理這件：財務（部門／名單）處理全部；行政小組長只限伺服器標 canHandle 的案件（管轄地區、組員、代理對象、自己） */
+  function canHandleRow(r) {
+    if (!state.mineAll) return false;
+    if (isFinanceDash() && canFinanceHandle()) return true;
+    return !!(state.leaderHandle && r && r.canHandle);
+  }
+
   function canActOn(r) {
-    if (!isFinanceDash() || !state.mineAll || !canFinanceHandle()) return false;
+    if (!canHandleRow(r)) return false;
     const st = String(r.status || 'submitted');
     return st === 'submitted' || st === 'resubmitted' || st === 'processing';
   }
@@ -2462,8 +2471,8 @@
       const heading = [r.item, r.address].filter(Boolean).join('・') || '案件';
       const pendingFix = !!(r.payload && (r.payload.systemDataPendingFix || (r.payload.companyCompare && r.payload.companyCompare.systemDataPendingFix)));
       const fixBadge = pendingFix ? '<span class="fin-fix-badge">系統資料待更正</span>' : '';
-      const who = (state.mineAll || r.viaProxy || r.viaArea) && r.userName
-        ? '<div class="fin-detail-who">填寫人：' + esc(r.userName) + (r.viaProxy ? '（你是代理人）' : (r.viaArea ? '（管轄地區）' : '')) + '</div>'
+      const who = (state.mineAll || r.viaProxy || r.viaArea || r.viaMember) && r.userName
+        ? '<div class="fin-detail-who">填寫人：' + esc(r.userName) + (r.viaProxy ? '（你是代理人）' : (r.viaMember ? '（你的組員）' : (r.viaArea ? '（管轄地區）' : ''))) + '</div>'
         : '';
       const type = r.issueType
         ? '<div class="fin-detail-type">' + esc(r.issueType) + '</div>'
@@ -2683,7 +2692,14 @@
     if (!row || row.id == null) return;
     const mapped = mapFinanceInboxRow(row);
     const idx = state.mine.findIndex((r) => String(r.id) === String(mapped.id));
-    if (idx >= 0) state.mine[idx] = mapped;
+    if (idx >= 0) {
+      const old = state.mine[idx];
+      mapped.viaProxy = mapped.viaProxy || !!old.viaProxy;
+      mapped.viaArea = mapped.viaArea || !!old.viaArea;
+      mapped.viaMember = mapped.viaMember || !!old.viaMember;
+      mapped.canHandle = mapped.canHandle || !!old.canHandle;
+      state.mine[idx] = mapped;
+    }
     else state.mine.unshift(mapped);
   }
 
@@ -2745,6 +2761,7 @@
   async function loadMine() {
     state.mine = [];
     state.mineAll = false;
+    state.leaderHandle = false;
     if (!token()) {
       state.mineLoaded = true;
       renderDash();
@@ -2756,6 +2773,7 @@
         if (all?.ok && Array.isArray(all.rows)) {
           state.mine = all.rows.map(mapFinanceInboxRow);
           state.mineAll = true;
+          state.leaderHandle = !!all.leader;
           state.mineLoaded = true;
           renderDash();
           return;
@@ -2875,7 +2893,7 @@
         void zipFinanceCase(row, actBtn);
         return;
       }
-      if (!isFinanceDash() || !state.mineAll || !canFinanceHandle()) return;
+      if (!canHandleRow((state.mine || []).find((x) => String(x.id) === String(id)))) return;
       if (act === 'reject-toggle' || act === 'approve-toggle') {
         const rejectBox = document.querySelector('[data-fin-reject-box="' + id + '"]');
         const approveBox = document.querySelector('[data-fin-approve-box="' + id + '"]');

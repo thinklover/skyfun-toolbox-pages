@@ -217,6 +217,11 @@ end;
 $$;
 
 drop function if exists public.fin_report_can_touch(uuid, public.fin_reports);
+drop function if exists public.fin_report_in_scope(uuid, public.fin_reports);
+drop function if exists public.fin_report_is_leader(uuid);
+drop function if exists public.fin_report_case_area(public.fin_reports);
+drop function if exists public.fin_report_leader_members(uuid);
+drop function if exists public.fin_report_area_of_office(text);
 drop function if exists public.fin_report_leader_areas(uuid);
 drop function if exists public.fin_report_area_of_address(text);
 drop function if exists public.fin_report_area_of_region(text);
