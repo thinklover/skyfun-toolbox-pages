@@ -4683,6 +4683,11 @@
 <link rel="stylesheet" href="./css/zone-hub.css?v=20261206-hub1">
 <link rel="stylesheet" href="./css/zone-wide.css?v=20261203-zonewide1">
 <link rel="stylesheet" href="./css/complaint-desk.css?v=20261207-guild1">
+    <style id="upload-size-note-css">
+        .upload-size-note { display: block; margin: 4px 0 0; font-size: 0.75rem; line-height: 1.4; color: #64748b; font-weight: 500; }
+        label > .upload-size-note, .pt-sign-btns > .upload-size-note, .aqa-upload-row > .upload-size-note { display: inline-block; margin: 0 0 0 6px; }
+        .upload-size-err { display: block; margin: 4px 0 0; font-size: 0.75rem; line-height: 1.4; color: #b91c1c; font-weight: 600; }
+    </style>
 <!-- cover-deploy 20261107-escrow-staff -->
 </head>
 <body data-pages-static="1" class="min-h-screen py-6 md:py-10 toolbox-auth-pending" data-layout="desktop">
@@ -6182,7 +6187,7 @@
                         </div>
                         <div class="hr-file-row">
                             <label class="hr-label" for="hr-files-leave">佐證資料檔案</label>
-                            <p class="hr-hint">最多可上傳 5 個檔案，每個檔案上限約 10 MB（圖片／PDF／Word／Excel）。</p>
+                            <p class="hr-hint">最多可上傳 5 個檔案，每個檔案上限 10MB（圖片／PDF／Word／Excel）。</p>
                             <input id="hr-files-leave" type="file" accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,image/*,application/pdf" multiple>
                             <ul class="hr-file-list" data-hr-file-list="leave"></ul>
                         </div>
@@ -6197,7 +6202,7 @@
                         </div>
                         <div class="hr-file-row">
                             <label class="hr-label hr-req" for="hr-files-ot">主管同意簽呈</label>
-                            <p class="hr-hint">最多 5 個檔，每個約 10 MB。</p>
+                            <p class="hr-hint">最多 5 個檔，每個檔案上限 10MB。</p>
                             <input id="hr-files-ot" type="file" accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,image/*,application/pdf" multiple>
                             <ul class="hr-file-list" data-hr-file-list="ot"></ul>
                         </div>
@@ -6570,7 +6575,7 @@
                     </div>
                     <div class="hr-file-row">
                         <label class="hr-label hr-req" for="hr-files-resign">離職文件上傳</label>
-                        <p class="hr-hint">最多 5 個檔，每個約 10 MB。</p>
+                        <p class="hr-hint">最多 5 個檔，每個檔案上限 10MB。</p>
                         <input id="hr-files-resign" type="file" accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,image/*,application/pdf" multiple>
                         <ul class="hr-file-list" data-hr-file-list="resign"></ul>
                     </div>
@@ -15101,6 +15106,7 @@
         <script src="./js/auto-filing-rules.js?v=20261129-dedup1"></script>
         <script src="./js/auto-filing.js?v=20261129-dedup1"></script>
         <script src="./js/spot-notice.js?v=20261013-1"></script>
+        <script src="./js/upload-size-note.js?v=20261208-upsizenote1"></script>
         <script src="./js/photo-guide-data.js"></script>
         <script src="./js/photo-guide-preview.js"></script>
         <script src="./js/nb-api-config.js"></script>
