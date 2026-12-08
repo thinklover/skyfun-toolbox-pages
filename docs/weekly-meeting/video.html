@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>解約系統操作教學影片｜業務周會｜星鴻社宅工具箱</title>
+  <link rel="stylesheet" href="./exam-board.css?v=20261208-cv1" />
+  <style>
+    :root { --bg:#f4f7fb; --ink:#0f172a; --muted:#64748b; --accent:#6366f1; --border:#e2e8f0; --radius:16px; }
+    * { box-sizing: border-box; }
+    body { margin:0; min-height:100vh; font-family:"Microsoft JhengHei","Noto Sans TC",sans-serif; background:radial-gradient(1200px 480px at 50% -10%,#e0e7ff 0%,transparent 55%),var(--bg); color:var(--ink); font-size:15px; line-height:1.6; }
+    .wrap { max-width: 980px; margin:0 auto; padding:24px 16px 56px; }
+    .back { display:inline-flex; align-items:center; gap:6px; padding:8px 14px; border-radius:999px; border:1px solid var(--border); background:#fff; color:var(--ink); text-decoration:none; font-weight:700; font-size:13px; }
+    .back:hover { border-color:var(--accent); color:var(--accent); }
+    h1 { font-size:1.45rem; margin:14px 0 4px; }
+    .sub { margin:0 0 14px; color:var(--muted); font-size:13px; }
+    .tabs { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 14px; }
+    .tab { padding:9px 16px; border-radius:999px; border:1px solid var(--border); background:#fff; font:inherit; font-size:14px; font-weight:800; color:#334155; cursor:pointer; }
+    .tab.is-on { background:linear-gradient(135deg,#6366f1,#4f46e5); color:#fff; border-color:transparent; }
+    .panel[hidden] { display:none; }
+    .vbox { background:#0b1020; border-radius:var(--radius); overflow:hidden; box-shadow:0 10px 30px rgba(15,23,42,.18); }
+    .vbox video { display:block; width:100%; max-height:72vh; background:#000; }
+    .vbox video::cue { font-size: 1.15em; background: rgba(0,0,0,.72); color:#fff; }
+    .vtip { margin:10px 2px 0; font-size:12px; color:var(--muted); }
+    .chap { margin-top:16px; background:#fff; border:1px solid var(--border); border-radius:var(--radius); padding:12px 14px; }
+    .chap h2 { margin:0 0 8px; font-size:14px; }
+    .chap ol { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:6px 12px; }
+    .chap button { width:100%; display:flex; gap:10px; align-items:baseline; text-align:left; padding:7px 10px; border:1px solid transparent; border-radius:10px; background:#f8fafc; font:inherit; font-size:13px; cursor:pointer; color:var(--ink); }
+    .chap button:hover, .chap button.is-now { background:#eef2ff; border-color:#c7d2fe; }
+    .chap time { flex:none; font-weight:800; color:#4338ca; font-variant-numeric:tabular-nums; }
+    .card { background:#fff; border:1px solid var(--border); border-radius:var(--radius); padding:16px; }
+    .lx-q { margin:0 0 12px; padding:12px 14px; border:1px solid var(--border); border-radius:12px; background:#fff; }
+    .lx-q legend { font-weight:800; padding:0 6px; line-height:1.5; }
+    .lx-q legend small { margin-left:8px; font-weight:600; color:var(--muted); }
+    .lx-q.is-ok { border-color:#86efac; background:#f0fdf4; }
+    .lx-q.is-bad { border-color:#fca5a5; background:#fef2f2; }
+    .lx-opt { display:flex; gap:8px; align-items:flex-start; padding:7px 8px; border-radius:8px; cursor:pointer; }
+    .lx-opt:hover { background:#f1f5f9; }
+    .lx-opt.is-ok { background:#dcfce7; font-weight:700; }
+    .lx-opt.is-bad { background:#fee2e2; text-decoration:line-through; color:#991b1b; }
+    .lx-flag { font-style:normal; font-size:12px; font-weight:800; margin-left:6px; }
+    .lx-flag.ok { color:#15803d; } .lx-flag.bad { color:#b91c1c; }
+    .lx-go { margin-left:8px; padding:2px 10px; border-radius:999px; border:1px solid #c7d2fe; background:#eef2ff; color:#4338ca; font:inherit; font-size:12px; font-weight:800; cursor:pointer; }
+    .lx-btn { padding:11px 26px; border:0; border-radius:12px; background:linear-gradient(135deg,#6366f1,#4f46e5); color:#fff; font:inherit; font-weight:900; font-size:15px; cursor:pointer; }
+    .lx-btn.soft { background:#eef2ff; color:#4338ca; border:1px solid #c7d2fe; margin-left:8px; }
+    .lx-score { padding:14px 16px; border-radius:12px; background:#fff7ed; border:1px solid #fed7aa; margin-bottom:12px; }
+    .lx-score.is-pass { background:#f0fdf4; border-color:#86efac; }
+    .lx-note { margin:0 0 12px; padding:10px 12px; border-radius:10px; background:#fffbeb; border:1px solid #fde68a; color:#92400e; font-size:13px; }
+    .gx-muted { color:var(--muted); }
+    .vc-box .gx-opt { cursor:pointer; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <a class="back" href="./?v=20261208-cv1">← 回業務周會</a>
+    <h1>🎬 解約系統操作教學影片</h1>
+    <p class="sub">115/12/08 業務周會｜轉租＋包租一起解約、金流回報與解約單填寫（約 24 分 30 秒，含繁體中文字幕）</p>
+    <div class="tabs" role="tablist">
+      <button class="tab is-on" type="button" data-tab="video">🎬 看影片</button>
+      <button class="tab" type="button" data-tab="exam">📝 線上小考（20 題）</button>
+      <button class="tab" type="button" data-tab="board">🏆 公開成績</button>
+    </div>
+
+    <section class="panel" id="p-video">
+      <div class="vbox">
+        <video id="v" controls controlsList="nodownload noremoteplayback" disablePictureInPicture disableRemotePlayback playsinline preload="metadata" poster="./files/cancel-video/poster.jpg?v=cv1" oncontextmenu="return false">
+          <source src="./files/cancel-video/video.mp4?v=cv1" type="video/mp4" />
+          <track kind="subtitles" srclang="zh-Hant" label="繁體中文字幕" src="./files/cancel-video/subtitles.vtt?v=cv1" default />
+          您的瀏覽器無法播放影片。
+        </video>
+      </div>
+      <p class="vtip">影片僅供線上觀看、不提供下載，無法完全防止錄影或截圖。字幕可在播放器的「CC」按鈕開關；若字幕有錯字請回報管理部。</p>
+      <div class="chap">
+        <h2>章節（點一下跳到該段）</h2>
+        <ol id="chap"></ol>
+      </div>
+    </section>
+
+    <section class="panel" id="p-exam" hidden><div id="exam-root"></div></section>
+    <section class="panel" id="p-board" hidden><div id="board-root"></div></section>
+  </div>
+
+  <script src="./video-exam-data.js?v=20261208-cv1"></script>
+  <script>
+  (function () {
+    'use strict';
+    var COURSE = 'wkcancel1208';
+    var PACK = (window.COURSE_EXAM || {})[COURSE] || { questions: [] };
+    var Q = PACK.questions;
+    var v = document.getElementById('v');
+    var CHAPTERS = [
+      [44, '開場：今天要說明如何點選解約'],
+      [51, '業務專區 → 媒合管理 → 查詢契約'],
+      [95, '轉租與包租一起解約：先轉租、再包租'],
+      [130, '解約設定：解約日、告知日、終止類別與對象'],
+      [240, '確認解約 → 解約中'],
+      [265, '查看並列印解約單（契約書表單文件）'],
+      [348, '金流回報：時機與更換退款帳戶'],
+      [436, '費用結算：水電費結算截止日、結算人員'],
+      [574, '填寫水費、電費與其他扣除費用'],
+      [769, '試算結果正負號、送出金流回報'],
+      [905, '包租解約：終止設定與房東虛擬帳號'],
+      [1063, '事先查房東虛擬帳號（明細→基本資料）'],
+      [1094, '包租金流回報與憑據上傳'],
+      [1247, '送出後要繳回行政的紙本資料'],
+      [1285, '解約單（點交清單暨費用結算表）填寫與簽名']
+    ];
+    function mmss(s) { s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+    // 章節
+    var chapEl = document.getElementById('chap');
+    chapEl.innerHTML = CHAPTERS.map(function (c, i) {
+      return '<li><button type="button" data-t="' + c[0] + '" data-i="' + i + '"><time>' + mmss(c[0]) + '</time><span>' + esc(c[1]) + '</span></button></li>';
+    }).join('');
+    function seek(t) { showTab('video'); try { v.currentTime = t; v.play().catch(function () {}); } catch (e) {} window.scrollTo({ top: 0, behavior: 'smooth' }); }
+    chapEl.addEventListener('click', function (e) { var b = e.target.closest('button[data-t]'); if (b) seek(Number(b.dataset.t)); });
+    v.addEventListener('timeupdate', function () {
+      var now = -1;
+      for (var i = 0; i < CHAPTERS.length; i++) if (v.currentTime >= CHAPTERS[i][0] - 0.5) now = i;
+      chapEl.querySelectorAll('button').forEach(function (b) { b.classList.toggle('is-now', Number(b.dataset.i) === now); });
+    });
+    // 保險：字幕預設顯示（部分瀏覽器 default 屬性不一定生效）
+    v.addEventListener('loadedmetadata', function () {
+      for (var i = 0; i < v.textTracks.length; i++) v.textTracks[i].mode = 'showing';
+    });
+    // 擋右鍵、擋拖曳（只能看不能下載；無法完全防止錄影／截圖）
+    document.addEventListener('contextmenu', function (e) { if (e.target.closest('.vbox')) e.preventDefault(); });
+    v.addEventListener('dragstart', function (e) { e.preventDefault(); });
+
+    // 分頁
+    var panels = { video: 'p-video', exam: 'p-exam', board: 'p-board' };
+    function showTab(name) {
+      if (!panels[name]) name = 'video';
+      Object.keys(panels).forEach(function (k) { document.getElementById(panels[k]).hidden = (k !== name); });
+      document.querySelectorAll('.tab').forEach(function (b) { b.classList.toggle('is-on', b.dataset.tab === name); });
+      if (name !== 'video') { try { v.pause(); } catch (e) {} }
+      if (name === 'exam') renderExam();
+      if (name === 'board') renderBoard();
+      try { history.replaceState(null, '', '?tab=' + name); } catch (e) {}
+    }
+    document.querySelector('.tabs').addEventListener('click', function (e) { var b = e.target.closest('.tab'); if (b) showTab(b.dataset.tab); });
+
+    /* ---------- 本機批改小考（測試站）／伺服器評分（套用 SQL 後） ---------- */
+    var local = !!PACK.examLocal;
+    var st = { pick: {}, done: false, correct: 0, res: {} };
+    var examRoot = document.getElementById('exam-root');
+
+    function renderLocalExam() {
+      var keys = PACK.localAnswers || {};
+      var items = Q.map(function (q, i) {
+        var opts = q.options.map(function (o) {
+          var mark = '';
+          if (st.done) { if (keys[q.id] === o.id) mark = ' is-ok'; else if (st.pick[q.id] === o.id) mark = ' is-bad'; }
+          return '<label class="lx-opt' + mark + '"><input type="radio" name="q-' + esc(q.id) + '" value="' + esc(o.id) + '" data-q="' + esc(q.id) + '"' + (st.pick[q.id] === o.id ? ' checked' : '') + (st.done ? ' disabled' : '') + '/> <span>' + esc(o.text) + '</span></label>';
+        }).join('');
+        var flag = st.done ? (st.res[q.id] ? '<em class="lx-flag ok">答對</em>' : '<em class="lx-flag bad">答錯</em><button type="button" class="lx-go" data-seek="' + q.sec + '">回去看 ' + esc(q.at) + '</button>') : '';
+        return '<fieldset class="lx-q' + (st.done ? (st.res[q.id] ? ' is-ok' : ' is-bad') : '') + '"><legend>' + (i + 1) + '. ' + esc(q.text) + flag + '</legend>' + opts + '</fieldset>';
+      }).join('');
+      var score = Math.round(st.correct / Q.length * 100);
+      var head = st.done
+        ? '<div class="lx-score' + (st.correct === Q.length ? ' is-pass' : '') + '"><b>成績 ' + score + ' 分</b>（答對 ' + st.correct + '／' + Q.length + ' 題）' + (st.correct === Q.length ? '，🎉 全部答對，通過！' : '，答錯的題目已標示，可按「回去看」跳到影片該段，再重考。') + '</div>'
+        : '<p class="lx-note">共 ' + Q.length + ' 題單選題，題目出自這支影片，全部答對才算通過。<b>測試站先在本機批改，成績不會寫入公開成績板</b>；正式上線後會改成伺服器評分並計入公開成績。</p>';
+      var actions = st.done
+        ? '<button type="button" class="lx-btn" data-act="retry">再考一次</button><button type="button" class="lx-btn soft" data-act="video">回去看影片</button>'
+        : '<button type="submit" class="lx-btn">交卷</button>';
+      examRoot.innerHTML = '<form class="card" id="lx-form" novalidate><h2 style="margin:0 0 10px;font-size:1.1rem">📝 ' + esc(PACK.title) + '（' + Q.length + ' 題）</h2>' + head + items + '<div>' + actions + '</div></form>';
+    }
+    examRoot.addEventListener('change', function (e) { var t = e.target; if (t.dataset && t.dataset.q) st.pick[t.dataset.q] = t.value; });
+    examRoot.addEventListener('submit', function (e) {
+      if (e.target.id !== 'lx-form') return;
+      e.preventDefault();
+      var miss = Q.filter(function (q) { return !st.pick[q.id]; });
+      if (miss.length && !confirm('還有 ' + miss.length + ' 題沒作答（會算答錯），確定交卷？')) return;
+      var keys = PACK.localAnswers || {}; st.correct = 0; st.res = {};
+      Q.forEach(function (q) { var ok = st.pick[q.id] === keys[q.id]; st.res[q.id] = ok; if (ok) st.correct++; });
+      st.done = true; renderExam(); window.scrollTo({ top: examRoot.offsetTop - 12 });
+    });
+    examRoot.addEventListener('click', function (e) {
+      var s = e.target.closest('[data-seek]'); if (s) { seek(Number(s.dataset.seek)); return; }
+      var a = e.target.closest('[data-act]'); if (!a) return;
+      if (a.dataset.act === 'retry') { st = { pick: {}, done: false, correct: 0, res: {} }; renderExam(); window.scrollTo({ top: examRoot.offsetTop - 12 }); }
+      if (a.dataset.act === 'video') showTab('video');
+    });
+
+    /* ---------- 伺服器評分模式（examLocal=false）：沿用 CourseExam ---------- */
+    var SB = (window.SKYFUN_SUPABASE || {});
+    function storedToken() { try { var s = JSON.parse(localStorage.getItem('skyfun-toolbox-auth-supabase-v1') || 'null'); return (s && (s.supabaseToken || s.token)) || ''; } catch (e) { return ''; } }
+    function storedName() { try { var s = JSON.parse(localStorage.getItem('skyfun-toolbox-auth-supabase-v1') || 'null'); return (s && s.user && (s.user.name || s.user.username)) || ''; } catch (e) { return ''; } }
+    var serverReady = null;
+    function loadScript(src) { return new Promise(function (ok, bad) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = function () { bad(new Error('載入失敗：' + src)); }; document.head.appendChild(s); }); }
+    function ensureServer() {
+      if (serverReady) return serverReady;
+      serverReady = (async function () {
+        if (!window.SKYFUN_SUPABASE) await loadScript('../../js/supabase-config.js');
+        SB = window.SKYFUN_SUPABASE || {};
+        window.skyfunAuth = window.skyfunAuth || {
+          getToken: storedToken,
+          getUser: function () { return { name: storedName() }; },
+          getSession: function () { return { name: storedName() }; },
+          rpc: async function (name, args) {
+            var r = await fetch(SB.url + '/rest/v1/rpc/' + encodeURIComponent(name), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SB.anonKey, Authorization: 'Bearer ' + SB.anonKey }, body: JSON.stringify(args || {}) });
+            var d = await r.json().catch(function () { return null; });
+            if (!r.ok) throw new Error((d && d.message) || ('伺服器錯誤 ' + r.status));
+            return d;
+          }
+        };
+        if (!window.CourseExam) await loadScript('../../js/course-exam.js?v=20261116-contract');
+      })();
+      return serverReady;
+    }
+    function renderExam() {
+      if (local) { renderLocalExam(); return; }
+      if (!storedToken()) { examRoot.innerHTML = '<div class="card"><p>登入工具箱後才能考試（成績會記入公開成績板）。</p><p><a class="back" href="../../index.html">前往登入</a></p></div>'; return; }
+      examRoot.innerHTML = '<p class="gx-muted">載入考試中…</p>';
+      ensureServer().then(function () {
+        examRoot.innerHTML = '<div class="vc-box" data-cx-root></div>';
+        window.CourseExam.mount({ course: COURSE, self: true, root: examRoot.firstChild });
+      }).catch(function (err) { examRoot.innerHTML = '<p class="gx-warn">考試載入失敗：' + esc(err.message) + '</p>'; });
+    }
+    var HIDE = { '簡為倢': 1 };
+    function hue(n) { var h = 0; for (var ch of String(n)) h = (h * 31 + ch.codePointAt(0)) % 360; return h; }
+    function fmtT(iso) { if (!iso) return '—'; var d = new Date(iso); if (isNaN(d)) return iso; var p = function (n) { return String(n).padStart(2, '0'); }; return (d.getFullYear() - 1911) + '/' + p(d.getMonth() + 1) + '/' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); }
+    function boardHtml() {
+      var b = window.CourseExam.boardOf(COURSE);
+      var title = '<h3 style="margin:0 0 10px">公開成績板 · ' + esc(PACK.title) + '</h3>';
+      if (!b.loaded) return title + '<p class="gx-muted">讀取成績板中…</p>';
+      if (b.error) return title + '<p class="gx-warn">成績板讀取失敗：' + esc(b.error) + '</p>';
+      var items = (b.items || []).filter(function (r) { return !HIDE[String(r.name || '').trim()]; });
+      var me = storedName(); var passed = items.filter(function (x) { return x.passed; }).length;
+      var rows = items.map(function (r, i) {
+        var sc = r.best == null ? null : Number(r.best);
+        var state = r.passed ? ['is-done', '✅ 滿分通過'] : (sc != null ? ['is-retake', '待補考'] : ['is-none', '尚未交卷']);
+        return '<tr class="gx-board-row' + (me && r.name === me ? ' is-me' : '') + '"><td class="num">' + (i + 1) + '</td><td><span class="gx-who"><span class="gx-avatar" style="--h:' + hue(r.name) + '">' + esc(String(r.name).slice(0, 1)) + '</span><b>' + esc(r.name) + '</b></span></td><td class="gx-score-cell">' + (sc == null ? '<span class="gx-dim">—</span>' : '<b class="gx-score ' + (sc >= 100 ? 'is-full' : sc >= 60 ? 'is-good' : sc > 0 ? 'is-low' : 'is-zero') + '">' + sc + '</b><i>分</i>') + '</td><td class="num">' + (r.correct != null ? r.correct + '／' + r.total : '—') + '</td><td class="num">' + (r.attempts || 0) + '</td><td>' + fmtT(r.lastAt) + '</td><td><span class="gx-board-state ' + state[0] + '">' + state[1] + '</span></td></tr>';
+      }).join('');
+      return title + '<div class="gx-board"><div class="gx-board-head"><div class="gx-stat is-main"><span>已考人數</span><b>' + items.length + '<i>人</i></b></div><div class="gx-stat is-done"><span>滿分通過</span><b>' + passed + '<i>人</i></b></div><div class="gx-stat is-retake"><span>待補考</span><b>' + Math.max(0, items.length - passed) + '<i>人</i></b></div></div><div class="gx-board-wrap"><table class="gx-table gx-board-table"><thead><tr><th class="num">#</th><th>姓名</th><th class="gx-score-cell">最高成績</th><th class="num">最高答對</th><th class="num">考試次數</th><th>最近交卷</th><th>狀態</th></tr></thead><tbody>' + (rows || '<tr><td colspan="7" class="gx-muted">還沒有人考試，考完會顯示在這裡給大家看。</td></tr>') + '</tbody></table></div><p class="gx-muted">全員登入後都看得到姓名與成績；不顯示作答內容與正解。全部答對（100 分）才算通過，沒全對可重考。</p></div>';
+    }
+    function renderBoard() {
+      var root = document.getElementById('board-root');
+      if (local) { root.innerHTML = '<div class="card"><h3 style="margin:0 0 8px">🏆 公開成績</h3><p class="lx-note">測試站的小考先在本機批改，還沒有串接公開成績板。經核准、套用資料庫後，這裡會顯示全員成績（姓名、分數、次數）。</p></div>'; return; }
+      if (!storedToken()) { root.innerHTML = '<div class="card"><p>登入工具箱後才看得到公開成績。</p></div>'; return; }
+      root.innerHTML = '<p class="gx-muted">讀取成績板中…</p>';
+      ensureServer().then(function () {
+        var paint = function () { root.innerHTML = '<div class="card">' + boardHtml() + '</div>'; };
+        window.CourseExam.onChange(function () { if (!document.getElementById('p-board').hidden) paint(); });
+        window.CourseExam.loadOverview(true); paint();
+      }).catch(function (err) { root.innerHTML = '<p class="gx-warn">成績板載入失敗：' + esc(err.message) + '</p>'; });
+    }
+
+    var q = new URLSearchParams(location.search);
+    var t0 = Number(q.get('t')) || 0;
+    showTab(q.get('tab') || 'video');
+    if (t0 > 0) v.addEventListener('loadedmetadata', function () { v.currentTime = t0; }, { once: true });
+  })();
+  </script>
+</body>
+</html>

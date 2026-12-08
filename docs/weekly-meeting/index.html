@@ -402,7 +402,32 @@
         return go;
       }
 
+      /** 週會影片：看影片（含字幕）＋線上小考；影片僅供線上觀看、不提供下載 */
+      function renderVideoItem(it, sec, tokens) {
+        const title = highlightText(it.title || '', tokens);
+        const topics = Array.isArray(it.topics) ? it.topics : [];
+        const hit = function (t) { return lineHits(t.text, tokens); };
+        const anyHit = tokens.length > 0 && topics.some(hit);
+        const topicsHtml = topics.map(function (t) {
+          if (anyHit && !hit(t)) return '';
+          const mm = Math.floor(t.t / 60) + ':' + String(t.t % 60).padStart(2, '0');
+          return '<a class="topic-jump' + (hit(t) ? ' is-hit' : '') + '" href="' + escAttr(it.videoPage) + '&t=' + t.t + '"><span class="topic-text">' + highlightText(t.text, tokens) + '</span><span class="go">▶ ' + mm + '</span></a>';
+        }).join('');
+        const autoOpen = tokens.length > 0 && topics.length > 0;
+        const sub = it.summary ? '<div class="topic-text" style="color:#64748b;font-size:0.86rem;margin-top:0.2rem">' + highlightText(it.summary, tokens) + '</div>' : '';
+        const main = '<div class="item-main"><div class="item-title">' + title + sub + '</div>' +
+          (topicsHtml
+            ? '<button type="button" class="item-toggle" aria-expanded="' + (autoOpen ? 'true' : 'false') + '" data-count="' + topics.length + '">' + (autoOpen ? '▾ 收起章節' : '▸ 展開章節（' + topics.length + '）') + '</button><div class="item-topics">' + topicsHtml + '</div>'
+            : '') + '</div>';
+        return '<article class="item' + (autoOpen ? ' is-open' : '') + '" data-searchable="1">' +
+          '<span class="date">' + esc(it.dateLabel || it.sortDate || '—') + '</span>' + main +
+          '<div class="acts"><a class="dl" href="' + escAttr(it.videoPage) + '">▶ 看影片</a>' +
+          (it.examPage ? '<a class="pv" href="' + escAttr(it.examPage) + '" style="text-decoration:none">📝 小考 ' + (it.examCount || '') + ' 題</a>' : '') +
+          '</div></article>';
+      }
+
       function renderItem(it, sec, tokens) {
+        if (it && it.videoPage) return renderVideoItem(it, sec, tokens);
         const secTitle = (sec && sec.title) || '';
         const noDl = isMeetingNoDownload(sec, it);
         const href = itemPreviewHref(it) || it.file || '#';
