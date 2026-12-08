@@ -338,7 +338,41 @@
     return !!(r && parseSystemIssue(r).systemIssue);
   }
 
+  /**
+   * 處長 2026-12-08 13:18：物件押金要管理員才能改；房客存摺行政、主管（含處長）可自行修改。
+   * - 物件押金：需修改節點含「物件資料」，且「要修改的欄位」或內容有「押金」→ 不可自行修改（轉管理員可點）。
+   *   押金判斷放在契約狀態之前，所以預審中～複審退件、複審通過、待產編、已生效都一樣。
+   * - 房客存摺：需修改節點含「房客相關資料」，且文字有「存摺」（含舊寫法「存折」）、沒寫「房東」
+   *   → 可自行修改。舊單（沒有系統問題前綴）與複審通過以後的狀態也算。
+   * - 同一張單兩者都符合時，押金優先（需管理員）。
+   * 後端 biz_system_change_transfer 轉管理員時也會用同一個判斷擋下，見 supabase/pending-bsc-deposit-passbook/。
+   */
+  const DEPOSIT_RE = /押金/;
+  const PASSBOOK_RE = /存[摺折]/;
+  const LANDLORD_RE = /房東/;
+
+  function caseFieldText(r) {
+    return `${parseModifyFields(r)}\n${String(r && r.content || '')}`;
+  }
+
+  function hasNormalizedNode(nodes, target) {
+    return (nodes || []).map(normalizeNode).includes(target);
+  }
+
+  function isPropertyDepositCase(r) {
+    return hasNormalizedNode(r && r.nodes, '物件資料') && DEPOSIT_RE.test(caseFieldText(r));
+  }
+
+  function isTenantPassbookCase(r) {
+    const text = caseFieldText(r);
+    return hasNormalizedNode(r && r.nodes, '房客相關資料')
+      && PASSBOOK_RE.test(text)
+      && !LANDLORD_RE.test(text);
+  }
+
   function isSelfEditableCase(r) {
+    if (isPropertyDepositCase(r)) return false;
+    if (isTenantPassbookCase(r)) return true;
     return isSelfEditableIssue(parseSystemIssue(r), r && r.nodes);
   }
 
