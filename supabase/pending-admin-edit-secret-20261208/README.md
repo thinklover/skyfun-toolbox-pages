@@ -8,16 +8,16 @@
 
 | 密碼（toolbox_settings.key） | 看資料 | 修改（寫入） |
 |---|---|---|
-| `admin_secret`（原總管密碼） | ✅ | ❌ |
+| `admin_secret`（原總管密碼） | ✅（帳號總覽、LINE 綁定名單除外，這兩個也要修改密碼） | ❌ |
 | `admin_edit_secret`（新的修改密碼） | ✅ | ✅ |
 | `accounts_admin_secret`（帳號管理密碼） | ✅ | ✅（照舊） |
 
 - 修改密碼空白時**一律不通過**（套用 SQL 只建立空白的設定列，不產生、不印任何密碼）。
 - `toolbox_check_admin_edit` 與原本一樣有每個 IP 鎖定（10 分鐘內錯 20 次就擋，未知 IP 200 次）、錯誤時延遲 0.5 秒；service_role（edge function、排程）不受鎖定。
-- 只看資料時用原密碼，行為與現在完全相同。
+- 只看資料時用原密碼，行為與現在完全相同；例外是帳號總覽和 LINE 綁定名單（21:33 同意改成要修改密碼）。
 
 ## 檔案
-- `apply.sql`：建立設定列 → 新增 `toolbox_check_admin_edit`、`sim_obj_admin_check_edit`、`admin_points_ops_secret_ok_edit` → 把 54 個函式名稱（57 個多載）內的檢查換成 `_edit` 版（只改檢查呼叫，其餘函式內容不動；找不到函式會略過並提示）。
+- `apply.sql`：建立設定列 → 新增 `toolbox_check_admin_edit`、`sim_obj_admin_check_edit`、`admin_points_ops_secret_ok_edit` → 把 56 個函式名稱（59 個多載：57 個寫入 + 2 個個資名單）內的檢查換成 `_edit` 版（只改檢查呼叫，其餘函式內容不動；找不到函式會略過並提示）。
 - `rollback.sql`：把 57 個多載換回原檢查、刪除 3 個 `_edit` 函式（設定列保留，不影響）。
 - 前端：`js/admin-edit-secret.js`（18 個 admin/*.html 的 `<head>` 第一個 script 載入）。
 
@@ -52,6 +52,17 @@ update public.toolbox_settings
 - 系統欄位更改通報（biz-system-change-dashboard）：2 項；物件取消（object-cancel-dashboard）：2 項；591 刊登（sf591-listing-dashboard）：2 項（刪除、備註）；陌開電訪（coverage-call-dashboard）：1 項；帳號管理（supabase-accounts）：1 項（強制業務 LINE 綁定）
 - 另有前端找不到直接呼叫的 9 個（行事曆刪除、訓練設定／刪除、意見分類、補助結訓日覆寫、客訴提醒 3 個），一起要求修改密碼。
 
+### 影響總表：套用 SQL 時，正式版還是舊前端 vs 已上新前端
+
+| 頁面／資料 | 舊前端 + 已套 SQL | 新前端（含攔截，向下相容）+ 已套 SQL |
+|---|---|---|
+| 各後台的修改動作（57 個寫入版本） | ❌ 回「後台密碼錯誤」，不能修改 | ✅ 第一次修改跳出「需要修改密碼」，輸入後成功 |
+| 帳號總覽（accounts-overview）：登入本身呼叫 `toolbox_admin_accounts_overview` | ❌ 用總管密碼登入會回「後台密碼錯誤」，**整頁進不去、看不到帳號名單** | ✅ 登入時跳出「需要修改密碼」，輸入後進入；按取消則停在登入頁並顯示「需要修改密碼」 |
+| 物件取消後台（object-cancel-dashboard）「LINE 通知對象」：`line_admin_bindings` | ❌ 該區塊顯示「後台密碼錯誤」，**看不到綁定名單**（同頁註銷申請列表照常） | ✅ 載入時跳出「需要修改密碼」，輸入後顯示名單 |
+| 行政績效中心後台（admin-points-dashboard）人力明細的 LINE 綁定欄：`line_admin_bindings` | ⚠️ LINE 欄顯示「讀取失敗」（其他資料照常） | ✅ 載入時跳出「需要修改密碼」，輸入後顯示綁定狀態 |
+
+用帳號管理密碼登入的人不受影響（帳號管理密碼照樣通過 `_edit` 檢查）。
+
 ### 不受影響
 - pg_cron 排程（6 個）都不帶密碼呼叫，不受影響。
 - 排程 Worker（客訴提醒、出租每日統計）用 `OPS_ALERT_SECRET`，`admin_points_ops_secret_ok_edit` 先認 ops 密碼，不受影響。
@@ -63,12 +74,12 @@ update public.toolbox_settings
 - `petition`：admin_save_approvers、admin_notify、admin_delete
 要補，需要把這些寫入動作改呼叫 `toolbox_check_admin_edit`（service_role 已有權限）並重新部署 edge function，需處長另外同意。
 
-## 需處長決定（暫維持總管密碼，未改）
+## 處長決定（21:33）
+- **已加入清單（21:33 同意）：** `line_admin_bindings(text)`（LINE 綁定名單，含身分證字號）、`toolbox_admin_accounts_overview(text)`（帳號總覽，最多 2000 筆含身分證字號）。這兩支只讀，但要修改密碼才能看。
+
+## 仍需處長決定（暫維持總管密碼，未改）
 - `admin_points_spot_rule_admin(text, integer[])`：同一函式又讀又寫。
 - `admin_qa_sheets_sync_ack(text, bigint[])`：Google Apps Script 用 ADMIN_SECRET 呼叫；若改成修改密碼，Apps Script 也要換。
-- `line_admin_bindings(text)`：只讀，但回傳含身分證字號的 LINE 綁定名單。
-- `toolbox_admin_accounts_overview(text)`：只讀，但一次回傳最多 2000 筆含身分證字號的帳號。
-後兩項屬「批次匯出個資」：若要只讓修改密碼看，可把它們加入 apply.sql 的清單與前端 WRITE_RPCS。
 
 ## 全部呼叫者分類（100 個）
 | 函式 | 分類 | 說明 |
@@ -150,7 +161,7 @@ update public.toolbox_settings
 | `guide_exam_admin_get(p_secret text, p_id bigint)` | 讀取 → 總管密碼照舊 |  |
 | `guide_exam_admin_list(p_secret text, p_query text, p_limit integer)` | 讀取 → 總管密碼照舊 |  |
 | `hr_report_admin_list(p_secret text, p_limit integer)` | 讀取 → 總管密碼照舊 |  |
-| `line_admin_bindings(p_secret text)` | **需處長決定**（暫維持總管密碼） | 只讀，但回傳 LINE 綁定名單（含身分證字號）。 |
+| `line_admin_bindings(p_secret text)` | **個資名單 → 修改密碼**（21:33 同意） | 只讀，但回傳 LINE 綁定名單（含身分證字號）。後台頁：admin-points-dashboard（人力明細 LINE 欄）、object-cancel-dashboard（LINE 通知對象） |
 | `line_admin_set_notify(p_secret text, p_user_id uuid, p_on boolean)` | 寫入 → 修改密碼 | 後台頁：object-cancel-dashboard |
 | `line_admin_unbind(p_secret text, p_user_id uuid)` | 寫入 → 修改密碼 | 後台頁：object-cancel-dashboard |
 | `newbie_exam_admin_get(p_secret text, p_id bigint)` | 讀取 → 總管密碼照舊 |  |
@@ -170,6 +181,6 @@ update public.toolbox_settings
 | `subsidy_train_end_admin(p_secret text)` | 讀取 → 總管密碼照舊 |  |
 | `subsidy_train_end_override_clear(p_secret text, p_user_id uuid)` | 寫入 → 修改密碼 | 前端沒有直接呼叫 |
 | `subsidy_train_end_override_set(p_secret text, p_user_id uuid, p_train_end date)` | 寫入 → 修改密碼 | 前端沒有直接呼叫 |
-| `toolbox_admin_accounts_overview(p_secret text)` | **需處長決定**（暫維持總管密碼） | 只讀，但一次回傳最多 2000 筆帳號（含身分證字號）。 |
+| `toolbox_admin_accounts_overview(p_secret text)` | **個資名單 → 修改密碼**（21:33 同意） | 只讀，但一次回傳最多 2000 筆帳號（含身分證字號）。後台頁：accounts-overview（登入本身就呼叫這支） |
 | `toolbox_admin_force_line_bind_business(p_secret text)` | 寫入 → 修改密碼 | 後台頁：supabase-accounts |
 | `toolbox_notice_ack_admin(p_secret text)` | 讀取 → 總管密碼照舊 |  |

@@ -69,7 +69,10 @@ declare
     'public.sim_obj_admin_set_case(text, bigint, boolean, boolean)',
     'public.subsidy_train_end_override_clear(text, uuid)',
     'public.subsidy_train_end_override_set(text, uuid, date)',
-    'public.toolbox_admin_force_line_bind_business(text)'
+    'public.toolbox_admin_force_line_bind_business(text)',
+    -- 處長 12/08 21:33 同意：唯讀但整批回傳含身分證字號的名單，也要修改密碼才能看
+    'public.line_admin_bindings(text)',
+    'public.toolbox_admin_accounts_overview(text)'
   ];
   v_sig text;
   v_oid regprocedure;

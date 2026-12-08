@@ -79,7 +79,10 @@
     'sim_obj_admin_set_case',
     'subsidy_train_end_override_clear',
     'subsidy_train_end_override_set',
-    'toolbox_admin_force_line_bind_business'
+    'toolbox_admin_force_line_bind_business',
+    // 處長 12/08 21:33 同意：唯讀但整批回傳含身分證字號的名單，也要修改密碼才能看
+    'line_admin_bindings',
+    'toolbox_admin_accounts_overview'
   ];
   var WRITE_SET = Object.create(null);
   WRITE_RPCS.forEach(function (n) { WRITE_SET[n] = true; });

@@ -257,13 +257,14 @@ declare
     'public.sim_obj_admin_set_case(text, bigint, boolean, boolean)',
     'public.subsidy_train_end_override_clear(text, uuid)',
     'public.subsidy_train_end_override_set(text, uuid, date)',
-    'public.toolbox_admin_force_line_bind_business(text)'
+    'public.toolbox_admin_force_line_bind_business(text)',
+    -- 處長 12/08 21:33 同意：唯讀但整批回傳含身分證字號的名單，也要修改密碼才能看
+    'public.line_admin_bindings(text)',
+    'public.toolbox_admin_accounts_overview(text)'
   ];
-  -- 需處長決定（未放入上面清單；決定改成「寫」時，把對應簽名移到 v_sigs 即可）：
+  -- 需處長決定（未放入上面清單；決定要改時，把對應簽名移到 v_sigs 即可）：
   --   'public.admin_points_spot_rule_admin(text, integer[])'   -- 讀寫同一支：p_days 為 null 只讀、有值才改規則
   --   'public.admin_qa_sheets_sync_ack(text, bigint[])'        -- Google 試算表 Apps Script 用 ADMIN_SECRET 呼叫
-  --   'public.line_admin_bindings(text)'                       -- 唯讀，但整批回傳 LINE 綁定帳號（含帳號＝身分證）
-  --   'public.toolbox_admin_accounts_overview(text)'           -- 唯讀，但整批回傳最多 2000 個帳號（含帳號＝身分證）
   v_sig text;
   v_oid regprocedure;
   v_def text;
