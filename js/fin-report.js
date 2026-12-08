@@ -1906,6 +1906,8 @@
   }
 
   function val(id) { return ($(id)?.value || '').trim(); }
+  /** 金額欄位：去掉千分位逗號（半形／全形）與空白，例如「12,000」→「12000」 */
+  function amountDigits(v) { return String(v == null ? '' : v).replace(/[,，\s]/g, ''); }
 
   function syncDepositOptions(pkgItem) {
     const allowed = DEPOSIT_BY_PKG[pkgItem] || null;
@@ -3717,12 +3719,12 @@
         }
         if (payload.pkgItem === PKG_RENEW_PKG) {
           payload.renewTopup = checked('fin-renew-topup');
-          if (payload.renewTopup === '是') payload.topupAmount = val('fin-topup-amount');
+          if (payload.renewTopup === '是') payload.topupAmount = amountDigits(val('fin-topup-amount'));
         }
         payload.receivable = Array.from(document.querySelectorAll('#page-finance input[name="fin-receivable"]:checked')).map((x) => x.value);
         if (payload.receivable.includes('其他')) {
           payload.receivableOther = val('fin-receivable-other');
-          payload.receivableOtherAmount = val('fin-receivable-other-amount');
+          payload.receivableOtherAmount = amountDigits(val('fin-receivable-other-amount'));
         }
         if (payload.pkgItem !== PKG_RENEW_PKG) payload.pkgDocs = resolvePkgDocs();
       }
@@ -3944,13 +3946,16 @@
       if (Array.isArray(payload.receivable) && payload.receivable.includes('其他')) {
         if (!payload.receivableOther) return '請填其他費用說明';
         if (payload.receivableOtherAmount === '' || payload.receivableOtherAmount == null) return '請填其他費用金額';
-        if (Number(payload.receivableOtherAmount) < 0 || !Number.isFinite(Number(payload.receivableOtherAmount))) {
-          return '其他費用金額請填有效數字';
+        if (!/^\d+$/.test(amountDigits(payload.receivableOtherAmount))) {
+          return '其他費用金額請填 0 以上的整數（元）';
         }
         if ((fileCount.receivable || 0) < 1) return '請上傳其他費用金額檔案';
       }
       if (payload.pkgItem === PKG_RENEW_PKG && !payload.renewTopup) return '請選是否要補押金';
       if (payload.renewTopup === '是' && !payload.topupAmount) return '請填補押金金額';
+      if (payload.renewTopup === '是' && !(/^\d+$/.test(amountDigits(payload.topupAmount)) && Number(amountDigits(payload.topupAmount)) > 0)) {
+        return '補押金金額請填大於 0 的整數（元）';
+      }
       if (payload.renewTopup === '是' && (fileCount.topup || 0) < 1) return '請上傳補押金差額明細';
       if (payload.pkgItem === PKG_REMATCH) {
         if (!payload.rematchType) return '請選再媒合類型';

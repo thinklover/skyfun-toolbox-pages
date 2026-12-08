@@ -1428,7 +1428,7 @@
         const delBtn = e.target.closest('[data-fin-delete]');
         if (delBtn) {
           const id = delBtn.getAttribute('data-fin-delete');
-          if (!confirm('確定刪除案件 #' + id + '？\n附件一併刪除，無法復原。')) return;
+          if (!confirm('確定刪除案件 #' + id + '？\n案件資料刪除後無法復原（附件檔留存於雲端，之後由管理者統一清理）。')) return;
           delBtn.disabled = true;
           try {
             const res = await rpc('fin_report_admin_delete', {
@@ -1436,18 +1436,14 @@
               p_id: Number(id)
             });
             if (!res || res.ok === false) throw new Error((res && res.error) || '刪除失敗');
+            // 12/08 安全修正：資料庫將移除匿名刪除 Storage 檔案的權限，前端不再呼叫 storage remove()；
+            // 附件檔留在 fin-report bucket，之後由管理者統一清理（res.paths 仍會回傳待清理的路徑）。
             const paths = Array.isArray(res.paths) ? res.paths.filter(Boolean) : [];
-            if (paths.length) {
-              try {
-                const { error: rmErr } = await sb().storage.from('fin-report').remove(paths);
-                if (rmErr) console.warn('fin-report storage remove', rmErr);
-              } catch (rmEx) {
-                console.warn('fin-report storage remove', rmEx);
-              }
-            }
             allRows = allRows.filter((r) => String(r.id) !== String(id));
             render();
-            document.getElementById('msg').textContent = '已刪除案件 #' + id;
+            document.getElementById('msg').textContent = paths.length
+              ? '已刪除案件 #' + id + '（附件檔 ' + paths.length + ' 個留存於雲端，之後由管理者統一清理）'
+              : '已刪除案件 #' + id;
           } catch (err) {
             delBtn.disabled = false;
             document.getElementById('msg').textContent = err.message || String(err);

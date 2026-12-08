@@ -1093,8 +1093,9 @@
       if (session?.supabaseToken) {
         await rpc('toolbox_logout', { p_token: session.supabaseToken });
       }
-    } catch {
-      /* ignore */
+    } catch (err) {
+      // 本機一樣登出；伺服器端的登入狀態沒清掉時留個紀錄方便查（不印 token）
+      console.warn('[toolbox-auth] 伺服器登出失敗，本機已登出：', err?.message || err);
     }
     clearStored();
     session = null;
