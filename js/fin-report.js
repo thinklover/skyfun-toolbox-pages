@@ -975,14 +975,34 @@
     if (confirmBtn) confirmBtn.disabled = true;
   }
 
+  /**
+   * 公司系統沒有押金資料（companyMissing）時，使用者已在檢核表勾選「紙本押租金是否與系統相符」
+   * → 押金視為已確認，不擋送出。公司系統有押金但金額不同時仍擋（不放寬）。
+   */
+  function depositMissingConfirmed(fields) {
+    const f = fields && fields.deposit;
+    return !!(f && !f.ok && f.companyMissing && state.inlineAck && state.inlineAck.deposit);
+  }
+
+  function gateFields() {
+    const fields = (state.companyCompare && state.companyCompare.fields) || {};
+    if (!depositMissingConfirmed(fields)) return fields;
+    return Object.assign({}, fields, {
+      deposit: Object.assign({}, fields.deposit, { ok: true, confirmedMissing: true })
+    });
+  }
+
   function evaluateCompareGate(requireAcks) {
     if (!state.companyCompare) return { ok: false, reason: '請先查公司資料並帶入案件資料' };
     const cmp = CMP();
     if (!cmp) return { ok: false, reason: '比對模組尚未載入' };
-    const sum = cmp.summarize(state.companyCompare.fields, {});
+    const sum = cmp.summarize(gateFields(), {});
     if (!sum.fullyMatched) {
-      const bad = Object.values(state.companyCompare.fields || {}).find((f) => f && !f.ok);
+      const bad = Object.values(gateFields()).find((f) => f && !f.ok);
       const label = bad ? cmpFieldLabel(bad.key) : '欄位';
+      if (bad && bad.key === 'deposit' && bad.companyMissing) {
+        return { ok: false, reason: '公司系統查無押金，請先在本頁最下方檢核表確認「紙本押租金是否與系統相符」再送出' };
+      }
       return {
         ok: false,
         reason: '「' + label + '」與公司系統不符，請修正後再送出'
@@ -1606,8 +1626,16 @@
         setCmpStatus('已帶入並與公司系統相符；請至最下方檢核表逐項確認');
         renderInlineCheck();
       } else {
-        const bad = Object.values(result.fields).find((f) => f && !f.ok);
-        setCmpStatus(
+        const gf = gateFields();
+        const bad = Object.values(gf).find((f) => f && !f.ok);
+        const depOnly = !!bad && bad.key === 'deposit' && !!bad.companyMissing;
+        if (!bad && depositMissingConfirmed(result.fields)) {
+          setCmpStatus('公司系統查無押金，檢核表已確認「紙本押租金是否與系統相符」，可送出');
+          renderInlineCheck();
+        } else if (depOnly) {
+          setCmpStatus('公司系統查無押金：請在最下方檢核表勾選「紙本押租金是否與系統相符」確認後再送出', true);
+          renderInlineCheck();
+        } else setCmpStatus(
           bad
             ? ('「' + cmpFieldLabel(bad.key) + '」與公司系統不符，請修正後再送出')
             : '尚有欄位與公司系統不符，請修正後再送出',
@@ -3627,7 +3655,7 @@
 
   function buildCompanyComparePayload(gate) {
     if (!state.companyCompare) return null;
-    const fields = state.companyCompare.fields || {};
+    const fields = gateFields();
     const fieldOut = {};
     Object.keys(fields).forEach((key) => {
       const f = fields[key];
@@ -3640,6 +3668,11 @@
         override: false,
         overrideNote: ''
       };
+      if (f.confirmedMissing) {
+        // 公司系統查無押金、填表人已在檢核表確認：記 ok=true 讓伺服端 fin_report_submit 放行；
+        // 不用 override（後台會把 override 顯示成「系統有誤」），另記 confirmedMissing 供追查
+        fieldOut[key].confirmedMissing = true;
+      }
     });
     return {
       comparedAt: state.companyCompare.comparedAt,
