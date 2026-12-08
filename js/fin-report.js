@@ -1931,7 +1931,8 @@
       ).trim(),
       userName: String(r.userName || r.fullName || '').trim(),
       fullName: String(r.fullName || r.userName || '').trim(),
-      office: String(r.office || '').trim()
+      office: String(r.office || '').trim(),
+      viaProxy: !!r.viaProxy
     };
   }
 
@@ -2461,7 +2462,7 @@
       const pendingFix = !!(r.payload && (r.payload.systemDataPendingFix || (r.payload.companyCompare && r.payload.companyCompare.systemDataPendingFix)));
       const fixBadge = pendingFix ? '<span class="fin-fix-badge">系統資料待更正</span>' : '';
       const who = state.mineAll && r.userName
-        ? '<div class="fin-detail-who">填寫人：' + esc(r.userName) + '</div>'
+        ? '<div class="fin-detail-who">填寫人：' + esc(r.userName) + (r.viaProxy ? '（你是代理人）' : '') + '</div>'
         : '';
       const type = r.issueType
         ? '<div class="fin-detail-type">' + esc(r.issueType) + '</div>'
