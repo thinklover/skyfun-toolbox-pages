@@ -138,6 +138,11 @@
       } else if (companyMissing) {
         // 公司系統沒有「列入公司應收」資料時，不判成不符、不擋送出
         ok = (key === 'mgmtInCompany');
+        // 公司系統沒有管理費時，使用者填 0 視為相符（mgmtzero1 會自動帶 0）
+        if (key === 'managementFee' && normMoney(userVal) === 0) ok = true;
+      } else if (key === 'managementFee' && normMoney(companyVal) === 0 && (userVal == null || String(userVal).trim() === '')) {
+        // 公司系統管理費是 0、使用者空白：也視為相符（空與 0 互等）
+        ok = true;
       } else if (kind === 'money') {
         ok = moneyEqual(userVal, companyVal);
       } else if (kind === 'date') {
