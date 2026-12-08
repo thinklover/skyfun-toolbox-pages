@@ -1,11 +1,16 @@
--- 財會案件儀表板：行政（行政管理部）只看自己填的案件 + 依「行政組織與人力配置」代理人欄他代理的人的案件
--- 不變：財務部、總經理室、簡為倢／黃怡婷／邱奕棋 看全部；業務（走 fin_report_mine）不變；
---       fin_report_is_finance 及狀態變更 RPC（fin_report_finance_set_status / finance_reject）不動。
--- 代理規則：組織圖（admin_org_chart.data.groups[].people[]）每列「姓名 X、代理人 Y」＝ Y 代理 X。
---           → Y 可以看 X 的案件（單向；X 不因此看到 Y 的）。X 須「在職」，姓名以去空白後相等比對。
--- 回滾：rollback.sql
+-- 財會案件儀表板：行政只看／只處理自己＋代理對象的案件；業務代理人也看得到代理對象的案件
+-- 規則（處長 12/08 決定）：
+--   * 看全部＆處理全部：財務部、總經理室、簡為倢／黃怡婷／邱奕棋（不變）
+--   * 其他人（行政管理部、業務…）：自己的案件＋「代理對象」的案件
+--   * 代理關係（雙向）：admin_org_chart 每列「A 的代理人是 B」→ A、B 互相看得到、處理得到對方的案件。
+--     A 那一列須「在職」；B 不必在組織圖有列（例如業務林信良、童翊桓）。姓名去空白後比對。
+--   * 業務原有範圍不擴大：只多代理對象的案件。業務本身仍不能處理（fin_report_is_finance 閘門不變）。
+-- 動到的函式：新增 fin_report_can_view_all / fin_report_proxy_names / fin_report_can_touch；
+--   改 fin_report_list_for_finance、fin_report_mine、fin_report_finance_set_status、fin_report_finance_reject。
+--   fin_report_is_finance、fin_report_row_json 不動。
+-- 回滾：rollback.sql（原函式為 2026-12-08 從共用資料庫唯讀讀出）
 
--- 看全部案件的人（比 fin_report_is_finance 窄：拿掉「行政管理部」整個部門）
+-- 看全部／處理全部的人（比 fin_report_is_finance 窄：拿掉「行政管理部」整個部門）
 create or replace function public.fin_report_can_view_all(p_uid uuid)
 returns boolean
 language sql
@@ -24,7 +29,7 @@ as $$
   );
 $$;
 
--- 這個人代理的對象姓名（依組織圖代理人欄；單向：代理人欄 = 我 → 該列的人是我代理的對象）
+-- 這個人的代理對象姓名（雙向）：我是某列的「代理人」→ 該列的人；我是某列的人 → 我的代理人
 create or replace function public.fin_report_proxy_names(p_uid uuid)
 returns text[]
 language sql
@@ -32,26 +37,58 @@ stable
 security definer
 set search_path = public
 as $$
-  select coalesce(array_agg(distinct regexp_replace(p->>'name', '\s', '', 'g')), '{}'::text[])
-  from public.admin_org_chart c
-  cross join lateral jsonb_array_elements(
-    case when jsonb_typeof(c.data->'groups') = 'array' then c.data->'groups' else '[]'::jsonb end
-  ) g
-  cross join lateral jsonb_array_elements(
-    case when jsonb_typeof(g->'people') = 'array' then g->'people' else '[]'::jsonb end
-  ) p
-  join public.toolbox_accounts me on me.id = p_uid and me.status = 'active'
-  where c.id = 1
-    and btrim(coalesce(p->>'status', '')) = '在職'
-    and btrim(coalesce(p->>'name', '')) <> ''
-    and regexp_replace(coalesce(p->>'deputy', ''), '\s', '', 'g') <> ''
-    and regexp_replace(p->>'deputy', '\s', '', 'g') = regexp_replace(coalesce(me.name, ''), '\s', '', 'g');
+  with me as (
+    select regexp_replace(coalesce(a.name, ''), '\s', '', 'g') nm
+    from public.toolbox_accounts a
+    where a.id = p_uid and a.status = 'active'
+  ),
+  pairs as (
+    select regexp_replace(coalesce(p->>'name', ''), '\s', '', 'g') a_name,
+           regexp_replace(coalesce(p->>'deputy', ''), '\s', '', 'g') b_name
+    from public.admin_org_chart c
+    cross join lateral jsonb_array_elements(
+      case when jsonb_typeof(c.data->'groups') = 'array' then c.data->'groups' else '[]'::jsonb end
+    ) g
+    cross join lateral jsonb_array_elements(
+      case when jsonb_typeof(g->'people') = 'array' then g->'people' else '[]'::jsonb end
+    ) p
+    where c.id = 1
+      and btrim(coalesce(p->>'status', '')) = '在職'
+  )
+  select coalesce(array_agg(distinct x.n), '{}'::text[])
+  from (
+    select pairs.a_name n from pairs, me where me.nm <> '' and pairs.b_name = me.nm and pairs.a_name <> ''
+    union
+    select pairs.b_name n from pairs, me where me.nm <> '' and pairs.a_name = me.nm and pairs.b_name <> ''
+  ) x
+  where x.n <> (select nm from me);
+$$;
+
+-- 可不可以處理／檢視這個案件擁有者的案件：看全部的人，或自己的案件，或代理對象的案件
+create or replace function public.fin_report_can_touch(p_uid uuid, p_owner uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select public.fin_report_can_view_all(p_uid)
+      or (p_owner is not null and p_owner = p_uid)
+      or (
+        p_owner is not null
+        and exists (
+          select 1 from public.toolbox_accounts o
+          where o.id = p_owner
+            and regexp_replace(coalesce(o.name, ''), '\s', '', 'g') = any (public.fin_report_proxy_names(p_uid))
+        )
+      );
 $$;
 
 revoke all on function public.fin_report_can_view_all(uuid) from public, anon, authenticated;
 revoke all on function public.fin_report_proxy_names(uuid) from public, anon, authenticated;
+revoke all on function public.fin_report_can_touch(uuid, uuid) from public, anon, authenticated;
 
--- 前台案件清單：財務可視者先過原本的 fin_report_is_finance；不是「看全部」的人只回自己＋代理對象的案件
+-- 前台案件清單（財務可視者）：非「看全部」者只回自己＋代理對象案件（先過濾再 limit）
 create or replace function public.fin_report_list_for_finance(p_token text, p_limit integer default 100)
 returns json
 language plpgsql
@@ -95,6 +132,215 @@ begin
         limit v_lim
       ) r
     ), '[]'::json)
+  );
+end;
+$$;
+
+-- 填單人／業務：自己送出的案件＋代理對象的案件（代理對象案件多 userName、viaProxy；仍不含附件網址與明細）
+create or replace function public.fin_report_mine(p_token text)
+returns json
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_uid uuid := public.admin_qa_user_id(p_token);
+  v_names text[];
+begin
+  if v_uid is null then
+    return json_build_object('ok', false, 'error', '請先登入工具箱');
+  end if;
+  v_names := public.fin_report_proxy_names(v_uid);
+  return json_build_object(
+    'ok', true,
+    'rows', coalesce((
+      select json_agg(j.obj order by j.created_at desc, j.id desc)
+      from (
+        select
+          r.created_at,
+          r.id,
+          case when r.user_id = v_uid then b.obj
+               else (b.obj::jsonb || jsonb_build_object(
+                       'viaProxy', true,
+                       'userName', coalesce(nullif(r.user_name, ''), nullif(r.full_name, ''), '')
+                     ))::json
+          end as obj
+        from (
+          select * from public.fin_reports x
+          where x.user_id = v_uid
+             or x.user_id in (
+                  select a.id from public.toolbox_accounts a
+                  where regexp_replace(coalesce(a.name, ''), '\s', '', 'g') = any (v_names)
+                )
+          order by x.created_at desc, x.id desc
+          limit 80
+        ) r
+        cross join lateral (
+          select json_build_object(
+            'id', r.id,
+            'createdAt', r.created_at,
+            'issueType', r.issue_type,
+            'status', coalesce(nullif(r.status, ''), 'submitted'),
+            'rejectReason', coalesce(r.reject_reason, ''),
+            'reviewNote', coalesce(r.review_note, ''),
+            'handledAt', r.handled_at,
+            'address', coalesce(nullif(r.payload->>'address', ''), nullif(r.payload->>'clientInfo', ''), ''),
+            'item', coalesce(
+              nullif(r.payload->>'pkgItem', ''),
+              nullif(r.payload->>'payItem', ''),
+              nullif(r.payload->>'collectItem', ''),
+              nullif(r.payload->>'suppItem', ''),
+              nullif(r.payload->>'genItem', ''),
+              nullif(r.payload->>'officeItem', ''),
+              ''
+            )
+          ) as obj
+        ) b
+      ) j
+    ), '[]'::json)
+  );
+end;
+$$;
+
+CREATE OR REPLACE FUNCTION public.fin_report_finance_set_status(p_token text, p_id bigint, p_status text, p_note text DEFAULT ''::text)
+ RETURNS json
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $$
+declare
+  v_uid uuid := public.admin_qa_user_id(p_token);
+  v_status text := lower(trim(coalesce(p_status, '')));
+  v_note text := left(trim(coalesce(p_note, '')), 1000);
+  v_row public.fin_reports;
+  v_cur text;
+  v_actor text;
+begin
+  if v_uid is null then
+    return json_build_object('ok', false, 'error', '請先登入工具箱');
+  end if;
+  if not public.fin_report_is_finance(v_uid) then
+    return json_build_object('ok', false, 'error', '僅財務可視人員可操作');
+  end if;
+  if p_id is null or p_id <= 0 then
+    return json_build_object('ok', false, 'error', '缺少回報序號');
+  end if;
+  if v_status not in ('processing', 'closed') then
+    return json_build_object('ok', false, 'error', '狀態僅能設為 processing 或 closed');
+  end if;
+
+  select * into v_row from public.fin_reports where id = p_id;
+  if not found then
+    return json_build_object('ok', false, 'error', '找不到此回報單');
+  end if;
+  if not public.fin_report_can_touch(v_uid, v_row.user_id) then
+    return json_build_object('ok', false, 'error', '只能處理自己與代理對象的案件');
+  end if;
+
+  v_cur := coalesce(nullif(v_row.status, ''), 'submitted');
+  if v_cur = 'rejected' then
+    return json_build_object('ok', false, 'error', '已退件案件請走補件流程');
+  end if;
+  if v_cur = 'closed' and v_status = 'processing' then
+    return json_build_object('ok', false, 'error', '已結案不可改回處理中');
+  end if;
+  if v_status = 'processing' and v_cur not in ('submitted', 'resubmitted', 'processing') then
+    return json_build_object('ok', false, 'error', '此狀態無法改為處理中');
+  end if;
+  if v_status = 'closed' and v_cur not in ('submitted', 'resubmitted', 'processing') then
+    return json_build_object('ok', false, 'error', '此狀態無法結案');
+  end if;
+
+  v_actor := public.fin_report_finance_actor_name(v_uid);
+
+  update public.fin_reports
+  set status = v_status,
+      handled_at = case when v_status = 'closed' then now() else handled_at end,
+      handled_by = case when v_status = 'closed' then v_actor else handled_by end,
+      review_note = case when v_status = 'closed' then v_note else review_note end
+  where id = p_id
+  returning * into v_row;
+
+  return json_build_object('ok', true, 'row', public.fin_report_row_json(v_row));
+end;
+$$;
+
+CREATE OR REPLACE FUNCTION public.fin_report_finance_reject(p_token text, p_id bigint, p_reason text)
+ RETURNS json
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $$
+declare
+  v_uid uuid := public.admin_qa_user_id(p_token);
+  v_reason text := left(trim(coalesce(p_reason, '')), 1000);
+  v_row public.fin_reports;
+  v_actor text;
+  v_notify_name text;
+  v_addr text;
+  v_msg text;
+  v_line json;
+begin
+  if v_uid is null then
+    return json_build_object('ok', false, 'error', '請先登入工具箱');
+  end if;
+  if not public.fin_report_is_finance(v_uid) then
+    return json_build_object('ok', false, 'error', '僅財務可視人員可操作');
+  end if;
+  if p_id is null or p_id <= 0 then
+    return json_build_object('ok', false, 'error', '缺少回報序號');
+  end if;
+  if v_reason = '' then
+    return json_build_object('ok', false, 'error', '請填財務退件原因');
+  end if;
+
+  select * into v_row from public.fin_reports where id = p_id;
+  if not found then
+    return json_build_object('ok', false, 'error', '找不到此回報單');
+  end if;
+  if not public.fin_report_can_touch(v_uid, v_row.user_id) then
+    return json_build_object('ok', false, 'error', '只能處理自己與代理對象的案件');
+  end if;
+  if coalesce(v_row.status, 'submitted') = 'rejected' then
+    return json_build_object('ok', false, 'error', '此單已退件');
+  end if;
+  if coalesce(v_row.status, 'submitted') = 'closed' then
+    return json_build_object('ok', false, 'error', '已結案不可退件');
+  end if;
+
+  v_actor := public.fin_report_finance_actor_name(v_uid);
+
+  update public.fin_reports
+  set status = 'rejected',
+      reject_reason = v_reason,
+      rejected_at = now(),
+      rejected_by = v_actor
+  where id = p_id
+  returning * into v_row;
+
+  v_notify_name := trim(coalesce(nullif(v_row.full_name, ''), nullif(v_row.user_name, ''), ''));
+  v_addr := left(trim(coalesce(v_row.payload->>'address', '')), 80);
+  v_msg := format(
+    E'↩️ 財務回報已退件\n序號：#%s\n類型：%s\n地址：%s\n退件原因：%s\n請至工具箱「財會專區 → 補件與資料查詢」補件後重新送出；送出後會回到財務待處理。\nhttps://toolbox.skyfunsystem.com/',
+    v_row.id,
+    coalesce(v_row.issue_type, ''),
+    case when v_addr = '' then '（無地址）' else v_addr end,
+    v_reason
+  );
+  if v_notify_name <> '' then
+    begin
+      v_line := public.admin_points_line_push(v_notify_name, v_msg);
+    exception when others then
+      v_line := json_build_object('recipients', 0, 'error', sqlerrm);
+    end;
+  else
+    v_line := json_build_object('recipients', 0, 'error', '找不到填寫人姓名');
+  end if;
+
+  return json_build_object(
+    'ok', true,
+    'row', public.fin_report_row_json(v_row),
+    'line', v_line
   );
 end;
 $$;

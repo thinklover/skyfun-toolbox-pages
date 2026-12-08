@@ -2461,7 +2461,7 @@
       const heading = [r.item, r.address].filter(Boolean).join('・') || '案件';
       const pendingFix = !!(r.payload && (r.payload.systemDataPendingFix || (r.payload.companyCompare && r.payload.companyCompare.systemDataPendingFix)));
       const fixBadge = pendingFix ? '<span class="fin-fix-badge">系統資料待更正</span>' : '';
-      const who = state.mineAll && r.userName
+      const who = (state.mineAll || r.viaProxy) && r.userName
         ? '<div class="fin-detail-who">填寫人：' + esc(r.userName) + (r.viaProxy ? '（你是代理人）' : '') + '</div>'
         : '';
       const type = r.issueType

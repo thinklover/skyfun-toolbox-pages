@@ -1,27 +1,21 @@
-# 財會案件儀表板：行政只看自己的案件＋代理對象的案件（待處長說「套用」）
+# 財會案件儀表板：行政／代理人範圍（待處長說「套用」）
 
-狀態：**未套用**。`apply.sql` 套用、`rollback.sql` 還原。
+狀態：**未套用**。`apply.sql` 套用、`rollback.sql` 還原（原函式 2026-12-08 從共用資料庫唯讀讀出）。
 
-## 現況（套用前）
-`fin_report_list_for_finance` 只用 `fin_report_is_finance` 判斷，行政管理部整個部門（45 人以上）、總經理室、財務部都回傳**全部**案件（目前 50 件）。
+## 規則（處長 12/08 決定）
+| 角色 | 看 | 處理（狀態變更／退件） |
+|---|---|---|
+| 財務部、簡為倢、黃怡婷、邱奕棋、總經理室 | 全部（不變） | 全部（不變） |
+| 行政管理部其他人 | 自己＋代理對象 | 自己＋代理對象 |
+| 業務等其他人 | 自己＋代理對象（`fin_report_mine`，標 `viaProxy`） | 本來就不能（`fin_report_is_finance` 閘門不變） |
 
-## 規則（套用後）
-| 角色 | 看到什麼 |
-|---|---|
-| 財務部、簡為倢、黃怡婷、邱奕棋 | 全部（不變） |
-| 總經理室 | 全部（維持原狀，未被要求改） |
-| 行政管理部（其他人） | 自己填的案件＋依組織圖「代理人」欄他代理的人的案件 |
-| 業務等其他人 | 不變（本來就走 `fin_report_mine`，只看自己） |
+代理（雙向）：`admin_org_chart` 每列「A 的代理人是 B」→ A、B 互相看得到、處理得到對方案件。A 那列須「在職」；B 不必在組織圖有列（如業務林信良、童翊桓）。姓名去空白後比對。
 
-代理來源：`admin_org_chart`（行政專區「全台行政組織與人力配置」，後台「組織圖」可編輯）每列的「代理人」欄。
-列「X、代理人 Y」＝ Y 代理 X → **Y 看得到 X 的案件**（單向）。X 須在職；姓名去空白後比對。
+## 函式
+- 新增（內部用，不開放 anon）：`fin_report_can_view_all`、`fin_report_proxy_names`（雙向）、`fin_report_can_touch(uid, owner)`。
+- 改：`fin_report_list_for_finance`、`fin_report_mine`、`fin_report_finance_set_status`、`fin_report_finance_reject`（在「找到案件」後多一道 `fin_report_can_touch` 檢查）。
+- 不動：`fin_report_is_finance`、`fin_report_row_json`、`fin_report_submit`、admin 後台（p_secret）系列、`fin_report_lookup_rejected`。
 
-## 內容
-- `fin_report_can_view_all(uuid)`：看全部的人（財務部／總經理室／三位）。內部用，不開放 anon。
-- `fin_report_proxy_names(uuid)`：這個人代理的對象姓名。內部用。
-- `fin_report_list_for_finance`：非「看全部」者只回自己＋代理對象案件（先過濾再 limit）；代理對象的案件多一個 `viaProxy: true`，回傳多 `scope`（all／own）。
-- **不動** `fin_report_is_finance`、`fin_report_finance_set_status`、`fin_report_finance_reject`、`fin_report_mine`。
-
-## 已知限制
-- 行政仍可繞過畫面直接呼叫 `fin_report_finance_set_status`／`finance_reject`（既有問題，見 pending-fin-handle-acl）；本檔只收斂「看」。
-- 代理人若是業務帳號（林信良、童翊桓），因業務範圍不改，他們看不到代理對象案件。
+## 注意
+- 行政對「自己的案件」也能呼叫狀態變更 RPC（畫面本來就不給行政處理按鈕，前端判斷不變）。
+- `fin_report_mine` 的代理案件仍不含明細與附件。
