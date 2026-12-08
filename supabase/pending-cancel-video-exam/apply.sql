@@ -1,4 +1,4 @@
--- 115/12/08 業務周會「解約系統操作教學影片」20 題小考答案（未套用，需處長說「套用」）
+-- 115/12/08 業務周會「解約系統操作教學影片」20 題小考答案（已套用 2026-12-08 10:44 台北）
 -- 寫入共用資料庫 public.course_exam_keys；正式站也使用同一專案。只動 course = 'wkcancel1208'。
 
 delete from public.course_exam_keys where course = 'wkcancel1208';
