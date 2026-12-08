@@ -1,0 +1,323 @@
+/**
+ * 後台「修改密碼」攔截（處長 12/08 21:15；Claude Code 起稿，額度用完後由工具箱小幫手補完）
+ *
+ * 總管密碼只能看；寫入類後台 RPC 需要另一組「修改密碼」。
+ * 本檔包裝 window.fetch：遇到 POST /rest/v1/rpc/<寫入函式> 且 body 有 p_secret，
+ * 先用原密碼送一次（資料庫尚未套用修改密碼時照常可用＝向下相容）；被擋才把 p_secret
+ * 換成本分頁 sessionStorage 內的修改密碼；尚未輸入時先跳出輸入框。
+ *
+ * 必須在 supabase-js 與任何 createClient 之前載入：supabase-js v2 在 createClient 時
+ * 會把當下的全域 fetch 存起來，晚載入就攔不到。各 admin/*.html 放在 <head> 內第一個 script。
+ *
+ * 寫入清單必須與 supabase/pending-admin-edit-secret-20261208/apply.sql 第 5 段完全一致
+ * （以函式名稱比對，多載一起算）。
+ *
+ * 只存 sessionStorage（關分頁即清除），不存 localStorage、不印 console。
+ */
+(function () {
+  'use strict';
+
+  if (typeof window === 'undefined' || window.SkyfunAdminEdit) return;
+  var nativeFetch = window.fetch;
+  if (typeof nativeFetch !== 'function') return;
+  var origFetch = nativeFetch.bind(window);
+
+  var STORE_KEY = 'skyfun_admin_edit_secret_v1';
+  var NEED_MSG = '需要修改密碼';
+
+  var WRITE_RPCS = [
+    'admin_calendar_admin_delete',
+    'admin_kpi_annual_save',
+    'admin_lvr_audit_admin_delete',
+    'admin_lvr_audit_admin_update',
+    'admin_org_admin_save',
+    'admin_points_admin_add_check',
+    'admin_points_admin_add_incident',
+    'admin_points_admin_add_manual',
+    'admin_points_admin_delete_check',
+    'admin_points_admin_delete_incident',
+    'admin_points_admin_delete_manual',
+    'admin_points_admin_delete_staff',
+    'admin_points_admin_delete_training',
+    'admin_points_admin_plan_delete',
+    'admin_points_admin_save_staff',
+    'admin_points_admin_set_training',
+    'admin_points_guild_monthly_delete',
+    'admin_points_guild_monthly_save',
+    'admin_points_lease_office_stats_upsert',
+    'admin_points_opinion_admin_delete',
+    'admin_points_opinion_admin_update',
+    'admin_points_opinion_set_category',
+    'admin_points_opinion_set_points',
+    'admin_qa_admin_delete_question',
+    'admin_qa_admin_review_answer',
+    'admin_qa_admin_review_question',
+    'admin_qa_admin_set_quality',
+    'biz_coverage_call_admin_delete',
+    'biz_system_change_admin_delete',
+    'biz_system_change_admin_update',
+    'complaint_desk_admin_add_person',
+    'complaint_desk_admin_clear_viewer',
+    'complaint_desk_admin_delete',
+    'complaint_desk_admin_hide_person',
+    'complaint_desk_admin_restore_person',
+    'complaint_desk_admin_set_title',
+    'complaint_desk_admin_set_viewer',
+    'complaint_desk_remind_run',
+    'complaint_desk_remind_set_line',
+    'fin_report_admin_delete',
+    'fin_report_admin_reject',
+    'fin_report_admin_set_line_notify',
+    'fin_report_admin_set_status',
+    'line_admin_set_notify',
+    'line_admin_unbind',
+    'object_cancel_admin_update',
+    'sf591_listing_admin_delete',
+    'sf591_listing_admin_note',
+    'sim_admin_save_template',
+    'sim_obj_admin_save_case',
+    'sim_obj_admin_set_case',
+    'subsidy_train_end_override_clear',
+    'subsidy_train_end_override_set',
+    'toolbox_admin_force_line_bind_business',
+    // 處長 12/08 21:33 同意：唯讀但整批回傳含身分證字號的名單，也要修改密碼才能看
+    'line_admin_bindings',
+    'toolbox_admin_accounts_overview'
+  ];
+  var WRITE_SET = Object.create(null);
+  WRITE_RPCS.forEach(function (n) { WRITE_SET[n] = true; });
+
+  function getStored() {
+    try { return window.sessionStorage.getItem(STORE_KEY) || ''; } catch (_) { return ''; }
+  }
+  function setStored(v) {
+    try { window.sessionStorage.setItem(STORE_KEY, v); } catch (_) { /* 無法保存時每次都會再問 */ }
+  }
+  function clearStored() {
+    try { window.sessionStorage.removeItem(STORE_KEY); } catch (_) { /* ignore */ }
+  }
+
+  function rpcNameOf(url) {
+    var path;
+    try {
+      path = new URL(String(url), window.location.href).pathname;
+    } catch (_) {
+      return '';
+    }
+    var m = /\/rest\/v1\/rpc\/([^/]+)\/?$/.exec(path);
+    if (!m) return '';
+    try { return decodeURIComponent(m[1]); } catch (_) { return m[1]; }
+  }
+
+  function jsonResponse(obj) {
+    return new Response(JSON.stringify(obj), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json; charset=utf-8' }
+    });
+  }
+
+  // ---------- 輸入框（同時有多個寫入請求時共用同一個） ----------
+  var pendingAsk = null;
+
+  function askSecret(note) {
+    if (pendingAsk) return pendingAsk;
+    pendingAsk = new Promise(function (resolve) {
+      var doc = window.document;
+      var host = doc.body || doc.documentElement;
+      var prevFocus = doc.activeElement;
+
+      var overlay = doc.createElement('div');
+      overlay.setAttribute('role', 'dialog');
+      overlay.setAttribute('aria-modal', 'true');
+      overlay.setAttribute('aria-labelledby', 'skyfun-edit-secret-title');
+      overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:rgba(15,23,42,.55);' +
+        'display:flex;align-items:center;justify-content:center;padding:16px;' +
+        'font-family:system-ui,-apple-system,"Segoe UI","Noto Sans TC","Microsoft JhengHei",sans-serif;';
+
+      var box = doc.createElement('form');
+      box.setAttribute('autocomplete', 'off');
+      box.style.cssText = 'background:#fff;color:#0f172a;border-radius:14px;max-width:360px;width:100%;' +
+        'padding:20px 20px 16px;box-shadow:0 20px 50px rgba(0,0,0,.35);';
+
+      var title = doc.createElement('h2');
+      title.id = 'skyfun-edit-secret-title';
+      title.textContent = NEED_MSG;
+      title.style.cssText = 'margin:0 0 8px;font-size:18px;font-weight:700;';
+
+      var desc = doc.createElement('p');
+      desc.textContent = '這個動作需要修改密碼；只看資料不需要。';
+      desc.style.cssText = 'margin:0 0 12px;font-size:14px;line-height:1.5;color:#334155;';
+
+      var warn = doc.createElement('p');
+      warn.textContent = note || '';
+      warn.style.cssText = 'margin:0 0 10px;font-size:13px;color:#b91c1c;' + (note ? '' : 'display:none;');
+
+      var input = doc.createElement('input');
+      input.type = 'password';
+      input.setAttribute('autocomplete', 'off');
+      input.setAttribute('aria-label', '修改密碼');
+      input.placeholder = '修改密碼';
+      input.style.cssText = 'width:100%;box-sizing:border-box;padding:10px 12px;font-size:15px;' +
+        'border:1px solid #cbd5e1;border-radius:10px;outline:none;color:#0f172a;background:#fff;';
+
+      var row = doc.createElement('div');
+      row.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;margin-top:14px;';
+
+      var cancelBtn = doc.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.textContent = '取消';
+      cancelBtn.style.cssText = 'padding:8px 14px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;color:#334155;font-size:14px;cursor:pointer;';
+
+      var okBtn = doc.createElement('button');
+      okBtn.type = 'submit';
+      okBtn.textContent = '確定';
+      okBtn.style.cssText = 'padding:8px 14px;border-radius:10px;border:0;background:#0f766e;color:#fff;font-size:14px;font-weight:600;cursor:pointer;';
+
+      row.appendChild(cancelBtn);
+      row.appendChild(okBtn);
+      box.appendChild(title);
+      box.appendChild(desc);
+      box.appendChild(warn);
+      box.appendChild(input);
+      box.appendChild(row);
+      overlay.appendChild(box);
+
+      var done = false;
+      function finish(value) {
+        if (done) return;
+        done = true;
+        doc.removeEventListener('keydown', onKey, true);
+        input.value = '';
+        if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+        try { if (prevFocus && prevFocus.focus) prevFocus.focus(); } catch (_) { /* ignore */ }
+        resolve(value);
+      }
+      function onKey(e) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          finish(null);
+        }
+      }
+      box.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var v = String(input.value || '').trim();
+        if (!v) {
+          warn.textContent = '請輸入修改密碼';
+          warn.style.display = '';
+          input.focus();
+          return;
+        }
+        finish(v);
+      });
+      cancelBtn.addEventListener('click', function () { finish(null); });
+      doc.addEventListener('keydown', onKey, true);
+
+      host.appendChild(overlay);
+      setTimeout(function () { try { input.focus(); } catch (_) { /* ignore */ } }, 0);
+    });
+    var p = pendingAsk;
+    p.then(function () { pendingAsk = null; }, function () { pendingAsk = null; });
+    return p;
+  }
+
+  // ---------- 送出 ----------
+  async function isSecretError(res) {
+    try {
+      if (!res || !res.ok) return false;
+      var data = await res.clone().json();
+      return !!(data && typeof data === 'object' && data.ok === false &&
+        /密碼|^unauthorized$/.test(String(data.error || '')));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function sendOnce(target, baseInit, args, note) {
+    var secret = getStored();
+    if (!secret) {
+      secret = await askSecret(note);
+      if (!secret) return { cancelled: true };
+      setStored(secret);
+    }
+    var body = Object.assign({}, args, { p_secret: secret });
+    var init = Object.assign({}, baseInit, { body: JSON.stringify(body) });
+    return { res: await origFetch(target, init) };
+  }
+
+  // 本分頁模式：'legacy'＝資料庫尚未套用修改密碼（原密碼寫入仍可用）；'edit'＝已需要修改密碼
+  var MODE_KEY = 'skyfun_admin_edit_mode_v1';
+  function getMode() {
+    try { return window.sessionStorage.getItem(MODE_KEY) || ''; } catch (_) { return ''; }
+  }
+  function setMode(v) {
+    try { window.sessionStorage.setItem(MODE_KEY, v); } catch (_) { /* ignore */ }
+  }
+
+  async function sendWithEdit(target, baseInit, args) {
+    // 向下相容：資料庫還沒套用修改密碼時，原本的密碼寫入照常可用，不跳框。
+    // 第一次寫入先用原密碼送；被擋（回「…密碼…」錯誤）才改要修改密碼，之後本分頁直接用修改密碼。
+    if (getMode() !== 'edit') {
+      var r0 = await origFetch(target, Object.assign({}, baseInit, { body: JSON.stringify(args) }));
+      if (!(await isSecretError(r0))) {
+        setMode('legacy');
+        return r0;
+      }
+      setMode('edit');
+    }
+    var first = await sendOnce(target, baseInit, args, '');
+    if (first.cancelled) return jsonResponse({ ok: false, error: NEED_MSG });
+    if (!(await isSecretError(first.res))) return first.res;
+    // 修改密碼錯誤／已更換：清掉後再問一次（最多重試一次）
+    clearStored();
+    var second = await sendOnce(target, baseInit, args, '修改密碼不正確，請重新輸入。');
+    if (second.cancelled) return jsonResponse({ ok: false, error: NEED_MSG });
+    if (await isSecretError(second.res)) clearStored();
+    return second.res;
+  }
+
+  async function editFetch(input, init) {
+    var isReq = typeof Request !== 'undefined' && input instanceof Request;
+    var url = isReq ? input.url : String(input);
+    var method = String((init && init.method) || (isReq ? input.method : 'GET')).toUpperCase();
+    if (method !== 'POST') return origFetch(input, init);
+    var name = rpcNameOf(url);
+    if (!name || !WRITE_SET[name]) return origFetch(input, init);
+
+    var bodyText = null;
+    if (init && init.body != null) {
+      if (typeof init.body !== 'string') return origFetch(input, init);
+      bodyText = init.body;
+    } else if (isReq) {
+      try { bodyText = await input.clone().text(); } catch (_) { return origFetch(input, init); }
+    } else {
+      return origFetch(input, init);
+    }
+
+    var args;
+    try { args = JSON.parse(bodyText); } catch (_) { return origFetch(input, init); }
+    if (!args || typeof args !== 'object' || Array.isArray(args) ||
+        !Object.prototype.hasOwnProperty.call(args, 'p_secret')) {
+      return origFetch(input, init);
+    }
+
+    var baseInit = Object.assign({}, init || {});
+    if (isReq) {
+      if (!baseInit.method) baseInit.method = input.method;
+      if (!baseInit.headers) baseInit.headers = input.headers;
+      if (!baseInit.signal) baseInit.signal = input.signal;
+    }
+    return sendWithEdit(url, baseInit, args);
+  }
+
+  window.fetch = function (input, init) {
+    return editFetch(input, init);
+  };
+
+  window.SkyfunAdminEdit = {
+    /** 清掉本分頁記住的修改密碼與模式（下次寫入會重新判斷／詢問） */
+    clear: function () { clearStored(); try { window.sessionStorage.removeItem(MODE_KEY); } catch (_) { /* ignore */ } },
+    /** 是否為需要修改密碼的 RPC 名稱 */
+    isWriteRpc: function (name) { return !!WRITE_SET[String(name || '')]; },
+    writeRpcs: WRITE_RPCS.slice()
+  };
+})();
