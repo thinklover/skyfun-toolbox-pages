@@ -876,15 +876,52 @@
         if (fields) fields.innerHTML = '';
     }
 
-    function isOnlyOne(list) {
-        const names = list.filter((p) => p.name);
-        const addrs = list.filter((p) => p.addr);
-        if (names.length > 1 || addrs.length > 1) return false;
-        return true;
+    // 第一頁表格「姓名／詳細地址」欄可用寬度（PDF 點）
+    // 寄件人姓名列右側有「印」章框（左緣約 513.4），其餘各列可用到外框右緣（約 563.5）
+    const PAGE1_RIGHT_EDGE = 563.5 - 6;
+    const PAGE1_SENDER_NAME_RIGHT = 513.4 - 5;
+    const PAGE1_MIN_FONT = 6;
+
+    function joinPartyValues(list, key) {
+        const out = [];
+        for (const p of list || []) {
+            const v = String((p && p[key]) || '').trim();
+            if (v && !out.includes(v)) out.push(v);
+        }
+        // 多人：同一欄用「、」串接，直接寫在第一頁表格
+        return out.join('、');
     }
 
-    function onePageEnough(senders, receivers, ccs) {
-        return isOnlyOne(senders) && isOnlyOne(receivers) && isOnlyOne(ccs);
+    /** 在可用寬度內挑最大字級（10 → 6，每次 0.5）；放不下回傳 0 */
+    function fitFontSize(font, text, maxWidth) {
+        if (!text) return 10;
+        for (let size = 10; size >= PAGE1_MIN_FONT - 1e-9; size -= 0.5) {
+            if (font.widthOfTextAtSize(text, size) <= maxWidth) return size;
+        }
+        return 0;
+    }
+
+    /**
+     * 第一頁各欄要寫的文字與字級（逐欄判斷）。
+     * 某一欄縮到 6pt 仍放不下 → 該欄 size=0（第一頁留白），並附「剪下貼上」附頁（另紙聯記）；
+     * 其他放得下的欄位仍直接寫在第一頁。
+     */
+    function planPage1Parties(font, senders, receivers, ccs) {
+        const roles = [
+            { key: 's', list: senders, nameRight: PAGE1_SENDER_NAME_RIGHT },
+            { key: 'r', list: receivers, nameRight: PAGE1_RIGHT_EDGE },
+            { key: 'c', list: ccs, nameRight: PAGE1_RIGHT_EDGE }
+        ];
+        const plan = { needAppendix: false };
+        for (const r of roles) {
+            const name = joinPartyValues(r.list, 'name');
+            const addr = joinPartyValues(r.list, 'addr');
+            const nameSize = fitFontSize(font, name, r.nameRight - NAME_COORDINATE[r.key + '_x_y_begin'][0]);
+            const addrSize = fitFontSize(font, addr, PAGE1_RIGHT_EDGE - ADDR_COORDINATE[r.key + '_x_y_begin'][0]);
+            if (!nameSize || !addrSize) plan.needAppendix = true;
+            plan[r.key] = { name, addr, nameSize, addrSize };
+        }
+        return plan;
     }
 
     async function buildOverlayPdf(PDFLib, fontBytes, senders, receivers, ccs, mainText) {
@@ -907,22 +944,20 @@
         };
 
         let page = overlayDoc.addPage([PAGE_W, PAGE_H]);
-        const single = onePageEnough(senders, receivers, ccs);
+        const plan = planPage1Parties(font, senders, receivers, ccs);
 
-        // 單人：姓名地址直接填在第一頁表格欄位；多人：內文先寫在信函紙，最後另加「剪下貼上」空白附頁
-        if (single) {
-            if (senders[0]?.name) drawText(page, senders[0].name, NAME_COORDINATE.s_x_y_begin[0], NAME_COORDINATE.s_x_y_begin[1], 10);
-            if (senders[0]?.addr) drawText(page, senders[0].addr, ADDR_COORDINATE.s_x_y_begin[0], ADDR_COORDINATE.s_x_y_begin[1], 10);
-            if (receivers[0]?.name) drawText(page, receivers[0].name, NAME_COORDINATE.r_x_y_begin[0], NAME_COORDINATE.r_x_y_begin[1], 10);
-            if (receivers[0]?.addr) drawText(page, receivers[0].addr, ADDR_COORDINATE.r_x_y_begin[0], ADDR_COORDINATE.r_x_y_begin[1], 10);
-            if (ccs[0]?.name) drawText(page, ccs[0].name, NAME_COORDINATE.c_x_y_begin[0], NAME_COORDINATE.c_x_y_begin[1], 10);
-            if (ccs[0]?.addr) drawText(page, ccs[0].addr, ADDR_COORDINATE.c_x_y_begin[0], ADDR_COORDINATE.c_x_y_begin[1], 10);
+        // 單人、多人一律把姓名地址直接填在第一頁表格欄位（多人用「、」串接；太長自動縮小字級）。
+        // 只有某欄縮到最小字級仍放不下時，該欄留白並另加「剪下貼上」空白附頁（另紙聯記）。
+        for (const k of ['s', 'r', 'c']) {
+            const it = plan[k];
+            if (it.name && it.nameSize) drawText(page, it.name, NAME_COORDINATE[k + '_x_y_begin'][0], NAME_COORDINATE[k + '_x_y_begin'][1], it.nameSize);
+            if (it.addr && it.addrSize) drawText(page, it.addr, ADDR_COORDINATE[k + '_x_y_begin'][0], ADDR_COORDINATE[k + '_x_y_begin'][1], it.addrSize);
         }
 
         writeMainArticle(overlayDoc, page, drawText, mainText);
 
         const blankPageIndexes = [];
-        if (!single) {
+        if (plan.needAppendix) {
             page = overlayDoc.addPage([PAGE_W, PAGE_H]);
             blankPageIndexes.push(overlayDoc.getPageCount() - 1);
             drawInfoBox(page, drawText, drawLine, drawRect, font, senders, receivers, ccs);
