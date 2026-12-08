@@ -518,6 +518,10 @@
       const why = opts && opts.enrichError ? '（公司系統回覆：' + opts.enrichError + '）' : '';
       bits.push('尚未帶到：' + missing.join('、') + why + '，請人工補齊');
     }
+    const selOpt = (state.leaseOptions || []).find((o) => o.id === val('fin-lease-pick')) || null;
+    if (selOpt && selOpt.enrichment && selOpt.enrichment.mgmtFeeDefaultedZero && val('fin-cmp-mgmt') === '0') {
+      bits.push('公司系統沒有管理費，已帶 0，請確認');
+    }
     setLookupStatus(bits.join('。'), false, 'ok');
   }
 
@@ -1204,7 +1208,7 @@
     return {
       lease: dates ? ('系統：' + dates) : '尚未查到公司租期，請自行確認',
       deposit: dep !== '' ? ('系統：' + dep) : '尚未查到公司押金，請自行確認',
-      managementFee: mgmt !== '' ? ('系統：' + mgmt) : '尚未查到公司管理費，請自行確認',
+      managementFee: en.mgmtFeeDefaultedZero ? '公司系統沒有管理費，已帶 0，請確認' : (mgmt !== '' ? ('系統：' + mgmt) : '尚未查到公司管理費，請自行確認'),
       mgmtInAr: ar
         ? ('系統：' + ar + (ar === '是' ? '（已自動勾選入應收的管理費，請再按是或否確認）' : '（已自動取消管理費，請再按是或否確認）'))
         : '尚未查到系統資料，請自行選擇是或否'
@@ -1353,7 +1357,12 @@
     const depEl = $('fin-cmp-deposit');
     const en = opt.enrichment || {};
     const rent = en.rent != null && en.rent !== '' ? en.rent : (tn?.rent != null && tn.rent !== '' ? tn.rent : (ll?.rent ?? ''));
-    const mgmt = en.managementFee ?? tn?.managementFee ?? ll?.managementFee ?? '';
+    let mgmt = en.managementFee ?? tn?.managementFee ?? ll?.managementFee ?? '';
+    if (opt.enrichment && !en.mgmtFeeDefaultedZero && (mgmt == null || String(mgmt).trim() === '')) {
+      // 查過公司資料、公司沒有管理費：帶 0
+      mgmt = 0;
+      en.mgmtFeeDefaultedZero = true;
+    }
     const dep = en.deposit ?? tn?.deposit ?? tn?.depositAmount ?? tn?.totalDeposit ?? ll?.deposit ?? ll?.depositAmount ?? ll?.totalDeposit ?? '';
     if (rentEl) rentEl.value = moneyText(rent);
     if (mgmtEl) mgmtEl.value = moneyText(mgmt);
@@ -1447,9 +1456,12 @@
     const rec = data.record;
     const dep = rec.depositAmountSystem != null ? rec.depositAmountSystem : '';
     const mgmt = rec.mgmtFeeAmount != null ? rec.mgmtFeeAmount : '';
+    // 處長 12:30：公司系統沒有管理費（null／空白）時，前端自動帶 0
+    const mgmtMissing = mgmt == null || String(mgmt).trim() === '';
     opt.enrichment = {
       rent: rec.rentSystem != null ? rec.rentSystem : (rec.rent != null && rec.rent !== '' ? rec.rent : ''),
-      managementFee: mgmt != null && mgmt !== '' ? mgmt : '',
+      managementFee: mgmtMissing ? 0 : mgmt,
+      mgmtFeeDefaultedZero: mgmtMissing,
       deposit: dep,
       depositMonths: rec.depositMonths || '',
       mgmtInCompany: rec.mgmtInCompanyRaw,
