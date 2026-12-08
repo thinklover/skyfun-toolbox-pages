@@ -19,7 +19,7 @@ insert into public.course_exam_keys (course, qid, answer) values
   ('wkmeet1130', 'm14', '4'),
   ('wkmeet1130', 'm15', '3'),
   ('wkmeet1130', 'm16', '1'),
-  ('wkmeet1130', 'm17', '4'),
+  ('wkmeet1130', 'm17', '1'),
   ('wkmeet1130', 'm18', '3'),
   ('wkmeet1130', 'm19', '1'),
   ('wkmeet1130', 'm20', '4');
