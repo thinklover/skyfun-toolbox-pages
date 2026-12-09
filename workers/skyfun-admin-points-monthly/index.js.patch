@@ -1,0 +1,25 @@
+--- /workspace/admin-points-cron/pending/admin-points/src/index.js	2026-12-04 00:54:11.097310284 +0800
++++ /workspace/admin-points-monthly/worker/src/index.js	2026-12-09 23:08:37.407407237 +0800
+@@ -5,6 +5,8 @@
+ import { runAdminPointsBundle, runLvrCreditsV2Daily, lvrCronStatus, authorizeRun, handleManualTrigger } from "../shared/skyfun-core.js";
+ 
+ import { installCompanyQuotaHook, runWithQuota, isQuotaExceeded, QUOTA_EXCEEDED_MESSAGE, recordScheduledQuotaStop } from "../shared/quota-fetch-hook.js";
++// 每月 29 日台北 08:30 自動月結（只讀 KV 快取＋Supabase，不碰公司系統）
++import { runMonthlyIfDue } from "../shared/admin-points-monthly.js";
+ 
+ installCompanyQuotaHook();
+ 
+@@ -112,10 +114,11 @@
+   },
+   async scheduled(controller, env, ctx) {
+     try {
+-      return await withCfQuota(env, () => handlers.scheduled(controller, env, ctx));
++      await withCfQuota(env, () => handlers.scheduled(controller, env, ctx));
+     } catch (err) {
+       await recordScheduledQuotaStop(env, err);
+-      return;
+     }
++    // 獨立於上一步：即使行政點數更新因額度／403 停止也照跑（不碰公司系統；非 29 日 08:30～08:50 直接略過，內部自行 try/catch）
++    await runMonthlyIfDue(controller, env);
+   }
+ };

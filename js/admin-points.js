@@ -254,13 +254,19 @@
     return notes.filter(Boolean).join('；');
   }
 
-  async function fetchSupabase(range) {
+  /** admin_points_view 原始回傳（尚未 stripExcluded；loadPrev 交給 Core.computeMonthFromPayloads 處理） */
+  async function fetchSupabaseRaw(range) {
     const data = await window.skyfunAuth.rpc('admin_points_view', {
       p_token: token(),
       p_start: range.start,
       p_end: range.end
     });
     if (!data?.ok) throw new Error(data?.error || '人力明細讀取失敗');
+    return data;
+  }
+
+  async function fetchSupabase(range) {
+    const data = await fetchSupabaseRaw(range);
     const sb = Core.stripExcluded(data);
     sb.excluded.forEach((n) => excludedStaff.add(n));
     return sb;
@@ -299,20 +305,17 @@
     return { ...data, legacy };
   }
 
-  /** v2 該月是否已有實登人員結果 */
+  /** v2 該月是否已有實登人員結果（實作搬到 Core，與 Worker 每月自動月結共用） */
   function lvrFromRegistrarOf(payload) {
-    return !!(payload && Number(payload.version) === 2 && !payload.empty && Array.isArray(payload.contracts));
+    return Core.lvrFromRegistrarOf(payload);
   }
 
   /**
    * 實登點只用 v2（合約實登人員＋實登完就算，僅排除已停用等無效合約）；v2 尚未跑的月份實登點為 0，畫面提示要按重新抓取。
-   * 舊補點只保留「存實登順便產編」的產編點（prodOnly，不給實登點）。
+   * 舊補點只保留「存實登順便產編」的產編點（prodOnly，不給實登點）。實作搬到 Core.lvrRowsFromPayload。
    */
   function lvrRowsOf(payload) {
-    const range = payload?.start && payload?.end ? { start: payload.start, end: payload.end } : null;
-    const v2 = lvrFromRegistrarOf(payload) ? Core.lvrCreditsFromContracts(payload.contracts || [], range) : [];
-    const prodOnly = payload?.legacy ? Core.lvrProdOnlyRows(payload.legacy) : [];
-    return v2.concat(prodOnly);
+    return Core.lvrRowsFromPayload(payload);
   }
 
   function lvrNote(payload) {
@@ -2508,22 +2511,22 @@
         fetchTerminations(pr, false),
         fetchRenewals(pr, false),
         fetchDisableCredits(pr, false),
-        fetchSupabase(pr),
+        fetchSupabaseRaw(pr),
         fetchLvrBackfill(pr)
       ]);
-      const res = Core.computePoints(auditRowsOf(audit), {
-        start: pr.start,
-        end: pr.end,
-        staff: sb.staff || [],
-        exclude: sb.excluded,
-        manual: sb.manual || [],
-        opinions: sb.opinions || [],
-        expenses: auditRowsOf(expenses),
-        terminations: auditRowsOf(term),
-        renewals: auditRowsOf(renew),
-        lvrBackfill: Core.dropExcludedRows(lvrRowsOf(lvrBf), excludedStaff),
-        ...Core.disableCreditOpts(dis, sb.excluded)
+      // 與 Worker 每月 29 日自動月結同一個純函式；extraExcluded 帶入先前各月累積的駐府人員（與原本 auditRowsOf 用的集合相同）
+      const { result: res, excluded } = Core.computeMonthFromPayloads({
+        range: pr,
+        audit,
+        expenses,
+        term,
+        renew,
+        dis,
+        sb,
+        lvr: lvrBf,
+        extraExcluded: excludedStaff
       });
+      excluded.forEach((n) => excludedStaff.add(n));
       state.prev = { key, totals: new Map(res.people.map((p) => [p.name, p.month.total])) };
     } catch (err) {
       state.prev = { key, error: String(err.message || err) };

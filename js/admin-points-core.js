@@ -520,6 +520,66 @@
       .map((r) => ({ ...r, prodOnly: true, status: '待產編 → 已生效（存實登）' }));
   }
 
+  /**
+   * v2 該月是否已有實登人員結果（原樣搬自 js/admin-points.js 的 lvrFromRegistrarOf）。
+   * @param payload /admin-points/lvr-credits-v2 回應（或 Worker 讀 KV `lvr-credits-v2:YYYY-MM` 的同形狀物件）
+   */
+  function lvrFromRegistrarOf(payload) {
+    return !!(payload && Number(payload.version) === 2 && !payload.empty && Array.isArray(payload.contracts));
+  }
+
+  /**
+   * 實登點只用 v2（合約實登人員＋實登完就算，僅排除已停用等無效合約）；v2 尚未跑的月份實登點為 0。
+   * 舊補點（payload.legacy）只保留「存實登順便產編」的產編點（prodOnly，不給實登點）。
+   * 原樣搬自 js/admin-points.js 的 lvrRowsOf。
+   * @param payload { ...lvr-credits-v2 回應, legacy: 舊補點回應或 null }
+   */
+  function lvrRowsFromPayload(payload) {
+    const range = payload?.start && payload?.end ? { start: payload.start, end: payload.end } : null;
+    const v2 = lvrFromRegistrarOf(payload) ? lvrCreditsFromContracts(payload.contracts || [], range) : [];
+    const prodOnly = payload?.legacy ? lvrProdOnlyRows(payload.legacy) : [];
+    return v2.concat(prodOnly);
+  }
+
+  /**
+   * 一個業績月的點數（純函式；前端 loadPrev 與 Worker 每月 29 日自動月結共用）。
+   * 流程與 js/admin-points.js 的 load()／loadPrev() 相同：
+   *   stripExcluded(sb) → 不列入統計的人（駐府人員）集合 → 各來源 rowsFromPayload＋dropExcludedRows
+   *   → 實登列（lvrRowsFromPayload）→ computePoints（含 disableCreditOpts）。
+   * @param input.range    { start, end }（業績月 YYYY-MM-DD）
+   * @param input.audit    審核時間紀錄（fields／rows）
+   * @param input.expenses 補助審核（fields／rows）
+   * @param input.term     解約（fields／rows）
+   * @param input.renew    續約（fields／rows）
+   * @param input.dis      同租期停用（fields／rows／suppressIds）
+   * @param input.sb       admin_points_view／admin_points_payload 原始 JSON（尚未 stripExcluded）
+   * @param input.lvr      { ...lvr-credits-v2, legacy }（同前端 fetchLvrBackfill 回傳）
+   * @param input.extraExcluded 選用：另外要排除的姓名（前端用來帶入先前各月累積的駐府人員，與原本行為一致）
+   * @returns { result: computePoints 結果, excluded: Set<姓名>, suppressIds: 同租期停用不給點的合約 id }
+   */
+  function computeMonthFromPayloads(input) {
+    const o = input || {};
+    const range = o.range || {};
+    const sb = stripExcluded(o.sb || {});
+    const excluded = new Set([...(o.extraExcluded || []), ...(sb.excluded || [])]);
+    const rowsOf = (payload) => dropExcludedRows(rowsFromPayload(payload), excluded);
+    const disOpts = disableCreditOpts(o.dis, sb.excluded);
+    const result = computePoints(rowsOf(o.audit), {
+      start: range.start,
+      end: range.end,
+      staff: sb.staff || [],
+      exclude: sb.excluded,
+      manual: sb.manual || [],
+      opinions: sb.opinions || [],
+      expenses: rowsOf(o.expenses),
+      terminations: rowsOf(o.term),
+      renewals: rowsOf(o.renew),
+      lvrBackfill: dropExcludedRows(lvrRowsFromPayload(o.lvr), excluded),
+      ...disOpts
+    });
+    return { result, excluded, suppressIds: disOpts.disableSuppressIds };
+  }
+
   var LVR_V2_BASE = 'https://skyfun-arrears-rpa.dahwork123.workers.dev';
   var LVR_V2_PATH = '/admin-points/lvr-credits-v2';
   var LVR_LEGACY_PATH = '/admin-points/lvr-backfill';
@@ -2470,6 +2530,9 @@
     lvrBackfillRows,
     lvrCreditsFromContracts,
     lvrProdOnlyRows,
+    lvrFromRegistrarOf,
+    lvrRowsFromPayload,
+    computeMonthFromPayloads,
     fetchLvrRows,
     computePoints,
     compute,
