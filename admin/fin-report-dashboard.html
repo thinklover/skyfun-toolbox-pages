@@ -271,7 +271,7 @@
 
       const OFFICE_ITEM_LABELS = {
         '新合約/續約簽約': '新合約／續約簽約',
-        '會議室租借與影印費': '繳租、會議、商牌、影印／傳真',
+        '會議室租借與影印費': '辦公室繳租、會議室租借、商牌、影印/傳真費',
         '郵資費': '郵資費、押金、訂金',
         '退押': '退押'
       };
@@ -603,6 +603,7 @@
           } else {
             v = String(v);
           }
+          if (k === 'officeItem') v = officeItemLabel(v.trim()) || v;
           out.push({ key: k, label: PAYLOAD_LABELS[k] || k, value: v });
         }
         order.forEach(push);
@@ -746,7 +747,7 @@
       }
       function applyCategoryOf(r) {
         const p = r && r.payload || {};
-        return p.pkgItem || p.payItem || p.collectItem || p.suppItem || p.genItem || p.officeItem || typeLabelOf(r && r.issueType);
+        return p.pkgItem || p.payItem || p.collectItem || p.suppItem || p.genItem || (p.officeItem ? officeItemLabel(String(p.officeItem).trim()) : '') || typeLabelOf(r && r.issueType);
       }
       function csvEscape(s) {
         const v = String(s == null ? '' : s);
