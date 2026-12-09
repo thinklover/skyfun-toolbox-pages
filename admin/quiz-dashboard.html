@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>線上小考成績總表 — 星鴻工具箱</title>
+  <script src="../js/supabase-config.js"></script>
+  <link rel="stylesheet" href="../css/admin-shell.css?v=20261013-1" />
+  <style>
+    [hidden] { display: none !important; }
+    body { padding: 1rem; max-width: 96rem; margin: 0 auto; }
+    .card { padding: 1rem; margin-top: 1rem; }
+    .bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.6rem 0.9rem; }
+    .bar label { display: block; font-size: 0.72rem; color: #64748b; margin-bottom: 0.2rem; font-weight: 700; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 0.5rem; }
+    .stat { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 0.65rem; padding: 0.55rem 0.75rem; }
+    .stat b { display: block; font-size: 1.35rem; color: #1e1b4b; }
+    .stat span { font-size: 0.75rem; color: #64748b; }
+    th.sortable { cursor: pointer; user-select: none; }
+    th.sortable:hover { color: #4338ca; }
+    th .arr { color: #4338ca; }
+    .score-hi { color: #047857; font-weight: 900; }
+    .score-lo { color: #be123c; font-weight: 900; }
+    .score-mid { font-weight: 900; }
+    .badge { font-size: 0.7rem; padding: 0.1rem 0.45rem; border-radius: 0.35rem; font-weight: 800; background: #fef3c7; color: #92400e; white-space: nowrap; }
+    .detail td { background: #f8fafc; border-top: 2px solid #6366f1; font-size: 0.8rem; }
+    .rate { display: inline-block; width: 7rem; height: 0.55rem; background: #e2e8f0; border-radius: 99px; overflow: hidden; vertical-align: middle; margin-right: 0.4rem; }
+    .rate i { display: block; height: 100%; background: #f43f5e; }
+    .stem { max-width: 34rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tabs { display: flex; gap: 0.4rem; }
+    .tabs button.on { background: #4f46e5; border-color: #4f46e5; color: #fff; }
+    .overflow { overflow-x: auto; }
+    .wrongq { color: #be123c; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="topbar">
+      <h1>線上小考成績總表</h1>
+      <a class="back" href="../index.html">← 回工具箱</a>
+    </div>
+    <p class="lead">即時列出所有人的成績。每人以<b>第一次作答</b>的分數為準，重考的每一次都有紀錄（點該列可展開）。</p>
+  </header>
+
+  <section class="card" id="login-panel" style="max-width: 36rem">
+    <label class="muted" style="font-weight:800;font-size:.85rem">後台密碼（與其他後台相同）</label>
+    <div class="bar" style="margin-top:.4rem">
+      <input type="password" id="admin-secret" placeholder="後台密碼" style="flex:1;min-width:12rem" autocomplete="current-password" />
+      <button type="button" id="btn-login" class="btn btn-main">連線</button>
+    </div>
+    <p id="login-msg" class="err" hidden style="font-size:.85rem;margin-top:.5rem"></p>
+  </section>
+
+  <div id="main" hidden>
+    <section class="card">
+      <div class="bar">
+        <div><label for="quiz">場次</label><select id="quiz"></select></div>
+        <div><label for="f-office">營業處</label><select id="f-office"><option value="">全部營業處</option></select></div>
+        <div><label for="f-q">搜尋姓名</label><input type="search" id="f-q" placeholder="輸入姓名" style="min-width:10rem" /></div>
+        <button type="button" id="btn-refresh" class="btn btn-ghost">重新整理</button>
+        <label style="display:flex;gap:.35rem;align-items:center;margin:0 0 .45rem;font-size:.8rem;color:#334155"><input type="checkbox" id="auto" checked /> 每 15 秒自動更新</label>
+        <button type="button" id="btn-csv" class="btn btn-ghost">匯出成績 CSV</button>
+        <button type="button" id="btn-csv-q" class="btn btn-ghost">匯出各題答錯率 CSV</button>
+        <span class="muted" id="updated" style="font-size:.78rem;margin-bottom:.5rem"></span>
+      </div>
+      <p id="msg" class="err" hidden style="font-size:.85rem;margin-top:.4rem"></p>
+      <div class="stats" id="stats" style="margin-top:.8rem"></div>
+    </section>
+
+    <section class="card">
+      <div class="bar" style="justify-content:space-between"><h2 class="section-h" style="margin:0">成績（<span id="count">0</span> 人）</h2>
+        <span class="muted" style="font-size:.78rem">點表頭排序；點一列看每次作答</span></div>
+      <div class="overflow" style="margin-top:.5rem">
+        <table>
+          <thead><tr id="thead"></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="bar" style="justify-content:space-between"><h2 class="section-h" style="margin:0">各題答錯率</h2>
+        <div class="tabs"><button type="button" class="btn on" data-basis="first">只算第一次作答</button><button type="button" class="btn" data-basis="all">含重考的所有作答</button></div></div>
+      <div class="overflow" style="margin-top:.5rem">
+        <table>
+          <thead><tr><th>題號</th><th>單元</th><th>題目</th><th>正解</th><th>答錯率</th><th>答錯／人數</th><th>各選項人數</th></tr></thead>
+          <tbody id="qrows"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      var SECRET_KEY = 'skyfun-pages-admin-secret';   // 與其他後台共用：登入過一次就不用再輸入
+      var cfg = window.SKYFUN_SUPABASE || {};
+      var secret = '';
+      var data = null;
+      var openKey = '';
+      var basis = 'first';
+      var sort = { key: 'firstAt', dir: 1 };
+      var timer = null;
+      var $ = function (id) { return document.getElementById(id); };
+
+      function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+      function fmt(iso) {
+        if (!iso) return '—';
+        try { return new Date(iso).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }); } catch (e) { return iso; }
+      }
+      function dur(sec) { return sec == null ? '—' : Math.floor(sec / 60) + ' 分 ' + String(sec % 60).padStart(2, '0') + ' 秒'; }
+      function rpc(name, args) {
+        return fetch(String(cfg.url || '').trim() + '/rest/v1/rpc/' + name, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', apikey: String(cfg.anonKey || '').trim(), Authorization: 'Bearer ' + String(cfg.anonKey || '').trim() },
+          body: JSON.stringify(args)
+        }).then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (d) {
+            if (!r.ok) throw new Error((d && (d.message || d.error)) || ('連線錯誤 ' + r.status));
+            return d;
+          });
+        });
+      }
+      function showMsg(t) { var m = $('msg'); m.textContent = t || ''; m.hidden = !t; }
+
+      function load(keepQuiz) {
+        var qid = keepQuiz ? $('quiz').value : '';
+        return rpc('quiz_admin_list', { p_secret: secret }).then(function (l) {
+          if (!l.ok) throw new Error(l.error || '後台密碼錯誤');
+          var sel = $('quiz');
+          var cur = qid || sel.value;
+          sel.innerHTML = l.items.map(function (it) {
+            return '<option value="' + esc(it.quizId) + '">' + esc(it.title) + '（' + esc(it.quizId) + '）</option>';
+          }).join('');
+          if (cur && l.items.some(function (it) { return it.quizId === cur; })) sel.value = cur;
+          if (!l.items.length) { data = null; render(); return null; }
+          return rpc('quiz_admin_overview', { p_secret: secret, p_quiz_id: sel.value });
+        }).then(function (o) {
+          if (!o) return;
+          if (!o.ok) throw new Error(o.error || '讀取失敗');
+          data = o; showMsg('');
+          $('updated').textContent = '更新於 ' + new Date().toLocaleTimeString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false });
+          fillOffices(); render();
+        });
+      }
+
+      function fillOffices() {
+        var sel = $('f-office'), cur = sel.value;
+        var offs = Array.from(new Set(data.people.map(function (p) { return p.office; }))).sort();
+        sel.innerHTML = '<option value="">全部營業處</option>' + offs.map(function (o) { return '<option value="' + esc(o) + '">' + esc(o) + '</option>'; }).join('');
+        if (offs.indexOf(cur) >= 0) sel.value = cur;
+      }
+
+      function filtered() {
+        var off = $('f-office').value, q = $('f-q').value.trim().toLowerCase();
+        var list = (data ? data.people : []).filter(function (p) {
+          return (!off || p.office === off) && (!q || String(p.name).toLowerCase().indexOf(q) >= 0);
+        });
+        var k = sort.key, d = sort.dir;
+        list.sort(function (a, b) {
+          var x = a[k], y = b[k];
+          if (k === 'firstAt' || k === 'latestAt') { x = new Date(x).getTime(); y = new Date(y).getTime(); }
+          var c = (typeof x === 'string' && typeof y === 'string') ? x.localeCompare(y, 'zh-Hant') : (x - y);
+          return (c || String(a.name).localeCompare(String(b.name), 'zh-Hant')) * d;
+        });
+        return list;
+      }
+
+      var COLS = [
+        ['name', '姓名'], ['office', '營業處'], ['firstScore', '分數（第一次）'], ['firstAt', '作答時間'],
+        ['attempts', '作答次數'], ['bestScore', '最高分'], ['latestScore', '最近一次'], ['wrongCnt', '答錯題號（第一次）']
+      ];
+      function renderHead() {
+        $('thead').innerHTML = COLS.map(function (c) {
+          var on = sort.key === c[0];
+          return '<th class="sortable" data-k="' + c[0] + '">' + c[1] + (on ? ' <span class="arr">' + (sort.dir > 0 ? '▲' : '▼') + '</span>' : '') + '</th>';
+        }).join('');
+      }
+
+      function scoreCls(s) { var max = data.quiz.maxScore; return s >= max * 0.8 ? 'score-hi' : s < max * 0.6 ? 'score-lo' : 'score-mid'; }
+
+      function render() {
+        renderHead();
+        if (!data) { $('rows').innerHTML = '<tr><td colspan="8" class="muted">沒有場次</td></tr>'; $('qrows').innerHTML = ''; $('stats').innerHTML = ''; $('count').textContent = '0'; return; }
+        var all = data.people;
+        var scores = all.map(function (p) { return p.firstScore; });
+        var avg = scores.length ? scores.reduce(function (a, b) { return a + b; }, 0) / scores.length : 0;
+        var attempts = all.reduce(function (a, p) { return a + p.attempts; }, 0);
+        $('stats').innerHTML = [
+          ['已作答人數', all.length], ['作答總次數', attempts],
+          ['平均分數（第一次）', scores.length ? (Math.round(avg * 10) / 10) : '—'],
+          ['最高分', scores.length ? Math.max.apply(null, scores) : '—'], ['最低分', scores.length ? Math.min.apply(null, scores) : '—'],
+          ['滿分人數', scores.filter(function (s) { return s >= data.quiz.maxScore; }).length]
+        ].map(function (x) { return '<div class="stat"><b>' + x[1] + '</b><span>' + x[0] + '</span></div>'; }).join('');
+        all.forEach(function (p) { p.wrongCnt = (p.wrongQ || []).length; });
+        var list = filtered();
+        $('count').textContent = list.length;
+        $('rows').innerHTML = list.map(function (p) {
+          var key = p.office + '|' + p.name;
+          var open = openKey === key;
+          var h = '<tr class="row' + (open ? ' is-open' : '') + '" data-key="' + esc(key) + '">' +
+            '<td>' + esc(p.name) + '</td><td>' + esc(p.office) + '</td>' +
+            '<td class="' + scoreCls(p.firstScore) + '">' + p.firstScore + '</td><td>' + fmt(p.firstAt) + '</td>' +
+            '<td>' + p.attempts + (p.attempts > 1 ? ' <span class="badge">重考</span>' : '') + '</td>' +
+            '<td>' + p.bestScore + '</td><td>' + p.latestScore + '</td>' +
+            '<td class="wrongq">' + ((p.wrongQ || []).length ? esc(p.wrongQ.join('、')) : '<span class="ok">全對</span>') + '</td></tr>';
+          if (open) {
+            h += '<tr class="detail"><td colspan="8"><b>每次作答：</b>' + (p.history || []).map(function (x) {
+              return '第 ' + x.no + ' 次　' + x.score + ' 分　' + fmt(x.at) + (x.no === 1 ? '（計入總表）' : '');
+            }).join('　｜　') + '　｜　第一次用時 ' + dur(p.firstDurationSec) + '</td></tr>';
+          }
+          return h;
+        }).join('') || '<tr><td colspan="8" class="muted">還沒有人作答</td></tr>';
+        renderQuestions();
+      }
+
+      function qStats(q) {
+        var t = basis === 'first' ? q.firstTotal : q.allTotal, w = basis === 'first' ? q.firstWrong : q.allWrong;
+        return { total: t, wrong: w, rate: t ? w / t : 0 };
+      }
+      function renderQuestions() {
+        $('qrows').innerHTML = data.questions.map(function (q) {
+          var s = qStats(q), pct = Math.round(s.rate * 100);
+          var picks = q.firstPicks || {};
+          var dist = Object.keys(picks).sort().map(function (k) { return k + '：' + picks[k] + (k === q.correct ? '✔' : ''); }).join('　');
+          return '<tr><td>' + q.q + '</td><td class="muted">' + esc(String(q.section || '').replace(/^[一二三四五]、/, '')) + '</td>' +
+            '<td><div class="stem" title="' + esc(q.stem) + '">' + esc(String(q.stem).replace(/\s+/g, ' ')) + '</div></td>' +
+            '<td>' + esc(q.correct) + '</td>' +
+            '<td><span class="rate"><i style="width:' + pct + '%"></i></span><b>' + pct + '%</b></td>' +
+            '<td>' + s.wrong + ' / ' + s.total + '</td><td class="muted">' + esc(dist || '—') + '</td></tr>';
+        }).join('');
+      }
+
+      function csvCell(v) {
+        var s = String(v == null ? '' : v);
+        if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;   // 避免 Excel 把姓名當公式執行
+        return '"' + s.replace(/"/g, '""') + '"';
+      }
+      function download(name, rows) {
+        var csv = rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n');
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+        a.download = name; document.body.appendChild(a); a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+      }
+      function stamp() { return new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' }); }
+
+      function login() {
+        secret = $('admin-secret').value.trim();
+        var m = $('login-msg'); m.hidden = true;
+        if (!secret) return;
+        $('btn-login').disabled = true;
+        load(false).then(function () {
+          sessionStorage.setItem(SECRET_KEY, secret);
+          $('login-panel').hidden = true; $('main').hidden = false;
+          startTimer();
+        }).catch(function (e) {
+          sessionStorage.removeItem(SECRET_KEY);
+          m.textContent = (e && e.message) || '連線失敗'; m.hidden = false;
+        }).then(function () { $('btn-login').disabled = false; });
+      }
+      function startTimer() {
+        clearInterval(timer);
+        timer = setInterval(function () {
+          if ($('auto').checked && !document.hidden && secret) load(true).catch(function (e) { showMsg('自動更新失敗：' + e.message); });
+        }, 15000);
+      }
+
+      $('btn-login').addEventListener('click', login);
+      $('admin-secret').addEventListener('keydown', function (e) { if (e.key === 'Enter') login(); });
+      $('btn-refresh').addEventListener('click', function () { load(true).catch(function (e) { showMsg(e.message); }); });
+      $('quiz').addEventListener('change', function () { openKey = ''; load(true).catch(function (e) { showMsg(e.message); }); });
+      $('f-office').addEventListener('change', render);
+      $('f-q').addEventListener('input', render);
+      $('thead').addEventListener('click', function (e) {
+        var th = e.target.closest('th[data-k]'); if (!th) return;
+        var k = th.getAttribute('data-k');
+        if (sort.key === k) sort.dir = -sort.dir; else { sort.key = k; sort.dir = (k === 'firstScore' || k === 'bestScore' || k === 'latestScore' || k === 'attempts' || k === 'wrongCnt') ? -1 : 1; }
+        render();
+      });
+      $('rows').addEventListener('click', function (e) {
+        var tr = e.target.closest('tr.row'); if (!tr) return;
+        var k = tr.getAttribute('data-key'); openKey = openKey === k ? '' : k; render();
+      });
+      document.querySelectorAll('.tabs button').forEach(function (b) {
+        b.addEventListener('click', function () {
+          basis = b.getAttribute('data-basis');
+          document.querySelectorAll('.tabs button').forEach(function (x) { x.classList.toggle('on', x === b); });
+          renderQuestions();
+        });
+      });
+      $('btn-csv').addEventListener('click', function () {
+        if (!data) return;
+        var rows = [['姓名', '營業處', '分數（第一次）', '答對題數（第一次）', '作答時間（第一次）', '作答次數', '最高分', '最近一次分數', '第一次答錯題號']];
+        filtered().forEach(function (p) {
+          rows.push([p.name, p.office, p.firstScore, p.firstCorrect, fmt(p.firstAt), p.attempts, p.bestScore, p.latestScore, (p.wrongQ || []).join('、')]);
+        });
+        download('小考成績_' + data.quiz.quizId + '_' + stamp() + '.csv', rows);
+      });
+      $('btn-csv-q').addEventListener('click', function () {
+        if (!data) return;
+        var rows = [['題號', '單元', '題目', '正解', '第一次作答：答錯人數', '第一次作答：總人數', '第一次作答：答錯率', '所有作答：答錯次數', '所有作答：總次數', '所有作答：答錯率']];
+        data.questions.forEach(function (q) {
+          var f = q.firstTotal ? Math.round(q.firstWrong / q.firstTotal * 1000) / 10 + '%' : '—';
+          var a = q.allTotal ? Math.round(q.allWrong / q.allTotal * 1000) / 10 + '%' : '—';
+          rows.push([q.q, q.section, String(q.stem).replace(/\s+/g, ' '), q.correct, q.firstWrong, q.firstTotal, f, q.allWrong, q.allTotal, a]);
+        });
+        download('小考各題答錯率_' + data.quiz.quizId + '_' + stamp() + '.csv', rows);
+      });
+
+      var saved = sessionStorage.getItem(SECRET_KEY);
+      if (saved) { $('admin-secret').value = saved; login(); }
+    })();
+  </script>
+</body>
+</html>
