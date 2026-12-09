@@ -7712,6 +7712,69 @@
     return `<div class="apt-lvr-fixed-proofs"><span class="apt-lvr-fixed-proof-kicker">修改證明</span><div class="apt-lvr-fixed-proof-list">${items}</div></div>`;
   }
 
+  /** 實登稽核：LINE 通知結果（處長／秘書）。後端 pending-lvr-audit-line-notify 套用前沒有 notify 欄位，不顯示任何東西。 */
+  function lvrNotifyInfo(r) {
+    return Array.isArray(r?.notify) ? r.notify : null;
+  }
+
+  function lvrNotifyHtml(r, withBtn) {
+    const list = lvrNotifyInfo(r);
+    if (!list) return '';
+    const test = list.some((n) => n.mode === 'test');
+    const okList = list.filter((n) => n.status === 'sent');
+    const bad = list.filter((n) => n.status !== 'sent');
+    const label = (n) => `${esc(n.role)}${n.name ? ` ${esc(n.name)}` : ''}`;
+    const parts = [];
+    if (!list.length) {
+      parts.push('<span class="apt-lvr-notify-none">尚未通知（此筆建立時通知功能還沒開通）</span>');
+    } else {
+      if (okList.length) {
+        parts.push(`<span class="apt-lvr-notify-ok">${test ? '測試模式：已 LINE 通知簡為倢（原本應通知 ' : '已 LINE 通知：'}${okList.map(label).join('、')}${test ? '）' : ''}</span>`);
+      }
+      if (bad.length) {
+        parts.push(`<span class="apt-lvr-notify-bad">未通知到：${bad.map((n) => `${label(n)}（${esc(n.reason || '原因不明')}）`).join('；')}</span>`);
+      }
+    }
+    const me = myName();
+    const canResend = withBtn && (r.authorName === me || lvrCanResendNotify());
+    const btn = canResend
+      ? `<button type="button" class="apt-btn-lite apt-lvr-notify-btn" data-lvr-notify-resend="${esc(String(r.id ?? ''))}">重新通知</button>`
+      : '';
+    return `<div class="apt-lvr-notify-bar">${parts.join('')}${btn}</div>`;
+  }
+
+  function lvrCanResendNotify() {
+    try {
+      const u = window.skyfunAuth?.getUser?.() || {};
+      const team = String(u.team || '').trim();
+      const title = String(u.job_title || u.jobTitle || '').trim();
+      return team === '行政管理部' || team === '總經理室' || /行政/.test(title);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function onLvrNotifyResend(btn) {
+    const id = Number(btn.getAttribute('data-lvr-notify-resend'));
+    if (!id) return;
+    if (!window.confirm('要再發一次 LINE 通知處長與被抓錯的秘書嗎？')) return;
+    btn.disabled = true;
+    try {
+      const res = await window.skyfunAuth.rpc('admin_lvr_audit_notify_resend', { p_token: token(), p_id: id });
+      if (!res?.ok) throw new Error(res?.error || '重新通知失敗');
+      const row = res.row;
+      const tab = state.lvrAuditTab;
+      if (row && tab?.rows) {
+        const i = tab.rows.findIndex((x) => Number(x.id) === id);
+        if (i >= 0) tab.rows[i] = row;
+      }
+      if (state.tab === 'lvraudit') refreshLvrAuditAnalysis();
+    } catch (err) {
+      btn.disabled = false;
+      window.alert(String(err.message || err));
+    }
+  }
+
   function lvrFixedBarHtml(r) {
     const info = lvrFixedInfo(r);
     const on = !!info;
@@ -8067,6 +8130,7 @@
           <p class="apt-lvr-audit-reason">${esc(r.errorReason || '')}</p>
           ${r.adminNote ? `<p class="apt-lvr-admin-note">後台意見：${esc(r.adminNote)}</p>` : ''}
           ${lvrAuditAttachmentHtml(r.attachments)}
+          ${lvrNotifyHtml(r, true)}
           ${lvrFixedBarHtml(r)}
           ${canDel ? `<div class="apt-lvr-audit-del"><button type="button" class="apt-btn-lite" data-lvr-audit-del="${r.id}">刪除</button></div>` : ''}
         </article>`;
@@ -8665,6 +8729,7 @@
           <h4>${esc(r.address || '')}<span class="apt-lvr-status ${st[0]}">${st[1]}</span>${faultTags}</h4>
           <p class="apt-lvr-audit-meta">填寫人 <b>${esc(r.authorName || '')}</b> · ${esc(when)} · ${esc(lvrSignMeta(r))} · ${esc(r.office || '')}｜處經理 ${esc(r.officeManager || '')} · 業務 ${esc(r.salesName || '')}</p>
           <p class="apt-lvr-audit-reason">${esc(r.errorReason || '')}</p>
+          ${lvrNotifyHtml(r, false)}
           ${lvrAuditAttachmentHtml(r.attachments)}
           ${canDel ? `<div class="apt-lvr-audit-del"><button type="button" class="apt-btn-lite" data-lvr-audit-del="${r.id}">刪除</button></div>` : ''}
         </article>`;
@@ -8950,7 +9015,19 @@
         if (preview) preview.innerHTML = '';
         renderFaultRows();
         syncLvrOfficeHint(form);
-        msg.textContent = '已送出，待後台稽核通過後才算獎金';
+        const nt = res.notify;
+        const ntItems = Array.isArray(nt?.items) ? nt.items : [];
+        const ntBad = ntItems.filter((x) => x.status !== 'sent');
+        const ntTail = !nt
+          ? ''
+          : nt.ok === false
+            ? '；LINE 通知沒送出，可在紀錄上按「重新通知」'
+            : ntBad.length
+              ? `；未通知到：${ntBad.map((x) => `${x.role}${x.name ? ` ${x.name}` : ''}（${x.reason || '原因不明'}）`).join('、')}`
+              : ntItems.length
+                ? (nt.testMode ? '；已 LINE 通知（測試模式，只發給簡為倢）' : '；已 LINE 通知處長與被抓錯的秘書')
+                : '';
+        msg.textContent = '已送出，待後台稽核通過後才算獎金' + ntTail;
         msg.className = 'apt-op-msg is-ok';
         invalidateLvrAuditTab();
         ensureLvrAuditTabLoaded(true);
@@ -9490,6 +9567,11 @@
         const info = lvrFixedInfo(row || { id: pid });
         const urls = (info?.proofs || []).map((p) => p.url).filter(Boolean);
         openLvrFixedLightbox(urls, Number(proofBtn.getAttribute('data-lvr-fixed-proof-i') || 0));
+        return;
+      }
+      const notifyBtn = e.target.closest('[data-lvr-notify-resend]');
+      if (notifyBtn) {
+        onLvrNotifyResend(notifyBtn);
         return;
       }
       const fixedBtn = e.target.closest('[data-lvr-audit-fixed]');

@@ -73,12 +73,20 @@
     return String(val);
   }
 
-  function pickBestByName(list, userName) {
+  /* prefer：{ start, end }（使用者已選的租期）。同名有新舊多份合約時，優先挑租期起迄相符的那一份 */
+  function pickBestByName(list, userName, prefer) {
     const want = normName(userName);
     const rows = Array.isArray(list) ? list : [];
     if (!rows.length) return null;
     if (!want) return rows[0];
-    const exact = rows.find((r) => normName(r.name) === want);
+    const exactAll = rows.filter((r) => normName(r.name) === want);
+    if (exactAll.length > 1 && prefer && (prefer.start || prefer.end)) {
+      const both = exactAll.find((r) => dateEqual(r.leaseStart, prefer.start) && dateEqual(r.leaseEnd, prefer.end));
+      if (both) return both;
+      const one = exactAll.find((r) => (prefer.start && dateEqual(r.leaseStart, prefer.start)) || (prefer.end && dateEqual(r.leaseEnd, prefer.end)));
+      if (one) return one;
+    }
+    const exact = exactAll[0];
     if (exact) return exact;
     const soft = rows.find((r) => {
       const n = normName(r.name);
@@ -101,8 +109,8 @@
   function compareFields(user, company, keys) {
     const landlords = Array.isArray(company?.landlords) ? company.landlords : [];
     const tenants = Array.isArray(company?.tenants) ? company.tenants : [];
-    const llExact = pickBestByName(landlords, user.landlord);
-    const tnExact = pickBestByName(tenants, user.tenant);
+    const llExact = pickBestByName(landlords, user.landlord, { start: user.baoLeaseStart, end: user.baoLeaseEnd });
+    const tnExact = pickBestByName(tenants, user.tenant, { start: user.zhuanLeaseStart, end: user.zhuanLeaseEnd });
     const ll = llExact || landlords[0] || null;
     const tn = tnExact || tenants[0] || null;
     const companyMap = {

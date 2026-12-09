@@ -3038,3 +3038,19 @@ div.apt-lease-rg { cursor: default; padding-bottom: 0.4rem; }
   .apt-lvr-fixed-dlg-actions .apt-btn, .apt-lvr-fixed-dlg-actions .apt-op-save { flex: 1 1 8rem; min-height: 2.6rem; }
   .apt-lvr-fixed-lightbox-nav { width: 2.1rem; height: 2.1rem; }
 }
+
+/* 實登稽核：LINE 通知結果（pending-lvr-audit-line-notify） */
+#apt-lvr-rec-root .apt-lvr-notify-bar,
+.apt-lvr-audit-card .apt-lvr-notify-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.6rem;
+  margin-top: 0.4rem;
+  font-size: 0.74rem;
+  line-height: 1.5;
+}
+.apt-lvr-notify-ok { color: #047857; font-weight: 700; }
+.apt-lvr-notify-bad { color: #b45309; font-weight: 800; }
+.apt-lvr-notify-none { color: #6b7280; }
+.apt-lvr-notify-btn { font-size: 0.74rem; }

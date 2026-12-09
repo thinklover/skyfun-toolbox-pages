@@ -39,6 +39,8 @@
         files: {},
         busy: false,
         loaded: false,
+        // 申請列表的月份篩選：'all'＝全部；月份以送出時間（createdAt）的台北時間年月判斷
+        listMonth: 'all',
         dash: { loading: false, loaded: false, rows: [], error: '', month: '' }
     };
 
@@ -484,12 +486,39 @@
 
     /* ---------- 列表 ---------- */
 
+    function listMonths() {
+        return [...new Set((state.items || []).map((it) => dashYm(it.createdAt)).filter(Boolean))].sort().reverse();
+    }
+
+    function listMonthRows() {
+        const all = state.items || [];
+        const m = state.listMonth || 'all';
+        return m === 'all' ? all : all.filter((it) => dashYm(it.createdAt) === m);
+    }
+
+    function renderListMonthSelect() {
+        const sel = $('acf-list-month');
+        if (!sel) return;
+        const all = state.items || [];
+        const months = listMonths();
+        if (state.listMonth !== 'all' && !months.includes(state.listMonth)) state.listMonth = 'all';
+        const cur = state.listMonth;
+        sel.innerHTML = '<option value="all"' + (cur === 'all' ? ' selected' : '') + '>全部（' + all.length + '）</option>' +
+            months.map((m) => '<option value="' + esc(m) + '"' + (m === cur ? ' selected' : '') + '>' +
+                esc(dashMonthLabel(m)) + '（' + all.filter((it) => dashYm(it.createdAt) === m).length + '）</option>').join('');
+        sel.value = cur;
+    }
+
     function renderFilters() {
+        renderListMonthSelect();
         const box = $('acf-filters');
         if (!box) return;
+        const rows = listMonthRows();
+        const n = (st) => rows.filter((it) => (it.status || 'pending') === st).length;
+        const counts = { all: rows.length, pending: n('pending'), done: n('done'), rejected: n('rejected') };
         box.innerHTML = FILTERS.map(([value, label, key]) =>
             '<button type="button" class="acf-chip' + (state.filter === value ? ' is-active' : '') + '" data-filter="' + value + '">' +
-            label + ' ' + (state.counts[key] ?? 0) + '</button>').join('');
+            label + ' ' + (counts[key] ?? 0) + '</button>').join('');
     }
 
     function filesHtml(item) {
@@ -570,11 +599,13 @@
         const box = $('acf-list');
         if (!box) return;
         if (message) { box.innerHTML = '<p class="acf-empty">' + esc(message) + '</p>'; return; }
-        if (!state.items.length) {
-            box.innerHTML = '<p class="acf-empty">' + (state.query || state.filter ? '沒有符合的申請。' : '目前沒有註銷申請。') + '</p>';
+        const inMonth = listMonthRows();
+        const shown = state.filter ? inMonth.filter((it) => (it.status || 'pending') === state.filter) : inMonth;
+        if (!shown.length) {
+            box.innerHTML = '<p class="acf-empty">' + (state.query || state.filter || (state.listMonth && state.listMonth !== 'all') ? '沒有符合的申請。' : '目前沒有註銷申請。') + '</p>';
             return;
         }
-        box.innerHTML = state.items.map((it) => {
+        box.innerHTML = shown.map((it) => {
             const [cls, label] = STATUS[it.status] || STATUS.pending;
             const open = state.openId === it.id;
             return '<div class="acf-item' + (it.status === 'done' ? ' is-done' : '') + (it.status === 'rejected' ? ' is-rejected' : '') + (open ? ' is-open' : '') + '">' +
@@ -824,7 +855,8 @@
     async function loadList() {
         if (!token()) { renderList('登入工具箱後可查看註銷申請列表。'); return; }
         try {
-            const res = await rpc('object_cancel_list', { p_token: token(), p_query: state.query, p_status: state.filter, p_limit: 500 });
+            // 狀態改在前端篩選（後端狀態篩選與前端相同），這樣月份選單和狀態件數才能依完整資料計算
+            const res = await rpc('object_cancel_list', { p_token: token(), p_query: state.query, p_status: '', p_limit: 2000 });
             state.items = res.items || [];
             state.counts = res.counts || {};
             if (typeof res.canDecide === 'boolean') state.serverCanDecide = res.canDecide;
@@ -938,7 +970,11 @@
             const chip = e.target.closest('[data-filter]');
             if (!chip) return;
             state.filter = chip.dataset.filter;
-            loadList();
+            renderList();
+        });
+        $('acf-list-month')?.addEventListener('change', (e) => {
+            state.listMonth = e.target.value || 'all';
+            renderList();
         });
         let qTimer = null;
         $('acf-q')?.addEventListener('input', (e) => {

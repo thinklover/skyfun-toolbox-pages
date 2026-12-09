@@ -762,7 +762,53 @@
     return false;
   }
 
+  /** 到期或解約退押申請、解約再媒合／到期再媒合：要找已解約／已到期的舊合約（不是最新有效合約） */
+  const OLD_CONTRACT_PKG = [PKG_REFUND, PKG_REMATCH];
+  function isRefundLookup() {
+    return checked('fin-issue') === ISSUE_PKG && OLD_CONTRACT_PKG.includes(checked('fin-pkg-item'));
+  }
+
+  /**
+   * 合約是否已解約／已到期，與「解約日／到期日」。
+   * Worker 新版會回 endedKind／terminationDate／endDate；舊版沒有時，用狀態文字與租期迄日自己判斷。
+   * terminated＝已解約（日期取解約日）；expired＝已到期（日期取租期迄日）；byDateOnly＝只是租期迄日已過、公司狀態仍是有效。
+   */
+  function leaseEndInfo(row) {
+    if (!row) return { kind: '', date: '', byDateOnly: false };
+    const st = String(row.applyStatus || row.status || '') + ' ' + String(row.displayStatus || '');
+    const term = String(row.terminationDate || '').trim();
+    const leaseEnd = String(row.leaseEnd || '').trim();
+    if (row.endedKind === 'terminated' || Number(row.applyStatus) === 13 || /已解約|已終止|解約生效/.test(st) || term) {
+      return { kind: 'terminated', date: term || String(row.endDate || '') || leaseEnd, byDateOnly: false };
+    }
+    if (row.endedKind === 'expired' || /已到期|到期點交|到期解約/.test(st)) {
+      return { kind: 'expired', date: String(row.endDate || '') || leaseEnd, byDateOnly: !!row.endedByDateOnly };
+    }
+    const endIso = rocToIso(leaseEnd);
+    const e = Date.parse(endIso);
+    if (Number.isFinite(e)) {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      if (e < today.getTime()) return { kind: 'expired', date: leaseEnd, byDateOnly: true };
+    }
+    return { kind: '', date: '', byDateOnly: false };
+  }
+
+  function leaseEndLabel(row) {
+    const info = leaseEndInfo(row);
+    if (!info.kind) return '';
+    if (info.kind === 'terminated') return '已解約' + (info.date ? ' 解約日 ' + info.date : '');
+    return '已到期' + (info.date ? ' 到期日 ' + info.date : '');
+  }
+
+  function optionEndInfo(opt) {
+    const tn = leaseEndInfo(opt && opt.tenant);
+    if (opt && opt.tenant) return tn;
+    return leaseEndInfo(opt && opt.landlord);
+  }
+
   function buildLeaseOptions(data) {
+    const refundMode = isRefundLookup();
     const landlords = (Array.isArray(data?.landlords) ? data.landlords : []).filter((r) => !isDisabledLease(r));
     const tenants = (Array.isArray(data?.tenants) ? data.tenants : []).filter((r) => !isDisabledLease(r));
     const options = [];
@@ -774,7 +820,8 @@
           tn.leaseEnd ? ('～' + tn.leaseEnd) : '',
           tn.name ? ('房客 ' + tn.name) : '',
           ll?.name ? ('房東 ' + ll.name) : '',
-          tn.matchNo || ''
+          tn.matchNo || '',
+          leaseEndLabel(tn)
         ].filter(Boolean).join('｜');
         options.push({
           id: 'tn-' + i,
@@ -789,7 +836,8 @@
           ll.leaseStart ? ('包租起租 ' + ll.leaseStart) : '',
           ll.leaseEnd ? ('～' + ll.leaseEnd) : '',
           ll.name ? ('房東 ' + ll.name) : '',
-          ll.matchNo || ''
+          ll.matchNo || '',
+          leaseEndLabel(ll)
         ].filter(Boolean).join('｜');
         options.push({
           id: 'll-' + i,
@@ -799,7 +847,20 @@
         });
       });
     }
+    if (refundMode) sortOptionsByEndDesc(options);
     return options;
+  }
+
+  /** 退押：已解約／已到期的排前面，解約日（到期日）最近的在最上面；有效合約排後面（保留原順序） */
+  function sortOptionsByEndDesc(options) {
+    const rank = (o) => {
+      const info = optionEndInfo(o);
+      if (!info.kind) return -1;
+      const t = Date.parse(rocToIso(info.date));
+      return Number.isFinite(t) ? t : 0;
+    };
+    const idx = new Map(options.map((o, i) => [o, i]));
+    options.sort((a, b) => (rank(b) - rank(a)) || (idx.get(a) - idx.get(b)));
   }
 
   function renderLeasePick(options, selectedId) {
@@ -828,21 +889,43 @@
   function leaseEndIso(opt) {
     return rocToIso(opt?.tenant?.leaseEnd || opt?.landlord?.leaseEnd || '');
   }
-  /** 有進行中的租期就選它，否則選起租日最新的一筆 */
+  /**
+   * 預設選哪一份合約：
+   * - 到期或解約退押、解約再媒合／到期再媒合：從已解約／已到期的合約中，挑解約日（到期日）最近的那一份；找不到才退回有效合約。
+   * - 其他包租金流：只看有效合約——排除已解約／已到期；有進行中的租期就選它，否則選起租日最新的一筆。
+   */
   function pickDefaultLease(options) {
     const list = Array.isArray(options) ? options : [];
     if (!list.length) return null;
+    if (isRefundLookup()) {
+      const ended = list.filter((o) => optionEndInfo(o).kind);
+      if (ended.length) {
+        const key = (o) => {
+          const t = Date.parse(rocToIso(optionEndInfo(o).date));
+          return Number.isFinite(t) ? t : 0;
+        };
+        const sorted = ended.slice().sort((a, b) => (key(b) - key(a)) || ((Date.parse(leaseStartIso(b)) || 0) - (Date.parse(leaseStartIso(a)) || 0)));
+        return sorted[0];
+      }
+    }
+    const effective = list.filter((o) => {
+      const info = optionEndInfo(o);
+      return !info.kind || info.byDateOnly;
+    });
+    const base = effective.length ? effective : list;
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const t0 = today.getTime();
-    const current = list.filter((o) => {
+    const current = base.filter((o) => {
+      const info = optionEndInfo(o);
+      if (info.kind && !info.byDateOnly) return false;
       const s = Date.parse(leaseStartIso(o));
       const e = Date.parse(leaseEndIso(o));
       if (Number.isFinite(s) && Number.isFinite(e)) return t0 >= s && t0 <= e;
       if (Number.isFinite(s) && !Number.isFinite(e)) return t0 >= s;
       return false;
     });
-    const pool = (current.length ? current : list).slice();
+    const pool = (current.length ? current : base).slice();
     pool.sort((a, b) => (Date.parse(leaseStartIso(b)) || 0) - (Date.parse(leaseStartIso(a)) || 0));
     return pool[0] || list[0];
   }
@@ -1430,6 +1513,8 @@
     const hit = (row) => {
       if (!row) return false;
       if (wantNo && String(row.matchNo || row.id || '') === wantNo) return true;
+      // 同一人可能有新舊多份合約（退押會列出舊合約）：有合約編號時只認編號，避免舊約的租金／押金蓋到新約
+      if (wantNo && String(row.matchNo || row.id || '')) return false;
       if (wantName && String(row.name || '') === wantName) return true;
       return false;
     };
@@ -1498,6 +1583,10 @@
     const addr = String(address || '').trim();
     if (!addr) throw new Error('請先填物件地址');
     const q = new URLSearchParams({ address: addr, kind: 'both' });
+    // 到期或解約退押、解約／到期再媒合：請公司資料查詢一併回已解約／已到期的舊合約（舊版 Worker 會忽略這個參數）
+    const refundMode = isRefundLookup();
+    if (refundMode) q.set('mode', 'refund');
+    state.snapshotMode = refundMode ? 'refund' : 'default';
     const r = await fetch(RPA_BASE + '/termination/candidates?' + q.toString(), {
       headers: rpaHeaders(),
       cache: 'no-store'
@@ -4267,6 +4356,17 @@
     page.addEventListener('change', (e) => {
       if (e.target && e.target.closest && e.target.closest('#fin-form')) scheduleFinDraftSave();
       if (e.target.matches('input[name="fin-issue"]')) return;
+      if (e.target.matches('input[name="fin-pkg-item"]')) {
+        // 切到／切離「到期或解約退押申請」或「解約再媒合／到期再媒合」：已查過地址的話，依新的項目重查合約（退押找已解約／已到期，其餘找有效合約）
+        const addrNow = val('fin-address');
+        const modeNow = isRefundLookup() ? 'refund' : 'default';
+        if (addrNow && state.companySnapshot && state.snapshotMode && state.snapshotMode !== modeNow) {
+          void loadLeasesForAddress(addrNow).catch((ex) => {
+            clearLeasePick();
+            setLookupStatus(ex.message || String(ex), true);
+          });
+        }
+      }
       if (e.target.id === 'fin-lease-pick') {
         const opt = state.leaseOptions.find((o) => o.id === e.target.value);
         if (opt) {
