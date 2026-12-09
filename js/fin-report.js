@@ -920,7 +920,27 @@
     const list = Array.isArray(options) ? options : [];
     if (!leaseKindMode(list)) return list;
     const kind = state.leaseKind || 'zhuan';
-    return list.filter((o) => o.kind === kind);
+    // 處長 12/09「最新合約排第一」：下拉依起始日由新到舊（只影響解約情境「帶入合約」的下拉顯示順序）
+    return sortLeaseOptionsByStartDesc(list.filter((o) => o.kind === kind));
+  }
+
+  /** 「帶入合約」下拉排序：起始日由新到舊；起始日空白／無法解析排最後；同起始日維持原順序。回傳新陣列，不改原陣列與 sortOptionsByEndDesc（refund3） */
+  function sortLeaseOptionsByStartDesc(options) {
+    const startOf = (o) => {
+      const iso = leaseStartIso(o);
+      return iso && Number.isFinite(Date.parse(iso)) ? iso : '';
+    };
+    return options
+      .map((o, i) => ({ o, i, s: startOf(o) }))
+      .sort((a, b) => {
+        if (a.s !== b.s) {
+          if (!a.s) return 1;
+          if (!b.s) return -1;
+          return a.s < b.s ? 1 : -1;
+        }
+        return a.i - b.i;
+      })
+      .map((x) => x.o);
   }
 
   /**
