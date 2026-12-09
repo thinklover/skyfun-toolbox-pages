@@ -1016,7 +1016,7 @@
       renderLeasePick(options, curId);
       return;
     }
-    const picked = pickDefaultLease(vis);
+    const picked = pickInitialLease(vis, options);
     renderLeasePick(options, picked ? picked.id : '');
     if (!picked) {
       resetCompanyCompare();
@@ -1128,6 +1128,47 @@
     const pool = (current.length ? current : base).slice();
     pool.sort((a, b) => (Date.parse(leaseStartIso(b)) || 0) - (Date.parse(leaseStartIso(a)) || 0));
     return pool[0] || list[0];
+  }
+
+  /**
+   * 解約情境「帶入合約」已啟用時的預設（處長 12/09：離現在最近的）：
+   * - 起始日 ≤ 今天的合約中，選起始日最晚的那份；
+   * - 全部起始日都在未來 → 選起始日最早的那份；
+   * - 起始日空白／無法解析的排最後；同起始日維持原順序。已解約／已到期與否不影響。
+   * todayIso 僅供測試，預設為本機今天（yyyy-mm-dd）。
+   */
+  function pickNearestStartLease(options, todayIso) {
+    const list = Array.isArray(options) ? options : [];
+    if (!list.length) return null;
+    let today = String(todayIso || '');
+    if (!today) {
+      const d = new Date();
+      today = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+    const startOf = (o) => {
+      const iso = leaseStartIso(o);
+      return iso && Number.isFinite(Date.parse(iso)) ? iso : '';
+    };
+    const past = [];
+    const future = [];
+    list.forEach((o) => {
+      const s = startOf(o);
+      if (!s) return;
+      (s <= today ? past : future).push({ o, s });
+    });
+    if (past.length) {
+      // 起始日最晚者；同日取原順序較前者
+      return past.reduce((best, cur) => (cur.s > best.s ? cur : best)).o;
+    }
+    if (future.length) {
+      return future.reduce((best, cur) => (cur.s < best.s ? cur : best)).o;
+    }
+    return list[0];
+  }
+
+  /** 預設合約：解約情境且「帶入合約」已啟用 → 離現在最近的；其他維持 pickDefaultLease */
+  function pickInitialLease(shown, allOptions) {
+    return leaseKindMode(allOptions) ? pickNearestStartLease(shown) : pickDefaultLease(shown);
   }
 
   const CMP = () => window.FinCompanyCompare || null;
@@ -1839,7 +1880,7 @@
     }
     if (leaseKindMode(options)) state.leaseKind = defaultLeaseKind(options);
     const shown = visibleLeaseOptions(options);
-    const picked = pickDefaultLease(shown);
+    const picked = pickInitialLease(shown, options);
     renderLeasePick(options, picked && picked.id);
     if (!picked) {
       const kindHint = leaseKindHint(options);
@@ -1905,7 +1946,7 @@
         }
       });
       const shown = visibleLeaseOptions(options);
-      const keepId = prevId && shown.some((o) => o.id === prevId) ? prevId : (pickDefaultLease(shown) || {}).id;
+      const keepId = prevId && shown.some((o) => o.id === prevId) ? prevId : (pickInitialLease(shown, options) || {}).id;
       renderLeasePick(options, keepId);
       const keys = cmpKeysForIssue(issue);
       const user = collectUserCmpFields();
