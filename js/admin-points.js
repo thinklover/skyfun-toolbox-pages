@@ -328,9 +328,116 @@
     const lvr = $('apt-lvr-backfill');
     if (refresh) refresh.hidden = !show;
     if (lvr) lvr.hidden = !show;
+    const close = ensureMonthCloseBtn();
+    if (close) close.hidden = !show;
   }
   function syncLvrAdminBtn() {
     syncOpsAdminBtns();
+  }
+
+  /**
+   * 「月結：寫入本業績月點數」（2026-12-09 處長決定）：僅簡為倢、邱奕棋、黃怡婷可見可點（同重新抓取＋實登補點）。
+   * 把畫面上已算好的每人月累積點數（month.total，已含表單校正）寫入 admin_perf_month_result（finalized）；
+   * 業績月已結束（29 日起）才由後端觸發「非新人未達標」通知；測試模式只發簡為倢。範圍（台中、彰化…）由後端過濾。
+   * 按鈕由 JS 插在 #apt-refresh 旁（index.html 不另加元素）。
+   */
+  function ensureMonthCloseBtn() {
+    let btn = $('apt-month-close');
+    if (btn) return btn;
+    const anchor = $('apt-refresh');
+    if (!anchor || !anchor.parentNode) return null;
+    btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'apt-btn apt-btn--lvr';
+    btn.id = 'apt-month-close';
+    btn.hidden = true;
+    btn.title = '把目前畫面上本業績月每人的月累積點數寫入資料庫（月結）；業績月已結束時會觸發未達標通知';
+    btn.textContent = '月結：寫入本業績月點數';
+    btn.addEventListener('click', () => runMonthClose());
+    anchor.parentNode.insertBefore(btn, anchor.nextSibling);
+    return btn;
+  }
+
+  async function runMonthClose() {
+    if (state.loading || state.monthClosing) return;
+    if (!Core.isSupervisor(myName())) {
+      window.alert('僅管理員可以月結');
+      return;
+    }
+    if (!token()) {
+      setMsg('請先登入工具箱', 'err');
+      return;
+    }
+    const range = state.meta?.range;
+    const people = state.result?.people;
+    if (!range || !Array.isArray(people) || `${range.year}-${range.month}` !== state.monthKey) {
+      window.alert('本業績月點數還沒算好，請等畫面讀取完成再按');
+      return;
+    }
+    const rows = people
+      .filter((p) => p.group === '行政' && p.kind !== '工讀生')
+      .map((p) => ({ name: p.name, points: Number(p.month?.total) || 0 }));
+    if (!rows.length) {
+      window.alert('畫面上沒有行政人員的點數，未寫入');
+      return;
+    }
+    const pMonth = ymKey(range);
+    const label = `${range.year - 1911} 年 ${range.month} 月業績（${range.start}～${range.end}）`;
+    const ended = Core.isoDate(new Date()) > range.end;
+    const notifyNote = ended
+      ? '本業績月已結束：寫入後會觸發「非新人未達標」通知（只通知台中、彰化等設定範圍內的行政；同一人同一月已發過的不會重發）。\n目前若為測試模式，通知只發給簡為倢。'
+      : `本業績月尚未結束（${range.end} 結束）：這次只寫入點數，不會發任何通知。\n要發未達標通知，請在業績月結束後（29 日起）再按一次月結。`;
+    if (
+      !window.confirm(
+        `確定月結「${label}」？\n\n會把目前畫面上 ${rows.length} 位行政（不含工讀生）的月累積點數寫入資料庫（含表單校正後的數字），覆蓋本業績月先前的月結結果。\n\n${notifyNote}`
+      )
+    ) {
+      return;
+    }
+    const btn = $('apt-month-close');
+    state.monthClosing = true;
+    if (btn) btn.disabled = true;
+    renderLvrPanel(`<div class="apt-lvr-progress">月結「${esc(label)}」寫入中…</div>`, true);
+    try {
+      const res = await window.skyfunAuth.rpc('admin_perf_month_close', {
+        p_token: token(),
+        p_month: pMonth,
+        p_rows: rows,
+        p_notify: true
+      });
+      if (!res?.ok) throw new Error(res?.error || '月結失敗');
+      renderLvrPanel(monthClosePanelHtml(label, res), true);
+    } catch (err) {
+      renderLvrPanel(`<div class="apt-lvr-progress">月結失敗：${esc(String(err.message || err))}</div><div>資料庫是整批寫入：失敗就不會寫入任何一筆。若是網路中斷而不確定是否已寫入，可再按一次（整月覆蓋；已發過的通知不會重發）。</div>`, true);
+    } finally {
+      state.monthClosing = false;
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  function monthClosePanelHtml(label, res) {
+    const n = res.notify || {};
+    const lines = [`月結完成：「${label}」寫入 ${Number(res.rows) || 0} 人點數（${res.closedBy || myName()}）`];
+    if (res.testMode) lines.push(`目前為測試模式：通知只發給 ${res.testRecipient || '簡為倢'}，不會通知真正的處長`);
+    if (n.triggered) {
+      if (n.skipped === 'disabled') lines.push('未達標通知：功能已暫停（enabled 不是 on），未發送');
+      else if (n.pending) lines.push(`未達標通知：未發送（${n.reason || '尚未月結'}）`);
+      else if (n.ok === false) lines.push(`未達標通知失敗：${n.error || '未知錯誤'}`);
+      else {
+        const todo = Array.isArray(n.todo) ? n.todo : [];
+        const already = todo.filter((t) => t.outcome === 'already').length;
+        lines.push(`已觸發未達標通知：未達標 ${Number(n.missCount) || 0} 人次，本次發送 ${Number(n.sent) || 0} 筆${already ? `，先前已發過 ${already} 筆（不重發）` : ''}，LINE 訊息 ${Array.isArray(n.messages) ? n.messages.length : 0} 則`);
+        const failed = (n.messages || []).filter((m) => m.ok === false);
+        if (failed.length) lines.push(`LINE 發送失敗 ${failed.length} 則：${failed.map((m) => `${m.to}（${m.error || '未綁定 LINE'}）`).join('、')}`);
+      }
+    } else {
+      lines.push(`未觸發通知：${n.reason || n.error || '—'}`);
+    }
+    const warns = Array.isArray(n.warnings) ? n.warnings : [];
+    const warnHtml = warns.length
+      ? `<details><summary>提醒 ${warns.length} 筆</summary><ul>${warns.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></details>`
+      : '';
+    return `${lines.map((l) => `<div class="apt-lvr-progress">${esc(l)}</div>`).join('')}${warnHtml}`;
   }
 
   function renderLvrPanel(html, show) {
