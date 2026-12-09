@@ -35,6 +35,27 @@
   const BIZ_ROOM = '會議室租借與影印費';
   const BIZ_POST = '郵資費';
   const BIZ_REFUND = '退押';
+  /* 商辦項目 11/30 更名：資料庫 payload.officeItem 仍存舊 value，顯示時轉成填寫頁目前的名稱 */
+  const OFFICE_ITEM_DISPLAY = {
+    '新合約/續約簽約': '新合約／續約簽約',
+    '會議室租借與影印費': '辦公室繳租、會議室租借、商牌、影印/傳真費',
+    '郵資費': '郵資費、押金、訂金',
+    '退押': '退押'
+  };
+  function officeItemDisplay(v) {
+    const k = String(v == null ? '' : v).trim();
+    return Object.prototype.hasOwnProperty.call(OFFICE_ITEM_DISPLAY, k) ? OFFICE_ITEM_DISPLAY[k] : v;
+  }
+  /* 案件列表的 r.item 若來自商辦項目，回傳顯示名稱；r.item 本身不改（搜尋仍可用舊名） */
+  function caseItemDisplay(r) {
+    const item = r && r.item;
+    if (!item) return item;
+    const p = (r && r.payload) || {};
+    if (!(p.pkgItem || p.payItem || p.collectItem || p.suppItem || p.genItem) && String(p.officeItem || '').trim() === item) {
+      return officeItemDisplay(item);
+    }
+    return item;
+  }
   const BIZ_ACT_BOTH = '查帳＋開立發票';
   const BIZ_ACT_CHECK = '僅查帳';
   const BIZ_ACT_INV = '僅開立發票';
@@ -2010,6 +2031,7 @@
       } else {
         v = String(v);
       }
+      if (k === 'officeItem') v = officeItemDisplay(v);
       out.push({ label: payloadFieldLabel(k), value: v });
     }
     order.forEach(push);
@@ -2159,7 +2181,7 @@
     if (!q) return true;
     const tokens = q.split(/\s+/).filter(Boolean);
     if (!tokens.length) return true;
-    const hay = [r.address, r.item, r.userName, r.issueType, r.status, r.rejectReason]
+    const hay = [r.address, r.item, caseItemDisplay(r), r.userName, r.issueType, r.status, r.rejectReason]
       .map((x) => String(x || '')).join(' ').toLowerCase();
     return tokens.every((t) => hay.includes(t));
   }
@@ -2288,7 +2310,7 @@
 
   function financeCaseCategory(r) {
     const p = (r && r.payload) || {};
-    return p.pkgItem || p.payItem || p.collectItem || p.suppItem || p.genItem || p.officeItem || issueShort(r && r.issueType);
+    return p.pkgItem || p.payItem || p.collectItem || p.suppItem || p.genItem || officeItemDisplay(p.officeItem) || issueShort(r && r.issueType);
   }
 
   function csvEscape(s) {
@@ -2512,7 +2534,7 @@
     return rows.map((r) => {
       const p = progressOf(r);
       const open = String(state.openDetailId) === String(r.id);
-      const heading = [r.item, r.address].filter(Boolean).join('・') || '案件';
+      const heading = [caseItemDisplay(r), r.address].filter(Boolean).join('・') || '案件';
       const pendingFix = !!(r.payload && (r.payload.systemDataPendingFix || (r.payload.companyCompare && r.payload.companyCompare.systemDataPendingFix)));
       const fixBadge = pendingFix ? '<span class="fin-fix-badge">系統資料待更正</span>' : '';
       const who = (state.mineAll || r.viaProxy || r.viaArea || r.viaMember) && r.userName
@@ -4667,9 +4689,7 @@
     const issue = radios['fin-issue'] || (payload.wizard && payload.wizard.issue) || '';
     const short = issue ? issueShort(issue) : '';
     const bizItem = radios['fin-biz-item'] || '';
-    const bizLabel = bizItem === '會議室租借與影印費'
-      ? '辦公室繳租、會議室租借、商牌、影印費、傳真費'
-      : (bizItem === '郵資費' ? '郵資費、押金、訂金' : bizItem);
+    const bizLabel = bizItem ? officeItemDisplay(bizItem) : bizItem;
     const pick = [
       bizLabel,
       radios['fin-biz-income'],
