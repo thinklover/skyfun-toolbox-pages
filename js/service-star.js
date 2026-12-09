@@ -11,7 +11,11 @@
   const PERIOD = {
     start: '2026-11-29',      // 115 年第 12 業績月第一天（11/29）
     end: '2027-02-28',        // 116 年第 2 業績月最後一天（2/28）
-    deadline: '2027-02-25',   // 最晚交處長日（含）
+    // 截止上傳時間（台北時間 116/02/28 晚間 18:00）。唯一設定點：要改截止時間就改這裡，
+    // 並同步改 Supabase public.service_star_settings（key = upload_closes_at），見 supabase/pending-service-star-deadline-20261209/README.md
+    uploadClosesAt: '2027-02-28T18:00:00+08:00',
+    deadline: '2027-02-28',   // 截止日（只供顯示，須與 uploadClosesAt 同一天）
+    deadlineLabel: '116/02/28 晚間 18:00',
     label: '115/12 至 116/02 業績月',
     announce: '115/11/20'
   };
@@ -24,7 +28,7 @@
     paid: '已發獎'
   };
   const STATUS_ORDER = ['submitted', 'reviewing', 'qualified', 'rejected', 'paid'];
-  const REJECT_REASONS = ['非五星評論', '評論時間不在活動期間', '非活動期間新增的房東', '同一房東重複', '截圖不清楚或無法辨識', '疑似虛假評論', '其他'];
+  const REJECT_REASONS = ['非五星評論', '評論時間不在活動期間', '非活動期間新增的房東／房客', '同一房東／房客重複', '截圖不清楚或無法辨識', '疑似虛假評論', '其他'];
 
   function pad(n) { return String(n).padStart(2, '0'); }
 
@@ -69,7 +73,21 @@
     if (nowLocal && s > nowLocal) return { ok: false, error: '評論時間不能晚於現在' };
     return { ok: true, perfMonth: perfMonthOf(day) };
   }
-  function uploadOpen(todayIso) { return String(todayIso || '') <= PERIOD.deadline; }
+  /**
+   * 是否還能上傳：現在（絕對時間）早於 PERIOD.uploadClosesAt。
+   * now 可省略（用 Date.now()），或給毫秒數、Date、可被 Date.parse 的字串（node 單測用）。
+   * 用絕對時間比較，使用者電腦設在哪個時區都一樣。
+   */
+  const UPLOAD_CLOSES_MS = Date.parse(PERIOD.uploadClosesAt);
+  function uploadOpen(now) {
+    let t;
+    if (now == null || now === '') t = Date.now();
+    else if (now instanceof Date) t = now.getTime();
+    else if (typeof now === 'number') t = now;
+    else t = Date.parse(String(now));
+    if (!isFinite(t) || !isFinite(UPLOAD_CLOSES_MS)) return false;
+    return t < UPLOAD_CLOSES_MS;
+  }
 
   /** 獎金：滿 2 筆起每筆 100（從第 1 筆算、無上限）；滿 15 筆再加發 500。滿 5 筆為服務之星資格，不另加錢。 */
   function bonusFor(n) {
@@ -156,7 +174,7 @@
     rows.push([{ v: '星鴻服務之星獎勵　' + st.name + '清冊', s: 'title' }]);
     rows.push([{ v: '範圍：' + o.scopeName + '　篩選：' + o.monthLabel + '　活動期間：' + PERIOD.label + '（評論時間 ' + rocDate(PERIOD.start) + ' 至 ' + rocDate(PERIOD.end) + '）', s: 'meta' }]);
     rows.push([{ v: '產出時間：' + String(o.now).replace('T', ' ') + '（台北時間）', s: 'meta' }]);
-    rows.push([{ v: '說明：同一房東每位業務限計 1 筆；滿 2 筆起每筆 100 元，滿 5 筆為服務之星資格，滿 15 筆再加發 500 元。獎金為試算，以總經理室核發為準；已發獎的評論請勿重複請領。', s: 'note' }]);
+    rows.push([{ v: '說明：同一房東／房客每位業務限計 1 筆；滿 2 筆起每筆 100 元，滿 5 筆為服務之星資格，滿 15 筆再加發 500 元。獎金為試算，以總經理室核發為準；已發獎的評論請勿重複請領。', s: 'note' }]);
     rows.push(null);
     rows.push(head.map(function (h) { return { v: h, s: 'head' }; }));
     const first = rows.length + 1;
@@ -197,7 +215,7 @@
     const det = [];
     det.push([{ v: '案件明細　' + st.name + '', s: 'title' }]);
     det.push(null);
-    const dh = ['營業處', '業務', '房東', '物件地址或案件', '服務類型', '評論時間', '業績月', '評論者', '截圖張數', '狀態', '發獎註記', '備註'];
+    const dh = ['營業處', '業務', '房東／房客', '物件地址或案件', '服務類型', '評論時間', '業績月', '評論者', '截圖張數', '狀態', '發獎註記', '備註'];
     det.push(dh.map(function (h) { return { v: h, s: 'head' }; }));
     const dFirst = det.length + 1;
     o.inScope.filter(function (e) {
@@ -342,23 +360,40 @@
     root.innerHTML = shellHtml();
     bindShell(root);
     paintAll();
+    startDeadlineWatch();
+  }
+  /** 頁面開著跨過截止時間時，自動把上傳表單換成「已截止收件」 */
+  function checkDeadline(force) {
+    if (!S.mounted) return;
+    const open = uploadOpen();
+    if (!force && open === S.wasOpen) return;
+    S.wasOpen = open;
+    paintClosed();
+    if (S.tab === 'upload' && !S.busy) paintUpload();
+  }
+  function startDeadlineWatch() {
+    if (S._deadlineTimer || !uploadOpen()) return;
+    S._deadlineTimer = setInterval(function () {
+      checkDeadline(false);
+      if (!uploadOpen()) { clearInterval(S._deadlineTimer); S._deadlineTimer = 0; }
+    }, 30000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) checkDeadline(false); });
   }
   function shellHtml() {
-    const openNote = uploadOpen(todayIso()) ? '' : '<p class="ss-closed">已過 ' + rocDate(PERIOD.deadline) + '（含）最後收件日，上傳已關閉；仍可查看進度。</p>';
     return (
       '<header class="ss-head">' +
       '<div><h2 class="ss-title">星鴻服務之星</h2>' +
-      '<p class="ss-lead">高專業務上傳房東 Google 五星好評當證明，依合格筆數領獎勵。</p></div>' +
+      '<p class="ss-lead">高專業務上傳房東、房客 Google 五星好評當證明，依合格筆數領獎勵。</p></div>' +
       '</header>' +
       '<section class="ss-rules" aria-label="辦法重點">' +
-      '<div><h3>活動期間</h3><p class="ss-big">' + esc(PERIOD.label) + '</p><p>共 3 個業績月，評論時間須在 ' + rocDate(PERIOD.start) + ' 至 ' + rocDate(PERIOD.end) + '。每月收件，最晚 <b>' + rocDate(PERIOD.deadline) + '</b>（含）交處長。</p></div>' +
+      '<div><h3>活動期間</h3><p class="ss-big">' + esc(PERIOD.label) + '</p><p>共 3 個業績月，評論時間須在 ' + rocDate(PERIOD.start) + ' 至 ' + rocDate(PERIOD.end) + '。每月收件，最晚請於 <b>' + esc(PERIOD.deadlineLabel) + '</b> 前上傳系統（截止收件）。</p></div>' +
       '<div><h3>獎勵（電子禮券，可累計）</h3><ul class="ss-tiers">' +
       '<li><b>滿 2 筆</b><span>每筆 100 元，從第 1 筆算，筆數無上限</span></li>' +
       '<li><b>滿 5 筆</b><span>累計 500 元＋服務之星資格</span></li>' +
       '<li><b>滿 15 筆</b><span>再加發 500 元，合計 2,000 元（限一次）</span></li></ul></div>' +
-      '<div><h3>怎樣算數</h3><p>活動期間新增的房東 Google <b>五星</b>好評，<b>同一房東限計 1 筆</b>。新媒合、續約、修繕等服務都可以。</p><p class="ss-warn">虛假評論或重複請領，公司可取消全部資格並追回已發獎勵。</p></div>' +
+      '<div><h3>怎樣算數</h3><p>活動期間新增的房東、房客 Google <b>五星</b>好評，<b>同一房東客限計 1 筆</b>。新媒合、續約、修繕等服務都可以。</p><p class="ss-warn">虛假評論或重複請領，公司可取消全部資格並追回已發獎勵。</p></div>' +
       '</section>' +
-      openNote +
+      '<p class="ss-closed" id="ss-closed" role="status" hidden></p>' +
       '<div id="ss-flash" class="ss-flash" role="status" hidden></div>' +
       '<nav class="ss-tabs" role="tablist" id="ss-tabs"></nav>' +
       '<section data-ss-panel="upload" role="tabpanel"></section>' +
@@ -375,7 +410,17 @@
     }).join('');
     document.querySelectorAll('#' + ROOT_ID + ' [data-ss-panel]').forEach(function (p) { p.hidden = p.getAttribute('data-ss-panel') !== S.tab; });
   }
+  const CLOSED_TEXT = '已截止收件：' + PERIOD.deadlineLabel + ' 截止收件；仍可查看進度。';
+  function paintClosed() {
+    const el = $('#ss-closed');
+    if (!el) return;
+    const open = uploadOpen();
+    el.hidden = open;
+    el.textContent = open ? '' : CLOSED_TEXT;
+  }
   function paintAll() {
+    S.wasOpen = uploadOpen();
+    paintClosed();
     paintTabs();
     if (S.tab === 'upload') paintUpload();
     if (S.tab === 'progress') paintProgress();
@@ -389,14 +434,23 @@
   function paintUpload() {
     const el = panel('upload');
     const f = S.form;
-    const open = uploadOpen(todayIso());
+    const open = uploadOpen();
+    if (!open) {
+      // 已截止：不顯示上傳表單，只留說明與看進度的入口
+      el.innerHTML =
+        // 上方 #ss-closed 已顯示「已截止收件：116/02/28 晚間 18:00 截止收件；仍可查看進度。」
+        '<p class="ss-empty">上傳表單已關閉，不能再送出。</p>' +
+        '<div class="ss-actions"><button type="button" class="ss-btn" id="ss-submit" disabled>已截止收件</button>' +
+        '<button type="button" class="ss-btn ss-btn-sec" data-ss-tab="progress">看我的進度</button></div>';
+      return;
+    }
     const now = nowTaipeiLocal();
     const maxT = now < PERIOD.end + 'T23:59' ? now : PERIOD.end + 'T23:59';
     el.innerHTML =
-      '<form class="ss-form" id="ss-form" novalidate' + (open ? '' : ' aria-disabled="true"') + '>' +
+      '<form class="ss-form" id="ss-form" novalidate>' +
       '<p class="ss-who">上傳人：<b>' + esc(S.me.name || '（未登入）') + '</b>' + (S.me.team ? '，' + esc(S.me.team) : '') + '</p>' +
       '<div class="ss-grid">' +
-      '<label class="ss-field"><span class="ss-lab req">房東姓名</span><input type="text" id="ss-landlord" maxlength="40" autocomplete="off" value="' + esc(f.landlord) + '" placeholder="例：陳建宏"></label>' +
+      '<label class="ss-field"><span class="ss-lab req">房東／房客姓名</span><input type="text" id="ss-landlord" maxlength="40" autocomplete="off" value="' + esc(f.landlord) + '" placeholder="例：陳建宏"></label>' +
       '<label class="ss-field"><span class="ss-lab req">物件地址或案件</span><input type="text" id="ss-address" maxlength="120" value="' + esc(f.address) + '" placeholder="地址，或媒合編號／案件名稱"></label>' +
       '</div>' +
       '<div id="ss-dup" class="ss-dupmsg" hidden></div>' +
@@ -408,10 +462,10 @@
       '<label class="ss-field"><span class="ss-lab">Google 評論者名稱或連結</span><input type="text" id="ss-by" maxlength="200" value="' + esc(f.by) + '" placeholder="選填，方便處長對照"></label>' +
       '</div>' +
       '<div class="ss-field"><span class="ss-lab req">Google 評論截圖</span>' +
-      '<div class="ss-drop"><input type="file" id="ss-files" accept="image/*" multiple><span>可一次選多張，需看得到五星、評論時間與房東姓名</span></div>' +
+      '<div class="ss-drop"><input type="file" id="ss-files" accept="image/*" multiple><span>可一次選多張，需看得到五星、評論時間與房東或房客姓名</span></div>' +
       '<ul class="ss-thumbs" id="ss-thumbs"></ul></div>' +
-      '<label class="ss-check"><input type="checkbox" id="ss-confirm"' + (f.confirm ? ' checked' : '') + '><span>我確認這是<b>五星</b>、<b>活動期間新增</b>、<b>非虛假</b>的房東評論。</span></label>' +
-      '<div class="ss-actions"><button type="submit" class="ss-btn" id="ss-submit"' + (open ? '' : ' disabled') + '>送出給處經理</button>' +
+      '<label class="ss-check"><input type="checkbox" id="ss-confirm"' + (f.confirm ? ' checked' : '') + '><span>我確認這是<b>五星</b>、<b>活動期間新增</b>、<b>非虛假</b>的房東或房客評論。</span></label>' +
+      '<div class="ss-actions"><button type="submit" class="ss-btn" id="ss-submit">送出給處經理</button>' +
       '<span class="ss-note">送出後處經理會審核，結果看「我的進度」。</span></div>' +
       '</form>';
     paintThumbs();
@@ -439,7 +493,7 @@
       const e = d.same[0];
       box.hidden = false;
       box.className = 'ss-dupmsg is-block';
-      box.textContent = '你已經在 ' + rocDate(e.createdAt) + ' 上傳過房東「' + e.landlordName + '」（' + STATUS[e.status] + '）。同一房東限計 1 筆，不能重複送出。';
+      box.textContent = '你已經在 ' + rocDate(e.createdAt) + ' 上傳過房東／房客「' + e.landlordName + '」（' + STATUS[e.status] + '）。同一房東客限計 1 筆，不能重複送出。';
     } else {
       box.hidden = true;
     }
@@ -477,9 +531,9 @@
   async function submitForm() {
     if (S.busy) return;
     const f = S.form;
-    if (!uploadOpen(todayIso())) { setFlash('已過最後收件日，不能上傳。', 'err'); return; }
+    if (!uploadOpen()) { checkDeadline(true); setFlash('已截止收件（' + PERIOD.deadlineLabel + ' 截止收件），不能上傳；仍可查看進度。', 'err'); return; }
     if (!S.me.name) { setFlash('找不到你的登入資料，請重新登入。', 'err'); return; }
-    if (!f.landlord.trim()) { setFlash('請填房東姓名。', 'err'); $('#ss-landlord').focus(); return; }
+    if (!f.landlord.trim()) { setFlash('請填房東／房客姓名。', 'err'); $('#ss-landlord').focus(); return; }
     if (!f.address.trim()) { setFlash('請填物件地址或案件。', 'err'); $('#ss-address').focus(); return; }
     if (!f.time) { setFlash('請填評論時間。', 'err'); $('#ss-time').focus(); return; }
     const t = checkReviewTime(f.time, nowTaipeiLocal());
@@ -488,7 +542,8 @@
     if (!f.confirm) { setFlash('請勾選確認：五星、活動期間新增、非虛假。', 'err'); return; }
     try { S.mine = await api.mine(); } catch (e) { setFlash(e.message, 'err'); return; }
     const d = liveDup(f.landlord);
-    if (d.same.length) { updateDup(); setFlash('同一位房東你已上傳過，同一房東限計 1 筆。', 'err'); return; }
+    if (d.same.length) { updateDup(); setFlash('同一位房東／房客你已上傳過，同一房東客限計 1 筆。', 'err'); return; }
+    if (!uploadOpen()) { checkDeadline(true); setFlash('已截止收件（' + PERIOD.deadlineLabel + ' 截止收件），不能上傳；仍可查看進度。', 'err'); return; }
     S.busy = true;
     const btn = $('#ss-submit');
     if (btn) { btn.disabled = true; btn.textContent = '送出中…'; }
@@ -530,7 +585,7 @@
       '<ul class="ss-counts">' + ['submitted', 'reviewing', 'qualified', 'rejected', 'paid'].map(function (k) { return '<li><b>' + c[k] + '</b><span>' + STATUS[k] + '</span></li>'; }).join('') + '</ul>' +
       '<p class="ss-calc">試算：合格 ' + c.qual + ' 筆' + (c.qual >= 2 ? ' × 100 元 = ' + money(c.qual * 100) : '，未滿 2 筆不發') + (c.qual >= 15 ? '，加發 500 元' : '') + '。實際以總經理室核發為準。</p>' +
       (mine.length
-        ? '<div class="ss-tablewrap"><table class="ss-table"><thead><tr><th>房東</th><th>物件／案件</th><th>類型</th><th>評論時間</th><th>截圖</th><th>狀態</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+        ? '<div class="ss-tablewrap"><table class="ss-table"><thead><tr><th>房東／房客</th><th>物件／案件</th><th>類型</th><th>評論時間</th><th>截圖</th><th>狀態</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>'
         : '<p class="ss-empty">還沒有上傳紀錄。到「上傳證明」送出第一筆。</p>');
   }
   function thumbsHtml(e) {
@@ -626,7 +681,7 @@
       '<label>業績月<select data-ss-f="month"><option value="">全部</option>' + PERF_MONTHS.map(function (m) { return '<option value="' + m.key + '"' + (f.month === m.key ? ' selected' : '') + '>' + m.label + '（' + m.start.slice(5).replace('-', '/') + ' 至 ' + m.end.slice(5).replace('-', '/') + '）</option>'; }).join('') + '</select></label>' +
       (S.role.level === 'all' || S.role.level === 'admin' ? '<label>營業處<select data-ss-f="team"><option value="">全部</option>' + teams.map(function (t) { return '<option' + (f.team === t ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + '</select></label>' : '') +
       '<label>狀態<select data-ss-f="status"><option value="">全部</option>' + STATUS_ORDER.map(function (k) { return '<option value="' + k + '"' + (f.status === k ? ' selected' : '') + '>' + STATUS[k] + '</option>'; }).join('') + '</select></label>' +
-      '<label class="ss-grow">搜尋<input type="search" data-ss-f="q" value="' + esc(f.q) + '" placeholder="業務、房東或地址"></label>' +
+      '<label class="ss-grow">搜尋<input type="search" data-ss-f="q" value="' + esc(f.q) + '" placeholder="業務、房東／房客或地址"></label>' +
       '</div>' +
       '<h3 class="ss-h">依業務彙整</h3>' +
       '<div class="ss-tablewrap"><table class="ss-table ss-sum"><thead>' +
@@ -646,7 +701,7 @@
       '<button type="button" class="ss-btn ss-btn-sec" data-ss="export" data-kind="gm">3 總經理室申請清冊</button><span>只含合格且未發獎，註明獎勵金與服務之星資格，已發獎的不再列入</span></div></div>' +
       '<h3 class="ss-h">案件明細<small>' + detail.length + ' 筆</small></h3>' +
       (canPay ? '<div class="ss-bulk"><button type="button" class="ss-btn ss-btn-sec" data-ss="bulk-paid">勾選的合格案件標記已發獎</button></div>' : '') +
-      '<div class="ss-tablewrap"><table class="ss-table ss-detail"><thead><tr><th><span class="ss-sr">選取</span></th><th>業務</th><th>房東與物件</th><th>類型</th><th>評論時間</th><th>截圖</th><th>狀態</th><th>操作</th></tr></thead><tbody>' +
+      '<div class="ss-tablewrap"><table class="ss-table ss-detail"><thead><tr><th><span class="ss-sr">選取</span></th><th>業務</th><th>房東／房客與物件</th><th>類型</th><th>評論時間</th><th>截圖</th><th>狀態</th><th>操作</th></tr></thead><tbody>' +
       (detail.length ? detail.map(function (e) { return detailRow(e); }).join('') : '<tr><td colspan="8" class="ss-empty">這個篩選條件沒有案件</td></tr>') +
       '</tbody></table></div>';
   }
@@ -654,9 +709,9 @@
     const d = dupInfo(e, S.all);
     const own = S.me.name && e.salesName === S.me.name && e.salesTeam === S.me.team;
     const flags = [];
-    if (d.same.length) flags.push('<span class="ss-flag is-same" title="同一業務重複上傳同一房東">同人重複</span>');
+    if (d.same.length) flags.push('<span class="ss-flag is-same" title="同一業務重複上傳同一房東／房客">同人重複</span>');
     const others = Array.isArray(e.dupOthers) ? e.dupOthers : d.other.map(function (o) { return o.salesTeam + ' ' + o.salesName; });
-    if (others.length) flags.push('<span class="ss-flag is-note" title="' + esc(others.join('、')) + '">也有 ' + others.length + ' 位業務上傳同房東，各算各</span>');
+    if (others.length) flags.push('<span class="ss-flag is-note" title="' + esc(others.join('、')) + '">也有 ' + others.length + ' 位業務上傳同一房東／房客，各算各</span>');
     const st = e.status;
     const btn = function (a, label, cls) { return '<button type="button" class="ss-act ' + (cls || '') + '" data-ss="act" data-act="' + a + '" data-id="' + esc(e.id) + '">' + label + '</button>'; };
     const canRev = canReview(S.role);
@@ -732,7 +787,7 @@
     if (act === 'qualify') {
       const d = dupInfo(e, S.all);
       const sameQual = d.same.filter(function (o) { return o.status === 'qualified' || o.status === 'paid'; });
-      if (sameQual.length) { setFlash('這位業務對房東「' + e.landlordName + '」已有合格的一筆，同一房東限計 1 筆，這筆請標不合格。', 'err'); return; }
+      if (sameQual.length) { setFlash('這位業務對房東／房客「' + e.landlordName + '」已有合格的一筆，同一房東客限計 1 筆，這筆請標不合格。', 'err'); return; }
       applyAct('qualify', id);
     } else if (act === 'reject') {
       modal({
