@@ -3,11 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="社宅管報：營業處業績、續約率、新媒合與應收帳款的主管儀表板。" />
   <title>社宅管報儀表板｜星鴻包租代管系統</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
-  <link rel="stylesheet" href="styles.css?v=20261202-mgr-h4" />
+  <link rel="stylesheet" href="styles.css?v=202612091439" />
 </head>
 <body>
   <aside class="side">
@@ -32,12 +31,6 @@
         <button type="button" class="query-btn" id="btnQuery">查詢</button>
       </div>
     </header>
-    <div id="queryBusy" class="query-busy hidden" hidden aria-live="assertive" aria-busy="true">
-      <div class="query-busy-card">
-        <span class="query-busy-spin" aria-hidden="true"></span>
-        <span id="queryBusyText">查詢中…</span>
-      </div>
-    </div>
     <div id="updateProg" class="update-prog hidden" hidden>
       <div class="update-prog-top">
         <span id="updateProgLabel">等待星鴻開始擷取</span>
@@ -62,7 +55,7 @@
             </div>
           </div>
           <p class="note" id="trendNote"></p>
-          <div class="chart-h tall"><canvas id="chartTrend" role="img" aria-label="社宅業績趨勢圖 圖表"></canvas></div>
+          <div class="chart-h tall"><canvas id="chartTrend"></canvas></div>
         </article>
         <div class="rank-slot">
           <article class="card rank-card">
@@ -90,7 +83,7 @@
         <p class="note" id="weekNote">週別依結績截止區間每 7 日分段。該月起租案件若早於結績起日計入第一週，晚於結績截止日計入最後一週；W1～W5 合計等於本月實績。上月比與同期比以該期結績週次對該期起租案件採相同歸週。目標依結績天數比例分配：目標數／結績總天數×當週天數。</p>
         <div class="week-layout">
           <div class="table-scroll" id="weekTable"></div>
-          <div class="chart-h week-chart"><canvas id="chartWeek" role="img" aria-label="結績週期案件統計表 圖表"></canvas></div>
+          <div class="chart-h week-chart"><canvas id="chartWeek"></canvas></div>
         </div>
       </article>
       <article class="card unit-cmp-card">
@@ -146,7 +139,7 @@
                   <button type="button" data-grow-ds="實績"><i class="lg-act"></i>實績</button>
                 </div>
               </div>
-              <div class="chart-h grow-chart"><canvas id="growChart" role="img" aria-label="業績達成與成長分析 圖表"></canvas></div>
+              <div class="chart-h grow-chart"><canvas id="growChart"></canvas></div>
               <p class="note" id="growChartNote"></p>
             </div>
           </div>
@@ -193,7 +186,7 @@
                   <button type="button" data-fcst-ds="實績"><i class="lg-act"></i>實績</button>
                 </div>
               </div>
-              <div class="chart-h grow-chart"><canvas id="fcstChart" role="img" aria-label="新媒合營業預估與實動分析 圖表"></canvas></div>
+              <div class="chart-h grow-chart"><canvas id="fcstChart"></canvas></div>
               <p class="note" id="fcstChartNote"></p>
             </div>
             <div class="rev-panel" id="fcstJudge"></div>
@@ -236,7 +229,7 @@
                   <button type="button" data-cg-ds="實績"><i class="lg-act"></i>實績</button>
                 </div>
               </div>
-              <div class="chart-h grow-chart"><canvas id="cgChart" role="img" aria-label="縣市業績概況與成長分析 圖表"></canvas></div>
+              <div class="chart-h grow-chart"><canvas id="cgChart"></canvas></div>
               <p class="note" id="cgChartNote"></p>
             </div>
             <div class="rev-panel city-rank" id="cgOffRank"></div>
@@ -448,11 +441,11 @@
               <div class="grow-chart-head">
                 <h4 id="famChartTitle">1-12月案件結構</h4>
                 <div class="grow-legend" id="famLegend">
-                  <button type="button" data-fam-ds="新婚"><i style="background:var(--series-cat-pink)"></i>新婚</button>
-                  <button type="button" data-fam-ds="育兒"><i style="background:var(--series-cat-pink-wash)"></i>育兒</button>
+                  <button type="button" data-fam-ds="新婚"><i style="background:#be185d"></i>新婚</button>
+                  <button type="button" data-fam-ds="育兒"><i style="background:#fde8f1"></i>育兒</button>
                 </div>
               </div>
-              <div class="chart-h grow-chart"><canvas id="famChart" role="img" aria-label="婚育家庭分析 圖表"></canvas></div>
+              <div class="chart-h grow-chart"><canvas id="famChart"></canvas></div>
               <p class="note" id="famChartNote"></p>
             </div>
             <div class="rev-mid">
@@ -507,7 +500,7 @@
             </div>
           </div>
           <p class="note" id="lzTrendNote"></p>
-          <div class="chart-h tall"><canvas id="lzChartTrend" role="img" aria-label="新媒合 包租率趨勢圖 圖表"></canvas></div>
+          <div class="chart-h tall"><canvas id="lzChartTrend"></canvas></div>
         </article>
         <div class="rank-slot">
           <article class="card rank-card">
@@ -588,7 +581,7 @@
                   <button type="button" data-lzgrow-ds="實績"><i class="lg-act"></i>實績</button>
                 </div>
               </div>
-              <div class="chart-h grow-chart"><canvas id="lzGrowChart" role="img" aria-label="包租率達成與成長分析 圖表"></canvas></div>
+              <div class="chart-h grow-chart"><canvas id="lzGrowChart"></canvas></div>
               <p class="note" id="lzGrowChartNote"></p>
             </div>
           </div>
@@ -635,7 +628,7 @@
                   <button type="button" data-lzcg-ds="實績"><i class="lg-act"></i>實績</button>
                 </div>
               </div>
-              <div class="chart-h grow-chart"><canvas id="lzCgChart" role="img" aria-label="縣市包租率概況與成長分析 圖表"></canvas></div>
+              <div class="chart-h grow-chart"><canvas id="lzCgChart"></canvas></div>
               <p class="note" id="lzCgChartNote"></p>
             </div>
             <div class="rev-panel city-rank" id="lzCgOffRank"></div>
@@ -741,7 +734,7 @@
             </div>
           </div>
           <p class="note" id="wkTrendNote"></p>
-          <div class="chart-h tall"><canvas id="wkChartTrend" role="img" aria-label="新媒合 政策戶比率趨勢圖 圖表"></canvas></div>
+          <div class="chart-h tall"><canvas id="wkChartTrend"></canvas></div>
         </article>
         <div class="rank-slot">
           <article class="card rank-card">
@@ -820,7 +813,7 @@
                   <button type="button" data-wkgrow-ds="實績"><i class="lg-act"></i>實績</button>
                 </div>
               </div>
-              <div class="chart-h grow-chart"><canvas id="wkGrowChart" role="img" aria-label="政策戶比率達成與成長分析 圖表"></canvas></div>
+              <div class="chart-h grow-chart"><canvas id="wkGrowChart"></canvas></div>
               <p class="note" id="wkGrowChartNote"></p>
             </div>
           </div>
@@ -867,7 +860,7 @@
                   <button type="button" data-wkcg-ds="實績"><i class="lg-act"></i>實績</button>
                 </div>
               </div>
-              <div class="chart-h grow-chart"><canvas id="wkCgChart" role="img" aria-label="縣市政策戶比率概況與成長分析 圖表"></canvas></div>
+              <div class="chart-h grow-chart"><canvas id="wkCgChart"></canvas></div>
               <p class="note" id="wkCgChartNote"></p>
             </div>
             <div class="rev-panel city-rank" id="wkCgOffRank"></div>
@@ -973,7 +966,7 @@
             </div>
           </div>
           <p class="note" id="nwTrendNote"></p>
-          <div class="chart-h tall"><canvas id="nwChartTrend" role="img" aria-label="新媒合 新件比率趨勢圖 圖表"></canvas></div>
+          <div class="chart-h tall"><canvas id="nwChartTrend"></canvas></div>
         </article>
         <div class="rank-slot">
           <article class="card rank-card">
@@ -1051,7 +1044,7 @@
                   <button type="button" data-nwgrow-ds="實績"><i class="lg-act"></i>實績</button>
                 </div>
               </div>
-              <div class="chart-h grow-chart"><canvas id="nwGrowChart" role="img" aria-label="新件率達成與成長分析 圖表"></canvas></div>
+              <div class="chart-h grow-chart"><canvas id="nwGrowChart"></canvas></div>
               <p class="note" id="nwGrowChartNote"></p>
             </div>
           </div>
@@ -1098,7 +1091,7 @@
                   <button type="button" data-nwcg-ds="實績"><i class="lg-act"></i>實績</button>
                 </div>
               </div>
-              <div class="chart-h grow-chart"><canvas id="nwCgChart" role="img" aria-label="縣市新件率概況與成長分析 圖表"></canvas></div>
+              <div class="chart-h grow-chart"><canvas id="nwCgChart"></canvas></div>
               <p class="note" id="nwCgChartNote"></p>
             </div>
             <div class="rev-panel city-rank" id="nwCgOffRank"></div>
@@ -1211,7 +1204,7 @@
             </div>
           </div>
           <p class="note" id="rnTrendNote"></p>
-          <div class="chart-h tall"><canvas id="rnChartTrend" role="img" aria-label="全部案件類型 續約率趨勢圖 圖表"></canvas></div>
+          <div class="chart-h tall"><canvas id="rnChartTrend"></canvas></div>
         </article>
         <div class="rank-slot">
           <article class="card rank-card">
@@ -1233,7 +1226,7 @@
             <div id="rnMap" class="tw-svg"></div>
             <div id="rnRank" class="tw-rank"></div>
           </div>
-          <p class="note">續約率越高顏色越深；灰色、「—」為 0 件。縣市依租賃地址，與左表同口徑；縣市不明另列。圖示臺灣本島，圖資：Taiwan Atlas / 內政部。歸屬依代管營業處。</p>
+          <p class="note">續約率越高顏色越深；灰色為 0 件。圖示臺灣本島，圖資：Taiwan Atlas / 內政部。歸屬依代管營業處。</p>
         </article>
       </section>
       <article class="card unit-cmp-card">
@@ -1298,7 +1291,7 @@
                   <button type="button" data-rngrow-ds="實績"><i class="lg-act"></i>實績</button>
                 </div>
               </div>
-              <div class="chart-h grow-chart"><canvas id="rnGrowChart" role="img" aria-label="續約率達成與成長分析 圖表"></canvas></div>
+              <div class="chart-h grow-chart"><canvas id="rnGrowChart"></canvas></div>
               <p class="note" id="rnGrowChartNote"></p>
             </div>
             <div class="rev-panel" id="rnGrowOffRank"></div>
@@ -1344,7 +1337,7 @@
                   <button type="button" data-rnc-ds="三年代管"><i class="lg-yr3"></i>三年代管</button>
                 </div>
               </div>
-              <div class="chart-h grow-chart"><canvas id="rnConvChart" role="img" aria-label="應續租約轉包租案件分析 圖表"></canvas></div>
+              <div class="chart-h grow-chart"><canvas id="rnConvChart"></canvas></div>
               <p class="note" id="rnConvChartNote"></p>
             </div>
             <div class="rev-panel" id="rnConvOffRank"></div>
@@ -1389,7 +1382,7 @@
                   <button type="button" data-rnprog-ds="提前解約"><i class="lg-early"></i>提前解約</button>
                 </div>
               </div>
-              <div class="chart-h grow-chart"><canvas id="rnProgChart" role="img" aria-label="續約執行進度分析 圖表"></canvas></div>
+              <div class="chart-h grow-chart"><canvas id="rnProgChart"></canvas></div>
               <p class="note" id="rnProgChartNote"></p>
             </div>
             <div class="rn-prog-mix" id="rnProgDist"></div>
@@ -1436,7 +1429,7 @@
                   <button type="button" data-rnw-ds="提前解約"><i class="lg-early"></i>提前解約</button>
                 </div>
               </div>
-              <div class="chart-h grow-chart"><canvas id="rnWatchChart" role="img" aria-label="近三個月續約案件、未續回案件監控分析 圖表"></canvas></div>
+              <div class="chart-h grow-chart"><canvas id="rnWatchChart"></canvas></div>
               <p class="note" id="rnWatchChartNote"></p>
             </div>
             <div class="rev-panel" id="rnWatchOffRank"></div>
@@ -1694,6 +1687,9 @@
         </div>
         <div id="sumBody"></div>
       </article>
+      <article class="card sum-week-card hidden" id="sumWeekCard">
+        <div id="sumWeekMount"></div>
+      </article>
     </section>
     <section class="page hidden" id="page-org">
       <div class="period-title">組織管理總覽</div>
@@ -1819,7 +1815,7 @@
               <div class="grow-chart-head">
                 <h4>近6個月員工人數變化</h4>
               </div>
-              <div class="org-flow-chart-wrap"><canvas id="orgFlowChart" role="img" aria-label="組織人員流動監控分析 圖表"></canvas></div>
+              <div class="org-flow-chart-wrap"><canvas id="orgFlowChart"></canvas></div>
             </div>
             <div class="rev-panel" id="orgFlowJudge"></div>
           </div>
@@ -1862,6 +1858,6 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../js/supabase-config.js"></script>
   <script src="../js/toolbox-auth.js"></script>
-  <script src="loader.js?v=20261202-mgr-h4"></script>
+  <script src="loader.js?v=202612091439"></script>
 </body>
 </html>
