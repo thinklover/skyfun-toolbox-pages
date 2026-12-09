@@ -2062,3 +2062,32 @@ body.fin-check-open { overflow: hidden; }
   flex-wrap: wrap;
 }
 #page-finance .fin-draft-actions .btn { min-height: 2.6rem; font-weight: 800; padding: 0 1.15rem; }
+
+/* 行政小組長：檢視範圍篩選 */
+#page-finance .fin-leader-scope-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.5rem;
+  margin: 0 0 0.75rem;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid #bae6fd;
+  border-radius: 0.85rem;
+  background: #f8fafc;
+  color: #0f172a;
+}
+#page-finance .fin-leader-scope-bar[hidden] { display: none; }
+#page-finance .fin-leader-scope-lab { font-size: 0.8rem; font-weight: 700; color: #0369a1; }
+#page-finance .fin-leader-chip {
+  border: 1px solid #94a3b8;
+  background: #fff;
+  color: #334155;
+  border-radius: 999px;
+  padding: 0.2rem 0.7rem;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+#page-finance .fin-leader-chip b { margin-left: 0.35rem; font-weight: 700; color: #0369a1; }
+#page-finance .fin-leader-chip.is-on { background: #0284c7; border-color: #0284c7; color: #fff; }
+#page-finance .fin-leader-chip.is-on b { color: #fff; }
+#page-finance .fin-leader-scope-hint { flex: 1 1 100%; margin: 0; font-size: 0.78rem; color: #475569; }

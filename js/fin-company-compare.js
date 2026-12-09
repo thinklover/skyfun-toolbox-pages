@@ -73,12 +73,20 @@
     return String(val);
   }
 
-  function pickBestByName(list, userName) {
+  /* prefer：{ start, end }（使用者已選的租期）。同名有新舊多份合約時，優先挑租期起迄相符的那一份 */
+  function pickBestByName(list, userName, prefer) {
     const want = normName(userName);
     const rows = Array.isArray(list) ? list : [];
     if (!rows.length) return null;
     if (!want) return rows[0];
-    const exact = rows.find((r) => normName(r.name) === want);
+    const exactAll = rows.filter((r) => normName(r.name) === want);
+    if (exactAll.length > 1 && prefer && (prefer.start || prefer.end)) {
+      const both = exactAll.find((r) => dateEqual(r.leaseStart, prefer.start) && dateEqual(r.leaseEnd, prefer.end));
+      if (both) return both;
+      const one = exactAll.find((r) => (prefer.start && dateEqual(r.leaseStart, prefer.start)) || (prefer.end && dateEqual(r.leaseEnd, prefer.end)));
+      if (one) return one;
+    }
+    const exact = exactAll[0];
     if (exact) return exact;
     const soft = rows.find((r) => {
       const n = normName(r.name);
@@ -98,13 +106,18 @@
    * @param {object} company - { landlords, tenants }
    * @param {string[]} keys - 要比對的欄位
    */
-  function compareFields(user, company, keys) {
+  /**
+   * opts.prefer：'bao'＝使用者在「帶入合約」選了包租約（解約／退押），租金、管理費、押金、案件類型、入應收以包租約（房東）為準；
+   * 未給或其他值＝維持原本（轉租約優先）。
+   */
+  function compareFields(user, company, keys, opts) {
     const landlords = Array.isArray(company?.landlords) ? company.landlords : [];
     const tenants = Array.isArray(company?.tenants) ? company.tenants : [];
-    const llExact = pickBestByName(landlords, user.landlord);
-    const tnExact = pickBestByName(tenants, user.tenant);
+    const llExact = pickBestByName(landlords, user.landlord, { start: user.baoLeaseStart, end: user.baoLeaseEnd });
+    const tnExact = pickBestByName(tenants, user.tenant, { start: user.zhuanLeaseStart, end: user.zhuanLeaseEnd });
     const ll = llExact || landlords[0] || null;
     const tn = tnExact || tenants[0] || null;
+    const preferBao = !!(opts && opts.prefer === 'bao' && ll);
     const companyMap = {
       landlord: (llExact || ll)?.name || (landlords[0] && landlords[0].name) || '',
       tenant: (tnExact || tn)?.name || (tenants[0] && tenants[0].name) || '',
@@ -118,6 +131,14 @@
       caseType: tn?.caseType || ll?.caseType || tn?.contratTypeName || ll?.contratTypeName || tn?.contratFromType || ll?.contratFromType || tn?.contractType || ll?.contractType || '',
       mgmtInCompany: yesNo(tn?.mgmtInCompany ?? ll?.mgmtInCompany)
     };
+    if (preferBao) {
+      companyMap.rent = ll.rent ?? '';
+      companyMap.managementFee = ll.managementFee ?? '';
+      companyMap.deposit = ll.deposit ?? ll.depositAmount ?? ll.totalDeposit ?? '';
+      // 選包租約：案件類型就是「包租」（處長 12/09）
+      companyMap.caseType = '包租';
+      companyMap.mgmtInCompany = yesNo(ll.mgmtInCompany);
+    }
     const kinds = {
       landlord: 'name', tenant: 'name',
       baoLeaseStart: 'date', baoLeaseEnd: 'date',

@@ -100,6 +100,7 @@
   const PKG_REFUND = '到期或解約退押申請';
   const PKG_CHANGE = '房東或房客資料異動(異動-更換房東客)';
   const REFUND_SUBLEASE_TERM = '轉租契約解約退押申請';
+  const REFUND_PKG_TERM = '包租契約解約退押申請';
 
   /** 各包租金流項目可選的押金類型（空陣列＝不顯示押金類型） */
   const DEPOSIT_BY_PKG = {
@@ -258,6 +259,7 @@
     pkgItem: '包租金流項目', baoLeaseStart: '包租開始日', baoLeaseEnd: '包租到期日',
     zhuanLeaseStart: '轉租開始日', zhuanLeaseEnd: '轉租到期日',
     leaseStart: '租期起', leaseEnd: '租期迄', leasePick: '公司案件參考',
+    leaseContractKind: '帶入合約（包租／轉租）',
     depositType: '押金類型', renewTopup: '是否補足押金', topupAmount: '補足金額',
     receivable: '應收款項', receivableOther: '應收其他說明', receivableOtherAmount: '其他費用金額',
     pkgDocs: '證明文件類型',
@@ -341,7 +343,7 @@
     'systemDataPendingFix', 'pkgItem', 'payItem', 'collectItem', 'suppItem', 'genItem',
     'officeItem', 'venue', 'depositType', 'pkgDocs', 'receivable', 'receivableOther', 'receivableOtherAmount',
     'baoLeaseStart', 'baoLeaseEnd', 'zhuanLeaseStart', 'zhuanLeaseEnd',
-    'leasePick', 'renewTopup', 'topupAmount', 'rematchType', 'oldTenant', 'newTenant', 'hasRoommate',
+    'leaseContractKind', 'leasePick', 'renewTopup', 'topupAmount', 'rematchType', 'oldTenant', 'newTenant', 'hasRoommate',
     'roommates', 'roommate', 'refundType', 'refundDate', 'refundMethod', 'refundSettle', 'refundGap',
     'refundSubleaseStart', 'hasGap', 'subleaseStart', 'changeTarget', 'landlordReason', 'tenantReason',
     'passbookWhy', 'tenantPassbookWhy', 'oldParty', 'newParty', 'changeNote',
@@ -543,6 +545,8 @@
     if (selOpt && selOpt.enrichment && selOpt.enrichment.mgmtFeeDefaultedZero && val('fin-cmp-mgmt') === '0') {
       bits.push('公司系統沒有管理費，已帶 0，請確認');
     }
+    const kindHint = leaseKindHint(state.leaseOptions);
+    if (kindHint) bits.push(kindHint);
     setLookupStatus(bits.join('。'), false, 'ok');
   }
 
@@ -746,6 +750,7 @@
     const sel = $('fin-lease-pick');
     if (wrap) wrap.hidden = true;
     if (sel) sel.innerHTML = '<option value="">請先查公司資料（查不到可略過，改人工填）</option>';
+    syncLeaseKindUi();
   }
 
   function renderAddrPick(addresses) {
@@ -783,44 +788,271 @@
     return false;
   }
 
+  /** 到期或解約退押申請、解約再媒合／到期再媒合：要找已解約／已到期的舊合約（不是最新有效合約） */
+  const OLD_CONTRACT_PKG = [PKG_REFUND, PKG_REMATCH];
+  function isRefundLookup() {
+    return checked('fin-issue') === ISSUE_PKG && OLD_CONTRACT_PKG.includes(checked('fin-pkg-item'));
+  }
+
+  /**
+   * 合約是否已解約／已到期，與「解約日／到期日」。
+   * Worker 新版會回 endedKind／terminationDate／endDate；舊版沒有時，用狀態文字與租期迄日自己判斷。
+   * terminated＝已解約（日期取解約日）；expired＝已到期（日期取租期迄日）；byDateOnly＝只是租期迄日已過、公司狀態仍是有效。
+   */
+  function leaseEndInfo(row) {
+    if (!row) return { kind: '', date: '', byDateOnly: false };
+    const st = String(row.applyStatus || row.status || '') + ' ' + String(row.displayStatus || '');
+    const term = String(row.terminationDate || '').trim();
+    const leaseEnd = String(row.leaseEnd || '').trim();
+    if (row.endedKind === 'terminated' || Number(row.applyStatus) === 13 || /已解約|已終止|解約生效/.test(st) || term) {
+      return { kind: 'terminated', date: term || String(row.endDate || '') || leaseEnd, byDateOnly: false };
+    }
+    if (row.endedKind === 'expired' || /已到期|到期點交|到期解約/.test(st)) {
+      return { kind: 'expired', date: String(row.endDate || '') || leaseEnd, byDateOnly: !!row.endedByDateOnly };
+    }
+    const endIso = rocToIso(leaseEnd);
+    const e = Date.parse(endIso);
+    if (Number.isFinite(e)) {
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      if (e < today.getTime()) return { kind: 'expired', date: leaseEnd, byDateOnly: true };
+    }
+    return { kind: '', date: '', byDateOnly: false };
+  }
+
+  function leaseEndLabel(row) {
+    const info = leaseEndInfo(row);
+    if (!info.kind) return '';
+    if (info.kind === 'terminated') return '已解約' + (info.date ? ' 解約日 ' + info.date : '');
+    return '已到期' + (info.date ? ' 到期日 ' + info.date : '');
+  }
+
+  function optionEndInfo(opt) {
+    const tn = leaseEndInfo(opt && opt.tenant);
+    if (opt && opt.tenant) return tn;
+    return leaseEndInfo(opt && opt.landlord);
+  }
+
+  function tenantLeaseOption(tn, i, landlords) {
+    const ll = matchLandlord(landlords, tn);
+    const label = [
+      tn.leaseStart ? ('轉租起租 ' + tn.leaseStart) : '',
+      tn.leaseEnd ? ('～' + tn.leaseEnd) : '',
+      tn.name ? ('房客 ' + tn.name) : '',
+      ll?.name ? ('房東 ' + ll.name) : '',
+      tn.matchNo || '',
+      leaseEndLabel(tn)
+    ].filter(Boolean).join('｜');
+    return {
+      id: 'tn-' + i,
+      label: label || ('轉租案件 ' + (i + 1)),
+      landlord: ll || null,
+      tenant: tn
+    };
+  }
+
+  function landlordLeaseOption(ll, i) {
+    const label = [
+      ll.leaseStart ? ('包租起租 ' + ll.leaseStart) : '',
+      ll.leaseEnd ? ('～' + ll.leaseEnd) : '',
+      ll.name ? ('房東 ' + ll.name) : '',
+      ll.matchNo || '',
+      leaseEndLabel(ll)
+    ].filter(Boolean).join('｜');
+    return {
+      id: 'll-' + i,
+      label: label || ('包租案件 ' + (i + 1)),
+      landlord: ll,
+      tenant: null
+    };
+  }
+
+  /** 選包租約時，轉租租期欄參考用的轉租約：優先起迄都相同，其次起或迄相同，再來起租日最接近 */
+  function matchTenantForLandlord(tenants, ll) {
+    const list = Array.isArray(tenants) ? tenants : [];
+    if (!list.length || !ll) return null;
+    const same = (a, b) => !!a && !!b && rocToIso(a) === rocToIso(b);
+    const both = list.find((t) => same(t.leaseStart, ll.leaseStart) && same(t.leaseEnd, ll.leaseEnd));
+    if (both) return both;
+    const one = list.find((t) => same(t.leaseStart, ll.leaseStart) || same(t.leaseEnd, ll.leaseEnd));
+    if (one) return one;
+    const s = dateScore(ll.leaseStart);
+    return list.slice().sort((a, b) =>
+      Math.abs(dateScore(a.leaseStart) - s) - Math.abs(dateScore(b.leaseStart) - s)
+    )[0];
+  }
+
   function buildLeaseOptions(data) {
+    const refundMode = isRefundLookup();
     const landlords = (Array.isArray(data?.landlords) ? data.landlords : []).filter((r) => !isDisabledLease(r));
     const tenants = (Array.isArray(data?.tenants) ? data.tenants : []).filter((r) => !isDisabledLease(r));
+    if (refundMode) {
+      // 解約／退押（處長 12/09）：包租約、轉租約都列出，由「帶入合約」決定要看哪一種；排序在各自類型內進行
+      const zhuan = tenants.map((tn, i) => Object.assign(tenantLeaseOption(tn, i, landlords), { kind: 'zhuan' }));
+      const bao = landlords.map((ll, i) => Object.assign(landlordLeaseOption(ll, i), {
+        kind: 'bao',
+        refTenant: matchTenantForLandlord(tenants, ll)
+      }));
+      sortOptionsByEndDesc(zhuan);
+      sortOptionsByEndDesc(bao);
+      return zhuan.concat(bao);
+    }
     const options = [];
     if (tenants.length) {
-      tenants.forEach((tn, i) => {
-        const ll = matchLandlord(landlords, tn);
-        const label = [
-          tn.leaseStart ? ('轉租起租 ' + tn.leaseStart) : '',
-          tn.leaseEnd ? ('～' + tn.leaseEnd) : '',
-          tn.name ? ('房客 ' + tn.name) : '',
-          ll?.name ? ('房東 ' + ll.name) : '',
-          tn.matchNo || ''
-        ].filter(Boolean).join('｜');
-        options.push({
-          id: 'tn-' + i,
-          label: label || ('轉租案件 ' + (i + 1)),
-          landlord: ll || null,
-          tenant: tn
-        });
-      });
+      tenants.forEach((tn, i) => options.push(tenantLeaseOption(tn, i, landlords)));
     } else {
-      landlords.forEach((ll, i) => {
-        const label = [
-          ll.leaseStart ? ('包租起租 ' + ll.leaseStart) : '',
-          ll.leaseEnd ? ('～' + ll.leaseEnd) : '',
-          ll.name ? ('房東 ' + ll.name) : '',
-          ll.matchNo || ''
-        ].filter(Boolean).join('｜');
-        options.push({
-          id: 'll-' + i,
-          label: label || ('包租案件 ' + (i + 1)),
-          landlord: ll,
-          tenant: null
-        });
-      });
+      landlords.forEach((ll, i) => options.push(landlordLeaseOption(ll, i)));
     }
     return options;
+  }
+
+  /* ---------- 解約／退押：「帶入合約」包租約／轉租約（處長 12/09 南陽街3號五樓之7） ---------- */
+  const LEASE_KIND_LABEL = { bao: '包租', zhuan: '轉租' };
+  const LEASE_KIND_BY_LABEL = { '包租': 'bao', '轉租': 'zhuan' };
+
+  /** 這組選項是否分包租／轉租（解約情境才會帶 kind） */
+  function leaseKindMode(options) {
+    return isRefundLookup() && (options || []).some((o) => o && (o.kind === 'bao' || o.kind === 'zhuan'));
+  }
+
+  /** 目前「帶入合約」要顯示的選項；非解約情境回傳全部 */
+  function visibleLeaseOptions(options) {
+    const list = Array.isArray(options) ? options : [];
+    if (!leaseKindMode(list)) return list;
+    const kind = state.leaseKind || 'zhuan';
+    return list.filter((o) => o.kind === kind);
+  }
+
+  /**
+   * 預設帶入合約：
+   * - 使用者手動選過 → 尊重手動
+   * - 退押類型＝包租契約解約退押申請 → 包租；轉租契約解約退押申請 → 轉租
+   * - 其餘（兩者一起或未選、解約再媒合）：只有一種合約就選那一種；兩種都有預設轉租
+   */
+  function defaultLeaseKind(options) {
+    if (state.leaseKindManual && state.leaseKind) return state.leaseKind;
+    const list = Array.isArray(options) ? options : [];
+    const refund = checked('fin-pkg-item') === PKG_REFUND ? checked('fin-refund-type') : '';
+    if (refund === REFUND_PKG_TERM) return 'bao';
+    if (refund === REFUND_SUBLEASE_TERM) return 'zhuan';
+    const hasBao = list.some((o) => o.kind === 'bao');
+    const hasZhuan = list.some((o) => o.kind === 'zhuan');
+    if (hasBao && !hasZhuan) return 'bao';
+    return 'zhuan';
+  }
+
+  function leaseKindHint(options) {
+    const list = Array.isArray(options) ? options : [];
+    if (!leaseKindMode(list)) return '';
+    const kind = state.leaseKind || 'zhuan';
+    if (!list.some((o) => o.kind === kind)) {
+      return '此地址查無' + LEASE_KIND_LABEL[kind] + '約，請改選「帶入合約」或人工填寫';
+    }
+    const hasBao = list.some((o) => o.kind === 'bao');
+    const hasZhuan = list.some((o) => o.kind === 'zhuan');
+    if (hasBao && hasZhuan && kind === 'zhuan') return '此地址同時有包租約與轉租約，可在「帶入合約」改選包租約';
+    return '';
+  }
+
+  /** 在「選擇租期」上方插入「帶入合約」單選（不改 index.html） */
+  function ensureLeaseKindField() {
+    let wrap = $('fin-lease-kind-wrap');
+    if (wrap) return wrap;
+    const pick = $('fin-lease-pick-wrap');
+    if (!pick || !pick.parentNode) return null;
+    wrap = document.createElement('div');
+    wrap.className = 'hr-field';
+    wrap.id = 'fin-lease-kind-wrap';
+    wrap.hidden = true;
+    wrap.innerHTML =
+      '<span class="hr-label">帶入合約</span>' +
+      '<div class="hr-radios">' +
+      '<label class="hr-radio"><input type="radio" name="fin-lease-contract-kind" value="包租"> 包租約</label>' +
+      '<label class="hr-radio"><input type="radio" name="fin-lease-contract-kind" value="轉租"> 轉租約</label>' +
+      '</div>';
+    pick.parentNode.insertBefore(wrap, pick);
+    return wrap;
+  }
+
+  function syncLeaseKindUi() {
+    const wrap = ensureLeaseKindField();
+    if (!wrap) return;
+    const on = leaseKindMode(state.leaseOptions) && !hideCompanyAddrFields();
+    wrap.hidden = !on;
+    const want = on ? (LEASE_KIND_LABEL[state.leaseKind] || '') : '';
+    wrap.querySelectorAll('input[name="fin-lease-contract-kind"]').forEach((el) => {
+      el.checked = !!want && el.value === want;
+    });
+  }
+
+  /** 退押類型（或包租金流項目）改變：沒手動改過「帶入合約」時，依規則同步切換 */
+  function autoSwitchLeaseKind() {
+    const options = state.leaseOptions || [];
+    if (state.restoring || state.leaseKindManual || !leaseKindMode(options)) return;
+    const want = defaultLeaseKind(options);
+    if (want === state.leaseKind) return;
+    void switchLeaseKind(want).catch((ex) => setLookupStatus(ex.message || String(ex), true));
+  }
+
+  /** 送出用：解約情境才回傳「包租」／「轉租」 */
+  function leaseContractKindForPayload() {
+    if (!leaseKindMode(state.leaseOptions)) return '';
+    return LEASE_KIND_LABEL[state.leaseKind] || '';
+  }
+
+  /**
+   * 切換帶入合約（或依退押類型自動切換）後，重列「選擇租期」並帶入預設那筆。
+   * 已補齊過金額的選項不再打公司系統；沒補過才打一次 enrich。
+   */
+  async function switchLeaseKind(kind, opts) {
+    const options = state.leaseOptions || [];
+    if (!leaseKindMode(options) || !LEASE_KIND_LABEL[kind]) return;
+    if (opts && opts.manual) state.leaseKindManual = true;
+    const changed = state.leaseKind !== kind;
+    state.leaseKind = kind;
+    const vis = visibleLeaseOptions(options);
+    const curId = val('fin-lease-pick');
+    if (!changed && vis.some((o) => o.id === curId)) {
+      renderLeasePick(options, curId);
+      return;
+    }
+    const picked = pickDefaultLease(vis);
+    renderLeasePick(options, picked ? picked.id : '');
+    if (!picked) {
+      resetCompanyCompare();
+      setLookupStatus(leaseKindHint(options), true);
+      scheduleFinDraftSave();
+      return;
+    }
+    applyLeaseOption(picked);
+    if (!picked.enrichment) {
+      setLookupStatus('帶入該租期的押金與案件資料…');
+      try {
+        await enrichLeaseFromCompany(picked);
+      } catch (ex) {
+        setLookupStatus(ex.message || String(ex), true);
+        if (ex && ex.stopHttp) return;
+        picked.enrichError = ex.message || String(ex);
+      }
+      if (state.leaseKind !== kind) return; // 等待期間又切換了
+      applyLeaseOption(picked);
+      renderLeasePick(state.leaseOptions, picked.id);
+    }
+    setAutofillOkStatus({ leaseCount: vis.length, enrichError: picked.enrichError });
+    scheduleFinDraftSave();
+    await runCompanyCompare();
+  }
+
+  /** 退押：已解約／已到期的排前面，解約日（到期日）最近的在最上面；有效合約排後面（保留原順序） */
+  function sortOptionsByEndDesc(options) {
+    const rank = (o) => {
+      const info = optionEndInfo(o);
+      if (!info.kind) return -1;
+      const t = Date.parse(rocToIso(info.date));
+      return Number.isFinite(t) ? t : 0;
+    };
+    const idx = new Map(options.map((o, i) => [o, i]));
+    options.sort((a, b) => (rank(b) - rank(a)) || (idx.get(a) - idx.get(b)));
   }
 
   function renderLeasePick(options, selectedId) {
@@ -828,6 +1060,7 @@
     const sel = $('fin-lease-pick');
     if (!wrap || !sel) return;
     state.leaseOptions = options || [];
+    syncLeaseKindUi();
     if (!state.leaseOptions.length || hideCompanyAddrFields()) {
       wrap.hidden = true;
       if (!state.leaseOptions.length) {
@@ -835,11 +1068,18 @@
       }
       return;
     }
+    // 解約情境：state.leaseOptions 保留包租＋轉租全部（給 id 查找），下拉只列「帶入合約」所選那一種
+    const shown = visibleLeaseOptions(state.leaseOptions);
     const keep = selectedId || sel.value || '';
-    sel.innerHTML = '<option value="">請選擇租期（選後自動帶入）</option>' + state.leaseOptions.map((o) =>
+    if (!shown.length) {
+      sel.innerHTML = '<option value="">此地址查無' + esc(LEASE_KIND_LABEL[state.leaseKind] || '') + '約</option>';
+      wrap.hidden = false;
+      return;
+    }
+    sel.innerHTML = '<option value="">請選擇租期（選後自動帶入）</option>' + shown.map((o) =>
       '<option value="' + esc(o.id) + '">' + esc(o.label) + '</option>'
     ).join('');
-    if (keep && state.leaseOptions.some((o) => o.id === keep)) sel.value = keep;
+    if (keep && shown.some((o) => o.id === keep)) sel.value = keep;
     wrap.hidden = false;
   }
 
@@ -849,21 +1089,43 @@
   function leaseEndIso(opt) {
     return rocToIso(opt?.tenant?.leaseEnd || opt?.landlord?.leaseEnd || '');
   }
-  /** 有進行中的租期就選它，否則選起租日最新的一筆 */
+  /**
+   * 預設選哪一份合約：
+   * - 到期或解約退押、解約再媒合／到期再媒合：從已解約／已到期的合約中，挑解約日（到期日）最近的那一份；找不到才退回有效合約。
+   * - 其他包租金流：只看有效合約——排除已解約／已到期；有進行中的租期就選它，否則選起租日最新的一筆。
+   */
   function pickDefaultLease(options) {
     const list = Array.isArray(options) ? options : [];
     if (!list.length) return null;
+    if (isRefundLookup()) {
+      const ended = list.filter((o) => optionEndInfo(o).kind);
+      if (ended.length) {
+        const key = (o) => {
+          const t = Date.parse(rocToIso(optionEndInfo(o).date));
+          return Number.isFinite(t) ? t : 0;
+        };
+        const sorted = ended.slice().sort((a, b) => (key(b) - key(a)) || ((Date.parse(leaseStartIso(b)) || 0) - (Date.parse(leaseStartIso(a)) || 0)));
+        return sorted[0];
+      }
+    }
+    const effective = list.filter((o) => {
+      const info = optionEndInfo(o);
+      return !info.kind || info.byDateOnly;
+    });
+    const base = effective.length ? effective : list;
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const t0 = today.getTime();
-    const current = list.filter((o) => {
+    const current = base.filter((o) => {
+      const info = optionEndInfo(o);
+      if (info.kind && !info.byDateOnly) return false;
       const s = Date.parse(leaseStartIso(o));
       const e = Date.parse(leaseEndIso(o));
       if (Number.isFinite(s) && Number.isFinite(e)) return t0 >= s && t0 <= e;
       if (Number.isFinite(s) && !Number.isFinite(e)) return t0 >= s;
       return false;
     });
-    const pool = (current.length ? current : list).slice();
+    const pool = (current.length ? current : base).slice();
     pool.sort((a, b) => (Date.parse(leaseStartIso(b)) || 0) - (Date.parse(leaseStartIso(a)) || 0));
     return pool[0] || list[0];
   }
@@ -1370,13 +1632,16 @@
     if (!opt) return;
     const ll = opt.landlord;
     const tn = opt.tenant;
+    // 解約選「包租約」：轉租租期欄帶同址轉租約（優先同期間）供參考，不清空（ISSUE_PKG 送出要求四個租期欄都要填）
+    const isBao = opt.kind === 'bao';
+    const refTn = isBao ? (opt.refTenant || null) : null;
     if (ll?.name) {
       const el = $('fin-landlord');
       if (el) el.value = ll.name;
     }
-    if (tn?.name) {
+    if (tn?.name || refTn?.name) {
       const el = $('fin-tenant');
-      if (el) el.value = tn.name;
+      if (el) el.value = (tn || refTn).name;
     }
     const baoStart = $('fin-bao-lease-start');
     const baoEnd = $('fin-bao-lease-end');
@@ -1384,8 +1649,15 @@
     const zhEnd = $('fin-zhuan-lease-end');
     if (baoStart) baoStart.value = rocToIso(ll?.leaseStart || '') || '';
     if (baoEnd) baoEnd.value = rocToIso(ll?.leaseEnd || '') || '';
-    if (zhStart) zhStart.value = rocToIso(tn?.leaseStart || '') || '';
-    if (zhEnd) zhEnd.value = rocToIso(tn?.leaseEnd || '') || '';
+    if (isBao) {
+      if (refTn) {
+        if (zhStart) zhStart.value = rocToIso(refTn.leaseStart || '') || '';
+        if (zhEnd) zhEnd.value = rocToIso(refTn.leaseEnd || '') || '';
+      }
+    } else {
+      if (zhStart) zhStart.value = rocToIso(tn?.leaseStart || '') || '';
+      if (zhEnd) zhEnd.value = rocToIso(tn?.leaseEnd || '') || '';
+    }
     if (ll?.address) {
       const addr = $('fin-address');
       if (addr) addr.value = ll.address;
@@ -1408,7 +1680,8 @@
     if (rentEl) rentEl.value = moneyText(rent);
     if (mgmtEl) mgmtEl.value = moneyText(mgmt);
     if (depEl) depEl.value = moneyText(dep);
-    setCaseTypeFromCompany(
+    if (isBao) setCaseTypeFromCompany('包租');
+    else setCaseTypeFromCompany(
       mapCompanyCaseType(
         en.caseType,
         tn?.caseType, ll?.caseType,
@@ -1451,13 +1724,18 @@
     const hit = (row) => {
       if (!row) return false;
       if (wantNo && String(row.matchNo || row.id || '') === wantNo) return true;
+      // 同一人可能有新舊多份合約（退押會列出舊合約）：有合約編號時只認編號，避免舊約的租金／押金蓋到新約
+      if (wantNo && String(row.matchNo || row.id || '')) return false;
       if (wantName && String(row.name || '') === wantName) return true;
       return false;
     };
-    (snap.tenants || []).filter(hit).forEach(apply);
-    (snap.landlords || []).filter(hit).forEach(apply);
-    if (opt.tenant) apply(opt.tenant);
-    if (opt.landlord) apply(opt.landlord);
+    // 解約情境分包租／轉租：包租約的金額只寫回房東列、轉租約只寫回房客列（同一合約編號可能同時是包租與轉租）
+    const touchTn = opt.kind !== 'bao';
+    const touchLl = opt.kind !== 'zhuan';
+    if (touchTn) (snap.tenants || []).filter(hit).forEach(apply);
+    if (touchLl) (snap.landlords || []).filter(hit).forEach(apply);
+    if (opt.tenant && touchTn) apply(opt.tenant);
+    if (opt.landlord && touchLl) apply(opt.landlord);
   }
 
   async function enrichLeaseFromCompany(opt) {
@@ -1519,6 +1797,10 @@
     const addr = String(address || '').trim();
     if (!addr) throw new Error('請先填物件地址');
     const q = new URLSearchParams({ address: addr, kind: 'both' });
+    // 到期或解約退押、解約／到期再媒合：請公司資料查詢一併回已解約／已到期的舊合約（舊版 Worker 會忽略這個參數）
+    const refundMode = isRefundLookup();
+    if (refundMode) q.set('mode', 'refund');
+    state.snapshotMode = refundMode ? 'refund' : 'default';
     const r = await fetch(RPA_BASE + '/termination/candidates?' + q.toString(), {
       headers: rpaHeaders(),
       cache: 'no-store'
@@ -1555,10 +1837,14 @@
       setLookupStatus('此地址查無有效租期，請改以人工填寫後按「重新核對系統」。', true);
       return;
     }
-    const picked = pickDefaultLease(options);
+    if (leaseKindMode(options)) state.leaseKind = defaultLeaseKind(options);
+    const shown = visibleLeaseOptions(options);
+    const picked = pickDefaultLease(shown);
     renderLeasePick(options, picked && picked.id);
     if (!picked) {
-      setLookupStatus(snap.rawMessage || ('找到 ' + options.length + ' 筆租期，請選擇後自動帶入'));
+      const kindHint = leaseKindHint(options);
+      if (kindHint) setLookupStatus(kindHint, true);
+      else setLookupStatus(snap.rawMessage || ('找到 ' + options.length + ' 筆租期，請選擇後自動帶入'));
       return;
     }
     const sel = $('fin-lease-pick');
@@ -1576,7 +1862,7 @@
     }
     applyLeaseOption(picked);
     renderLeasePick(options, picked.id);
-    setAutofillOkStatus({ leaseCount: options.length, enrichError: picked.enrichError });
+    setAutofillOkStatus({ leaseCount: shown.length, enrichError: picked.enrichError });
     await runCompanyCompare();
   }
 
@@ -1618,11 +1904,13 @@
           attachEnrichmentToSnap(snap, o);
         }
       });
-      const keepId = prevId && options.some((o) => o.id === prevId) ? prevId : (pickDefaultLease(options) || {}).id;
+      const shown = visibleLeaseOptions(options);
+      const keepId = prevId && shown.some((o) => o.id === prevId) ? prevId : (pickDefaultLease(shown) || {}).id;
       renderLeasePick(options, keepId);
       const keys = cmpKeysForIssue(issue);
       const user = collectUserCmpFields();
-      const result = cmp.compareFields(user, snap, keys);
+      const preferBao = leaseKindMode(options) && state.leaseKind === 'bao';
+      const result = cmp.compareFields(user, snap, keys, preferBao ? { prefer: 'bao' } : undefined);
       const me = sessionUser();
       const sum = cmp.summarize(result.fields, {});
       state.companyCompare = {
@@ -2000,8 +2288,67 @@
       viaProxy: !!r.viaProxy,
       viaArea: !!r.viaArea,
       viaMember: !!r.viaMember,
+      inArea: r.inArea === undefined ? undefined : !!r.inArea,
+      caseArea: String(r.caseArea || '').trim(),
       canHandle: !!r.canHandle
     };
+  }
+
+  /** 行政小組長：檢視範圍篩選（全部／管轄地區／組員／代理對象／我填的）。伺服器沒回 inArea 時（舊版 RPC）管轄地區退回用 viaArea */
+  const LEADER_SCOPES = [
+    { key: 'all', label: '全部' },
+    { key: 'area', label: '管轄地區' },
+    { key: 'member', label: '組員' },
+    { key: 'proxy', label: '代理對象' },
+    { key: 'own', label: '我填的' }
+  ];
+
+  function leaderScopeMatch(r, key) {
+    if (!r || key === 'all' || !key) return true;
+    if (key === 'area') return r.inArea === undefined ? !!r.viaArea : !!r.inArea;
+    if (key === 'member') return !!r.viaMember;
+    if (key === 'proxy') return !!r.viaProxy;
+    if (key === 'own') return !r.viaMember && !r.viaProxy && !r.viaArea;
+    return true;
+  }
+
+  function refilterMine() {
+    const full = Array.isArray(state.mineFull) ? state.mineFull : null;
+    if (!full) return;
+    const key = state.leaderHandle ? (state.leaderScope || 'all') : 'all';
+    state.mine = key === 'all' ? full.slice() : full.filter((r) => leaderScopeMatch(r, key));
+  }
+
+  function renderLeaderScopeBar() {
+    let bar = $('fin-leader-scope-bar');
+    const host = $('fin-dash-view-bar');
+    if (!state.leaderHandle || !Array.isArray(state.mineFull)) {
+      if (bar) { bar.hidden = true; bar.innerHTML = ''; }
+      return;
+    }
+    if (!bar) {
+      if (!host || !host.parentNode) return;
+      bar = document.createElement('div');
+      bar.id = 'fin-leader-scope-bar';
+      bar.className = 'fin-leader-scope-bar';
+      host.parentNode.insertBefore(bar, host.nextSibling);
+    }
+    const cur = state.leaderScope || 'all';
+    const chips = LEADER_SCOPES
+      .map((sc) => {
+        const n = state.mineFull.filter((r) => leaderScopeMatch(r, sc.key)).length;
+        if (sc.key === 'proxy' && !n) return '';
+        return '<button type="button" class="fin-leader-chip' + (cur === sc.key ? ' is-on' : '') +
+          '" data-fin-leader-scope="' + sc.key + '" aria-pressed="' + (cur === sc.key ? 'true' : 'false') + '">' +
+          esc(sc.label) + '<b>' + n + '</b></button>';
+      }).join('');
+    const areas = Array.isArray(state.leaderAreas) && state.leaderAreas.length ? state.leaderAreas.join('、') : '';
+    bar.hidden = false;
+    bar.innerHTML =
+      '<span class="fin-leader-scope-lab">檢視範圍</span>' + chips +
+      '<p class="fin-leader-scope-hint">' +
+      (areas ? '你的管轄地區：<strong>' + esc(areas) + '</strong>（依案件地址的縣市；商辦部案件不列入）。' : '') +
+      '只會顯示你負責的範圍：管轄地區、組員、代理對象與你自己填的案件。</p>';
   }
 
   function finPayloadEntries(p, issueType) {
@@ -2749,6 +3096,7 @@
 
   function renderDash() {
     renderDashViewBar();
+    try { renderLeaderScopeBar(); } catch (_) { /* 篩選列壞掉不影響儀表板 */ }
     renderGauges();
     renderDetail();
     renderCardDashboards();
@@ -2757,16 +3105,20 @@
   function patchMineRow(row) {
     if (!row || row.id == null) return;
     const mapped = mapFinanceInboxRow(row);
-    const idx = state.mine.findIndex((r) => String(r.id) === String(mapped.id));
+    const list = Array.isArray(state.mineFull) ? state.mineFull : state.mine;
+    const idx = list.findIndex((r) => String(r.id) === String(mapped.id));
     if (idx >= 0) {
-      const old = state.mine[idx];
+      const old = list[idx];
       mapped.viaProxy = mapped.viaProxy || !!old.viaProxy;
       mapped.viaArea = mapped.viaArea || !!old.viaArea;
       mapped.viaMember = mapped.viaMember || !!old.viaMember;
+      if (mapped.inArea === undefined) mapped.inArea = old.inArea;
+      if (!mapped.caseArea) mapped.caseArea = old.caseArea || '';
       mapped.canHandle = mapped.canHandle || !!old.canHandle;
-      state.mine[idx] = mapped;
+      list[idx] = mapped;
     }
-    else state.mine.unshift(mapped);
+    else list.unshift(mapped);
+    if (Array.isArray(state.mineFull)) refilterMine();
   }
 
   function isMissingRpcParamError(err) {
@@ -2826,6 +3178,8 @@
 
   async function loadMine() {
     state.mine = [];
+    state.mineFull = null;
+    state.leaderAreas = [];
     state.mineAll = false;
     state.leaderHandle = false;
     if (!token()) {
@@ -2840,6 +3194,11 @@
           state.mine = all.rows.map(mapFinanceInboxRow);
           state.mineAll = true;
           state.leaderHandle = !!all.leader;
+          state.leaderAreas = Array.isArray(all.areas) ? all.areas.map(String).filter(Boolean) : [];
+          if (state.leaderHandle) {
+            state.mineFull = state.mine.slice();
+            refilterMine();
+          }
           state.mineLoaded = true;
           renderDash();
           return;
@@ -2865,6 +3224,16 @@
       const btn = e.target.closest('[data-fin-dash-view]');
       if (!btn) return;
       void switchDashView(btn.getAttribute('data-fin-dash-view') || 'admin');
+    });
+    document.addEventListener('click', (e) => {
+      const chip = e.target.closest && e.target.closest('[data-fin-leader-scope]');
+      if (!chip || !state.leaderHandle) return;
+      const key = chip.getAttribute('data-fin-leader-scope') || 'all';
+      if (!LEADER_SCOPES.some((sc) => sc.key === key) || state.leaderScope === key) return;
+      state.leaderScope = key;
+      state.openDetailId = '';
+      refilterMine();
+      renderDash();
     });
     $('fin-gauges')?.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-fin-detail]');
@@ -3146,6 +3515,7 @@
 
     syncDepositOptions(pkgItem);
     syncUploadLabels(depositType, pkgDocsList, pkgItem);
+    syncLeaseKindUi();
 
     document.querySelectorAll('#page-finance [data-fin-panel]').forEach((el) => {
       const keys = String(el.getAttribute('data-fin-panel') || '').split('|');
@@ -3730,6 +4100,8 @@
       payload.leaseStart = payload.baoLeaseStart || payload.zhuanLeaseStart;
       payload.leaseEnd = payload.baoLeaseEnd || payload.zhuanLeaseEnd;
       payload.leasePick = val('fin-lease-pick');
+      const leaseKindLabel = leaseContractKindForPayload();
+      if (leaseKindLabel) payload.leaseContractKind = leaseKindLabel;
       payload.rent = val('fin-cmp-rent');
       payload.managementFee = val('fin-cmp-mgmt');
       payload.deposit = val('fin-cmp-deposit');
@@ -4288,12 +4660,38 @@
     page.dataset.finBound = '1';
     fillOffice();
     ensureLlDocUploads();
+    ensureLeaseKindField();
     page.addEventListener('input', (e) => {
       if (e.target && e.target.closest && e.target.closest('#fin-form')) scheduleFinDraftSave();
     });
     page.addEventListener('change', (e) => {
       if (e.target && e.target.closest && e.target.closest('#fin-form')) scheduleFinDraftSave();
       if (e.target.matches('input[name="fin-issue"]')) return;
+      if (e.target.matches('input[name="fin-pkg-item"]')) {
+        // 切到／切離「到期或解約退押申請」或「解約再媒合／到期再媒合」：已查過地址的話，依新的項目重查合約（退押找已解約／已到期，其餘找有效合約）
+        const addrNow = val('fin-address');
+        const modeNow = isRefundLookup() ? 'refund' : 'default';
+        if (addrNow && state.companySnapshot && state.snapshotMode && state.snapshotMode !== modeNow) {
+          void loadLeasesForAddress(addrNow).catch((ex) => {
+            clearLeasePick();
+            setLookupStatus(ex.message || String(ex), true);
+          });
+        } else {
+          syncLeaseKindUi();
+          autoSwitchLeaseKind();
+        }
+      }
+      if (e.target.matches('input[name="fin-lease-contract-kind"]')) {
+        // 使用者手動改「帶入合約」：之後改退押類型不再自動切換
+        const kind = LEASE_KIND_BY_LABEL[e.target.value] || '';
+        if (kind) {
+          void switchLeaseKind(kind, { manual: true }).catch((ex) => setLookupStatus(ex.message || String(ex), true));
+        }
+        return;
+      }
+      if (e.target.matches('input[name="fin-refund-type"]')) {
+        autoSwitchLeaseKind();
+      }
       if (e.target.id === 'fin-lease-pick') {
         const opt = state.leaseOptions.find((o) => o.id === e.target.value);
         if (opt) {
@@ -4304,7 +4702,7 @@
               await enrichLeaseFromCompany(opt);
               applyLeaseOption(opt);
               renderLeasePick(state.leaseOptions, opt.id);
-              setAutofillOkStatus({ leaseCount: (state.leaseOptions || []).length, enrichError: opt.enrichError });
+              setAutofillOkStatus({ leaseCount: visibleLeaseOptions(state.leaseOptions).length, enrichError: opt.enrichError });
               await runCompanyCompare();
             } catch (ex) {
               setLookupStatus(ex.message || String(ex), true);
@@ -4316,6 +4714,7 @@
         return;
       }
       if (e.target.id === 'fin-address') {
+        state.leaseKindManual = false;
         clearAddrPick();
         clearLeasePick();
         state.companySnapshot = null;
@@ -4540,6 +4939,8 @@
     Object.keys(state.files).forEach((k) => { state.files[k] = []; });
     resetRoommates();
     clearAddrPick();
+    state.leaseKind = '';
+    state.leaseKindManual = false;
     clearLeasePick();
     state.companySnapshot = null;
     state.suppOrigin = null;
@@ -4763,6 +5164,8 @@
         roommateCount: state.roommateCount || 1,
         leasePick: val('fin-lease-pick'),
         leaseOptions: state.leaseOptions || [],
+        leaseKind: state.leaseKind || '',
+        leaseKindManual: !!state.leaseKindManual,
         companySnapshot: state.companySnapshot || null,
         companyCompare: state.companyCompare || null,
         suppOrigin: state.suppOrigin || null,
@@ -5045,7 +5448,16 @@
       syncPanels();
       if (state.roommateCount > 1) renderRoommateRows();
       applyDraftFields(payload.fields);
-      if (st.leaseOptions && st.leaseOptions.length) renderLeasePick(st.leaseOptions, st.leasePick || '');
+      // 帶入合約（包租／轉租）：先還原所選，再依它過濾租期選項，兩者才會一致
+      const kindRadio = (payload.fields && payload.fields.radios && payload.fields.radios['fin-lease-contract-kind']) || '';
+      state.leaseKind = st.leaseKind || LEASE_KIND_BY_LABEL[kindRadio] || '';
+      state.leaseKindManual = !!st.leaseKindManual;
+      if (st.leaseOptions && st.leaseOptions.length) {
+        if (leaseKindMode(st.leaseOptions) && !state.leaseKind) state.leaseKind = defaultLeaseKind(st.leaseOptions);
+        renderLeasePick(st.leaseOptions, st.leasePick || '');
+      } else {
+        syncLeaseKindUi();
+      }
       applyReceivableUi();
       renderInlineCheck();
       renderFiles();
