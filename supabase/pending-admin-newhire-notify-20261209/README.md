@@ -1,8 +1,8 @@
-# 台中／彰化行政「新人入職滿月通知」＋「非新人當月未達標通知」（第二輪，未套用）
+# 台中／彰化行政「新人入職滿月通知」＋「非新人當月未達標通知」（第二輪）
 
-> **狀態：未套用。** SQL 只寫成檔案，沒有在任何資料庫執行；沒有排程；沒有發過 LINE。前端「月結」按鈕已寫在 `js/admin-points.js`，未部署。
-> 套用順序：`apply.sql` →（dry-run 確認）→ `backfill.sql`（現有新人補排）→ `schedule.sql`（處長說「套用排程」）。
-> 套用後預設仍是**測試模式**：只發給簡為倢。
+> **狀態：資料庫已套用（2026-12-09 22:5x 台北，處長說「套用」）**：Supabase xpbownhiedurytlyqszu，migration `admin_newhire_notify_20261209`（apply.sql）與 `admin_newhire_notify_schedule_20261209`（schedule.sql），並已執行 backfill.sql 補排現有新人。
+> **測試模式維持開啟（test_mode=on，只發給簡為倢）**，未切正式。
+> 前端「月結」按鈕已寫在 `js/admin-points.js`（commit 66c3d20，preview/integration），**尚未部署到測試站**：線上測試站的 admin-points.js 含有 repo 沒有的內容（實登通知等），整包部署會蓋掉，需先合併。
 
 處長原話（12/09）：
 
