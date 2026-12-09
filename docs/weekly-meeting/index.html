@@ -357,7 +357,12 @@
         const dir = itemSlidesDir(it);
         const count = itemSlideCount(it);
         let s = ' data-pv="' + escAttr(href) + '" data-title="' + escAttr(it.title || '') + '" data-date="' + escAttr(it.dateLabel || '') + '" data-page="' + page + '"';
-        if (dir && count) s += ' data-slides-dir="' + escAttr(dir) + '" data-slide-count="' + count + '"';
+        if (dir && count) {
+          s += ' data-slides-dir="' + escAttr(dir) + '" data-slide-count="' + count + '"';
+          // 選用：投影片圖片版本（換圖後避免瀏覽器快取舊圖），例如 "slideVer": "star1209"
+          const ver = String((it && it.slideVer) || '').trim();
+          if (ver) s += ' data-slide-ver="' + escAttr(ver) + '"';
+        }
         if (noDl) s += ' data-no-dl="1"';
         return s;
       }
@@ -634,7 +639,9 @@
           pvPage = Math.max(1, Math.min(slideCount, start));
           const wrap = document.createElement('div');
           wrap.className = 'pvm-deck';
-          const imgHref = encodePdfPath(slidesDir.replace(/\/+$/, '') + '/' + String(pvPage).padStart(2, '0') + '.jpg');
+          const slideVer = b.getAttribute('data-slide-ver') || '';
+          const imgHref = encodePdfPath(slidesDir.replace(/\/+$/, '') + '/' + String(pvPage).padStart(2, '0') + '.jpg')
+            + (slideVer ? '?v=' + encodeURIComponent(slideVer) : '');
           wrap.innerHTML = '<div class="pvm-slide-stage">'
             + '<button type="button" class="pvm-hit pvm-hit--prev" data-pvm-slide="-1" aria-label="上一張"' + (pvPage <= 1 ? ' disabled' : '') + '></button>'
             + '<img alt="' + escAttr(title || '') + '" draggable="false" src="' + escAttr(imgHref) + '">'
