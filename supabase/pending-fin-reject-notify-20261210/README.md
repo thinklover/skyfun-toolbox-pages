@@ -1,4 +1,4 @@
-# pending-fin-reject-notify-20261210：退件 LINE 通知填寫人（＋代理人／組長）、案件卡顯示退件時間
+# pending-fin-reject-notify-20261210：退件 LINE 通知填寫人本人、案件卡顯示退件時間
 
 ## 狀態
 
@@ -9,6 +9,7 @@
 
 - 同仁回饋：「金流退件 可以顯示退件時間，還有 LINE 通知，因為剛是要處理金流才發現被退件」
 - 處長：「退件要 line 通知填寫人」
+- 處長 12/10 t766u：「先通知填寫人本人」→ 收件人改為只通知填寫人本人
 
 ## 盤查結論（唯讀查共用 DB）
 
@@ -39,8 +40,6 @@
 ## 收件人規則（`fin_report_reject_notify`）
 
 - (a) **填寫人**：`user_id` 對應的在職帳號；`user_id` 為 null 才退而用 `full_name`／`user_name` 去空白後比對 `toolbox_accounts.name`。找不到 → `{recipients:0,error:'找不到填寫人帳號'}`。
-- (b) **代理人**：在職帳號姓名（去空白）∈ `fin_report_proxy_names(填寫人 id)`（admin_org_chart deputy 配對，雙向）。
-- (c) **組長**：`admin_points_staff`（status='在職'）中姓名＝填寫人者的 `leader`，對應到的在職帳號。
 - 去重；**排除退件操作者本人**（前台＝`v_uid`；後台無帳號，傳 null）。
 - 未綁定 LINE 的人安全略過；全部都沒綁 → `{recipients:0,error:'尚未綁定 LINE'}`；token 空 → `{recipients:0,error:'LINE 尚未設定'}`。退件本身一律照常成功。
 
@@ -62,8 +61,9 @@ https://toolbox.skyfunsystem.com/
 
 ## 風險
 
-- **會多通知代理人與組長**（處長原話是「通知填寫人」；同仁回饋的是代理人／組長看不到通知）。如只要通知填寫人：把 `fin_report_reject_notify` 內註解標示的
-  `===== (b) 代理人 … =====` 與 `===== (c) 組長 … =====` 兩段刪掉後重新執行即可。
+- **目前設計＝只通知填寫人本人**（處長 12/10 t766u「先通知填寫人本人」）：已拿掉原設計中的代理人 (b) 與組長 (c) 兩段。日後若要加回代理人／組長，需另行指示。
+  （反映的同仁是代理人／組長，本次不會收到 LINE。）
+- 退件操作者本人＝填寫人時，排除本人後沒有可通知的對象，不發 LINE。
 - 舊版 `fin_report_finance_reject` 在 LINE 失敗時 `line.error` 放完整 sqlerrm；新版截 300 字。
 - pg_net 是非同步：`req` 有值代表已排入，實際送達看 `net._http_response`。
 - 同名不同人（姓名 fallback 只在 user_id 為 null 的舊單）可能多通知同名帳號，與現行 `admin_points_line_push` 行為相同。

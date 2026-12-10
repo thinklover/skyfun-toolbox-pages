@@ -1,4 +1,4 @@
--- 財會專區：退件 LINE 通知填寫人（＋代理人／組長），fin_report_mine 回傳退件時間／退件人
+-- 財會專區：退件 LINE 通知填寫人本人（處長 12/10 t766u「先通知填寫人本人」），fin_report_mine 回傳退件時間／退件人
 -- 處長 12/10「退件要 line 通知填寫人」；同仁回饋「金流退件可以顯示退件時間，還有 LINE 通知」
 -- 狀態：未套用，待處長說「套用」。本檔可重複執行；回滾見 rollback.sql。
 -- 由 db/live_*.sql（共用 DB 現行 pg_get_functiondef，唯讀取得）修改而成；除標註處外一字不改。
@@ -44,7 +44,7 @@ $$;
 revoke all on function public.fin_report_push_accounts(uuid[], text) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
--- 2. 內部：案件退件 LINE 通知（填寫人＋代理人＋組長，去重；排除退件操作者本人）
+-- 2. 內部：案件退件 LINE 通知（只通知填寫人本人，去重；排除退件操作者本人）
 --    絕不 raise：任何錯誤都回 {recipients:0,error}，不影響退件主流程。前端不可呼叫。
 -- ---------------------------------------------------------------------------
 create or replace function public.fin_report_reject_notify(p_row public.fin_reports, p_actor_uid uuid default null)
@@ -55,10 +55,8 @@ set search_path = public
 as $$
 declare
   v_owner_ids uuid[];
-  v_owner_names text[];
   v_fallback text[];
   v_uids uuid[] := '{}'::uuid[];
-  v_add uuid[];
   v_filler text;
   v_addr text;
   v_by text;
@@ -67,8 +65,8 @@ begin
   begin
     -- (a) 填寫人：user_id 對應的在職帳號；user_id 為 null 才退而用 full_name／user_name（去空白）比對帳號姓名
     if p_row.user_id is not null then
-      select array_agg(a.id), array_agg(regexp_replace(coalesce(a.name, ''), '\s', '', 'g'))
-        into v_owner_ids, v_owner_names
+      select array_agg(a.id)
+        into v_owner_ids
       from public.toolbox_accounts a
       where a.id = p_row.user_id and a.status = 'active';
     else
@@ -76,8 +74,8 @@ begin
         regexp_replace(coalesce(p_row.full_name, ''), '\s', '', 'g'),
         regexp_replace(coalesce(p_row.user_name, ''), '\s', '', 'g')
       ], '');
-      select array_agg(a.id), array_agg(distinct regexp_replace(coalesce(a.name, ''), '\s', '', 'g'))
-        into v_owner_ids, v_owner_names
+      select array_agg(a.id)
+        into v_owner_ids
       from public.toolbox_accounts a
       where a.status = 'active'
         and regexp_replace(coalesce(a.name, ''), '\s', '', 'g') <> ''
@@ -88,29 +86,7 @@ begin
     end if;
     v_uids := v_owner_ids;
 
-    -- ===== (b) 代理人（admin_org_chart 的 deputy 配對）；如只要通知填寫人，刪除此段即可 =====
-    select array_agg(distinct a.id) into v_add
-    from public.toolbox_accounts a
-    where a.status = 'active'
-      and regexp_replace(coalesce(a.name, ''), '\s', '', 'g') <> ''
-      and exists (
-        select 1 from unnest(v_owner_ids) o(id)
-        where regexp_replace(coalesce(a.name, ''), '\s', '', 'g') = any (public.fin_report_proxy_names(o.id))
-      );
-    v_uids := v_uids || coalesce(v_add, '{}'::uuid[]);
-    -- ===== (b) 代理人 段落結束 =====
-
-    -- ===== (c) 組長（admin_points_staff 在職、姓名＝填寫人者的 leader）；如只要通知填寫人，刪除此段即可 =====
-    select array_agg(distinct a.id) into v_add
-    from public.admin_points_staff s
-    join public.toolbox_accounts a
-      on regexp_replace(coalesce(a.name, ''), '\s', '', 'g') = regexp_replace(coalesce(s.leader, ''), '\s', '', 'g')
-    where s.status = '在職'
-      and regexp_replace(coalesce(s.name, ''), '\s', '', 'g') = any (v_owner_names)
-      and regexp_replace(coalesce(s.leader, ''), '\s', '', 'g') <> ''
-      and a.status = 'active';
-    v_uids := v_uids || coalesce(v_add, '{}'::uuid[]);
-    -- ===== (c) 組長 段落結束 =====
+    -- 12/10 處長 t766u「先通知填寫人本人」：只通知填寫人本人，不通知代理人／組長。
 
     -- 去重、排除退件操作者本人
     select array_agg(distinct u) into v_uids
@@ -199,7 +175,7 @@ begin
   where id = p_id
   returning * into v_row;
 
-  -- 12/10 處長「退件要 line 通知填寫人」：通知填寫人＋代理人＋組長（排除退件操作者本人），失敗不影響退件
+  -- 12/10 處長「退件要 line 通知填寫人」：只通知填寫人本人（排除退件操作者本人），失敗不影響退件
   begin
     v_line := public.fin_report_reject_notify(v_row, v_uid);
   exception when others then
@@ -252,7 +228,7 @@ begin
       rejected_by = '財務後台'
   where id = p_id
   returning * into v_row;
-  -- 12/10 處長「退件要 line 通知填寫人」：後台退件也通知填寫人＋代理人＋組長，失敗不影響退件
+  -- 12/10 處長「退件要 line 通知填寫人」：後台退件也只通知填寫人本人，失敗不影響退件
   begin
     v_line := public.fin_report_reject_notify(v_row, null);
   exception when others then
