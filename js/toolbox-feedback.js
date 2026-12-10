@@ -268,8 +268,16 @@
     u.cancel.type = 'button';
     u.submit = el('button', 'tbfb-btn tbfb-btn-main', '送出');
     u.submit.type = 'submit';
-    actions.appendChild(u.cancel);
-    actions.appendChild(u.submit);
+    // 左下角：意見回饋管理後台入口（低調小字連結，新分頁開）
+    u.adminLink = el('a', 'tbfb-admin-link', '管理後台 ↗');
+    u.adminLink.setAttribute('href', './admin/feedback-dashboard.html');
+    u.adminLink.setAttribute('target', '_blank');
+    u.adminLink.setAttribute('rel', 'noopener');
+    var actionBtns = el('div', 'tbfb-actions-btns');
+    actionBtns.appendChild(u.cancel);
+    actionBtns.appendChild(u.submit);
+    actions.appendChild(u.adminLink);
+    actions.appendChild(actionBtns);
 
     u.form.appendChild(fsKind);
     u.form.appendChild(fsArea);
