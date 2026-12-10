@@ -10,7 +10,7 @@
  * 會把當下的全域 fetch 存起來，晚載入就攔不到。各 admin/*.html 放在 <head> 內第一個 script。
  *
  * 寫入清單必須與 supabase/pending-admin-edit-secret-20261208/apply.sql 第 5 段完全一致
- * （以函式名稱比對，多載一起算）。
+ * （以函式名稱比對，多載一起算），但扣除 supabase/pending-fin-edit-secret-20261210/ 改回總管密碼的 3 支。
  *
  * 只存 sessionStorage（關分頁即清除），不存 localStorage、不印 console。
  */
@@ -65,10 +65,9 @@
     'complaint_desk_admin_set_viewer',
     'complaint_desk_remind_run',
     'complaint_desk_remind_set_line',
+    // 處長 12/10 10:00：財會專區只有刪除整個案件要修改密碼；退件／改狀態／LINE 通知改回總管密碼
+    // （已移除 fin_report_admin_reject、_set_status、_set_line_notify；SQL 見 supabase/pending-fin-edit-secret-20261210/）
     'fin_report_admin_delete',
-    'fin_report_admin_reject',
-    'fin_report_admin_set_line_notify',
-    'fin_report_admin_set_status',
     'line_admin_set_notify',
     'line_admin_unbind',
     'object_cancel_admin_update',
