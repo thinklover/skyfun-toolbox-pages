@@ -71,6 +71,7 @@
     'line_admin_set_notify',
     'line_admin_unbind',
     'object_cancel_admin_update',
+    'quiz_admin_delete_attempt', // 小考後台刪除作答紀錄，需修改密碼
     'sf591_listing_admin_delete',
     'sf591_listing_admin_note',
     'sim_admin_save_template',

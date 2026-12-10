@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex" />
   <title>線上小考成績總表 — 星鴻工具箱</title>
+  <script src="../js/admin-edit-secret.js?v=20261210-quizdel1"></script>
   <script src="../js/supabase-config.js"></script>
   <link rel="stylesheet" href="../css/admin-shell.css?v=20261013-1" />
   <style>
@@ -36,6 +37,31 @@
     .q-toggle:focus-visible { outline: 2px solid #6366f1; outline-offset: 4px; border-radius: 0.35rem; }
     .q-toggle-btn { font-size: 0.8rem; font-weight: 800; padding: 0.3rem 0.75rem; border: 1px solid #c7d2fe; border-radius: 0.5rem; background: #eef2ff; color: #4338ca; white-space: nowrap; }
     .q-toggle:hover .q-toggle-btn { background: #e0e7ff; border-color: #a5b4fc; }
+    /* 刪除作答紀錄（處長 12/10 15:23） */
+    th.op-h, td.op { white-space: nowrap; text-align: center; }
+    .btn-del { font: inherit; font-size: 0.75rem; font-weight: 700; line-height: 1.2; padding: 0.2rem 0.6rem; border: 1px solid #fca5a5; border-radius: 0.4rem; background: #fff; color: #b91c1c; cursor: pointer; white-space: nowrap; }
+    .btn-del:hover { background: #fef2f2; border-color: #ef4444; }
+    .btn-del:disabled { opacity: 0.5; cursor: default; }
+    .btn-del:focus-visible { outline: 2px solid #ef4444; outline-offset: 2px; }
+    .btn-del-sm { font-size: 0.68rem; padding: 0.05rem 0.4rem; margin-left: 0.3rem; vertical-align: 1px; }
+    .btn-del-solid { background: #dc2626; border-color: #dc2626; color: #fff; font-size: 0.85rem; padding: 0.4rem 0.9rem; }
+    .btn-del-solid:hover { background: #b91c1c; border-color: #b91c1c; }
+    .btn-cancel { font: inherit; font-size: 0.85rem; font-weight: 700; padding: 0.4rem 0.9rem; border: 1px solid #cbd5e1; border-radius: 0.4rem; background: #fff; color: #334155; cursor: pointer; }
+    .btn-cancel:disabled { opacity: 0.5; cursor: default; }
+    .del-overlay { position: fixed; inset: 0; z-index: 1000; background: rgba(15, 23, 42, 0.5); display: flex; align-items: center; justify-content: center; padding: 1rem; }
+    .del-box { background: #fff; color: #0f172a; border-radius: 0.9rem; max-width: 30rem; width: 100%; max-height: calc(100vh - 2rem); overflow: auto; padding: 1.2rem 1.2rem 1rem; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3); }
+    .del-box h2 { margin: 0 0 0.6rem; font-size: 1.05rem; }
+    .del-box dl { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.8rem; margin: 0 0 0.6rem; font-size: 0.88rem; }
+    .del-box dt { color: #64748b; font-weight: 700; }
+    .del-box dd { margin: 0; }
+    .del-list { list-style: none; margin: 0 0 0.6rem; padding: 0; border: 1px solid #e2e8f0; border-radius: 0.6rem; }
+    .del-list li { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; padding: 0.45rem 0.7rem; font-size: 0.85rem; }
+    .del-list li + li { border-top: 1px solid #e2e8f0; }
+    .del-note { font-size: 0.8rem; color: #b91c1c; margin: 0 0 0.4rem; }
+    .del-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; margin-top: 0.8rem; }
+    .del-status { font-size: 0.82rem; color: #334155; margin: 0.4rem 0 0; }
+    .del-toast { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); z-index: 1001; max-width: calc(100vw - 2rem); padding: 0.6rem 1rem; border-radius: 0.6rem; font-size: 0.88rem; font-weight: 700; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2); background: #065f46; color: #fff; }
+    .del-toast.is-err { background: #b91c1c; }
   </style>
 </head>
 <body>
@@ -97,6 +123,9 @@
     </section>
   </div>
 
+  <div id="del-modal" class="del-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="del-title"><div class="del-box" id="del-box"></div></div>
+  <div id="del-toast" class="del-toast" hidden role="status" aria-live="polite"></div>
+
   <script>
     (function () {
       var SECRET_KEY = 'skyfun-pages-admin-secret';   // 與其他後台共用：登入過一次就不用再輸入
@@ -123,7 +152,11 @@
           body: JSON.stringify(args)
         }).then(function (r) {
           return r.json().catch(function () { return {}; }).then(function (d) {
-            if (!r.ok) throw new Error((d && (d.message || d.error)) || ('連線錯誤 ' + r.status));
+            if (!r.ok) {
+              var err = new Error((d && (d.message || d.error)) || ('連線錯誤 ' + r.status));
+              err.status = r.status; err.code = d && d.code;   // 刪除功能用來判斷 RPC 尚未建立（404／PGRST202）
+              throw err;
+            }
             return d;
           });
         });
@@ -181,14 +214,14 @@
         $('thead').innerHTML = COLS.map(function (c) {
           var on = sort.key === c[0];
           return '<th class="sortable" data-k="' + c[0] + '">' + c[1] + (on ? ' <span class="arr">' + (sort.dir > 0 ? '▲' : '▼') + '</span>' : '') + '</th>';
-        }).join('');
+        }).join('') + '<th class="op-h">操作</th>';
       }
 
       function scoreCls(s) { var max = data.quiz.maxScore; return s >= max * 0.8 ? 'score-hi' : s < max * 0.6 ? 'score-lo' : 'score-mid'; }
 
       function render() {
         renderHead();
-        if (!data) { $('rows').innerHTML = '<tr><td colspan="8" class="muted">沒有場次</td></tr>'; $('qrows').innerHTML = ''; $('stats').innerHTML = ''; $('count').textContent = '0'; syncQToggle(); return; }
+        if (!data) { $('rows').innerHTML = '<tr><td colspan="9" class="muted">沒有場次</td></tr>'; $('qrows').innerHTML = ''; $('stats').innerHTML = ''; $('count').textContent = '0'; syncQToggle(); return; }
         var all = data.people;
         var scores = all.map(function (p) { return p.firstScore; });
         var avg = scores.length ? scores.reduce(function (a, b) { return a + b; }, 0) / scores.length : 0;
@@ -210,14 +243,16 @@
             '<td class="' + scoreCls(p.firstScore) + '">' + p.firstScore + '</td><td>' + fmt(p.firstAt) + '</td>' +
             '<td>' + p.attempts + (p.attempts > 1 ? ' <span class="badge">重考</span>' : '') + '</td>' +
             '<td>' + p.bestScore + '</td><td>' + p.latestScore + '</td>' +
-            '<td class="wrongq">' + ((p.wrongQ || []).length ? esc(p.wrongQ.join('、')) : '<span class="ok">全對</span>') + '</td></tr>';
+            '<td class="wrongq">' + ((p.wrongQ || []).length ? esc(p.wrongQ.join('、')) : '<span class="ok">全對</span>') + '</td>' +
+            '<td class="op"><button type="button" class="btn-del" data-del="person" data-key="' + esc(key) + '" title="刪除作答紀錄">刪除</button></td></tr>';
           if (open) {
-            h += '<tr class="detail"><td colspan="8"><b>每次作答：</b>' + (p.history || []).map(function (x) {
-              return '第 ' + x.no + ' 次　' + x.score + ' 分　' + fmt(x.at) + (x.no === 1 ? '（計入總表）' : '');
+            h += '<tr class="detail"><td colspan="9"><b>每次作答：</b>' + (p.history || []).map(function (x) {
+              return '第 ' + x.no + ' 次　' + x.score + ' 分　' + fmt(x.at) + (x.no === 1 ? '（計入總表）' : '') +
+                '<button type="button" class="btn-del btn-del-sm" data-del="one" data-key="' + esc(key) + '" data-no="' + esc(x.no) + '" title="刪除第 ' + esc(x.no) + ' 次作答">刪除</button>';
             }).join('　｜　') + '　｜　第一次用時 ' + dur(p.firstDurationSec) + '</td></tr>';
           }
           return h;
-        }).join('') || '<tr><td colspan="8" class="muted">還沒有人作答</td></tr>';
+        }).join('') || '<tr><td colspan="9" class="muted">還沒有人作答</td></tr>';
         renderQuestions();
       }
 
@@ -276,6 +311,7 @@
       function startTimer() {
         clearInterval(timer);
         timer = setInterval(function () {
+          if (delOpen || delBusy) return;   // 刪除確認框開著或刪除進行中：跳過本次自動更新
           if ($('auto').checked && !document.hidden && secret) load(true).catch(function (e) { showMsg('自動更新失敗：' + e.message); });
         }, 15000);
       }
@@ -293,6 +329,12 @@
         render();
       });
       $('rows').addEventListener('click', function (e) {
+        var del = e.target.closest('button[data-del]');
+        if (del) {
+          e.stopPropagation();   // 刪除按鈕不觸發該列展開／收合
+          onDelClick(del);
+          return;
+        }
         var tr = e.target.closest('tr.row'); if (!tr) return;
         var k = tr.getAttribute('data-key'); openKey = openKey === k ? '' : k; render();
       });
@@ -321,6 +363,151 @@
           rows.push([q.q, q.section, String(q.stem).replace(/\s+/g, ' '), q.correct, q.firstWrong, q.firstTotal, f, q.allWrong, q.allTotal, a]);
         });
         download('小考各題答錯率_' + data.quiz.quizId + '_' + stamp() + '.csv', rows);
+      });
+
+      // ---------- 刪除作答紀錄（處長 12/10 15:23；需修改密碼，由 ../js/admin-edit-secret.js 攔截詢問） ----------
+      var NOT_APPLIED = '資料庫尚未套用作答刪除功能';
+      var NEED_EDIT = '需要修改密碼';   // admin-edit-secret.js：使用者取消輸入修改密碼時回傳的 error
+      var delOpen = false, delBusy = false, delCtx = null, delPrevFocus = null, toastTimer = null;
+
+      function toast(t, isErr) {
+        var el = $('del-toast');
+        el.textContent = t; el.classList.toggle('is-err', !!isErr); el.hidden = false;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { el.hidden = true; }, isErr ? 6000 : 4000);
+      }
+      function findPerson(key) {
+        return (data ? data.people : []).filter(function (p) { return p.office + '|' + p.name === key; })[0] || null;
+      }
+      function histOf(p) {
+        var h = (p.history || []).map(function (x) { return { id: x.id, no: x.no, score: x.score, at: x.at }; });
+        if (!h.length) h = [{ id: p.firstAttemptId, no: 1, score: p.firstScore, at: p.firstAt }];
+        h.forEach(function (x) { if (x.id == null && x.no === 1 && p.firstAttemptId != null) x.id = p.firstAttemptId; });
+        return h.sort(function (a, b) { return a.no - b.no; });
+      }
+      function who(p) { return p.name + '（' + p.office + '）'; }
+      function attemptLine(x) { return '第 ' + x.no + ' 次　' + x.score + ' 分　' + fmt(x.at); }
+
+      function openModal(html) {
+        if (!delOpen) delPrevFocus = document.activeElement;
+        $('del-box').innerHTML = html;
+        $('del-modal').hidden = false; delOpen = true;
+        var c = $('del-box').querySelector('[data-act="cancel"]');
+        if (c) c.focus();
+      }
+      function closeModal() {
+        if (delBusy) return;
+        $('del-modal').hidden = true; $('del-box').innerHTML = '';
+        delOpen = false; delCtx = null;
+        try { if (delPrevFocus && delPrevFocus.isConnected && delPrevFocus.focus) delPrevFocus.focus(); } catch (_) { /* ignore */ }
+        delPrevFocus = null;
+      }
+
+      function confirmOne(p, x) {
+        var n = histOf(p).length;
+        delCtx = { p: p, items: [x], all: false };
+        openModal('<h2 id="del-title">確定刪除這筆作答紀錄？</h2>' +
+          '<dl><dt>姓名</dt><dd>' + esc(p.name) + '</dd><dt>營業處</dt><dd>' + esc(p.office) + '</dd>' +
+          (n > 1 ? '<dt>作答</dt><dd>第 ' + esc(x.no) + ' 次（共 ' + n + ' 次）</dd>' : '') +
+          '<dt>分數</dt><dd>' + esc(x.score) + ' 分</dd><dt>作答時間</dt><dd>' + esc(fmt(x.at)) + '</dd></dl>' +
+          (n > 1 && x.no === 1 ? '<p class="muted" style="font-size:.8rem;margin:0 0 .4rem">刪除第 1 次後，原第 2 次會變成新的第一次並計入總表。</p>' : '') +
+          '<p class="del-note">刪除後無法在畫面上復原。</p>' +
+          '<div class="del-actions"><button type="button" class="btn-cancel" data-act="cancel">取消</button>' +
+          '<button type="button" class="btn-del btn-del-solid" data-act="confirm">確定刪除</button></div>' +
+          '<p class="del-status" id="del-status" hidden></p>');
+      }
+      function chooseMany(p, hist) {
+        delCtx = { p: p, items: hist, all: false };
+        openModal('<h2 id="del-title">刪除 ' + esc(who(p)) + ' 的作答紀錄</h2>' +
+          '<p style="font-size:.85rem;margin:0 0 .5rem">此人共 ' + hist.length + ' 次作答，請選擇要刪除的那一次，或刪除全部：</p>' +
+          '<ul class="del-list">' + hist.map(function (x) {
+            return '<li><span>' + esc(attemptLine(x)) + (x.no === 1 ? '<span class="muted">（計入總表）</span>' : '') + '</span>' +
+              '<button type="button" class="btn-del" data-act="pick" data-no="' + esc(x.no) + '">刪除</button></li>';
+          }).join('') + '</ul>' +
+          '<p class="del-note">刪除後無法在畫面上復原。</p>' +
+          '<div class="del-actions"><button type="button" class="btn-cancel" data-act="cancel">取消</button>' +
+          '<button type="button" class="btn-del btn-del-solid" data-act="all">刪除此人全部作答（共 ' + hist.length + ' 次）</button></div>');
+      }
+      function confirmAll(p, hist) {
+        delCtx = { p: p, items: hist.slice().sort(function (a, b) { return b.no - a.no; }), all: true };   // 由最後一次往第一次刪
+        openModal('<h2 id="del-title">確定刪除此人全部作答？</h2>' +
+          '<dl><dt>姓名</dt><dd>' + esc(p.name) + '</dd><dt>營業處</dt><dd>' + esc(p.office) + '</dd>' +
+          '<dt>作答次數</dt><dd>' + hist.length + ' 次</dd></dl>' +
+          '<ul class="del-list">' + hist.map(function (x) { return '<li><span>' + esc(attemptLine(x)) + '</span></li>'; }).join('') + '</ul>' +
+          '<p class="del-note">刪除後無法在畫面上復原，此人會從總表消失。</p>' +
+          '<div class="del-actions"><button type="button" class="btn-cancel" data-act="cancel">取消</button>' +
+          '<button type="button" class="btn-del btn-del-solid" data-act="confirm">確定全部刪除（' + hist.length + ' 次）</button></div>' +
+          '<p class="del-status" id="del-status" hidden></p>');
+      }
+
+      function onDelClick(btn) {
+        if (delBusy) return;
+        var p = findPerson(btn.getAttribute('data-key'));
+        if (!p) { toast('找不到這位同仁的資料，請重新整理', true); return; }
+        var hist = histOf(p);
+        // 先跳確認框防呆；資料庫尚未套用（history 沒有 id）時，按「確定刪除」才提示
+        if (btn.getAttribute('data-del') === 'one') {
+          var no = Number(btn.getAttribute('data-no'));
+          var x = hist.filter(function (h) { return h.no === no; })[0];
+          if (!x) { toast('找不到這筆作答紀錄，請重新整理', true); return; }
+          confirmOne(p, x);
+          return;
+        }
+        if (hist.length === 1) confirmOne(p, hist[0]); else chooseMany(p, hist);
+      }
+
+      function runDelete() {
+        if (!delCtx || delBusy) return;
+        var ctx = delCtx, items = ctx.items, done = 0;
+        if (items.some(function (x) { return x.id == null; })) { closeModal(); toast(NOT_APPLIED, true); return; }
+        delBusy = true;
+        $('del-box').querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+        var st = $('del-status');
+        function step(i) {
+          if (i >= items.length) return Promise.resolve();
+          if (st) { st.hidden = false; st.textContent = '刪除中…' + (items.length > 1 ? '（' + (i + 1) + '／' + items.length + '）' : ''); }
+          return rpc('quiz_admin_delete_attempt', { p_secret: secret, p_attempt_id: items[i].id }).then(function (d) {
+            if (!d || !d.ok) {
+              var e = new Error((d && d.error) || '刪除失敗');
+              e.cancelled = !!(d && d.error === NEED_EDIT);
+              throw e;
+            }
+            done++;
+            return step(i + 1);
+          });
+        }
+        step(0).then(function () {
+          toast(ctx.all
+            ? '已刪除 ' + who(ctx.p) + '全部 ' + done + ' 次作答'
+            : '已刪除 ' + who(ctx.p) + '第 ' + items[0].no + ' 次作答');
+        }, function (e) {
+          var t = (e && (e.status === 404 || e.code === 'PGRST202')) ? NOT_APPLIED
+            : (e && e.cancelled) ? '已取消刪除'
+            : '刪除失敗：' + ((e && e.message) || '連線錯誤');
+          toast((done ? '已刪除 ' + done + ' 次；' : '') + t, !(e && e.cancelled));
+        }).then(function () {
+          delBusy = false;
+          closeModal();
+          if (done) load(true).catch(function (e) { showMsg(e.message); });
+        });
+      }
+
+      $('del-modal').addEventListener('click', function (e) {
+        if (delBusy) return;
+        if (e.target === $('del-modal')) { closeModal(); return; }
+        var b = e.target.closest('button[data-act]'); if (!b || !delCtx) return;
+        var act = b.getAttribute('data-act');
+        if (act === 'cancel') closeModal();
+        else if (act === 'confirm') runDelete();
+        else if (act === 'all') confirmAll(delCtx.p, delCtx.items);
+        else if (act === 'pick') {
+          var no = Number(b.getAttribute('data-no'));
+          var x = delCtx.items.filter(function (h) { return h.no === no; })[0];
+          if (x) confirmOne(delCtx.p, x);
+        }
+      });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && delOpen && !delBusy && !e.defaultPrevented) closeModal();
       });
 
       var saved = sessionStorage.getItem(SECRET_KEY);
