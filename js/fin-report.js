@@ -221,6 +221,7 @@
       supp: [], genLeaseAuth: [], genLeaseContract: [], genManageAuth: [], genCancel: []
     },
     roommateCount: 1,
+    finRegion: 'all',
     busy: false,
     llDocsBound: false,
     leaseOptions: [],
@@ -2475,14 +2476,101 @@
     return 'wait';
   }
 
-  function rowsByKey(key) {
+  /* ===== 財會介面：區域篩選（依物件地址開頭縣市；只在財會介面套用） ===== */
+  const FIN_REGION_OTHER = '其他';
+  /* 舊縣名（合併升格前）對應到現行區域 */
+  const FIN_REGION_LEGACY = { '台北縣': '新北', '桃園縣': '桃園', '台中縣': '台中', '台南縣': '台南', '高雄縣': '高雄' };
+
+  function finRegionLabelOfCity(city) {
+    if (city === '新竹市' || city === '新竹縣') return '新竹';
+    if (city === '嘉義市' || city === '嘉義縣') return '嘉義';
+    return String(city || '').replace(/[市縣]$/, '');
+  }
+
+  const FIN_REGION_ORDER = CITY_ORDER.map(finRegionLabelOfCity)
+    .filter((label, i, arr) => arr.indexOf(label) === i);
+
+  /** 只看地址「開頭」：可有郵遞區號與「台灣／臺灣」前綴；中段出現縣市不算 */
+  function finRegionOfAddress(address) {
+    let s = String(address || '').normalize('NFKC').replace(/\s+/g, '').replace(/臺/g, '台');
+    if (!s) return FIN_REGION_OTHER;
+    s = s.replace(/^\d{3}(?:-?\d{2,3})?/, '');
+    s = s.replace(/^台灣(?:省)?/, '');
+    s = s.replace(/^\d{3}(?:-?\d{2,3})?/, '');
+    const city = CITY_ORDER.find((c) => s.startsWith(c));
+    if (city) return finRegionLabelOfCity(city);
+    const legacy = Object.keys(FIN_REGION_LEGACY).find((c) => s.startsWith(c));
+    if (legacy) return FIN_REGION_LEGACY[legacy];
+    return FIN_REGION_OTHER;
+  }
+
+  function finRowRegion(r) {
+    return finRegionOfAddress(r && r.address);
+  }
+
+  function finRegionActive() {
+    if (!isFinanceDash()) return 'all';
+    return state.finRegion && state.finRegion !== 'all' ? state.finRegion : 'all';
+  }
+
+  /** 儀表板資料來源：state.mine（含小組長檢視範圍），財會介面再套用區域 */
+  function dashBaseRows() {
     const rows = state.mine || [];
+    const region = finRegionActive();
+    if (region === 'all') return rows;
+    return rows.filter((r) => finRowRegion(r) === region);
+  }
+
+  function renderFinRegionBar() {
+    let bar = $('fin-region-bar');
+    const gauges = $('fin-gauges');
+    if (!isFinanceDash() || !token()) {
+      if (bar) { bar.hidden = true; bar.innerHTML = ''; }
+      return;
+    }
+    if (!bar) {
+      if (!gauges || !gauges.parentNode) return;
+      bar = document.createElement('div');
+      bar.id = 'fin-region-bar';
+      bar.className = 'fin-region-bar';
+      bar.setAttribute('role', 'group');
+      bar.setAttribute('aria-label', '區域篩選');
+      gauges.parentNode.insertBefore(bar, gauges);
+    }
+    const rows = state.mine || [];
+    const counts = {};
+    rows.forEach((r) => {
+      const k = finRowRegion(r);
+      counts[k] = (counts[k] || 0) + 1;
+    });
+    const keys = FIN_REGION_ORDER.filter((k) => counts[k]);
+    if (counts[FIN_REGION_OTHER]) keys.push(FIN_REGION_OTHER);
+    let cur = state.finRegion || 'all';
+    if (cur !== 'all' && !keys.includes(cur)) {
+      cur = 'all';
+      state.finRegion = 'all';
+    }
+    const chip = (key, label, n) =>
+      '<button type="button" class="fin-region-chip' + (cur === key ? ' is-on' : '') +
+      '" data-fin-region="' + esc(key) + '" aria-pressed="' + (cur === key ? 'true' : 'false') + '">' +
+      esc(label) + '<b>' + n + '</b></button>';
+    bar.hidden = false;
+    bar.innerHTML =
+      '<span class="fin-region-lab">區域</span>' +
+      '<div class="fin-region-chips">' +
+        chip('all', '全部', rows.length) +
+        keys.map((k) => chip(k, k, counts[k])).join('') +
+      '</div>';
+  }
+
+  function rowsByKey(key) {
+    const rows = dashBaseRows();
     if (!key || key === 'all') return rows.slice();
     return rows.filter((r) => finStatusBucket(r.status) === key);
   }
 
   function rowsByIssue(issueType, statusKey) {
-    let rows = state.mine || [];
+    let rows = dashBaseRows();
     if (issueType) rows = rows.filter((r) => String(r.issueType || '') === issueType);
     if (statusKey && statusKey !== 'all') {
       rows = rows.filter((r) => finStatusBucket(r.status) === statusKey);
@@ -2570,7 +2658,7 @@
   function renderGauges() {
     const box = $('fin-gauges');
     if (!box) return;
-    const all = (state.mine || []).length;
+    const all = dashBaseRows().length;
     const wait = rowsByKey('wait').length;
     const doing = dashRowsByKey('doing').length;
     const done = rowsByKey('done').length;
@@ -2613,7 +2701,7 @@
   }
 
   function renderTypeBreakdown(statusKey) {
-    const base = statusKey ? dashRowsByKey(statusKey) : (state.mine || []).slice();
+    const base = statusKey ? dashRowsByKey(statusKey) : dashBaseRows().slice();
     const filtered = applyFinSearch(base);
     return '<div class="fin-type-grid">' + ISSUE_META.map((m) => {
       const n = filtered.filter((r) => String(r.issueType || '') === m.type).length;
@@ -3028,7 +3116,7 @@
     if (q && !state.detailKey) detailTitle = '搜尋結果「' + q + '」';
     else if (q) detailTitle = detailTitle + '｜搜尋「' + q + '」';
     if (title) title.textContent = detailTitle;
-    const base = state.detailKey ? dashRowsByKey(state.detailKey) : (state.mine || []).slice();
+    const base = state.detailKey ? dashRowsByKey(state.detailKey) : dashBaseRows().slice();
     list.innerHTML = renderCaseList(applyFinSearch(base));
   }
 
@@ -3084,6 +3172,7 @@
     const next = view === 'finance' ? 'finance' : 'admin';
     if (dashViewPref() === next) return;
     setDashViewPref(next);
+    state.finRegion = 'all';
     state.detailKey = '';
     state.detailView = '';
     state.detailIssue = '';
@@ -3093,6 +3182,7 @@
 
   function renderDash() {
     renderDashViewBar();
+    try { renderFinRegionBar(); } catch (_) { /* 區域列壞掉不影響儀表板 */ }
     renderGauges();
     renderDetail();
     renderCardDashboards();
@@ -3209,6 +3299,15 @@
       const btn = e.target.closest('[data-fin-dash-view]');
       if (!btn) return;
       void switchDashView(btn.getAttribute('data-fin-dash-view') || 'admin');
+    });
+    document.addEventListener('click', (e) => {
+      const chip = e.target.closest && e.target.closest('[data-fin-region]');
+      if (!chip || !isFinanceDash()) return;
+      const key = chip.getAttribute('data-fin-region') || 'all';
+      if ((state.finRegion || 'all') === key) return;
+      state.finRegion = key;
+      state.openDetailId = '';
+      renderDash();
     });
     $('fin-gauges')?.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-fin-detail]');
