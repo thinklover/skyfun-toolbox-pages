@@ -1503,7 +1503,12 @@
           if (idx >= 0 && res.row) allRows[idx] = res.row;
           else await load();
           render();
-          document.getElementById('msg').textContent = '已退件 #' + id;
+          const line = res.line;
+          document.getElementById('msg').textContent = !line
+            ? '已退件 #' + id
+            : (Number(line.recipients || 0) > 0
+              ? '已退件 #' + id + '，已 LINE 通知 ' + Number(line.recipients) + ' 人'
+              : '已退件 #' + id + '（LINE 未送出）');
         } catch (err) {
           btn.disabled = false;
           document.getElementById('msg').textContent = err.message || String(err);

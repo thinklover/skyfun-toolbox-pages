@@ -1280,6 +1280,15 @@
   color: #9f1239;
   font-weight: 700;
 }
+/* 已退回案件：退件原因下方的退件時間（退件人） */
+#page-finance .fin-detail-reason-meta {
+  margin-top: -0.1rem;
+  font-size: 0.72rem;
+  color: #b4637a;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
 #page-finance .fin-detail-empty {
   margin: 0;
   color: #64748b;

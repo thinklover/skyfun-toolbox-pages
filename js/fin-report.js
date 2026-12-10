@@ -2366,6 +2366,8 @@
       rejectReason: r.rejectReason || '',
       reviewNote: String(r.reviewNote || r.approveNote || '').trim(),
       handledAt: r.handledAt || null,
+      rejectedAt: r.rejectedAt || null,
+      rejectedBy: String(r.rejectedBy || '').trim(),
       payload: p,
       files: Array.isArray(r.files) ? r.files : [],
       financeFiles: Array.isArray(r.financeFiles) ? r.financeFiles : [],
@@ -3447,6 +3449,12 @@
         : (r.status === 'closed' && r.reviewNote
           ? '<div class="fin-detail-reason">通過備註：' + esc(r.reviewNote) + '</div>'
           : '');
+      /* 12/10 同仁回饋「金流退件可以顯示退件時間」：已退回案件在退件原因下方顯示退件時間（退件人） */
+      const rejWhen = r.status === 'rejected' && r.rejectedAt ? fmtMineWhen(r.rejectedAt) : '';
+      const rejBy = String(r.rejectedBy || '').trim();
+      const reasonMeta = rejWhen
+        ? '<div class="fin-detail-reason-meta">退件時間：' + esc(rejWhen) + (rejBy ? '（' + esc(rejBy) + '）' : '') + '</div>'
+        : '';
       const finFilesBlock = financeFilesBlockHtml(r);
       const rejectNote = r.status === 'rejected'
         ? (canEditRejected(r)
@@ -3468,7 +3476,7 @@
         '<div class="fin-detail-top"><span class="fin-detail-when">' + esc(fmtMineWhen(r.createdAt)) + '</span>' +
         '<span class="fin-mine-st ' + p.cls + '">' + esc(p.text) + '</span></div>' +
         '<div class="fin-detail-title">' + esc(heading) + ' ' + fixBadge + '</div>' +
-        who + type + reason + finFilesBlock + rejectNote +
+        who + type + reason + reasonMeta + finFilesBlock + rejectNote +
         '<div class="fin-act-bar fin-act-bar--top">' + detailBtn + zipBtn + '</div>' +
         detailPanel +
         renderCaseActionsFin(r) +
@@ -4001,8 +4009,8 @@
           const lineOk = line && Number(line.recipients || 0) > 0;
           setMsg(
             lineOk
-              ? ('已退件 #' + id + '，已通知填寫人')
-              : ('已退件 #' + id + '（填寫人 LINE 未送出，請請對方至補件區重送）'),
+              ? ('已退件 #' + id + '，已 LINE 通知填寫人（共 ' + Number(line.recipients) + ' 人）')
+              : ('已退件 #' + id + '（LINE 未送出：填寫人尚未綁定 LINE 或通知失敗，請自行告知對方至『已退回』案件點『修改／補件』）'),
             lineOk ? 'ok' : 'err'
           );
         }
