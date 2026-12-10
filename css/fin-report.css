@@ -2160,3 +2160,312 @@ body.fin-check-open { overflow: hidden; }
   #page-finance .fin-region-chips { gap: 0.35rem; }
   #page-finance .fin-region-chip { padding: 0.2rem 0.6rem; font-size: 0.8rem; }
 }
+
+/* 已退回案件：「修改／補件」按鈕與視窗（處長 12/10 15:25） */
+#page-finance .fin-redit-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+  margin-top: 0.4rem;
+}
+#page-finance .fin-act-btn.is-redit {
+  border-color: #0f766e;
+  background: #0f766e;
+  color: #fff;
+  padding: 0.4rem 1rem;
+  font-size: 0.85rem;
+  box-shadow: 0 2px 6px rgba(15, 118, 110, 0.25);
+}
+#page-finance .fin-act-btn.is-redit:hover:not(:disabled) { background: #115e59; border-color: #115e59; }
+#page-finance .fin-act-btn.is-redit:focus-visible { outline: 3px solid #5eead4; outline-offset: 2px; }
+#page-finance .fin-redit-cta-hint {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #0f766e;
+  line-height: 1.4;
+}
+#page-finance .fin-redit-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 85;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  box-sizing: border-box;
+  padding: 1rem;
+  background: rgba(15, 23, 42, 0.5);
+  color: inherit;
+  overscroll-behavior: contain;
+}
+#page-finance .fin-redit-modal[open] {
+  display: grid;
+  place-items: center;
+}
+#page-finance .fin-redit-modal::backdrop { background: transparent; }
+#page-finance .fin-redit-dialog {
+  width: min(46rem, 100%);
+  max-height: min(92vh, 52rem);
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border-radius: 1rem;
+  box-shadow: 0 18px 50px rgba(15, 23, 42, 0.3);
+  overflow: hidden;
+}
+#page-finance .fin-redit-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1rem 1.15rem 0.7rem;
+  border-bottom: 1px solid #e2e8f0;
+}
+#page-finance .fin-redit-head-copy { min-width: 0; }
+#page-finance .fin-redit-title {
+  margin: 0;
+  font-size: 1.12rem;
+  font-weight: 800;
+  color: #0f766e;
+}
+#page-finance .fin-redit-type {
+  margin: 0.15rem 0 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #475569;
+  overflow-wrap: anywhere;
+}
+#page-finance .fin-redit-x {
+  flex: 0 0 auto;
+  width: 2.2rem;
+  height: 2.2rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  background: #fff;
+  color: #334155;
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+}
+#page-finance .fin-redit-x:hover { background: #f1f5f9; }
+#page-finance .fin-redit-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 0.85rem 1.15rem 0.5rem;
+  display: grid;
+  gap: 0.9rem;
+  align-content: start;
+}
+#page-finance .fin-redit-reject {
+  border: 1px solid #fdba74;
+  border-left: 5px solid #ea580c;
+  border-radius: 0.75rem;
+  background: #fff7ed;
+  padding: 0.65rem 0.8rem;
+}
+#page-finance .fin-redit-reject-lab {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #c2410c;
+  letter-spacing: 0.04em;
+}
+#page-finance .fin-redit-reject-text {
+  margin: 0.2rem 0 0.3rem;
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #9a3412;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#page-finance .fin-redit-reject-meta {
+  margin: 0;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #9a3412;
+  opacity: 0.85;
+}
+#page-finance .fin-redit-sec { display: grid; gap: 0.45rem; }
+#page-finance .fin-redit-sec-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+#page-finance .fin-redit-lead,
+#page-finance .fin-redit-hint {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #64748b;
+  line-height: 1.45;
+}
+#page-finance .fin-redit-hint span { margin-left: 0.35rem; color: #0f766e; }
+#page-finance .fin-redit-empty {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #64748b;
+}
+#page-finance .fin-redit-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem 0.75rem;
+}
+#page-finance .fin-redit-field {
+  display: grid;
+  gap: 0.2rem;
+  align-content: start;
+  min-width: 0;
+  padding: 0.35rem 0.45rem;
+  border-radius: 0.6rem;
+  transition: background-color 0.15s ease;
+}
+#page-finance .fin-redit-field.is-wide { grid-column: 1 / -1; }
+#page-finance .fin-redit-field.is-changed {
+  background: #fef9c3;
+  box-shadow: inset 0 0 0 1px #fde047;
+}
+#page-finance .fin-redit-label {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #334155;
+}
+#page-finance .fin-redit-field input,
+#page-finance .fin-redit-field select,
+#page-finance .fin-redit-field textarea,
+#page-finance .fin-redit-sec > textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.55rem;
+  background: #fff;
+  padding: 0.45rem 0.55rem;
+  font: inherit;
+  font-size: 0.9rem;
+  color: #0f172a;
+}
+#page-finance .fin-redit-field textarea,
+#page-finance .fin-redit-sec > textarea { resize: vertical; min-height: 4.2rem; }
+#page-finance .fin-redit-field input:focus,
+#page-finance .fin-redit-field select:focus,
+#page-finance .fin-redit-field textarea:focus,
+#page-finance .fin-redit-sec > textarea:focus {
+  outline: 2px solid #5eead4;
+  border-color: #0f766e;
+}
+#page-finance .fin-redit-field.is-readonly .fin-redit-label { color: #94a3b8; }
+#page-finance .fin-redit-ro {
+  padding: 0.45rem 0.55rem;
+  border-radius: 0.55rem;
+  background: #f1f5f9;
+  color: #64748b;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+#page-finance .fin-redit-files,
+#page-finance .fin-redit-new-files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+#page-finance .fin-redit-file,
+#page-finance .fin-redit-new-files li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.6rem;
+  background: #f8fafc;
+  font-size: 0.86rem;
+}
+#page-finance .fin-redit-file a,
+#page-finance .fin-redit-file > span,
+#page-finance .fin-redit-new-files li span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 700;
+}
+#page-finance .fin-redit-file a { color: #1d4ed8; }
+#page-finance .fin-redit-file.is-removed {
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+#page-finance .fin-redit-file.is-removed a,
+#page-finance .fin-redit-file.is-removed > span { text-decoration: line-through; color: #b91c1c; }
+#page-finance .fin-redit-rm {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #b91c1c;
+  cursor: pointer;
+  white-space: nowrap;
+}
+#page-finance .fin-redit-upload {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.25rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px dashed #99f6e4;
+  border-radius: 0.75rem;
+  background: #f0fdfa;
+}
+#page-finance .fin-redit-upload input[type="file"] { max-width: 100%; font-size: 0.85rem; }
+#page-finance .fin-redit-new-files li button {
+  flex: 0 0 auto;
+  border: 1px solid #fecaca;
+  border-radius: 999px;
+  background: #fff;
+  color: #b91c1c;
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 800;
+  padding: 0.15rem 0.6rem;
+  cursor: pointer;
+}
+#page-finance .fin-redit-status {
+  margin: 0;
+  padding: 0 1.15rem;
+  min-height: 1.2rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #475569;
+}
+#page-finance .fin-redit-status.is-err { color: #b91c1c; }
+#page-finance .fin-redit-status.is-ok { color: #047857; }
+#page-finance .fin-redit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.6rem 1.15rem 0.95rem;
+  border-top: 1px solid #e2e8f0;
+  background: #fff;
+}
+#page-finance .fin-redit-actions .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+@media (max-width: 640px) {
+  #page-finance .fin-redit-modal { padding: 0.5rem; }
+  #page-finance .fin-redit-modal[open] { place-items: end center; }
+  #page-finance .fin-redit-dialog { max-height: calc(100vh - 1rem); max-height: calc(100dvh - 1rem); border-radius: 0.9rem; }
+  #page-finance .fin-redit-head { padding: 0.8rem 0.85rem 0.6rem; }
+  #page-finance .fin-redit-body { padding: 0.7rem 0.85rem 0.4rem; }
+  #page-finance .fin-redit-fields { grid-template-columns: 1fr; }
+  #page-finance .fin-redit-status { padding: 0 0.85rem; }
+  #page-finance .fin-redit-actions { padding: 0.55rem 0.85rem 0.8rem; }
+  #page-finance .fin-redit-actions .btn { flex: 1 1 0; }
+  #page-finance .fin-redit-field input,
+  #page-finance .fin-redit-field select,
+  #page-finance .fin-redit-field textarea,
+  #page-finance .fin-redit-sec > textarea { font-size: 16px; }
+}
