@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>意見回饋後台 — 星鴻工具箱</title>
+  <script src="../js/admin-edit-secret.js?v=20261210-fb1"></script>
+  <script src="../js/supabase-config.js"></script>
+  <link rel="stylesheet" href="../css/admin-shell.css?v=20261013-1" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    [hidden] { display: none !important; }
+    body { padding: 1rem; max-width: 72rem; margin: 0 auto; }
+    .card { padding: 1rem; margin-top: 1rem; }
+    .bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.6rem 0.9rem; }
+    .bar label { display: block; font-size: 0.72rem; color: #64748b; margin-bottom: 0.2rem; font-weight: 700; }
+    .grand { font-size: 0.85rem; color: #64748b; font-weight: 700; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: 0.5rem; }
+    .stat { font: inherit; text-align: left; cursor: pointer; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 0.65rem; padding: 0.55rem 0.75rem; color: inherit; }
+    .stat b { display: block; font-size: 1.35rem; color: #1e1b4b; }
+    .stat span { font-size: 0.75rem; color: #64748b; font-weight: 700; }
+    .stat:hover { border-color: #14b8a6; }
+    .stat.on { background: #f0fdfa; border-color: #0d9488; box-shadow: inset 0 0 0 1px #0d9488; }
+    .stat:focus-visible { outline: 2px solid #0d9488; outline-offset: 2px; }
+    .stat-open b { color: #c2410c; } .stat-in_progress b { color: #1d4ed8; } .stat-resolved b { color: #047857; } .stat-wontfix b { color: #64748b; }
+    .stat-suggestion b { color: #1d4ed8; } .stat-bug b { color: #be123c; }
+    .list { display: flex; flex-direction: column; gap: 0.8rem; margin-top: 0.6rem; }
+    .fb { border: 1px solid #e2e8f0; border-radius: 0.9rem; padding: 0.85rem 1rem; background: #fff; }
+    .fb.is-dirty { border-color: #f59e0b; box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.15); }
+    .fb-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.5rem; }
+    .fb-id { font-weight: 900; color: #0f172a; font-variant-numeric: tabular-nums; }
+    .tag { font-size: 0.72rem; font-weight: 800; padding: 0.12rem 0.5rem; border-radius: 999px; white-space: nowrap; border: 1px solid transparent; }
+    .k-suggestion { background: #dbeafe; color: #1d4ed8; } .k-bug { background: #ffe4e6; color: #be123c; }
+    .s-open { background: #ffedd5; color: #c2410c; } .s-in_progress { background: #dbeafe; color: #1d4ed8; }
+    .s-resolved { background: #d1fae5; color: #047857; } .s-wontfix { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
+    .area { background: #f0fdfa; color: #0f766e; }
+    .fb-time { margin-left: auto; font-size: 0.78rem; color: #64748b; font-variant-numeric: tabular-nums; }
+    .fb-who { margin-top: 0.35rem; font-size: 0.85rem; color: #334155; }
+    .fb-who .anon { color: #94a3b8; }
+    .fb-content { margin: 0.5rem 0 0; white-space: pre-wrap; word-break: break-word; font-size: 0.92rem; line-height: 1.65; color: #0f172a; background: #f8fafc; border-radius: 0.6rem; padding: 0.6rem 0.75rem; }
+    .fb-meta { margin-top: 0.4rem; display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; font-size: 0.72rem; color: #64748b; }
+    .fb-meta a { color: #0f766e; word-break: break-all; }
+    .fb-imgs { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.55rem; }
+    .fb-img { width: 5.5rem; height: 5.5rem; padding: 0; border: 1px solid #e2e8f0; border-radius: 0.55rem; overflow: hidden; cursor: zoom-in; background: #f1f5f9; }
+    .fb-img img { display: block; width: 100%; height: 100%; object-fit: cover; }
+    .fb-edit { margin-top: 0.7rem; padding-top: 0.7rem; border-top: 1px dashed #e2e8f0; display: grid; grid-template-columns: 10rem 1fr; gap: 0.5rem 0.8rem; align-items: start; }
+    .fb-edit label { font-size: 0.72rem; color: #64748b; font-weight: 700; display: block; margin-bottom: 0.2rem; }
+    .fb-edit textarea { width: 100%; box-sizing: border-box; min-height: 3.2rem; resize: vertical; font: inherit; font-size: 0.85rem; }
+    .fb-edit select { width: 100%; }
+    .fb-ops { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+    .fb-save-msg { font-size: 0.8rem; font-weight: 700; }
+    .fb-save-msg.ok { color: #047857; } .fb-save-msg.err { color: #b91c1c; }
+    .fb-upd { margin-left: auto; font-size: 0.72rem; color: #94a3b8; }
+    .btn-teal { background: #0d9488; border-color: #0d9488; color: #fff; }
+    .btn-teal:hover:not(:disabled) { background: #0f766e; border-color: #0f766e; color: #fff; }
+    .btn-del { font: inherit; font-size: 0.8rem; font-weight: 700; padding: 0.4rem 0.8rem; border: 1px solid #fca5a5; border-radius: 0.5rem; background: #fff; color: #b91c1c; cursor: pointer; }
+    .btn-del:hover:not(:disabled) { background: #fef2f2; border-color: #ef4444; }
+    .btn-del:disabled { opacity: 0.5; cursor: default; }
+    .btn-del-solid { background: #dc2626; border-color: #dc2626; color: #fff; }
+    .btn-del-solid:hover:not(:disabled) { background: #b91c1c; border-color: #b91c1c; color: #fff; }
+    .btn-cancel { font: inherit; font-size: 0.85rem; font-weight: 700; padding: 0.4rem 0.9rem; border: 1px solid #cbd5e1; border-radius: 0.4rem; background: #fff; color: #334155; cursor: pointer; }
+    .del-overlay { position: fixed; inset: 0; z-index: 1000; background: rgba(15, 23, 42, 0.5); display: flex; align-items: center; justify-content: center; padding: 1rem; }
+    .del-box { background: #fff; color: #0f172a; border-radius: 0.9rem; max-width: 30rem; width: 100%; max-height: calc(100vh - 2rem); overflow: auto; padding: 1.2rem 1.2rem 1rem; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3); }
+    .del-box h2 { margin: 0 0 0.6rem; font-size: 1.05rem; }
+    .del-box dl { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.8rem; margin: 0 0 0.6rem; font-size: 0.88rem; }
+    .del-box dt { color: #64748b; font-weight: 700; }
+    .del-box dd { margin: 0; word-break: break-word; }
+    .del-note { font-size: 0.8rem; color: #b91c1c; margin: 0 0 0.4rem; }
+    .del-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; margin-top: 0.8rem; }
+    .del-status { font-size: 0.82rem; color: #b91c1c; font-weight: 700; margin: 0.4rem 0 0; }
+    .toast { position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); z-index: 1001; max-width: calc(100vw - 2rem); padding: 0.6rem 1rem; border-radius: 0.6rem; font-size: 0.88rem; font-weight: 700; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2); background: #065f46; color: #fff; }
+    .toast.is-err { background: #b91c1c; }
+    .lb { position: fixed; inset: 0; z-index: 1100; background: rgba(2, 6, 23, 0.88); display: flex; align-items: center; justify-content: center; padding: 3rem 3.5rem; }
+    .lb img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 0.4rem; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); background: #fff; }
+    .lb button { position: absolute; border: 0; background: rgba(255, 255, 255, 0.14); color: #fff; font-size: 1.6rem; width: 2.8rem; height: 2.8rem; border-radius: 999px; cursor: pointer; }
+    .lb button:hover { background: rgba(255, 255, 255, 0.28); }
+    .lb-close { top: 0.8rem; right: 0.8rem; }
+    .lb-prev { left: 0.6rem; top: 50%; transform: translateY(-50%); }
+    .lb-next { right: 0.6rem; top: 50%; transform: translateY(-50%); }
+    .lb-count { position: absolute; bottom: 0.9rem; left: 50%; transform: translateX(-50%); color: #e2e8f0; font-size: 0.85rem; font-weight: 700; }
+    .empty { padding: 1.5rem; text-align: center; color: #94a3b8; }
+    footer.note { margin: 1.2rem 0 0.5rem; font-size: 0.78rem; color: #64748b; text-align: center; }
+    @media (max-width: 640px) {
+      body { padding: 0.6rem; }
+      .fb-edit { grid-template-columns: 1fr; }
+      .fb-time { margin-left: 0; width: 100%; }
+      .lb { padding: 3.5rem 0.5rem; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="topbar">
+      <h1>意見回饋後台</h1>
+      <span class="grand" id="grand" hidden></span>
+      <a class="back" href="../index.html">← 回工具箱</a>
+    </div>
+    <p class="lead">同仁從工具箱右下「💬 意見回饋」送出的優化建議與 BUG 回報。可改狀態、寫備註、看截圖。</p>
+  </header>
+
+  <section class="card" id="login-panel" style="max-width: 36rem">
+    <form id="login-form" autocomplete="off">
+      <label for="admin-secret" class="muted" style="font-weight:800;font-size:.85rem">後台密碼（與其他後台相同）</label>
+      <div class="bar" style="margin-top:.4rem">
+        <input type="password" id="admin-secret" placeholder="後台密碼" style="flex:1;min-width:12rem" autocomplete="current-password" />
+        <button type="submit" id="btn-login" class="btn btn-main">連線</button>
+      </div>
+    </form>
+    <p id="login-msg" class="err" hidden style="font-size:.85rem;margin-top:.5rem"></p>
+  </section>
+
+  <div id="main" hidden>
+    <section class="card">
+      <div class="stats" id="stats" role="group" aria-label="快速篩選"></div>
+      <div class="bar" style="margin-top:.9rem">
+        <div><label for="f-kind">類型</label><select id="f-kind">
+          <option value="">全部</option><option value="suggestion">優化建議</option><option value="bug">BUG</option>
+        </select></div>
+        <div><label for="f-status">狀態</label><select id="f-status">
+          <option value="">全部</option><option value="open">待處理</option><option value="in_progress">處理中</option>
+          <option value="resolved">已完成</option><option value="wontfix">暫不處理</option>
+        </select></div>
+        <div><label for="f-area">專區</label><select id="f-area"><option value="">全部</option></select></div>
+        <div style="flex:1;min-width:12rem"><label for="f-q">關鍵字</label><input type="search" id="f-q" placeholder="內容／回報人／部門／#單號" style="width:100%;box-sizing:border-box" /></div>
+        <button type="button" id="btn-refresh" class="btn btn-ghost">重新整理</button>
+        <label style="display:flex;gap:.35rem;align-items:center;margin:0 0 .45rem;font-size:.8rem;color:#334155"><input type="checkbox" id="auto" checked /> 每 30 秒自動更新</label>
+      </div>
+      <div class="bar" style="margin-top:.4rem;justify-content:space-between">
+        <span id="count" style="font-weight:800;font-size:.9rem;color:#0f172a">共 0 筆</span>
+        <span class="muted" id="updated" style="font-size:.75rem"></span>
+      </div>
+      <p id="msg" class="err" hidden style="font-size:.85rem;margin-top:.4rem"></p>
+    </section>
+
+    <section class="card">
+      <div class="list" id="list" aria-live="polite"></div>
+    </section>
+
+    <footer class="note">查看用後台密碼；更新狀態、備註與刪除需輸入修改密碼。</footer>
+  </div>
+
+  <div id="del-modal" class="del-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="del-title">
+    <div class="del-box">
+      <h2 id="del-title">刪除這筆意見回饋？</h2>
+      <dl>
+        <dt>單號</dt><dd id="del-id"></dd>
+        <dt>類型</dt><dd id="del-kind"></dd>
+        <dt>回報人</dt><dd id="del-who"></dd>
+        <dt>內容</dt><dd id="del-content"></dd>
+      </dl>
+      <p class="del-note">刪除後會備份到刪除紀錄，無法從後台復原。</p>
+      <p class="del-status" id="del-status" hidden role="alert"></p>
+      <div class="del-actions">
+        <button type="button" class="btn-cancel" id="del-cancel">取消</button>
+        <button type="button" class="btn-del btn-del-solid" id="del-ok">確認刪除</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="lb" class="lb" hidden role="dialog" aria-modal="true" aria-label="附圖">
+    <img id="lb-img" alt="" />
+    <button type="button" class="lb-close" id="lb-close" aria-label="關閉">×</button>
+    <button type="button" class="lb-prev" id="lb-prev" aria-label="上一張">‹</button>
+    <button type="button" class="lb-next" id="lb-next" aria-label="下一張">›</button>
+    <span class="lb-count" id="lb-count"></span>
+  </div>
+
+  <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      'use strict';
+      var SECRET_KEY = 'skyfun-pages-admin-secret';   // 與其他後台共用：登入過一次就不用再輸入
+      var IMG_BASE = 'https://xpbownhiedurytlyqszu.supabase.co/storage/v1/object/public/toolbox-feedback/';
+      var IMG_PATH_RE = /^(u\/[0-9a-f-]{36}|anon)\/[0-9a-f-]{36}\.(jpg|png|webp|gif)$/;
+      var NEED_EDIT = '需要修改密碼';
+      var MSG_NOT_APPLIED = '資料庫尚未套用意見回饋功能（pending SQL 未套用）';
+      var KIND = { suggestion: '優化建議', bug: 'BUG' };
+      var KIND_ICON = { suggestion: '💡 優化建議', bug: '🐛 BUG' };
+      var STATUS = { open: '待處理', in_progress: '處理中', resolved: '已完成', wontfix: '暫不處理' };
+      var AREA = {
+        finance: '財會專區', admin: '行政專區', business: '業務專區', rentmgr: '租管師專區', manager: '主管專區',
+        quiz: '週會小考', hr: '人資專區', general: '一般介面', other: '其他'
+      };
+      var AUTO_MS = 30000;
+
+      var $ = function (id) { return document.getElementById(id); };
+      var secret = '';
+      var rows = [];
+      var grandTotal = 0;
+      var client = null;
+      var cardEls = Object.create(null);   // id -> 卡片元素（有未儲存修改時重繪會沿用）
+      var timer = null;
+      var loading = false;
+      var lb = { list: [], i: 0, prevFocus: null };
+      var delTarget = null;
+      var delPrevFocus = null;
+      var toastTimer = null;
+
+      // ---------- 連線 ----------
+      function sb() {
+        if (client) return client;
+        var c = window.SKYFUN_SUPABASE || {};
+        var url = String(c.url || '').trim();
+        var key = String(c.anonKey || c.anon_key || '').trim();
+        if (!window.supabase || typeof window.supabase.createClient !== 'function' || !url || !key) {
+          throw new Error('無法連線（Supabase 未載入）');
+        }
+        client = window.supabase.createClient(url, key);
+        return client;
+      }
+      function rpc(name, args) {
+        return Promise.resolve().then(function () { return sb().rpc(name, args); }).then(function (r) {
+          if (r && r.error) {
+            var err = new Error(r.error.message || 'Supabase 錯誤');
+            err.code = r.error.code;
+            err.status = r.status;
+            throw err;
+          }
+          return r ? r.data : null;
+        });
+      }
+      function isMissingRpc(err) {
+        if (!err) return false;
+        var m = String(err.message || err);
+        return err.code === 'PGRST202' || err.status === 404 || /Could not find the function|schema cache|\b404\b/i.test(m);
+      }
+      function errText(err) { return isMissingRpc(err) ? MSG_NOT_APPLIED : String((err && err.message) || err || '連線錯誤'); }
+
+      // ---------- 工具 ----------
+      function el(tag, cls, text) {
+        var n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text != null) n.textContent = text;
+        return n;
+      }
+      var fmtParts = null;
+      try {
+        fmtParts = new Intl.DateTimeFormat('en-US', {
+          timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit',
+          hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+        });
+      } catch (_) { fmtParts = null; }
+      function fmtTime(iso) {
+        if (!iso) return '—';
+        var d = new Date(iso);
+        if (isNaN(d.getTime())) return String(iso);
+        if (!fmtParts) return d.toISOString();
+        var p = {};
+        fmtParts.formatToParts(d).forEach(function (x) { p[x.type] = x.value; });
+        var hh = p.hour === '24' ? '00' : p.hour;
+        return p.year + '/' + p.month + '/' + p.day + ' ' + hh + ':' + p.minute;
+      }
+      function safeHttp(u) {
+        u = String(u || '').trim();
+        return /^https?:\/\//i.test(u) ? u : '';
+      }
+      function shortUa(ua) {
+        ua = String(ua || '');
+        if (!ua) return '';
+        var os = /iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X|Macintosh/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : '';
+        var br = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Line\//i.test(ua) ? 'LINE' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /FxiOS|Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : '';
+        var s = [os, br].filter(Boolean).join(' · ');
+        return s || (ua.length > 40 ? ua.slice(0, 40) + '…' : ua);
+      }
+      function imagesOf(r) {
+        var list = Array.isArray(r.images) ? r.images : [];
+        return list.filter(function (im) {
+          // 只接受自家 toolbox-feedback bucket 且路徑符合 u/<uuid>/<uuid>.<ext> 或 anon/<uuid>.<ext>（與 DB submit 驗證一致）
+          return im && typeof im.url === 'string' && im.url.indexOf(IMG_BASE) === 0 && IMG_PATH_RE.test(im.url.slice(IMG_BASE.length));
+        });
+      }
+      function whoText(r) {
+        var name = String(r.reporterName || '').trim() || '匿名';
+        var dept = String(r.department || '').trim();
+        return name + (dept ? '／' + dept : '') + (r.userId ? '' : '（未登入）');
+      }
+      function showMsg(t) { var m = $('msg'); m.textContent = t || ''; m.hidden = !t; }
+      function toast(t, isErr) {
+        var n = $('toast');
+        n.textContent = t;
+        n.classList.toggle('is-err', !!isErr);
+        n.hidden = false;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { n.hidden = true; }, 2600);
+      }
+
+      // ---------- 登入／載入 ----------
+      function loginMsg(t) { var m = $('login-msg'); m.textContent = t || ''; m.hidden = !t; }
+
+      function load(silent) {
+        if (loading) return Promise.resolve(false);
+        loading = true;
+        if (!silent) $('btn-refresh').disabled = true;
+        return rpc('toolbox_feedback_admin_list', { p_secret: secret, p_limit: 2000 }).then(function (d) {
+          if (!d || !d.ok) {
+            var e = new Error((d && d.error) || '後台密碼錯誤');
+            e.auth = true;
+            throw e;
+          }
+          rows = Array.isArray(d.rows) ? d.rows : [];
+          grandTotal = d.stats && d.stats.total != null ? Number(d.stats.total) : rows.length;
+          $('updated').textContent = '更新於 ' + fmtTime(new Date().toISOString());
+          showMsg('');
+          render();
+          return true;
+        }).finally(function () {
+          loading = false;
+          $('btn-refresh').disabled = false;
+        });
+      }
+
+      function login(pw, auto) {
+        secret = String(pw || '').trim();
+        if (!secret) { loginMsg('請輸入後台密碼'); return Promise.resolve(); }
+        loginMsg('');
+        $('btn-login').disabled = true;
+        return load(false).then(function () {
+          try { sessionStorage.setItem(SECRET_KEY, secret); } catch (_) { /* ignore */ }
+          $('admin-secret').value = '';
+          $('login-panel').hidden = true;
+          $('main').hidden = false;
+          startTimer();
+        }).catch(function (err) {
+          secret = '';
+          try { sessionStorage.removeItem(SECRET_KEY); } catch (_) { /* ignore */ }
+          $('login-panel').hidden = false;
+          $('main').hidden = true;
+          loginMsg(err && err.auth ? '後台密碼錯誤' : errText(err));
+        }).finally(function () {
+          $('btn-login').disabled = false;
+        });
+      }
+
+      function startTimer() {
+        stopTimer();
+        if (!$('auto').checked) return;
+        timer = setInterval(function () {
+          if (document.hidden || !secret || $('main').hidden) return;
+          load(true).catch(function (err) { showMsg('自動更新失敗：' + errText(err)); });
+        }, AUTO_MS);
+      }
+      function stopTimer() { if (timer) { clearInterval(timer); timer = null; } }
+
+      // ---------- 篩選 ----------
+      function f() {
+        return { kind: $('f-kind').value, status: $('f-status').value, area: $('f-area').value, q: $('f-q').value.trim().toLowerCase() };
+      }
+      function matchQ(r, q) {
+        if (!q) return true;
+        var m = /^#?(\d+)$/.exec(q);
+        if (m && String(r.id) === m[1]) return true;
+        if (q.charAt(0) === '#' && m) return false;
+        var hay = [r.content, r.reporterName, r.department, '#' + r.id].join('\n').toLowerCase();
+        return hay.indexOf(q) >= 0;
+      }
+      function pass(r, c, skip) {
+        return (skip === 'kind' || !c.kind || r.kind === c.kind) &&
+          (skip === 'status' || !c.status || r.status === c.status) &&
+          (!c.area || r.area === c.area) && matchQ(r, c.q);
+      }
+
+      // ---------- 繪製 ----------
+      function renderStats(c) {
+        var base = rows.filter(function (r) { return pass(r, c, 'status') && (!c.kind || r.kind === c.kind); });
+        var baseK = rows.filter(function (r) { return pass(r, c, 'kind'); });
+        var cnt = function (list, key, v) { return list.filter(function (r) { return r[key] === v; }).length; };
+        var cards = [
+          ['all', '全部', base.length, !c.status && !c.kind],
+          ['open', '待處理', cnt(base, 'status', 'open'), c.status === 'open'],
+          ['in_progress', '處理中', cnt(base, 'status', 'in_progress'), c.status === 'in_progress'],
+          ['resolved', '已完成', cnt(base, 'status', 'resolved'), c.status === 'resolved'],
+          ['wontfix', '暫不處理', cnt(base, 'status', 'wontfix'), c.status === 'wontfix'],
+          ['suggestion', '💡 優化建議', cnt(baseK, 'kind', 'suggestion'), c.kind === 'suggestion'],
+          ['bug', '🐛 BUG', cnt(baseK, 'kind', 'bug'), c.kind === 'bug']
+        ];
+        var box = $('stats');
+        box.textContent = '';
+        cards.forEach(function (x) {
+          var b = el('button', 'stat stat-' + x[0] + (x[3] ? ' on' : ''));
+          b.type = 'button';
+          b.setAttribute('data-stat', x[0]);
+          b.setAttribute('aria-pressed', x[3] ? 'true' : 'false');
+          b.appendChild(el('b', null, String(x[2])));
+          b.appendChild(el('span', null, x[1]));
+          box.appendChild(b);
+        });
+        var g = $('grand');
+        g.textContent = '（全部 ' + grandTotal + ' 筆）';
+        g.hidden = false;
+      }
+
+      function isDirty(card) { return card && card.classList.contains('is-dirty'); }
+      function keepCard(card) {
+        if (!card) return false;
+        return isDirty(card) || card.contains(document.activeElement);
+      }
+
+      function buildCard(r) {
+        var card = el('article', 'fb');
+        card.setAttribute('data-id', String(r.id));
+
+        var head = el('div', 'fb-head');
+        head.appendChild(el('span', 'fb-id', '#' + r.id));
+        head.appendChild(el('span', 'tag k-' + (KIND[r.kind] ? r.kind : 'suggestion'), KIND[r.kind] || String(r.kind || '')));
+        head.appendChild(el('span', 'tag s-' + (STATUS[r.status] ? r.status : 'open'), STATUS[r.status] || String(r.status || '')));
+        head.appendChild(el('span', 'tag area', AREA[r.area] || String(r.area || '其他')));
+        var t = el('time', 'fb-time', fmtTime(r.createdAt));
+        if (r.createdAt) t.setAttribute('datetime', String(r.createdAt));
+        head.appendChild(t);
+        card.appendChild(head);
+
+        var who = el('div', 'fb-who');
+        who.appendChild(el('span', 'muted', '回報人：'));
+        who.appendChild(el('span', r.userId ? '' : 'anon', whoText(r)));
+        card.appendChild(who);
+
+        card.appendChild(el('p', 'fb-content', String(r.content || '')));
+
+        var meta = el('div', 'fb-meta');
+        var url = safeHttp(r.pageUrl);
+        if (url) {
+          var ps = el('span');
+          ps.appendChild(document.createTextNode('頁面：'));
+          var a = el('a', null, url.length > 90 ? url.slice(0, 90) + '…' : url);
+          a.href = url;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          a.title = url;
+          ps.appendChild(a);
+          meta.appendChild(ps);
+        }
+        if (r.userAgent) {
+          var us = el('span', 'fb-ua', '裝置：' + shortUa(r.userAgent));
+          us.title = String(r.userAgent);
+          meta.appendChild(us);
+        }
+        if (meta.firstChild) card.appendChild(meta);
+
+        var imgs = imagesOf(r);
+        if (imgs.length) {
+          var box = el('div', 'fb-imgs');
+          imgs.forEach(function (im, i) {
+            var b = el('button', 'fb-img');
+            b.type = 'button';
+            b.setAttribute('aria-label', '放大第 ' + (i + 1) + ' 張附圖');
+            var img = el('img');
+            img.src = im.url;
+            img.alt = '附圖 ' + (i + 1);
+            img.loading = 'lazy';
+            b.appendChild(img);
+            b.addEventListener('click', function () { openLb(imgs.map(function (x) { return x.url; }), i); });
+            box.appendChild(b);
+          });
+          card.appendChild(box);
+        }
+
+        // 處理
+        var edit = el('div', 'fb-edit');
+        var sId = 'st-' + r.id, nId = 'note-' + r.id;
+        var sWrap = el('div');
+        var sl = el('label', null, '狀態');
+        sl.htmlFor = sId;
+        var sel = el('select', 'fb-status');
+        sel.id = sId;
+        Object.keys(STATUS).forEach(function (k) {
+          var o = el('option', null, STATUS[k]);
+          o.value = k;
+          sel.appendChild(o);
+        });
+        sel.value = STATUS[r.status] ? r.status : 'open';
+        sWrap.appendChild(sl);
+        sWrap.appendChild(sel);
+        var nWrap = el('div');
+        var nl = el('label', null, '管理員備註');
+        nl.htmlFor = nId;
+        var note = el('textarea', 'fb-note');
+        note.id = nId;
+        note.maxLength = 2000;
+        note.rows = 2;
+        note.placeholder = '處理說明（只有後台看得到）';
+        note.value = String(r.adminNote || '');
+        nWrap.appendChild(nl);
+        nWrap.appendChild(note);
+        var ops = el('div', 'fb-ops');
+        var save = el('button', 'btn btn-teal fb-save', '儲存');
+        save.type = 'button';
+        var del = el('button', 'btn-del fb-del', '刪除');
+        del.type = 'button';
+        var smsg = el('span', 'fb-save-msg');
+        smsg.setAttribute('role', 'status');
+        var upd = el('span', 'fb-upd',
+          (r.resolvedAt ? '完成於 ' + fmtTime(r.resolvedAt) + '　' : '') + (r.updatedAt ? '更新 ' + fmtTime(r.updatedAt) : ''));
+        ops.appendChild(save);
+        ops.appendChild(del);
+        ops.appendChild(smsg);
+        ops.appendChild(upd);
+        edit.appendChild(sWrap);
+        edit.appendChild(nWrap);
+        edit.appendChild(ops);
+        card.appendChild(edit);
+
+        var orig = { status: sel.value, note: note.value };
+        function markDirty() {
+          var d = sel.value !== orig.status || note.value !== orig.note;
+          card.classList.toggle('is-dirty', d);
+          if (d) { smsg.textContent = '尚未儲存'; smsg.className = 'fb-save-msg'; }
+          else if (smsg.textContent === '尚未儲存') smsg.textContent = '';
+        }
+        sel.addEventListener('change', markDirty);
+        note.addEventListener('input', markDirty);
+        save.addEventListener('click', function () { saveRow(r.id, card, sel, note, save, smsg); });
+        del.addEventListener('click', function () { openDel(r.id, del); });
+        return card;
+      }
+
+      function render() {
+        var c = f();
+        renderStats(c);
+        var list = rows.filter(function (r) { return pass(r, c); });
+        $('count').textContent = '共 ' + list.length + ' 筆';
+        var box = $('list');
+        var next = Object.create(null);
+        var frag = document.createDocumentFragment();
+        list.forEach(function (r) {
+          var old = cardEls[r.id];
+          var card = keepCard(old) ? old : buildCard(r);
+          next[r.id] = card;
+          frag.appendChild(card);
+        });
+        // 篩選掉但有未儲存修改的卡片仍保留在記憶中
+        Object.keys(cardEls).forEach(function (id) {
+          if (!next[id] && isDirty(cardEls[id]) && rows.some(function (r) { return String(r.id) === id; })) next[id] = cardEls[id];
+        });
+        cardEls = next;
+        box.textContent = '';
+        if (!list.length) box.appendChild(el('p', 'empty', rows.length ? '沒有符合條件的意見回饋' : '目前沒有意見回饋'));
+        else box.appendChild(frag);
+      }
+
+      // ---------- 儲存 ----------
+      function saveRow(id, card, sel, note, btn, smsg) {
+        btn.disabled = true;
+        smsg.className = 'fb-save-msg';
+        smsg.textContent = '儲存中…';
+        rpc('toolbox_feedback_admin_update', { p_secret: secret, p_id: id, p_status: sel.value, p_admin_note: note.value }).then(function (d) {
+          if (!d || !d.ok) {
+            var m = (d && d.error) || '儲存失敗';
+            btn.disabled = false;
+            smsg.className = 'fb-save-msg err';
+            smsg.textContent = m === NEED_EDIT ? '已取消（需要修改密碼）' : m;
+            return;
+          }
+          var i = rows.findIndex(function (r) { return r.id === id; });
+          if (i >= 0 && d.row) rows[i] = d.row;
+          card.classList.remove('is-dirty');
+          delete cardEls[id];
+          render();
+          var fresh = cardEls[id];
+          if (fresh) {
+            var m2 = fresh.querySelector('.fb-save-msg');
+            m2.className = 'fb-save-msg ok';
+            m2.textContent = '已儲存';
+            try { fresh.querySelector('.fb-save').focus(); } catch (_) { /* ignore */ }
+          } else {
+            toast('已儲存 #' + id);
+          }
+        }).catch(function (err) {
+          btn.disabled = false;
+          smsg.className = 'fb-save-msg err';
+          smsg.textContent = errText(err);
+        });
+      }
+
+      // ---------- 刪除 ----------
+      function openDel(id, btn) {
+        var r = rows.find(function (x) { return x.id === id; });
+        if (!r) return;
+        delTarget = r;
+        delPrevFocus = btn || document.activeElement;
+        $('del-id').textContent = '#' + r.id;
+        $('del-kind').textContent = KIND[r.kind] || String(r.kind || '');
+        $('del-who').textContent = whoText(r);
+        var c = String(r.content || '');
+        $('del-content').textContent = c.length > 60 ? c.slice(0, 60) + '…' : c;
+        $('del-status').hidden = true;
+        $('del-status').textContent = '';
+        $('del-ok').disabled = false;
+        $('del-cancel').disabled = false;
+        $('del-modal').hidden = false;
+        $('del-cancel').focus();
+      }
+      function closeDel() {
+        $('del-modal').hidden = true;
+        delTarget = null;
+        try { if (delPrevFocus && document.contains(delPrevFocus)) delPrevFocus.focus(); } catch (_) { /* ignore */ }
+        delPrevFocus = null;
+      }
+      function confirmDel() {
+        if (!delTarget) return;
+        var id = delTarget.id;
+        $('del-ok').disabled = true;
+        $('del-cancel').disabled = true;
+        rpc('toolbox_feedback_admin_delete', { p_secret: secret, p_id: id }).then(function (d) {
+          if (!d || !d.ok) {
+            var m = (d && d.error) || '刪除失敗';
+            $('del-status').textContent = m === NEED_EDIT ? '已取消（需要修改密碼）' : m;
+            $('del-status').hidden = false;
+            $('del-ok').disabled = false;
+            $('del-cancel').disabled = false;
+            return;
+          }
+          rows = rows.filter(function (r) { return r.id !== id; });
+          grandTotal = Math.max(0, grandTotal - 1);
+          delete cardEls[id];
+          delPrevFocus = null;
+          closeDel();
+          render();
+          toast('已刪除 #' + id);
+        }).catch(function (err) {
+          $('del-status').textContent = errText(err);
+          $('del-status').hidden = false;
+          $('del-ok').disabled = false;
+          $('del-cancel').disabled = false;
+        });
+      }
+
+      // ---------- 燈箱 ----------
+      function openLb(list, i) {
+        lb.list = list;
+        lb.prevFocus = document.activeElement;
+        showLb(i);
+        $('lb').hidden = false;
+        $('lb-close').focus();
+      }
+      function showLb(i) {
+        var n = lb.list.length;
+        if (!n) return;
+        lb.i = ((i % n) + n) % n;
+        $('lb-img').src = lb.list[lb.i];
+        $('lb-img').alt = '附圖 ' + (lb.i + 1);
+        $('lb-count').textContent = (lb.i + 1) + ' / ' + n;
+        $('lb-prev').hidden = n < 2;
+        $('lb-next').hidden = n < 2;
+      }
+      function closeLb() {
+        $('lb').hidden = true;
+        $('lb-img').removeAttribute('src');
+        try { if (lb.prevFocus) lb.prevFocus.focus(); } catch (_) { /* ignore */ }
+        lb.prevFocus = null;
+      }
+
+      // ---------- 事件 ----------
+      $('login-form').addEventListener('submit', function (e) { e.preventDefault(); login($('admin-secret').value); });
+      $('btn-refresh').addEventListener('click', function () {
+        load(false).catch(function (err) { showMsg(err && err.auth ? '後台密碼錯誤' : errText(err)); });
+      });
+      $('auto').addEventListener('change', startTimer);
+      ['f-kind', 'f-status', 'f-area'].forEach(function (id) { $(id).addEventListener('change', render); });
+      $('f-q').addEventListener('input', render);
+      $('stats').addEventListener('click', function (e) {
+        var b = e.target.closest ? e.target.closest('[data-stat]') : null;
+        if (!b) return;
+        var k = b.getAttribute('data-stat');
+        if (k === 'all') { $('f-status').value = ''; $('f-kind').value = ''; }
+        else if (k === 'suggestion' || k === 'bug') $('f-kind').value = $('f-kind').value === k ? '' : k;
+        else $('f-status').value = $('f-status').value === k ? '' : k;
+        render();
+      });
+      $('del-cancel').addEventListener('click', closeDel);
+      $('del-ok').addEventListener('click', confirmDel);
+      $('del-modal').addEventListener('click', function (e) { if (e.target === $('del-modal') && !$('del-cancel').disabled) closeDel(); });
+      $('lb').addEventListener('click', function (e) { if (e.target === $('lb')) closeLb(); });
+      $('lb-close').addEventListener('click', closeLb);
+      $('lb-prev').addEventListener('click', function () { showLb(lb.i - 1); });
+      $('lb-next').addEventListener('click', function () { showLb(lb.i + 1); });
+      document.addEventListener('keydown', function (e) {
+        if (!$('lb').hidden) {
+          if (e.key === 'Escape') { e.preventDefault(); closeLb(); }
+          else if (e.key === 'ArrowLeft') { e.preventDefault(); showLb(lb.i - 1); }
+          else if (e.key === 'ArrowRight') { e.preventDefault(); showLb(lb.i + 1); }
+          return;
+        }
+        if (!$('del-modal').hidden && e.key === 'Escape' && !$('del-cancel').disabled) { e.preventDefault(); closeDel(); }
+      });
+
+      // 專區選單
+      Object.keys(AREA).forEach(function (k) {
+        var o = el('option', null, AREA[k]);
+        o.value = k;
+        $('f-area').appendChild(o);
+      });
+
+      // 已記住的密碼
+      var saved = '';
+      try { saved = sessionStorage.getItem(SECRET_KEY) || ''; } catch (_) { saved = ''; }
+      if (saved) login(saved, true);
+    })();
+  </script>
+</body>
+</html>

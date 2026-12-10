@@ -1,0 +1,218 @@
+/* 工具箱「意見回饋」視窗（js/toolbox-feedback.js；處長 12/10） */
+.tbfb-overlay [hidden], .tbfb-overlay[hidden] { display: none !important; }
+html.tbfb-lock, html.tbfb-lock body { overflow: hidden; }
+
+/* 頁面沒有 #feedback-fab 時自建的按鈕：與 index.html .feedback-fab 同外觀 */
+.tbfb-fab {
+  position: fixed;
+  right: max(20px, env(safe-area-inset-right));
+  bottom: max(20px, env(safe-area-inset-bottom));
+  z-index: 9550;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.55rem 0.95rem;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #14b8a6 0%, #0d9488 100%);
+  color: #fff;
+  font: inherit;
+  font-weight: 800;
+  font-size: 0.82rem;
+  letter-spacing: 0.02em;
+  box-shadow: 0 8px 24px rgba(13, 148, 136, 0.35);
+  border: 2px solid rgba(255, 255, 255, 0.92);
+  cursor: pointer;
+  transition: transform 140ms ease, box-shadow 200ms ease, filter 160ms ease;
+}
+.tbfb-fab:hover { transform: translateY(-2px); filter: brightness(1.05); box-shadow: 0 12px 28px rgba(13, 148, 136, 0.42); }
+.tbfb-fab:focus-visible { outline: 3px solid #99f6e4; outline-offset: 2px; }
+
+.tbfb-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.5);
+  font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+  animation: tbfb-fade 160ms ease-out;
+}
+.tbfb-dialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 34rem;
+  max-height: 90vh;
+  max-height: 90dvh;
+  background: #fff;
+  color: #0f172a;
+  border-radius: 18px;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28), 0 2px 6px rgba(15, 23, 42, 0.08);
+  overflow: hidden;
+  animation: tbfb-pop 180ms ease-out;
+  text-align: left;
+  line-height: 1.5;
+}
+.tbfb-dialog:focus { outline: none; }
+.tbfb-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 18px 20px 14px;
+  background: linear-gradient(135deg, #f0fdfa 0%, #ecfeff 100%);
+  border-bottom: 1px solid #ccfbf1;
+}
+.tbfb-head-text { flex: 1; min-width: 0; }
+.tbfb-title { margin: 0; font-size: 1.15rem; font-weight: 800; color: #0f766e; }
+.tbfb-sub { margin: 2px 0 0; font-size: 0.85rem; color: #475569; }
+.tbfb-x {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #334155;
+  font-size: 1.35rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.tbfb-x:hover { background: #fff; color: #0f766e; }
+.tbfb-body { overflow-y: auto; overscroll-behavior: contain; padding: 16px 20px 18px; -webkit-overflow-scrolling: touch; }
+.tbfb-form { display: flex; flex-direction: column; gap: 14px; margin: 0; }
+.tbfb-field { display: flex; flex-direction: column; gap: 6px; }
+.tbfb-label { font-size: 0.85rem; font-weight: 700; color: #334155; }
+.tbfb-req { margin-left: 6px; font-size: 0.72rem; font-weight: 700; color: #e11d48; }
+
+.tbfb-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tbfb-kind {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 10px 12px;
+  border: 2px solid #e2e8f0;
+  border-radius: 14px;
+  background: #f8fafc;
+  color: #334155;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.tbfb-kind-ico { font-size: 1.25rem; line-height: 1; }
+.tbfb-kind:hover { border-color: #5eead4; background: #f0fdfa; }
+.tbfb-kind.is-on, .tbfb-kind[aria-pressed="true"] { border-color: #0d9488; background: #0ea590; color: #fff; box-shadow: 0 6px 16px rgba(13, 148, 136, 0.28); }
+.tbfb-kind--bug.is-on, .tbfb-kind--bug[aria-pressed="true"] { border-color: #e11d48; background: #e11d48; box-shadow: 0 6px 16px rgba(225, 29, 72, 0.25); }
+
+.tbfb-select, .tbfb-textarea, .tbfb-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  background: #fff;
+  color: #0f172a;
+  font: inherit;
+  font-size: 0.95rem;
+}
+.tbfb-textarea { min-height: 8.5rem; resize: vertical; line-height: 1.55; }
+.tbfb-select:focus, .tbfb-textarea:focus, .tbfb-input:focus { outline: none; border-color: #0d9488; box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.22); }
+.tbfb-count { align-self: flex-end; font-size: 0.75rem; color: #64748b; font-variant-numeric: tabular-nums; }
+.tbfb-count.is-max { color: #e11d48; font-weight: 700; }
+
+.tbfb-img-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.tbfb-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.tbfb-pick {
+  padding: 8px 14px;
+  border: 1px dashed #14b8a6;
+  border-radius: 12px;
+  background: #f0fdfa;
+  color: #0f766e;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.tbfb-pick:hover:not(:disabled) { background: #ccfbf1; }
+.tbfb-pick:disabled { opacity: 0.5; cursor: not-allowed; }
+.tbfb-hint { font-size: 0.78rem; color: #64748b; }
+.tbfb-img-err { margin: 0; font-size: 0.8rem; font-weight: 700; color: #b91c1c; }
+.tbfb-thumbs { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.tbfb-thumb { position: relative; width: 76px; height: 76px; border-radius: 12px; overflow: hidden; border: 1px solid #e2e8f0; background: #f1f5f9; }
+.tbfb-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.tbfb-thumb-x {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.72);
+  color: #fff;
+  font-size: 1rem;
+  line-height: 24px;
+  padding: 0;
+  cursor: pointer;
+}
+.tbfb-thumb-x:hover { background: #e11d48; }
+
+.tbfb-who-text { margin: 0; padding: 10px 12px; border-radius: 12px; background: #f0fdfa; color: #134e4a; font-size: 0.88rem; }
+.tbfb-who-text strong { font-weight: 800; }
+
+.tbfb-msg { margin: 0; padding: 10px 12px; border-radius: 12px; background: #fff1f2; color: #b91c1c; font-size: 0.88rem; font-weight: 700; white-space: pre-wrap; }
+.tbfb-msg.is-ok { background: #ecfdf5; color: #047857; }
+
+.tbfb-actions { display: flex; justify-content: flex-end; gap: 10px; padding-top: 2px; }
+.tbfb-btn {
+  min-width: 6rem;
+  padding: 10px 18px;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.tbfb-btn-main { border: 0; background: linear-gradient(135deg, #0ea590 0%, #0d9488 100%); color: #fff; box-shadow: 0 6px 16px rgba(13, 148, 136, 0.3); }
+.tbfb-btn-main:hover:not(:disabled) { filter: brightness(1.06); }
+.tbfb-btn-ghost { border: 1px solid #cbd5e1; background: #fff; color: #334155; }
+.tbfb-btn-ghost:hover:not(:disabled) { border-color: #0d9488; color: #0f766e; }
+.tbfb-btn:disabled { opacity: 0.6; cursor: wait; }
+.tbfb-kind:focus-visible, .tbfb-btn:focus-visible, .tbfb-pick:focus-visible, .tbfb-x:focus-visible, .tbfb-thumb-x:focus-visible {
+  outline: 3px solid #5eead4;
+  outline-offset: 2px;
+}
+
+.tbfb-done { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 24px 8px 12px; text-align: center; }
+.tbfb-done-text { margin: 0; font-size: 1.05rem; font-weight: 800; color: #047857; }
+
+@media (max-width: 480px) {
+  .tbfb-overlay { align-items: flex-end; padding: 0; }
+  .tbfb-dialog {
+    max-width: none;
+    border-radius: 18px 18px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    animation-name: tbfb-sheet;
+  }
+  .tbfb-head { padding: 14px 16px 12px; }
+  .tbfb-body { padding: 14px 16px 16px; }
+  .tbfb-actions { position: sticky; bottom: -16px; margin: 0 -16px -16px; padding: 10px 16px 14px; background: #fff; border-top: 1px solid #e2e8f0; }
+  .tbfb-actions .tbfb-btn { flex: 1; }
+  .tbfb-select, .tbfb-textarea, .tbfb-input { font-size: 16px; } /* iOS 不自動放大 */
+}
+
+@keyframes tbfb-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes tbfb-pop { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes tbfb-sheet { from { transform: translateY(100%); } to { transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .tbfb-overlay, .tbfb-dialog { animation: none !important; }
+  .tbfb-fab, .tbfb-kind { transition: none !important; }
+  .tbfb-fab:hover { transform: none; }
+}

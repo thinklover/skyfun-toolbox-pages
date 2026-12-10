@@ -80,6 +80,9 @@
     'subsidy_train_end_override_clear',
     'subsidy_train_end_override_set',
     'toolbox_admin_force_line_bind_business',
+    // 意見回饋後台：更新狀態／備註與刪除需修改密碼
+    'toolbox_feedback_admin_delete',
+    'toolbox_feedback_admin_update',
     // 處長 12/08 21:33 同意：唯讀但整批回傳含身分證字號的名單，也要修改密碼才能看
     'line_admin_bindings',
     'toolbox_admin_accounts_overview'
