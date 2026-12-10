@@ -32,6 +32,10 @@
     .tabs button.on { background: #4f46e5; border-color: #4f46e5; color: #fff; }
     .overflow { overflow-x: auto; }
     .wrongq { color: #be123c; font-weight: 700; }
+    .q-toggle { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 0.6rem; padding: 0; margin: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+    .q-toggle:focus-visible { outline: 2px solid #6366f1; outline-offset: 4px; border-radius: 0.35rem; }
+    .q-toggle-btn { font-size: 0.8rem; font-weight: 800; padding: 0.3rem 0.75rem; border: 1px solid #c7d2fe; border-radius: 0.5rem; background: #eef2ff; color: #4338ca; white-space: nowrap; }
+    .q-toggle:hover .q-toggle-btn { background: #e0e7ff; border-color: #a5b4fc; }
   </style>
 </head>
 <body>
@@ -80,13 +84,15 @@
     </section>
 
     <section class="card">
-      <div class="bar" style="justify-content:space-between"><h2 class="section-h" style="margin:0">各題答錯率</h2>
-        <div class="tabs"><button type="button" class="btn on" data-basis="first">只算第一次作答</button><button type="button" class="btn" data-basis="all">含重考的所有作答</button></div></div>
-      <div class="overflow" style="margin-top:.5rem">
-        <table>
-          <thead><tr><th>題號</th><th>單元</th><th>題目</th><th>正解</th><th>答錯率</th><th>答錯／人數</th><th>各選項人數</th></tr></thead>
-          <tbody id="qrows"></tbody>
-        </table>
+      <h2 class="section-h" style="margin:0"><button type="button" id="q-toggle" class="q-toggle" aria-expanded="false" aria-controls="q-body"><span>各題答錯率</span><span class="q-toggle-btn" id="q-toggle-label">▸ 展開</span></button></h2>
+      <div id="q-body" hidden>
+        <div class="bar" style="margin-top:.6rem"><div class="tabs"><button type="button" class="btn on" data-basis="first">只算第一次作答</button><button type="button" class="btn" data-basis="all">含重考的所有作答</button></div></div>
+        <div class="overflow" style="margin-top:.5rem">
+          <table>
+            <thead><tr><th>題號</th><th>單元</th><th>題目</th><th>正解</th><th>答錯率</th><th>答錯／人數</th><th>各選項人數</th></tr></thead>
+            <tbody id="qrows"></tbody>
+          </table>
+        </div>
       </div>
     </section>
   </div>
@@ -99,6 +105,7 @@
       var data = null;
       var openKey = '';
       var basis = 'first';
+      var qOpen = false;   // 各題答錯率：預設收合，只由使用者點擊改變（自動更新不重設）
       var sort = { key: 'firstAt', dir: 1 };
       var timer = null;
       var $ = function (id) { return document.getElementById(id); };
@@ -181,7 +188,7 @@
 
       function render() {
         renderHead();
-        if (!data) { $('rows').innerHTML = '<tr><td colspan="8" class="muted">沒有場次</td></tr>'; $('qrows').innerHTML = ''; $('stats').innerHTML = ''; $('count').textContent = '0'; return; }
+        if (!data) { $('rows').innerHTML = '<tr><td colspan="8" class="muted">沒有場次</td></tr>'; $('qrows').innerHTML = ''; $('stats').innerHTML = ''; $('count').textContent = '0'; syncQToggle(); return; }
         var all = data.people;
         var scores = all.map(function (p) { return p.firstScore; });
         var avg = scores.length ? scores.reduce(function (a, b) { return a + b; }, 0) / scores.length : 0;
@@ -229,6 +236,13 @@
             '<td><span class="rate"><i style="width:' + pct + '%"></i></span><b>' + pct + '%</b></td>' +
             '<td>' + s.wrong + ' / ' + s.total + '</td><td class="muted">' + esc(dist || '—') + '</td></tr>';
         }).join('');
+        syncQToggle();
+      }
+      function syncQToggle() {
+        var n = data && data.questions ? data.questions.length : 0;
+        $('q-body').hidden = !qOpen;
+        $('q-toggle').setAttribute('aria-expanded', qOpen ? 'true' : 'false');
+        $('q-toggle-label').textContent = qOpen ? '▾ 收合' : ('▸ 展開' + (n ? '（' + n + ' 題）' : ''));
       }
 
       function csvCell(v) {
@@ -282,10 +296,11 @@
         var tr = e.target.closest('tr.row'); if (!tr) return;
         var k = tr.getAttribute('data-key'); openKey = openKey === k ? '' : k; render();
       });
-      document.querySelectorAll('.tabs button').forEach(function (b) {
+      $('q-toggle').addEventListener('click', function () { qOpen = !qOpen; syncQToggle(); });
+      document.querySelectorAll('.tabs button[data-basis]').forEach(function (b) {
         b.addEventListener('click', function () {
           basis = b.getAttribute('data-basis');
-          document.querySelectorAll('.tabs button').forEach(function (x) { x.classList.toggle('on', x === b); });
+          document.querySelectorAll('.tabs button[data-basis]').forEach(function (x) { x.classList.toggle('on', x === b); });
           renderQuestions();
         });
       });
