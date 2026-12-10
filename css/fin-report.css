@@ -2469,3 +2469,159 @@ body.fin-check-open { overflow: hidden; }
   #page-finance .fin-redit-field textarea,
   #page-finance .fin-redit-sec > textarea { font-size: 16px; }
 }
+
+/* ===== 財務提供檔案（金流明細表調閱申請；處長 12/10：財務通過時附檔，申請人／行政在案件卡上可看到並下載） ===== */
+#page-finance .fin-finfiles {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.4rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid #bbf7d0;
+  border-radius: 0.65rem;
+  background: #f0fdf4;
+  min-width: 0;
+}
+#page-finance .fin-finfiles-title,
+#page-finance .fin-finup-head {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #166534;
+}
+#page-finance .fin-finfiles-empty,
+#page-finance .fin-finup-hint {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #64748b;
+}
+#page-finance .fin-finfiles-list,
+#page-finance .fin-finpick-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+}
+#page-finance .fin-finfile-item,
+#page-finance .fin-finpick-item {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+#page-finance .fin-finfile {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.28rem 0.65rem 0.28rem 0.35rem;
+  border: 1px solid #86efac;
+  border-radius: 999px;
+  background: #fff;
+  color: #15803d;
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+#page-finance .fin-finfile:hover { background: #dcfce7; }
+#page-finance .fin-finfile:focus-visible { outline: 3px solid #86efac; outline-offset: 2px; }
+#page-finance .fin-finfile-tag {
+  flex: 0 0 auto;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: #15803d;
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+#page-finance .fin-finfile-name,
+#page-finance .fin-finpick-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#page-finance .fin-finpick-name {
+  flex: 1 1 auto;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+#page-finance .fin-finpick-size {
+  flex: 0 0 auto;
+  font-size: 0.72rem;
+  color: #64748b;
+  font-weight: 600;
+}
+#page-finance .fin-finfile-del,
+#page-finance .fin-finpick-rm {
+  flex: 0 0 auto;
+  border: 1px solid #fda4af;
+  border-radius: 999px;
+  background: #fff1f2;
+  color: #be123c;
+  padding: 0.15rem 0.55rem;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+#page-finance .fin-finfile-del:disabled,
+#page-finance .fin-finpick-rm:disabled { opacity: 0.55; cursor: default; }
+#page-finance .fin-finpick {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+}
+#page-finance .fin-finpick-btn {
+  position: relative;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.28rem 0.75rem;
+  border: 1px dashed #22c55e;
+  border-radius: 999px;
+  background: #fff;
+  color: #15803d;
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+#page-finance .fin-finpick-btn::before { content: '＋'; margin-right: 0.25rem; }
+#page-finance .fin-finpick-btn.is-disabled { opacity: 0.55; cursor: default; }
+#page-finance .fin-finpick-btn input[type="file"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+#page-finance .fin-finpick-btn:focus-within { outline: 3px solid #86efac; outline-offset: 2px; }
+#page-finance .fin-finpick-count {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #64748b;
+}
+#page-finance .fin-finfiles-manage {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.15rem;
+  padding-top: 0.45rem;
+  border-top: 1px dashed #86efac;
+}
+#page-finance .fin-finfiles-manage > .fin-act-btn { justify-self: start; }
+#page-finance .fin-finfiles-manage-title {
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: #334155;
+}
+@media (max-width: 480px) {
+  #page-finance .fin-finfiles { padding: 0.45rem; }
+  #page-finance .fin-finfile { flex: 1 1 auto; }
+  #page-finance .fin-finfile-name { white-space: normal; word-break: break-all; }
+  #page-finance .fin-finpick-item { flex-wrap: wrap; }
+  #page-finance .fin-finpick-name { flex-basis: 100%; white-space: normal; word-break: break-all; }
+}

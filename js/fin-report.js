@@ -118,6 +118,24 @@
   const IMAGE_EXT = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
   const OK_EXT = IMAGE_EXT.concat(['pdf', 'doc', 'docx', 'xls', 'xlsx']);
 
+  /* 金流明細表調閱申請：財務通過時附「財務提供檔案」（處長 12/10；申請人上傳仍用 OK_EXT／MAX_FILES，不受影響） */
+  const FIN_FILE_ISSUE = ISSUE_SUPP;
+  const FIN_FILE_MAX = 10;
+  const FIN_FILE_EXT = OK_EXT.concat(['csv']);
+  const FIN_FILE_MAX_BYTES = 10 * 1024 * 1024;
+  const FIN_FILE_MIME = {
+    jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp',
+    pdf: 'application/pdf',
+    doc: 'application/msword',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    xls: 'application/vnd.ms-excel',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    csv: 'text/csv'
+  };
+  const FIN_FILE_MISSING_MSG = '財務上傳檔案功能尚未啟用（後端更新中），請先不要通過，或清空檔案後再通過';
+  const FIN_FILE_SET_MISSING_MSG = '財務檔案補傳／刪除功能尚未啟用（後端更新中）';
+  const FIN_FILE_CSV_MSG = 'CSV 格式後端尚未啟用，請改傳 xlsx 或 PDF';
+
   const DEPOSIT_FILE_LABEL = {
     '兩押一租': '兩押一租截圖上傳',
     '領款收據': '領款收據上傳',
@@ -254,7 +272,12 @@
     redit: null,
     reditFiles: [],
     reditBusy: false,
-    reditOpening: false
+    reditOpening: false,
+    /* 財務提供檔案：已選檔案（key＝案件 id 為通過用；'add-'+id 為已通過補傳用）、通過區展開／備註暫存、忙碌中 */
+    finFiles: {},
+    finApproveOpen: {},
+    finApproveNote: {},
+    finBusy: {}
   };
 
   const FIN_PAYLOAD_LABELS = {
@@ -2344,6 +2367,7 @@
       handledAt: r.handledAt || null,
       payload: p,
       files: Array.isArray(r.files) ? r.files : [],
+      financeFiles: Array.isArray(r.financeFiles) ? r.financeFiles : [],
       address: String(p.address || p.clientInfo || '').trim(),
       item: String(
         p.pkgItem || p.payItem || p.collectItem || p.suppItem || p.genItem || p.officeItem || ''
@@ -2951,6 +2975,324 @@
     return true;
   }
 
+  /* ===== 財務提供檔案（金流明細表調閱申請；處長 12/10「財務那邊要有欄位可以放檔案上去，然後按通過，行政就可以看到了」） ===== */
+  function isFinanceFileCase(r) {
+    return String((r && r.issueType) || '') === FIN_FILE_ISSUE;
+  }
+
+  function finFileExt(name, type) {
+    const m = String(name || '').toLowerCase().match(/\.([a-z0-9]+)$/);
+    if (m && FIN_FILE_EXT.includes(m[1])) return m[1];
+    if (m) return '';
+    const t = String(type || '');
+    if (/csv/.test(t)) return 'csv';
+    if (/pdf/.test(t)) return 'pdf';
+    if (/jpeg/.test(t)) return 'jpg';
+    if (/png/.test(t)) return 'png';
+    if (/gif/.test(t)) return 'gif';
+    if (/webp/.test(t)) return 'webp';
+    return '';
+  }
+
+  /** 伺服器回來的財務檔案（list_for_finance 經 map；fin_report_mine 原始列）一律經這裡安全取值 */
+  function financeFilesOf(r) {
+    const arr = r && Array.isArray(r.financeFiles) ? r.financeFiles : [];
+    return arr
+      .filter((f) => f && typeof f.url === 'string' && /^https:\/\//i.test(f.url.trim()))
+      .map((f) => ({
+        id: f.id,
+        url: f.url.trim(),
+        name: String(f.name || '').trim() || '財務提供檔案',
+        kind: f.kind === 'image' ? 'image' : 'file'
+      }));
+  }
+
+  function finFileTypeLabel(name, url) {
+    const m = String(name || '').toLowerCase().match(/\.([a-z0-9]+)$/) || String(url || '').toLowerCase().match(/\.([a-z0-9]+)(?:[?#].*)?$/);
+    const ext = m ? m[1] : '';
+    if (ext === 'pdf') return 'PDF';
+    if (ext === 'csv') return 'CSV';
+    if (ext === 'xls' || ext === 'xlsx') return 'Excel';
+    if (ext === 'doc' || ext === 'docx') return 'Word';
+    if (IMAGE_EXT.includes(ext)) return '圖片';
+    return '檔案';
+  }
+
+  function fmtFileSize(n) {
+    const b = Number(n) || 0;
+    if (b >= 1024 * 1024) return (b / 1024 / 1024).toFixed(1) + ' MB';
+    if (b >= 1024) return Math.max(1, Math.round(b / 1024)) + ' KB';
+    return b + ' B';
+  }
+
+  /** 已通過的金流明細表調閱案件：財會介面有通過權限者可補傳／刪除（伺服器 fin_report_finance_set_files 會再驗） */
+  function canManageFinanceFiles(r) {
+    return !!r && isFinanceFileCase(r) && String(r.status || '') === 'closed' && canApproveReject() && canHandleRow(r);
+  }
+
+  function finPickedList(key) {
+    return state.finFiles[key] || [];
+  }
+
+  function finPickerInnerHtml(key, caseId) {
+    const arr = finPickedList(key);
+    const list = arr.map((x, i) =>
+      '<li class="fin-finpick-item"><span class="fin-finpick-name" title="' + esc(x.name) + '">' + esc(x.name) + '</span>' +
+      '<span class="fin-finpick-size">' + esc(fmtFileSize(x.size)) + '</span>' +
+      '<button type="button" class="fin-finpick-rm" data-fin-act="finfile-rm" data-fin-id="' + esc(caseId) + '" data-finfile-key="' + esc(key) + '" data-finfile-idx="' + i + '">移除</button></li>'
+    ).join('');
+    return '<span class="fin-finpick-count">已選 ' + arr.length + '／' + FIN_FILE_MAX + '</span>' +
+      (list ? '<ul class="fin-finpick-list">' + list + '</ul>' : '');
+  }
+
+  function finPickerHtml(key, caseId, label) {
+    const busy = !!state.finBusy[caseId];
+    return '<div class="fin-finpick" data-finfile-picker="' + esc(key) + '">' +
+      '<label class="fin-finpick-btn' + (busy ? ' is-disabled' : '') + '">' + esc(label || '選擇檔案') +
+        '<input type="file" multiple accept="' + FIN_FILE_EXT.map((x) => '.' + x).join(',') + '" data-finfile-input="' + esc(key) + '" data-fin-id="' + esc(caseId) + '"' + (busy ? ' disabled' : '') + '>' +
+      '</label>' +
+      '<div class="fin-finpick-state" data-finfile-state="' + esc(key) + '">' + finPickerInnerHtml(key, caseId) + '</div>' +
+      '</div>';
+  }
+
+  function rerenderFinPicker(key, caseId) {
+    document.querySelectorAll('#page-finance [data-finfile-state]').forEach((el) => {
+      if (el.getAttribute('data-finfile-state') === String(key)) el.innerHTML = finPickerInnerHtml(key, caseId);
+    });
+  }
+
+  /** 選檔：檢查格式、單檔 10MB、總數上限（含已存在的財務檔案） */
+  function addFinPicked(key, caseId, fileList, existingCount) {
+    const arr = (state.finFiles[key] = finPickedList(key).slice());
+    const errs = [];
+    const max = FIN_FILE_MAX - (Number(existingCount) || 0);
+    for (const file of Array.from(fileList || [])) {
+      const name = String((file && file.name) || '');
+      if (!finFileExt(name, file && file.type)) { errs.push('「' + name + '」格式不支援（可傳 PDF、Excel、CSV、Word 或圖片）'); continue; }
+      if ((Number(file.size) || 0) > FIN_FILE_MAX_BYTES) { errs.push('「' + name + '」超過 10MB，請壓縮或分割後再上傳'); continue; }
+      if (arr.length >= max) { errs.push('財務提供檔案最多 ' + FIN_FILE_MAX + ' 個'); break; }
+      arr.push({ file, name, size: Number(file.size) || 0, up: null });
+    }
+    rerenderFinPicker(key, caseId);
+    if (errs.length) setMsg(errs.join('；'), 'err');
+    else if (arr.length) setMsg('');
+  }
+
+  function finUploadErrorText(name, ext, msg) {
+    const m = String(msg || '');
+    if (ext === 'csv' && /mime|not supported|invalid_mime|415/i.test(m)) return FIN_FILE_CSV_MSG;
+    return '「' + name + '」上傳失敗：' + (m || '上傳失敗') + '（案件未通過，可再按一次重試）';
+  }
+
+  /** 依序上傳已選財務檔案（同 uploadSelected 流程，但用 finFileExt／固定 contentType；已上傳過的不重傳） */
+  async function uploadFinanceFiles(items, onProgress) {
+    if (!items.length) return [];
+    const sb = sbClient();
+    if (!sb) throw new Error('尚未設定 Supabase 連線');
+    const out = [];
+    for (let i = 0; i < items.length; i += 1) {
+      const it = items[i];
+      if (onProgress) onProgress(i + 1, items.length);
+      if (!it.up) {
+        const file = it.file;
+        const ext = finFileExt(file.name, file.type);
+        if (!ext) throw new Error('不支援的檔案：' + (file.name || ''));
+        if ((Number(file.size) || 0) > FIN_FILE_MAX_BYTES) throw new Error('「' + file.name + '」超過 10MB，請壓縮或分割後再上傳');
+        let prep;
+        try {
+          prep = await rpc('fin_report_prepare_upload', { p_token: token(), p_ext: ext });
+        } catch (err) {
+          throw new Error(finUploadErrorText(it.name, ext, err && err.message));
+        }
+        if (!prep?.ok) {
+          const em = String(prep?.error || '無法準備上傳');
+          throw new Error(ext === 'csv' && /只接受/.test(em) ? FIN_FILE_CSV_MSG : finUploadErrorText(it.name, ext, em));
+        }
+        let res;
+        try {
+          res = await sb.storage.from('fin-report').upload(prep.path, file, {
+            contentType: FIN_FILE_MIME[ext] || 'application/octet-stream',
+            upsert: false
+          });
+        } catch (err) {
+          throw new Error(finUploadErrorText(it.name, ext, err && err.message));
+        }
+        if (res && res.error) throw new Error(finUploadErrorText(it.name, ext, res.error.message || res.error.error || res.error.statusCode));
+        it.up = {
+          path: prep.path,
+          url: prep.publicUrl,
+          name: String(file.name || prep.path).slice(0, 120),
+          kind: isImageExt(ext) ? 'image' : 'file'
+        };
+      }
+      out.push(it.up);
+    }
+    return out;
+  }
+
+  /** 卡片上的「財務提供檔案」區塊：所有看得到案件的人都看得到（已通過才有）；有通過權限者另有補傳／刪除 */
+  function financeFilesBlockHtml(r) {
+    if (!r || String(r.status || '') !== 'closed') return '';
+    const files = financeFilesOf(r);
+    const manage = canManageFinanceFiles(r);
+    if (!files.length && !manage) return '';
+    const id = String(r.id);
+    const busy = !!state.finBusy[id];
+    const items = files.map((f) =>
+      '<li class="fin-finfile-item">' +
+        '<a class="fin-finfile" href="' + esc(f.url) + '" target="_blank" rel="noopener">' +
+          '<span class="fin-finfile-tag">' + esc(finFileTypeLabel(f.name, f.url)) + '</span>' +
+          '<span class="fin-finfile-name">' + esc(f.name) + '</span>' +
+        '</a>' +
+        (manage && f.id != null
+          ? '<button type="button" class="fin-finfile-del" data-fin-act="finfile-del" data-fin-id="' + esc(id) + '" data-finfile-id="' + esc(f.id) + '" data-finfile-name="' + esc(f.name) + '"' + (busy ? ' disabled' : '') + '>刪除</button>'
+          : '') +
+      '</li>'
+    ).join('');
+    const manageHtml = manage
+      ? '<div class="fin-finfiles-manage">' +
+          '<span class="fin-finfiles-manage-title">補傳／刪除檔案</span>' +
+          finPickerHtml('add-' + id, id, '補傳檔案') +
+          '<button type="button" class="fin-act-btn is-ok" data-fin-act="finfile-add" data-fin-id="' + esc(id) + '"' + (busy ? ' disabled' : '') + '>上傳</button>' +
+        '</div>'
+      : '';
+    return '<div class="fin-finfiles" data-fin-finfiles="' + esc(id) + '">' +
+      '<div class="fin-finfiles-title">📎 財務提供檔案（金流明細表）</div>' +
+      (items ? '<ul class="fin-finfiles-list">' + items + '</ul>' : '<p class="fin-finfiles-empty">尚未附檔案</p>') +
+      manageHtml +
+      '</div>';
+  }
+
+  /** 通過區內的財務檔案欄位（金流明細表調閱申請） */
+  function finApproveBoxHtml(r) {
+    const id = String(r.id);
+    const busy = !!state.finBusy[id];
+    return '<div class="fin-approve-box fin-approve-box--files" data-fin-approve-box="' + esc(id) + '"' + (state.finApproveOpen[id] ? '' : ' hidden') + '>' +
+      '<div class="fin-finup-head">財務提供檔案（金流明細表）</div>' +
+      '<p class="fin-finup-hint">選好檔案後按『確認通過』，申請人與行政通過後即可在案件上看到並下載。</p>' +
+      finPickerHtml(id, id, '選擇檔案') +
+      '<label class="fin-note-lab" for="fin-approve-note-' + esc(id) + '">通過備註（選填）</label>' +
+      '<textarea id="fin-approve-note-' + esc(id) + '" class="fin-approve-ta" rows="2" maxlength="1000" data-finfile-note="' + esc(id) + '" placeholder="可填寫說明，也可空白直接通過">' + esc(state.finApproveNote[id] || '') + '</textarea>' +
+      '<button type="button" class="fin-act-btn is-ok" data-fin-act="closed" data-fin-id="' + esc(id) + '"' + (busy ? ' disabled' : '') + '>' + (busy ? '處理中…' : '確認通過') + '</button>' +
+      '</div>';
+  }
+
+  /**
+   * 案件操作列：沿用 renderCaseActions（不改它）；金流明細表調閱申請把「通過」改成展開通過區（與商辦部同一個 approve-toggle 機制），
+   * 通過區加上財務檔案欄位。
+   */
+  function renderCaseActionsFin(r) {
+    const html = renderCaseActions(r);
+    if (!html || !isFinanceFileCase(r)) return html;
+    const id = esc(r.id);
+    const direct = '<button type="button" class="fin-act-btn is-ok" data-fin-act="closed" data-fin-id="' + id + '">通過</button>';
+    const rejectAt = html.indexOf('<div class="fin-reject-box"');
+    if (html.indexOf(direct) < 0 || rejectAt < 0) return html;
+    const toggle = '<button type="button" class="fin-act-btn is-ok" data-fin-act="approve-toggle" data-fin-id="' + id + '">通過</button>';
+    const out = html.slice(0, rejectAt).replace(direct, toggle) + finApproveBoxHtml(r) + html.slice(rejectAt);
+    return out;
+  }
+
+  function setFinBusyBtn(sel, text) {
+    const b = document.querySelector(sel);
+    if (b) { b.disabled = true; if (text) b.textContent = text; }
+  }
+
+  /** 金流明細表調閱申請「確認通過」：先依序上傳已選檔，全部成功才通過；任一失敗不通過、保留已選清單 */
+  async function approveFinanceFileCase(id) {
+    const key = String(id);
+    if (state.finBusy[key]) return;
+    const items = finPickedList(key);
+    const noteEl = document.getElementById('fin-approve-note-' + key);
+    const note = String((noteEl ? noteEl.value : state.finApproveNote[key]) || '').trim();
+    if (!items.length && !window.confirm('尚未上傳金流明細檔案，確定直接通過嗎？')) return;
+    const btnSel = '#page-finance [data-fin-approve-box="' + key + '"] [data-fin-act="closed"]';
+    state.finBusy[key] = true;
+    setFinBusyBtn(btnSel, items.length ? ('上傳中 0／' + items.length + '…') : '通過中…');
+    document.querySelectorAll('#page-finance [data-finfile-input="' + key + '"]').forEach((el) => { el.disabled = true; });
+    try {
+      const uploaded = await uploadFinanceFiles(items, (i, n) => setFinBusyBtn(btnSel, '上傳中 ' + i + '／' + n + '…'));
+      setFinBusyBtn(btnSel, '通過中…');
+      const out = await financeSetStatus(key, 'closed', note, uploaded);
+      state.finBusy[key] = false;
+      delete state.finFiles[key];
+      delete state.finApproveNote[key];
+      delete state.finApproveOpen[key];
+      renderDash();
+      if (uploaded.length) {
+        setMsg('已通過（結案）#' + key + '，已附 ' + uploaded.length + ' 個財務檔案', 'ok');
+      } else if (out && out.omittedNote) {
+        setMsg('已通過（結案）#' + key + '。通過備註尚未寫入（後端函式尚不接收備註）', 'ok');
+      } else {
+        setMsg('已通過（結案）#' + key, 'ok');
+      }
+    } catch (err) {
+      state.finBusy[key] = false;
+      setMsg((err && err.message) || String(err), 'err');
+      const b = document.querySelector(btnSel);
+      if (b) { b.disabled = false; b.textContent = '確認通過'; }
+      document.querySelectorAll('#page-finance [data-finfile-input="' + key + '"]').forEach((el) => { el.disabled = false; });
+    }
+  }
+
+  async function financeSetFiles(id, add, removeIds) {
+    let res;
+    try {
+      res = await rpc('fin_report_finance_set_files', {
+        p_token: token(),
+        p_id: Number(id),
+        p_add: add || [],
+        p_remove_ids: removeIds || []
+      });
+    } catch (err) {
+      if (isMissingRpcParamError(err)) throw new Error(FIN_FILE_SET_MISSING_MSG);
+      throw err;
+    }
+    if (!res?.ok) {
+      if (isMissingRpcParamError(res && (res.error || res))) throw new Error(FIN_FILE_SET_MISSING_MSG);
+      throw new Error(res?.error || '更新失敗');
+    }
+    if (res.row) patchMineRow(res.row);
+    return res;
+  }
+
+  /** 已通過案件補傳（p_add）或刪除（p_remove_ids）財務檔案 */
+  async function manageFinanceFiles(id, mode, fileId, fileName) {
+    const key = String(id);
+    if (state.finBusy[key]) return;
+    const row = (state.mine || []).find((x) => String(x.id) === key);
+    if (!canManageFinanceFiles(row)) { setMsg('沒有管理財務提供檔案的權限', 'err'); return; }
+    const addKey = 'add-' + key;
+    const items = finPickedList(addKey);
+    if (mode === 'add' && !items.length) { setMsg('請先選擇要補傳的檔案', 'err'); return; }
+    if (mode === 'add' && items.length + financeFilesOf(row).length > FIN_FILE_MAX) { setMsg('財務提供檔案最多 ' + FIN_FILE_MAX + ' 個', 'err'); return; }
+    if (mode === 'del' && !window.confirm('確定刪除財務檔案「' + (fileName || '') + '」嗎？申請人與行政將看不到此檔案。')) return;
+    state.finBusy[key] = true;
+    const btnSel = '#page-finance [data-fin-finfiles="' + key + '"] [data-fin-act="finfile-add"]';
+    document.querySelectorAll('#page-finance [data-fin-finfiles="' + key + '"] button, #page-finance [data-fin-finfiles="' + key + '"] input').forEach((el) => { el.disabled = true; });
+    try {
+      if (mode === 'add') {
+        const uploaded = await uploadFinanceFiles(items, (i, n) => setFinBusyBtn(btnSel, '上傳中 ' + i + '／' + n + '…'));
+        await financeSetFiles(key, uploaded, []);
+        delete state.finFiles[addKey];
+        state.finBusy[key] = false;
+        renderDash();
+        setMsg('已補傳 ' + uploaded.length + ' 個財務檔案 #' + key, 'ok');
+      } else {
+        await financeSetFiles(key, [], [Number(fileId)]);
+        state.finBusy[key] = false;
+        renderDash();
+        setMsg('已刪除財務檔案 #' + key, 'ok');
+      }
+    } catch (err) {
+      state.finBusy[key] = false;
+      setMsg((err && err.message) || String(err), 'err');
+      document.querySelectorAll('#page-finance [data-fin-finfiles="' + key + '"] button, #page-finance [data-fin-finfiles="' + key + '"] input').forEach((el) => { el.disabled = false; });
+      const b = document.querySelector(btnSel);
+      if (b) b.textContent = '上傳';
+    }
+  }
+
   function renderCaseActions(r) {
     if (!canApproveReject()) return '';
     if (!canActOn(r)) return '';
@@ -3003,6 +3345,7 @@
         : (r.status === 'closed' && r.reviewNote
           ? '<div class="fin-detail-reason">通過備註：' + esc(r.reviewNote) + '</div>'
           : '');
+      const finFilesBlock = financeFilesBlockHtml(r);
       const rejectNote = r.status === 'rejected'
         ? (canEditRejected(r)
           ? '<div class="fin-redit-cta">' +
@@ -3023,10 +3366,10 @@
         '<div class="fin-detail-top"><span class="fin-detail-when">' + esc(fmtMineWhen(r.createdAt)) + '</span>' +
         '<span class="fin-mine-st ' + p.cls + '">' + esc(p.text) + '</span></div>' +
         '<div class="fin-detail-title">' + esc(heading) + ' ' + fixBadge + '</div>' +
-        who + type + reason + rejectNote +
+        who + type + reason + finFilesBlock + rejectNote +
         '<div class="fin-act-bar fin-act-bar--top">' + detailBtn + zipBtn + '</div>' +
         detailPanel +
-        renderCaseActions(r) +
+        renderCaseActionsFin(r) +
         '</article>';
     }).join('');
   }
@@ -3237,7 +3580,39 @@
     return /could not find the function|PGRST202|schema cache|does not exist|無此函數|找不到.*函[數式]/i.test(s);
   }
 
-  async function financeSetStatus(id, status, note) {
+  /** 帶財務提供檔案通過：只呼叫 5 參數版；後端未更新時明確報錯，絕不默默改成不帶檔案通過 */
+  async function financeSetStatusWithFiles(id, status, note, financeFiles) {
+    const trimmed = String(note || '').trim().slice(0, 1000);
+    const args = {
+      p_token: token(),
+      p_id: Number(id),
+      p_status: status,
+      p_finance_files: financeFiles
+    };
+    if (trimmed) args.p_note = trimmed;
+    let res;
+    try {
+      res = await rpc('fin_report_finance_set_status', args);
+    } catch (err) {
+      if (isMissingRpcParamError(err)) throw new Error(FIN_FILE_MISSING_MSG);
+      throw err;
+    }
+    if (!res?.ok) {
+      if (isMissingRpcParamError(res && (res.error || res))) throw new Error(FIN_FILE_MISSING_MSG);
+      throw new Error(res?.error || '更新失敗');
+    }
+    if (res.row) {
+      if (trimmed && !res.row.reviewNote) res.row.reviewNote = trimmed;
+      patchMineRow(res.row);
+    }
+    renderDash();
+    return { savedNote: !!trimmed, omittedNote: false };
+  }
+
+  async function financeSetStatus(id, status, note, financeFiles) {
+    if (Array.isArray(financeFiles) && financeFiles.length) {
+      return financeSetStatusWithFiles(id, status, note, financeFiles);
+    }
     const args = {
       p_token: token(),
       p_id: Number(id),
@@ -3442,6 +3817,23 @@
       }
       if (!canHandleRow((state.mine || []).find((x) => String(x.id) === String(id)))) return;
       if ((act === 'processing' || act === 'closed' || act === 'approve-toggle' || act === 'reject' || act === 'reject-toggle') && !canApproveReject()) return;
+      if (act.indexOf('finfile-') === 0) {
+        if (!canApproveReject()) return;
+        if (act === 'finfile-rm') {
+          const key = actBtn.getAttribute('data-finfile-key') || '';
+          const idx = Number(actBtn.getAttribute('data-finfile-idx'));
+          if (state.finBusy[String(id)]) return;
+          const arr = finPickedList(key).slice();
+          if (idx >= 0 && idx < arr.length) arr.splice(idx, 1);
+          state.finFiles[key] = arr;
+          rerenderFinPicker(key, id);
+        } else if (act === 'finfile-add') {
+          await manageFinanceFiles(id, 'add');
+        } else if (act === 'finfile-del') {
+          await manageFinanceFiles(id, 'del', actBtn.getAttribute('data-finfile-id'), actBtn.getAttribute('data-finfile-name'));
+        }
+        return;
+      }
       if (act === 'reject-toggle' || act === 'approve-toggle') {
         const rejectBox = document.querySelector('[data-fin-reject-box="' + id + '"]');
         const approveBox = document.querySelector('[data-fin-approve-box="' + id + '"]');
@@ -3458,7 +3850,18 @@
             document.getElementById('fin-approve-note-' + id)?.focus();
           }
         }
+        /* 金流明細表調閱申請的通過區：記住展開狀態，重繪（選檔、其他案件更新）後不會收起 */
+        if (approveBox && approveBox.classList.contains('fin-approve-box--files')) {
+          state.finApproveOpen[String(id)] = !approveBox.hidden;
+        }
         return;
+      }
+      if (act === 'closed') {
+        const finRow = (state.mine || []).find((x) => String(x.id) === String(id));
+        if (finRow && isFinanceFileCase(finRow)) {
+          await approveFinanceFileCase(id);
+          return;
+        }
       }
       actBtn.disabled = true;
       try {
@@ -3497,6 +3900,24 @@
     }
     $('fin-detail-list')?.addEventListener('click', onCaseListClick);
     const page = document.getElementById('page-finance');
+    if (page && !state.finFileBound) {
+      state.finFileBound = true;
+      page.addEventListener('change', (e) => {
+        const inp = e.target && e.target.closest && e.target.closest('input[data-finfile-input]');
+        if (!inp) return;
+        const key = inp.getAttribute('data-finfile-input') || '';
+        const caseId = inp.getAttribute('data-fin-id') || '';
+        const row = (state.mine || []).find((x) => String(x.id) === String(caseId));
+        const files = Array.from(inp.files || []);
+        try { inp.value = ''; } catch (_) { /* ignore */ }
+        if (!row || !canApproveReject() || !canHandleRow(row) || state.finBusy[String(caseId)]) return;
+        addFinPicked(key, caseId, files, key.indexOf('add-') === 0 ? financeFilesOf(row).length : 0);
+      });
+      page.addEventListener('input', (e) => {
+        const ta = e.target && e.target.closest && e.target.closest('textarea[data-finfile-note]');
+        if (ta) state.finApproveNote[ta.getAttribute('data-finfile-note') || ''] = ta.value;
+      });
+    }
     if (page && !state.cardDashBound) {
       state.cardDashBound = true;
       page.addEventListener('click', (e) => {
