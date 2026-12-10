@@ -255,14 +255,15 @@
   async function sendWithEdit(target, baseInit, args) {
     // 向下相容：資料庫還沒套用修改密碼時，原本的密碼寫入照常可用，不跳框。
     // 第一次寫入先用原密碼送；被擋（回「…密碼…」錯誤）才改要修改密碼，之後本分頁直接用修改密碼。
-    if (getMode() !== 'edit') {
-      var r0 = await origFetch(target, Object.assign({}, baseInit, { body: JSON.stringify(args) }));
-      if (!(await isSecretError(r0))) {
-        setMode('legacy');
-        return r0;
-      }
-      setMode('edit');
+    // 每次都先用頁面原本帶的密碼（登入後台的密碼）送一次：
+    // 資料庫若接受（例如 12/10 財會退件已改回總管密碼）就直接回傳，不跳框；
+    // 只有被擋（回「…密碼…」錯誤）才要修改密碼。避免本分頁之前因刪除案件進入 edit 模式後，
+    // 其他動作也被要求輸入修改密碼。
+    var r0 = await origFetch(target, Object.assign({}, baseInit, { body: JSON.stringify(args) }));
+    if (!(await isSecretError(r0))) {
+      return r0;
     }
+    setMode('edit');
     var first = await sendOnce(target, baseInit, args, '');
     if (first.cancelled) return jsonResponse({ ok: false, error: NEED_MSG });
     if (!(await isSecretError(first.res))) return first.res;
