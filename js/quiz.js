@@ -73,7 +73,7 @@
       '<label class="qz-field"><span>姓名</span><input id="f-name" type="text" maxlength="20" autocomplete="name" placeholder="請輸入姓名" value="' + esc(prof.name || '') + '"></label>' +
       '<label class="qz-field"><span>營業處</span><select id="f-office">' + officeOpts + '</select></label>' +
       '<label class="qz-field" id="f-other-wrap"' + (prof.office && !inList ? '' : ' hidden') + '><span>單位名稱</span><input id="f-other" type="text" maxlength="20" placeholder="例如：租賃管理部" value="' + esc(prof.office && !inList ? prof.office : '') + '"></label>' +
-      '<ul class="qz-rules"><li>一題一題作答，可以按「上一題／下一題」修改答案。</li><li>作答中不會顯示對錯；全部作答後按「交卷」，才會一次顯示總分、每題對錯、正解與解析。</li><li>每題 ' + q.pointsPerQuestion + ' 分，滿分 ' + q.maxScore + ' 分。</li><li>可重複作答，每次都會留下紀錄；成績總表以第一次的分數為準。</li></ul>' +
+      '<ul class="qz-rules"><li>一題一題作答，可以按「上一題／下一題」修改答案。</li><li>作答中不會顯示對錯；全部作答後按「交卷」，才會一次顯示總分、每題對錯、正解與解析。</li><li>滿分 ' + q.maxScore + ' 分。</li><li>可重複作答，每次都會留下紀錄；成績總表以第一次的分數為準。</li></ul>' +
       '<p id="intro-err" class="qz-err" hidden></p>' +
       (draft && draft.answers && Object.keys(draft.answers).length ? '<p class="qz-note">偵測到上次尚未交卷的作答（已答 ' + Object.keys(draft.answers).length + ' 題），用相同姓名與營業處開始會自動接續。</p>' : '') +
       '<button class="qz-btn block" id="btn-start" type="button">開始作答</button>' +
