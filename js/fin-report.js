@@ -240,6 +240,7 @@
     },
     roommateCount: 1,
     finRegion: 'all',
+    finMonth: 'all',
     busy: false,
     llDocsBound: false,
     leaseOptions: [],
@@ -2359,7 +2360,7 @@
     const p = (r && r.payload && typeof r.payload === 'object') ? r.payload : {};
     return {
       id: r.id,
-      createdAt: r.createdAt,
+      createdAt: r.createdAt != null && r.createdAt !== '' ? r.createdAt : (r.created_at != null ? r.created_at : r.createdAt),
       issueType: r.issueType,
       status: r.status || 'submitted',
       rejectReason: r.rejectReason || '',
@@ -2547,12 +2548,56 @@
     return state.finRegion && state.finRegion !== 'all' ? state.finRegion : 'all';
   }
 
-  /** 儀表板資料來源：state.mine（含小組長檢視範圍），財會介面再套用區域 */
+  /* ===== 財會介面：月份篩選（依案件建立時間，台北時間 YYYY/MM；無效時間歸「其他」） ===== */
+  const FIN_MONTH_OTHER = '其他';
+  let finMonthFmt = null;
+
+  function finMonthOfIso(iso) {
+    if (iso == null || iso === '') return FIN_MONTH_OTHER;
+    try {
+      const d = iso instanceof Date ? iso : new Date(iso);
+      if (Number.isNaN(d.getTime())) return FIN_MONTH_OTHER;
+      if (!finMonthFmt) {
+        finMonthFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit' });
+      }
+      const parts = finMonthFmt.formatToParts(d);
+      const y = (parts.find((x) => x.type === 'year') || {}).value;
+      const m = (parts.find((x) => x.type === 'month') || {}).value;
+      if (!/^\d{4}$/.test(String(y || '')) || !/^\d{2}$/.test(String(m || ''))) return FIN_MONTH_OTHER;
+      return y + '/' + m;
+    } catch (_) {
+      return FIN_MONTH_OTHER;
+    }
+  }
+
+  function finRowMonth(r) {
+    if (!r) return FIN_MONTH_OTHER;
+    const iso = (r.createdAt != null && r.createdAt !== '') ? r.createdAt : r.created_at;
+    return finMonthOfIso(iso);
+  }
+
+  function finMonthActive() {
+    if (!isFinanceDash()) return 'all';
+    return state.finMonth && state.finMonth !== 'all' ? state.finMonth : 'all';
+  }
+
+  function filterRowsByRegion(rows, region) {
+    if (!region || region === 'all') return rows;
+    return rows.filter((r) => finRowRegion(r) === region);
+  }
+
+  function filterRowsByMonth(rows, month) {
+    if (!month || month === 'all') return rows;
+    return rows.filter((r) => finRowMonth(r) === month);
+  }
+
+  /** 儀表板資料來源：state.mine（含小組長檢視範圍），財會介面再套用區域與月份（交集） */
   function dashBaseRows() {
     const rows = state.mine || [];
     const region = finRegionActive();
-    if (region === 'all') return rows;
-    return rows.filter((r) => finRowRegion(r) === region);
+    const month = finMonthActive();
+    if (region === 'all' && month === 'all') return rows;
+    return filterRowsByMonth(filterRowsByRegion(rows, region), month);
   }
 
   function renderFinRegionBar() {
@@ -2571,19 +2616,23 @@
       bar.setAttribute('aria-label', '區域篩選');
       gauges.parentNode.insertBefore(bar, gauges);
     }
-    const rows = state.mine || [];
-    const counts = {};
-    rows.forEach((r) => {
-      const k = finRowRegion(r);
-      counts[k] = (counts[k] || 0) + 1;
-    });
-    const keys = FIN_REGION_ORDER.filter((k) => counts[k]);
-    if (counts[FIN_REGION_OTHER]) keys.push(FIN_REGION_OTHER);
+    const allRows = state.mine || [];
+    /* 列出哪些膠囊：依全部案件；件數：依目前月份篩選（不套搜尋） */
+    const present = {};
+    allRows.forEach((r) => { present[finRowRegion(r)] = true; });
+    const keys = FIN_REGION_ORDER.filter((k) => present[k]);
+    if (present[FIN_REGION_OTHER]) keys.push(FIN_REGION_OTHER);
     let cur = state.finRegion || 'all';
     if (cur !== 'all' && !keys.includes(cur)) {
       cur = 'all';
       state.finRegion = 'all';
     }
+    const rows = filterRowsByMonth(allRows, finMonthActive());
+    const counts = {};
+    rows.forEach((r) => {
+      const k = finRowRegion(r);
+      counts[k] = (counts[k] || 0) + 1;
+    });
     const chip = (key, label, n) =>
       '<button type="button" class="fin-region-chip' + (cur === key ? ' is-on' : '') +
       '" data-fin-region="' + esc(key) + '" aria-pressed="' + (cur === key ? 'true' : 'false') + '">' +
@@ -2593,7 +2642,60 @@
       '<span class="fin-region-lab">區域</span>' +
       '<div class="fin-region-chips">' +
         chip('all', '全部', rows.length) +
-        keys.map((k) => chip(k, k, counts[k])).join('') +
+        keys.map((k) => chip(k, k, counts[k] || 0)).join('') +
+      '</div>';
+  }
+
+  /** 月份列：放在區域列正下方；樣式沿用區域列 class */
+  function renderFinMonthBar() {
+    let bar = $('fin-month-bar');
+    const gauges = $('fin-gauges');
+    if (!isFinanceDash() || !token()) {
+      if (bar) { bar.hidden = true; bar.innerHTML = ''; }
+      return;
+    }
+    if (!bar) {
+      if (!gauges || !gauges.parentNode) return;
+      bar = document.createElement('div');
+      bar.id = 'fin-month-bar';
+      bar.className = 'fin-region-bar fin-month-bar';
+      bar.setAttribute('role', 'group');
+      bar.setAttribute('aria-label', '月份篩選');
+    }
+    /* 確保位置：區域列正下方、#fin-gauges 之前 */
+    const regionBar = $('fin-region-bar');
+    if (regionBar && regionBar.parentNode) {
+      if (regionBar.nextSibling !== bar) regionBar.parentNode.insertBefore(bar, regionBar.nextSibling);
+    } else if (gauges && gauges.parentNode && gauges.previousSibling !== bar) {
+      gauges.parentNode.insertBefore(bar, gauges);
+    }
+    const allRows = state.mine || [];
+    /* 列出哪些膠囊：依全部案件；件數：依目前區域篩選（不套搜尋） */
+    const present = {};
+    allRows.forEach((r) => { present[finRowMonth(r)] = true; });
+    const keys = Object.keys(present).filter((k) => k !== FIN_MONTH_OTHER).sort().reverse();
+    if (present[FIN_MONTH_OTHER]) keys.push(FIN_MONTH_OTHER);
+    let cur = state.finMonth || 'all';
+    if (cur !== 'all' && !keys.includes(cur)) {
+      cur = 'all';
+      state.finMonth = 'all';
+    }
+    const rows = filterRowsByRegion(allRows, finRegionActive());
+    const counts = {};
+    rows.forEach((r) => {
+      const k = finRowMonth(r);
+      counts[k] = (counts[k] || 0) + 1;
+    });
+    const chip = (key, label, n) =>
+      '<button type="button" class="fin-region-chip' + (cur === key ? ' is-on' : '') +
+      '" data-fin-month="' + esc(key) + '" aria-pressed="' + (cur === key ? 'true' : 'false') + '">' +
+      esc(label) + '<b>' + n + '</b></button>';
+    bar.hidden = false;
+    bar.innerHTML =
+      '<span class="fin-region-lab">月份</span>' +
+      '<div class="fin-region-chips">' +
+        chip('all', '全部', rows.length) +
+        keys.map((k) => chip(k, k, counts[k] || 0)).join('') +
       '</div>';
   }
 
@@ -3544,6 +3646,7 @@
     if (dashViewPref() === next) return;
     setDashViewPref(next);
     state.finRegion = 'all';
+    state.finMonth = 'all';
     state.detailKey = '';
     state.detailView = '';
     state.detailIssue = '';
@@ -3554,6 +3657,7 @@
   function renderDash() {
     renderDashViewBar();
     try { renderFinRegionBar(); } catch (_) { /* 區域列壞掉不影響儀表板 */ }
+    try { renderFinMonthBar(); } catch (_) { /* 月份列壞掉不影響儀表板 */ }
     renderGauges();
     renderDetail();
     renderCardDashboards();
@@ -3709,6 +3813,15 @@
       const key = chip.getAttribute('data-fin-region') || 'all';
       if ((state.finRegion || 'all') === key) return;
       state.finRegion = key;
+      state.openDetailId = '';
+      renderDash();
+    });
+    document.addEventListener('click', (e) => {
+      const chip = e.target.closest && e.target.closest('[data-fin-month]');
+      if (!chip || !isFinanceDash()) return;
+      const key = chip.getAttribute('data-fin-month') || 'all';
+      if ((state.finMonth || 'all') === key) return;
+      state.finMonth = key;
       state.openDetailId = '';
       renderDash();
     });

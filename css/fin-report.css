@@ -2160,6 +2160,9 @@ body.fin-check-open { overflow: hidden; }
   #page-finance .fin-region-chips { gap: 0.35rem; }
   #page-finance .fin-region-chip { padding: 0.2rem 0.6rem; font-size: 0.8rem; }
 }
+/* 財會介面：月份篩選（沿用區域列樣式，緊接在區域列下方） */
+#page-finance .fin-region-bar + .fin-month-bar { margin-top: -0.35rem; }
+#page-finance .fin-month-bar .fin-region-chip { font-variant-numeric: tabular-nums; }
 
 /* 已退回案件：「修改／補件」按鈕與視窗（處長 12/10 15:25） */
 #page-finance .fin-redit-cta {
