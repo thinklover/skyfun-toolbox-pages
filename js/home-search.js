@@ -471,6 +471,13 @@
         }
         if (!item.page) return;
 
+        if (item.finBack || item.finIssue) {
+            try {
+                if (item.finBack) sessionStorage.setItem('fin-back', String(item.finBack));
+                if (item.finIssue) sessionStorage.setItem('fin-open-issue', String(item.finIssue));
+            } catch (_) { /* ignore */ }
+        }
+
         showPage(item.page);
 
         if (item.rentmgrItem) {
