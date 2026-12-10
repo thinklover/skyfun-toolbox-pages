@@ -237,7 +237,7 @@
 #page-biz-mgr-case-transfer .bze-chkcell { text-align: center; width: 6rem; max-width: 6rem; padding: .32rem .15rem; }
 #page-biz-mgr-case-transfer .bze-chkcell input { width: 1.15rem; height: 1.15rem; accent-color: #1b2a49; cursor: pointer; margin: 0 auto; display: block; }
 #page-biz-mgr-case-transfer .bze-chkcell input:disabled { cursor: not-allowed; opacity: .5; }
-#page-biz-mgr-case-transfer .bze-addr { width: 1%; min-width: 9rem; max-width: 14rem; font-weight: 700; color: #1f2937; font-size: 1rem; line-height: 1.35; }
+#page-biz-mgr-case-transfer .bze-addr { width: 1%; white-space: nowrap; font-weight: 700; color: #1f2937; font-size: 1rem; line-height: 1.35; }
 #page-biz-mgr-case-transfer .bze-name { white-space: nowrap; min-width: 4.5rem; font-size: 1rem; }
 #page-biz-mgr-case-transfer .bze-text { font-size: 1rem; }
 #page-biz-mgr-case-transfer .bze-nowrap { white-space: nowrap; }
