@@ -2495,27 +2495,13 @@
     return canFinanceHandle();
   }
 
-  /** 非財務儀表板：已送出尚未結案／退回的案件併入「處理中」，避免拿掉待處理卡後看不到剛送出的案件 */
+  /** 儀表板列：行政／財會兩個介面都分開「待處理」（submitted／resubmitted）與「處理中」（processing）；暫存另由本機草稿處理 */
   function dashRowsByKey(key) {
     if (key === 'draft') return [];
-    if (!isFinanceDash() && key === 'doing') {
-      return (state.mine || []).filter((r) => {
-        const b = finStatusBucket(r.status);
-        return b === 'doing' || b === 'wait';
-      });
-    }
     return rowsByKey(key);
   }
 
   function dashRowsByIssue(issueType, statusKey) {
-    if (!isFinanceDash() && statusKey === 'doing') {
-      let rows = state.mine || [];
-      if (issueType) rows = rows.filter((r) => String(r.issueType || '') === issueType);
-      return rows.filter((r) => {
-        const b = finStatusBucket(r.status);
-        return b === 'doing' || b === 'wait';
-      });
-    }
     return rowsByIssue(issueType, statusKey);
   }
 
@@ -2586,34 +2572,38 @@
     if (!box) return;
     const all = (state.mine || []).length;
     const wait = rowsByKey('wait').length;
-    const doingFin = rowsByKey('doing').length;
-    const doingApp = dashRowsByKey('doing').length;
+    const doing = dashRowsByKey('doing').length;
     const done = rowsByKey('done').length;
     const back = rowsByKey('back').length;
     const draftN = (state.drafts || []).length;
     const logged = !!token();
     const hint = document.querySelector('#page-finance .fin-block--dash .fin-sec-title small');
-    if (isFinanceDash()) {
+    const finView = isFinanceDash();
+    box.classList.toggle('is-finance-view', finView);
+    box.classList.toggle('is-admin-view', !finView);
+    if (finView) {
       if (hint) hint.textContent = '點狀態→七項件數→跳到卡片；財務可通過／處理中／退件';
       box.innerHTML = [
         finGaugeHtml('all', '全部案件', all, 'is-all',
           logged ? (all ? '點擊看七項件數' : '尚無送出紀錄') : '請先登入'),
         finGaugeHtml('wait', '待處理案件', wait, wait ? 'is-wait' : '',
           logged ? (wait ? '點擊看七項待處理' : '目前沒有待處理案件') : '請先登入'),
-        finGaugeHtml('doing', '處理中案件', doingFin, doingFin ? 'is-doing' : '',
-          logged ? (doingFin ? '點擊看七項處理中' : '目前沒有處理中案件') : '請先登入'),
+        finGaugeHtml('doing', '處理中案件', doing, doing ? 'is-doing' : '',
+          logged ? (doing ? '點擊看七項處理中' : '目前沒有處理中案件') : '請先登入'),
         finGaugeHtml('done', '已結案案件', done, done ? 'is-done' : '',
           logged ? (done ? '點擊看七項已結案' : '尚無已結案案件') : '請先登入'),
         finGaugeHtml('back', '已退回案件', back, back ? 'is-back' : '',
           logged ? (back ? '財務退回，點擊查看' : '目前沒有已退回案件') : '請先登入')
       ].join('');
     } else {
-      if (hint) hint.textContent = '點暫存可看本機草稿並繼續填；處理中含已送出尚未結案的案件';
+      if (hint) hint.textContent = '點暫存可看本機草稿並繼續填；剛送出的案件在待處理，財會點處理中後才到處理中';
       box.innerHTML = [
         finGaugeHtml('draft', '暫存案件', draftN, draftN ? 'is-draft' : '',
           draftN ? '點擊看暫存清單並繼續填' : '按「暫存」可同時存好幾件'),
-        finGaugeHtml('doing', '處理中案件', doingApp, doingApp ? 'is-doing' : '',
-          logged ? (doingApp ? '點擊看七項處理中' : '目前沒有處理中案件') : '請先登入'),
+        finGaugeHtml('wait', '待處理案件', wait, wait ? 'is-wait' : '',
+          logged ? (wait ? '點擊看七項待處理' : '目前沒有待處理案件') : '請先登入'),
+        finGaugeHtml('doing', '處理中案件', doing, doing ? 'is-doing' : '',
+          logged ? (doing ? '點擊看七項處理中' : '目前沒有處理中案件') : '請先登入'),
         finGaugeHtml('back', '已退回案件', back, back ? 'is-back' : '',
           logged ? (back ? '財務退回，點擊查看' : '目前沒有已退回案件') : '請先登入'),
         finGaugeHtml('done', '已結案案件', done, done ? 'is-done' : '',
@@ -2845,7 +2835,13 @@
     return String(r.issueType || '') === ISSUE_OFFICE;
   }
 
+  /** 處理中／通過／退件：只有財會介面的財務部人員與名單三人（處長 12/10 10:28：小組長功能跟行政一樣，只是多看到管轄案件，不顯示任何處理按鈕） */
+  function canApproveReject() {
+    return isFinanceDash() && canFinanceHandle();
+  }
+
   function renderCaseActions(r) {
+    if (!canApproveReject()) return '';
     if (!canActOn(r)) return '';
     const st = String(r.status || 'submitted');
     const doingBtn = st === 'processing'
@@ -3078,7 +3074,7 @@
         '<button type="button" class="fin-dash-seg' + (admin ? '' : ' is-on') + '" role="tab" data-fin-dash-view="finance" aria-selected="' + (admin ? 'false' : 'true') + '">財會</button>' +
       '</div>' +
       '<p class="fin-dash-switch-hint">' + (admin
-        ? '目前是<strong>行政介面</strong>：暫存、處理中、已退回、已結案，只看自己的案件。點「財會」可改看全部案件並處理。'
+        ? '目前是<strong>行政介面</strong>：暫存、待處理、處理中、已退回、已結案，只看自己的案件。點「財會」可改看全部案件並處理。'
         : '目前是<strong>財會介面</strong>：全部案件，可處理／通過／退件／一鍵下載。點「行政」可改看行政同仁的畫面。') +
       '</p>';
   }
@@ -3308,6 +3304,7 @@
         return;
       }
       if (!canHandleRow((state.mine || []).find((x) => String(x.id) === String(id)))) return;
+      if ((act === 'processing' || act === 'closed' || act === 'approve-toggle' || act === 'reject' || act === 'reject-toggle') && !canApproveReject()) return;
       if (act === 'reject-toggle' || act === 'approve-toggle') {
         const rejectBox = document.querySelector('[data-fin-reject-box="' + id + '"]');
         const approveBox = document.querySelector('[data-fin-approve-box="' + id + '"]');
