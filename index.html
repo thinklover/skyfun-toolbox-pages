@@ -5009,7 +5009,7 @@
                     <span class="hc-desc">人事相關工具陸續建置中。</span>
                 </div>
 
-                <div class="home-feature-card home-card-finance" role="button" tabindex="0" onclick="showPage('finance')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('finance');}">
+                <div class="home-feature-card home-card-finance" role="button" tabindex="0" onclick="try{sessionStorage.setItem('fin-back','home');sessionStorage.removeItem('fin-open-issue');}catch(e){} showPage('finance')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();try{sessionStorage.setItem('fin-back','home');sessionStorage.removeItem('fin-open-issue');}catch(e){} showPage('finance');}">
                     <span class="hc-btn"><span class="hc-ico" aria-hidden="true">📒</span><span class="hc-name">財會專區</span><span class="hc-go" aria-hidden="true">→</span></span>
                     <span class="hc-desc">財務部問題回報：金流、款項、催收與商辦。</span>
                 </div>
@@ -6590,7 +6590,7 @@
 
                 <!-- 專區頁面：財會 -->
         <div id="page-finance" class="hidden max-w-4xl mx-auto space-y-6">
-            <button type="button" onclick="showPage('home')" class="mb-4 btn btn-sm tone-slate-soft">← 返回首頁</button>
+            <button type="button" id="fin-back-btn" onclick="window.finGoBack ? window.finGoBack() : showPage('home')" class="mb-4 btn btn-sm tone-slate-soft">← 返回首頁</button>
             <div class="bz-shell fin-home-shell">
             <header class="adz-head">
                 <div>
@@ -11919,6 +11919,14 @@
                 </span>
                 <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
             </button>
+            <button type="button" class="apt-entry adz-hero rdz-hero--line adz-hero--mid" onclick="try{sessionStorage.setItem('fin-back','rentmanager');sessionStorage.setItem('fin-open-issue','金流明細表調閱申請');}catch(e){} showPage('finance')">
+                <span class="apt-entry-icon" aria-hidden="true">📎</span>
+                <span class="apt-entry-text">
+                    <strong>金流明細表調閱申請</strong>
+                    <small>預計解約與明細調閱</small>
+                </span>
+                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
             </div>
             <div class="adz-folds adz-folds--row3">
             <button type="button" class="af-fold adz-go-card adz-tone-green" onclick="showPage('rentmanager-repair-bind')">
@@ -14468,7 +14476,7 @@
         <script src="./js/biz-coverage.js?v=20261130-honest4"></script>
         <script src="./js/hr-report.js?v=20261107-hr12"></script>
         <script src="./js/fin-company-compare.js?v=20261209-leasekind2p"></script>
-        <script src="./js/fin-report.js?v=20261210-finperm-adminpending1-region1-redit1-cfatt1-month1-rnotify1"></script>
+        <script src="./js/fin-report.js?v=20261210-finperm-adminpending1-region1-redit1-cfatt1-month1-rnotify1-rmcash1"></script>
         <script src="./js/fin-wizard.js?v=20261129-finauto7"></script>
         <script src="./js/meeting-scoreboard.js?v=20261123-bonus-rank"></script>
         <script src="./js/course-exam-data.js?v=20261118-term-bonus"></script>
@@ -16324,6 +16332,7 @@
             { external: 'https://docs.google.com/spreadsheets/d/1COcpC8UMpiyKOV6Ccgae6xZDSWoqQluJM6ADdwnvfN0/edit?usp=sharing', title: '領款收據處長照會登記表後台', category: '表單連結 · 業務', keywords: '領款收據 處長 照會 登記表 後台' },
             { page: 'rentmanager-perf', title: '租管師績效中心', category: '租管師專區', keywords: '績效中心 kpi 續約 催收 組織人力 各地區 各地區KPI 週報 月報 週月報 租管績效 領先續約 續轉包 不續約 異常轉業 招租中 包租催收 30天 請法務 法務 呆帳' },
             { page: 'rentmanager-repair-bind', title: '修繕系統綁定率', category: '租管師專區', keywords: '修繕 綁定率 修繕系統 官方LINE 未綁定 租管師 追蹤名單 轉語音' },
+            { page: 'finance', finIssue: '金流明細表調閱申請', finBack: 'rentmanager', title: '金流明細表調閱申請', category: '租管師專區', keywords: '金流 明細表 調閱 預計解約 明細調閱 租管 財會' },
             { page: 'rentmanager', title: 'LINE 照會', category: '租管師專區', keywords: 'LINE 照會 領款收據 送件 主管照會 照會群 一般流程' },
             { page: 'rentmanager', rentmgrItem: 1, title: '續約後客服接手群組服務', category: '租管師專區', keywords: '續約 客服 群組 line 官方line' },
             { page: 'rentmanager', rentmgrItem: 2, title: '信任租不通過條件', category: '租管師專區', keywords: '信任租 徵信 黑名單 監理站罰單 拒往 聯徵 東吳評等 包租' },
@@ -16374,7 +16383,7 @@
             { external: 'https://www.etax.nat.gov.tw/etwmain/etw113w1/address/query', title: '營登查詢系統', category: '外部連結', keywords: '營登 營業登記' },
         ];
         </script>
-        <script src="./js/home-search.js?v=20261206-cd1"></script>
+        <script src="./js/home-search.js?v=20261206-cd1-rmcash1"></script>
         <script>
         const PAGE_ROUTE_MAP = {
             landlord: 'page-landlord',
@@ -16635,8 +16644,8 @@
                 window.alert('業務主管專區僅限儲備處經理以上使用。');
                 pageName = 'home';
             }
-            if (FINANCE_PAGES[pageName] && !window.skyfunAuth?.canEnterFinanceZone?.()) {
-                window.alert('財會專區僅限行政、財務部、商辦部與授權人員使用。');
+            if (FINANCE_PAGES[pageName] && !window.skyfunAuth?.canEnterFinanceZone?.() && !window.skyfunAuth?.canEnterRentmanagerZone?.()) {
+                window.alert('財會專區僅限行政、財務部、商辦部、租管師與授權人員使用。');
                 pageName = 'home';
             }
             if (HR_PAGES[pageName] && !window.skyfunAuth?.canEnterFinanceHr?.()) {

@@ -6610,6 +6610,41 @@
     run();
   });
 
+  const FIN_BACK_KEY = 'fin-back';
+  const FIN_OPEN_ISSUE_KEY = 'fin-open-issue';
+  const FIN_BACK_LABEL = {
+    home: '首頁',
+    rentmanager: '租管師專區'
+  };
+
+  function syncFinBackBtn() {
+    const btn = $('fin-back-btn');
+    if (!btn) return;
+    let key = '';
+    try { key = sessionStorage.getItem(FIN_BACK_KEY) || ''; } catch (_) { key = ''; }
+    if (!FIN_BACK_LABEL[key]) key = 'home';
+    btn.textContent = '← 返回' + FIN_BACK_LABEL[key];
+  }
+
+  function finGoBack() {
+    let key = '';
+    try { key = sessionStorage.getItem(FIN_BACK_KEY) || ''; } catch (_) { key = ''; }
+    if (!FIN_BACK_LABEL[key]) key = 'home';
+    try { sessionStorage.removeItem(FIN_BACK_KEY); } catch (_) { /* ignore */ }
+    if (typeof showPage === 'function') showPage(key);
+  }
+
+  function consumeOpenIssue() {
+    let issue = '';
+    try {
+      issue = sessionStorage.getItem(FIN_OPEN_ISSUE_KEY) || '';
+      if (issue) sessionStorage.removeItem(FIN_OPEN_ISSUE_KEY);
+    } catch (_) { issue = ''; }
+    if (issue) openIssueCard(issue);
+  }
+
+  window.finGoBack = finGoBack;
+
   window.FinReport = {
     assertInlineCheck() { return inlineCheckMissing(); },
     assertInlineCheckNext() { return inlineCheckNextMessage(); },
@@ -6624,19 +6659,24 @@
     openDraft(id) { return openFinDraft(id); },
     deleteDraft(id) { return deleteFinDraftById(id); },
     startNewDraft() { return startNewFinDraft(); },
+    openIssue(issueType) { openIssueCard(issueType); },
     onShow() {
       bind();
       bindDash();
       fillOffice();
       syncPanels();
       ensureDraftModal();
+      syncFinBackBtn();
       if (!state.mineLoaded && !state.mineLoading) {
         state.mineLoading = true;
         loadMine().finally(() => { state.mineLoading = false; });
       } else {
         renderDash();
       }
-      setTimeout(() => { void offerFinDraft(); }, 50);
+      setTimeout(() => {
+        consumeOpenIssue();
+        void offerFinDraft();
+      }, 50);
     }
   };
 })();
