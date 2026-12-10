@@ -2637,3 +2637,100 @@ body.fin-check-open { overflow: hidden; }
   #page-finance .fin-finpick-item { flex-wrap: wrap; }
   #page-finance .fin-finpick-name { flex-basis: 100%; white-space: normal; word-break: break-all; }
 }
+
+/* ===== 止付通知「暫停止付」（處長 12/11「應該是我通報的案件要直接可以選暫停，不是另外送一筆」） ===== */
+#page-finance .fin-stoppause {
+  margin-top: 0.4rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid #fdba74;
+  border-left: 5px solid #ea580c;
+  border-radius: 0.6rem;
+  background: #fff7ed;
+  display: grid;
+  gap: 0.2rem;
+}
+#page-finance .fin-stoppause-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+#page-finance .fin-stoppause-badge {
+  display: inline-block;
+  padding: 0.14rem 0.55rem;
+  border-radius: 999px;
+  background: #ea580c;
+  color: #fff;
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+#page-finance .fin-stoppause-meta {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #9a3412;
+  overflow-wrap: anywhere;
+}
+#page-finance .fin-stoppause-reason {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #7c2d12;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#page-finance .fin-spause-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+  margin-top: 0.4rem;
+}
+#page-finance .fin-act-btn.is-spause {
+  border-color: #ea580c;
+  background: #fff;
+  color: #c2410c;
+  padding: 0.4rem 1rem;
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+#page-finance .fin-act-btn.is-spause:hover:not(:disabled) { background: #ffedd5; }
+#page-finance .fin-act-btn.is-spause:focus-visible { outline: 3px solid #fdba74; outline-offset: 2px; }
+#page-finance .fin-spause-cta-hint {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #9a3412;
+  line-height: 1.4;
+}
+#page-finance .fin-spause-dialog { width: min(32rem, 100%); }
+#page-finance .fin-spause-title { color: #c2410c; }
+#page-finance .fin-spause-note {
+  border: 1px solid #fdba74;
+  border-left: 5px solid #ea580c;
+  border-radius: 0.75rem;
+  background: #fff7ed;
+  padding: 0.6rem 0.8rem;
+  font-size: 0.86rem;
+  color: #7c2d12;
+  line-height: 1.55;
+}
+#page-finance .fin-spause-note p { margin: 0; }
+#page-finance .fin-spause-note p + p { margin-top: 0.3rem; color: #9a3412; font-size: 0.8rem; }
+#page-finance .fin-spause-modal textarea {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 0.3rem;
+}
+#page-finance .fin-spause-count-row { margin: 0.2rem 0 0; text-align: right; }
+#page-finance .fin-spause-confirm {
+  background: #ea580c;
+  border-color: #ea580c;
+  color: #fff;
+  font-weight: 800;
+}
+#page-finance .fin-spause-confirm:hover:not(:disabled) { background: #c2410c; border-color: #c2410c; }
+#page-finance .fin-spause-modal .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+@media (max-width: 640px) {
+  #page-finance .fin-spause-modal textarea { font-size: 16px; }
+}

@@ -274,6 +274,9 @@
     reditFiles: [],
     reditBusy: false,
     reditOpening: false,
+    /* 止付通知「暫停止付」確認視窗（處長 12/11）：{ id, returnFocusId } */
+    spause: null,
+    spauseBusy: false,
     /* 財務提供檔案：已選檔案（key＝案件 id 為通過用；'add-'+id 為已通過補傳用）、通過區展開／備註暫存、忙碌中 */
     finFiles: {},
     finApproveOpen: {},
@@ -390,6 +393,9 @@
     'invoiceItem', 'invoiceType', 'invoiceClient', 'invoiceBuyer', 'invoiceTaxId', 'invoiceAmount', 'invoiceProduct', 'bizInvoiceNote',
     'refundClient', 'refundBank', 'refundBranch', 'refundName', 'refundAccount', 'refundFee', 'refundAmount', 'bizRefundNote', 'note'
   ];
+
+  /* 暫停止付紀錄（處長 12/11）：不進一般欄位列表／修改補件欄位，改由專屬區塊與中文標籤顯示 */
+  const STOP_PAUSE_KEYS = ['stopPaused', 'stopPausedAt', 'stopPausedBy', 'stopPauseReason'];
 
   /* 表單 id/name（fin-xxx-yyy）對到 payload 鍵，僅處理無法由 kebab→camel 直接對上的欄位 */
   const FIN_FORM_KEY_ALIASES = {
@@ -2400,7 +2406,7 @@
     p = p || {};
     const seen = new Set();
     /* 明細不顯示租期起迄：已有包租／轉租起迄即可；比對物件另渲染 */
-    const hide = new Set(['leaseStart', 'leaseEnd', 'leasePick', 'companyCompare']);
+    const hide = new Set(['leaseStart', 'leaseEnd', 'leasePick', 'companyCompare'].concat(STOP_PAUSE_KEYS));
     const out = [];
     const order = finPayloadOrder(issueType);
     function push(k) {
@@ -2741,7 +2747,9 @@
     if (!q) return true;
     const tokens = q.split(/\s+/).filter(Boolean);
     if (!tokens.length) return true;
-    const hay = [r.address, r.item, caseItemDisplay(r), r.userName, r.issueType, r.status, r.rejectReason]
+    const sp = stopPauseInfo(r);
+    const hay = [r.address, r.item, caseItemDisplay(r), r.userName, r.issueType, r.status, r.rejectReason,
+      sp ? '已暫停止付 暫停止付 ' + sp.by + ' ' + sp.reason : '']
       .map((x) => String(x || '')).join(' ').toLowerCase();
     return tokens.every((t) => hay.includes(t));
   }
@@ -2898,6 +2906,7 @@
     rows.push(['申請時間', r.createdAt ? (fmtMineWhen(r.createdAt) || String(r.createdAt)) : '']);
     rows.push(['狀態', financeStatusText(r.status)]);
     if (r.rejectReason) rows.push(['退件原因', r.rejectReason]);
+    stopPauseEntries(r).forEach((e) => rows.push([e.label, e.value]));
     finPayloadEntries(r.payload, r.issueType).forEach((e) => rows.push([e.label, e.value]));
     const files = Array.isArray(r.files) ? r.files : [];
     if (!files.length) rows.push(['附件', '（無）']);
@@ -3077,6 +3086,78 @@
     if (r.viaProxy || r.viaMember) return true;
     if (state.mineAll && !state.leaderHandle) return nameMatches(r.userName);
     return true;
+  }
+
+  /* ===== 止付通知「暫停止付」（處長 12/11「應該是我通報的案件要直接可以選暫停，不是另外送一筆」） =====
+   * 後端 fin_report_pause_stop 只在 payload 記 stopPaused／stopPausedAt／stopPausedBy／stopPauseReason，status 不變。
+   * fin_report_mine 原始列把四欄放在最上層；list_for_finance（mapFinanceInboxRow）在 payload 裡，兩種都讀。 */
+  function stopPauseInfo(r) {
+    if (!r || typeof r !== 'object') return null;
+    const p = (r.payload && typeof r.payload === 'object' && !Array.isArray(r.payload)) ? r.payload : {};
+    const on = (v) => v === true || String(v) === 'true';
+    if (!on(r.stopPaused) && !on(p.stopPaused)) return null;
+    const pick = (k) => String((r[k] != null && r[k] !== '') ? r[k] : (p[k] != null ? p[k] : '')).trim();
+    return { at: pick('stopPausedAt'), by: pick('stopPausedBy'), reason: pick('stopPauseReason') };
+  }
+
+  function fmtStopPauseFull(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso);
+    return d.toLocaleString('zh-TW', {
+      timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hour12: false
+    });
+  }
+
+  /** 摘要 CSV 用：中文標籤（不輸出英文 key） */
+  function stopPauseEntries(r) {
+    const sp = stopPauseInfo(r);
+    if (!sp) return [];
+    const out = [{ label: '暫停止付', value: '已暫停止付' }];
+    if (sp.at) out.push({ label: '暫停時間', value: fmtStopPauseFull(sp.at) });
+    if (sp.by) out.push({ label: '暫停操作人', value: sp.by });
+    if (sp.reason) out.push({ label: '暫停原因', value: sp.reason });
+    return out;
+  }
+
+  /** 案件卡：橘色「已暫停止付」標籤＋暫停時間（操作人）＋暫停原因（無原因不顯示該行） */
+  function stopPauseBlockHtml(r) {
+    const sp = stopPauseInfo(r);
+    if (!sp) return '';
+    const when = sp.at ? fmtMineWhen(sp.at) : '';
+    const meta = when || sp.by
+      ? '<span class="fin-stoppause-meta">暫停時間：' + esc(when || '—') + (sp.by ? '（' + esc(sp.by) + '）' : '') + '</span>'
+      : '';
+    const reason = sp.reason
+      ? '<div class="fin-stoppause-reason">暫停原因：' + esc(sp.reason) + '</div>'
+      : '';
+    return '<div class="fin-stoppause" data-fin-stoppause="' + esc(r.id) + '">' +
+      '<div class="fin-stoppause-line"><span class="fin-stoppause-badge">已暫停止付</span>' + meta + '</div>' +
+      reason + '</div>';
+  }
+
+  /**
+   * 能不能按「暫停止付」（只決定顯示按鈕；後端只認 fin_reports.user_id＝呼叫者）：
+   * 止付通知、待處理（submitted／resubmitted）、尚未暫停、填寫人本人。代理人／組員／管轄地區只能看。
+   */
+  function canPauseStop(r) {
+    if (!r) return false;
+    if (String(r.issueType || '').trim() !== ISSUE_STOP) return false;
+    const st = String(r.status || 'submitted');
+    if (st !== 'submitted' && st !== 'resubmitted') return false;
+    if (stopPauseInfo(r)) return false;
+    if (r.viaProxy || r.viaArea || r.viaMember) return false;
+    if (state.mineAll && !state.leaderHandle) return nameMatches(r.userName);
+    return true;
+  }
+
+  function stopPauseCtaHtml(r) {
+    if (!canPauseStop(r)) return '';
+    return '<div class="fin-spause-cta">' +
+      '<button type="button" class="fin-act-btn is-spause" data-fin-act="pause-stop" data-fin-id="' + esc(r.id) + '">暫停止付</button>' +
+      '<span class="fin-spause-cta-hint">財務尚未處理前，可在這裡通知財務部先暫停此筆止付</span>' +
+      '</div>';
   }
 
   /* ===== 財務提供檔案（金流明細表調閱申請；處長 12/10「財務那邊要有欄位可以放檔案上去，然後按通過，行政就可以看到了」） ===== */
@@ -3476,7 +3557,7 @@
         '<div class="fin-detail-top"><span class="fin-detail-when">' + esc(fmtMineWhen(r.createdAt)) + '</span>' +
         '<span class="fin-mine-st ' + p.cls + '">' + esc(p.text) + '</span></div>' +
         '<div class="fin-detail-title">' + esc(heading) + ' ' + fixBadge + '</div>' +
-        who + type + reason + reasonMeta + finFilesBlock + rejectNote +
+        who + type + stopPauseBlockHtml(r) + reason + reasonMeta + finFilesBlock + rejectNote + stopPauseCtaHtml(r) +
         '<div class="fin-act-bar fin-act-bar--top">' + detailBtn + zipBtn + '</div>' +
         detailPanel +
         renderCaseActionsFin(r) +
@@ -3924,6 +4005,16 @@
         const row = (state.mine || []).find((x) => String(x.id) === String(id));
         if (!row) return;
         void zipFinanceCase(row, actBtn);
+        return;
+      }
+      if (act === 'pause-stop') {
+        /* 填寫人本人的動作（一般填寫人 canHandleRow 為 false），放在 canHandleRow 之前，自己再檢查一次 */
+        const row = (state.mine || []).find((x) => String(x.id) === String(id));
+        if (!row || !canPauseStop(row)) {
+          setMsg('只有填寫人本人可以暫停待處理的止付通知', 'err');
+          return;
+        }
+        openStopPause(row);
         return;
       }
       if (act === 'edit-rejected') {
@@ -4700,7 +4791,9 @@
 
   /* ===== 已退回案件：「修改／補件」視窗（處長 12/10 15:25：直接在已退回那邊加按鈕讓他們修改補件） ===== */
   const REDIT_HIDDEN_KEYS = new Set([
-    'companyCompare', 'systemDataPendingFix', 'leaseStart', 'leaseEnd', 'leasePick', 'editHistory', 'resubmittedAt'
+    'companyCompare', 'systemDataPendingFix', 'leaseStart', 'leaseEnd', 'leasePick', 'editHistory', 'resubmittedAt',
+    /* 暫停止付紀錄（處長 12/11）：由 fin_report_pause_stop 寫入，補件時不可編輯、不送出 */
+    'stopPaused', 'stopPausedAt', 'stopPausedBy', 'stopPauseReason'
   ]);
   const REDIT_READONLY_KEYS = new Set(['originSerial', 'originAddress']);
   const REDIT_TEXTAREA_KEYS = new Set([
@@ -5102,6 +5195,173 @@
         setReditBusy(false);
         setReditStatus(reditMissingRpc(m, err && err.code) ? REDIT_MISSING_MSG : m, 'err');
       }
+    }
+  }
+
+  /* ===== 止付通知「暫停止付」確認視窗（處長 12/11；樣式沿用修改／補件視窗） ===== */
+  const SPAUSE_MISSING_MSG = '暫停止付功能尚未啟用（後端更新中）';
+  const SPAUSE_MAX_REASON = 500;
+
+  function spauseMissingRpc(err) {
+    if (!err) return false;
+    if (String(err.code || '') === 'PGRST202') return true;
+    const m = String(err.message || err.error || err || '');
+    return /PGRST202|could not find the function|schema cache/i.test(m);
+  }
+
+  /** LINE 結果 → 中文訊息（不顯示英文錯誤字串） */
+  function stopPauseLineText(line) {
+    const n = Number((line && line.recipients) || 0);
+    if (n > 0) return { text: '已標記暫停止付，並已 LINE 通知財務部（' + n + ' 人）', kind: 'ok' };
+    const e = String((line && line.error) || '').trim();
+    let why;
+    if (!line) why = '系統未回傳通知結果';
+    else if (!e) why = '沒有可通知的財務部人員';
+    else if (/[\u3400-\u9fff]/.test(e)) why = e; /* 後端中文原因（例如「LINE 尚未設定」） */
+    else why = '系統發送失敗'; /* 英文系統錯誤不直接顯示 */
+    return { text: '已標記暫停止付；LINE 通知未送出（原因：' + why + '）', kind: 'warn' };
+  }
+
+  function setSpauseStatus(text, kind) {
+    const el = $('fin-spause-status');
+    if (!el) return;
+    el.textContent = text || '';
+    el.className = 'fin-redit-status' + (kind ? ' is-' + kind : '');
+  }
+
+  function syncSpauseCount() {
+    const ta = $('fin-spause-reason');
+    const out = $('fin-spause-count');
+    if (ta && out) out.textContent = String(ta.value || '').length + ' / ' + SPAUSE_MAX_REASON;
+  }
+
+  function setSpauseBusy(on) {
+    state.spauseBusy = !!on;
+    const modal = $('fin-spause-modal');
+    if (!modal) return;
+    modal.querySelectorAll('button, textarea').forEach((el) => { el.disabled = !!on; });
+    const btn = $('fin-spause-submit');
+    if (btn) btn.textContent = on ? '送出中…' : '確認暫停止付';
+  }
+
+  function onSpauseKey(e) {
+    if (e.key === 'Escape' && state.spause) {
+      e.preventDefault();
+      closeStopPause(false);
+    }
+  }
+
+  function closeStopPause(force) {
+    if (!state.spause) return true;
+    if (!force && state.spauseBusy) return false;
+    const modal = $('fin-spause-modal');
+    if (modal) {
+      try { if (modal.open && typeof modal.close === 'function') modal.close(); } catch (_) {}
+      modal.remove();
+    }
+    document.removeEventListener('keydown', onSpauseKey, true);
+    const back = state.spause.returnFocusId;
+    state.spause = null;
+    state.spauseBusy = false;
+    if (back) {
+      const btn = document.querySelector('#page-finance [data-fin-act="pause-stop"][data-fin-id="' + back + '"]');
+      try { btn && btn.focus(); } catch (_) {}
+    }
+    return true;
+  }
+
+  function openStopPause(row) {
+    if (state.spause || state.spauseBusy) return;
+    const page = $('page-finance') || document.body;
+    $('fin-spause-modal')?.remove();
+    state.spause = { id: String(row.id), returnFocusId: String(row.id) };
+    state.spauseBusy = false;
+    const addr = String(row.address || (row.payload && row.payload.address) || '').trim();
+    const modal = document.createElement('dialog');
+    modal.id = 'fin-spause-modal';
+    modal.className = 'fin-redit-modal fin-spause-modal';
+    modal.innerHTML =
+      '<div class="fin-redit-dialog fin-spause-dialog" role="dialog" aria-modal="true" aria-labelledby="fin-spause-title">' +
+        '<div class="fin-redit-head">' +
+          '<div class="fin-redit-head-copy"><h3 id="fin-spause-title" class="fin-redit-title fin-spause-title">暫停止付</h3>' +
+          '<p class="fin-redit-type">#' + esc(row.id) + '・止付通知' + (addr ? '・' + esc(addr) : '') + '</p></div>' +
+          '<button type="button" class="fin-redit-x" data-spause-close aria-label="關閉">×</button>' +
+        '</div>' +
+        '<div class="fin-redit-body">' +
+          '<section class="fin-spause-note">' +
+            '<p>確認後，此止付通知會標記為「<b>已暫停止付</b>」，並以 LINE 通知財務部先暫停處理此筆止付。</p>' +
+            '<p>案件狀態不會改變；標記後無法自行取消，如需恢復止付請直接聯絡財務部。</p>' +
+          '</section>' +
+          '<section class="fin-redit-sec">' +
+            '<label class="fin-redit-label" for="fin-spause-reason">暫停止付原因（選填）</label>' +
+            '<textarea id="fin-spause-reason" rows="3" maxlength="' + SPAUSE_MAX_REASON + '" placeholder="例如：房東已補繳、與房客另有協議"></textarea>' +
+            '<p class="fin-redit-hint fin-spause-count-row"><span id="fin-spause-count">0 / ' + SPAUSE_MAX_REASON + '</span></p>' +
+          '</section>' +
+        '</div>' +
+        '<p id="fin-spause-status" class="fin-redit-status" aria-live="polite"></p>' +
+        '<div class="fin-redit-actions">' +
+          '<button type="button" class="btn tone-slate-soft" data-spause-close>取消</button>' +
+          '<button type="button" id="fin-spause-submit" class="btn fin-spause-confirm">確認暫停止付</button>' +
+        '</div>' +
+      '</div>';
+    page.appendChild(modal);
+    try {
+      if (typeof modal.showModal === 'function') modal.showModal();
+      else modal.setAttribute('open', '');
+    } catch (_) {
+      modal.setAttribute('open', '');
+    }
+    modal.addEventListener('cancel', (e) => { e.preventDefault(); });
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal || e.target.closest('[data-spause-close]')) { closeStopPause(false); return; }
+      if (e.target.closest('#fin-spause-submit')) void submitStopPause();
+    });
+    modal.addEventListener('input', syncSpauseCount);
+    document.addEventListener('keydown', onSpauseKey, true);
+    syncSpauseCount();
+    try { $('fin-spause-reason').focus(); } catch (_) {}
+  }
+
+  /** 成功後就地更新 state.mine 該列（不重抓），立刻重繪 */
+  function applyStopPause(id, row, reason) {
+    const p = (row && row.payload && typeof row.payload === 'object') ? row.payload : {};
+    const info = {
+      stopPaused: true,
+      stopPausedAt: p.stopPausedAt || new Date().toISOString(),
+      stopPausedBy: p.stopPausedBy != null ? String(p.stopPausedBy) : sessionPersonName(),
+      stopPauseReason: p.stopPauseReason != null ? String(p.stopPauseReason) : reason
+    };
+    const target = (state.mine || []).find((x) => String(x.id) === String(id));
+    if (!target) return;
+    Object.assign(target, info);
+    if (target.payload && typeof target.payload === 'object' && !Array.isArray(target.payload)) {
+      Object.assign(target.payload, info);
+    }
+  }
+
+  async function submitStopPause() {
+    const ctx = state.spause;
+    if (!ctx || state.spauseBusy) return;
+    const ta = $('fin-spause-reason');
+    const reason = String((ta && ta.value) || '').trim().slice(0, SPAUSE_MAX_REASON);
+    setSpauseBusy(true);
+    setSpauseStatus('送出中…');
+    try {
+      const res = await rpc('fin_report_pause_stop', { p_token: token(), p_id: Number(ctx.id), p_reason: reason || null });
+      if (!res || !res.ok) {
+        const e = new Error((res && res.error) || '暫停止付失敗');
+        if (res && res.code) e.code = res.code;
+        throw e;
+      }
+      applyStopPause(ctx.id, res.row, reason);
+      closeStopPause(true);
+      renderDash();
+      const m = stopPauseLineText(res.line);
+      setMsg(m.text, m.kind);
+    } catch (err) {
+      if (state.spause !== ctx) return;
+      setSpauseBusy(false);
+      setSpauseStatus(spauseMissingRpc(err) ? SPAUSE_MISSING_MSG : ((err && err.message) || String(err)), 'err');
     }
   }
 
