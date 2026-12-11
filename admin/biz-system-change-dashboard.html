@@ -292,7 +292,8 @@
         String(note || '').split(/\n+/).forEach((line) => {
           const t = line.trim();
           if (!t) return;
-          if (/^退回填寫人｜/.test(t)) rejects.push(t);
+          // 退回紀錄與「系統自動轉交」（送單行政離職轉小組長）都列在歷程、儲存備註時保留
+          if (/^(退回填寫人｜|系統自動轉交｜)/.test(t)) rejects.push(t);
           else if (isSystemNoteLine(t)) system.push(t);
           else user.push(t);
         });
@@ -338,6 +339,26 @@
         const toSuper = lastNoteName(note, /行政轉管理員｜([^｜]+?) →/g);
         if (toSuper) parts.push('轉管理員 ' + toSuper);
         return parts.join(' → ');
+      }
+
+      /** 送單行政已離職（後端 row_json authorResigned；後端尚未套用時沒有此鍵＝不顯示） */
+      function resignedTagHtml(r) {
+        if (!r || r.authorResigned !== true) return '';
+        const fb = r.authorSuccessorFallback === true;
+        const who = String(r.authorSuccessor || '').trim() || (fb ? '黃怡婷' : '小組長');
+        const tone = fb ? 'background:#ffedd5;color:#9a3412;border:1px solid #f97316;' : 'background:#fef9c3;color:#854d0e;border:1px solid #eab308;';
+        return '<span class="resigned-tag' + (fb ? ' is-fallback' : '') + '" style="display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;font-size:12px;font-weight:600;' + tone + '">原送單行政已離職→' + esc(who) + '</span>';
+      }
+      function resignedNoticeHtml(r) {
+        if (!r || r.authorResigned !== true) return '';
+        const fb = r.authorSuccessorFallback === true;
+        const author = String(r.authorName || '').trim();
+        const who = String(r.authorSuccessor || '').trim();
+        const text = String(r.authorNotice || '').trim() || (fb
+          ? '原送單行政 ' + author + ' 已離職，查無在職小組長，轉由行政管理部窗口 ' + (who || '黃怡婷') + ' 接手'
+          : '原送單行政 ' + author + ' 已離職，系統自動轉由小組長 ' + who + ' 接手');
+        const tone = fb ? 'background:#ffedd5;border:1px solid #f97316;color:#9a3412;' : 'background:#fef9c3;border:1px solid #eab308;color:#854d0e;';
+        return '<div class="resigned-notice' + (fb ? ' is-fallback' : '') + '" role="note" style="margin:6px 0;padding:6px 10px;border-radius:8px;font-size:13px;font-weight:600;' + tone + '">⚠️ ' + esc(text) + '</div>';
       }
 
       function stageOf(r) {
@@ -469,7 +490,7 @@
               '<span class="badge b-' + esc(r.status) + '">' + esc(LABEL[r.status] || r.status) + '</span>' +
             '</div>' +
             '<div class="case-meta">' +
-              '<span><em>填寫</em>' + esc(r.authorName || '—') + '（' + esc(r.team || '—') + '）</span>' +
+              '<span><em>填寫</em>' + esc(r.authorName || '—') + '（' + esc(r.team || '—') + '）' + resignedTagHtml(r) + '</span>' +
               '<span><em>處長</em>' + esc(r.modifierName || '—') + '（' + esc(officeOf(r)) + '）</span>' +
               (xferChain ? ('<span><em>轉單鏈</em>' + esc(xferChain) + '</span>') : '') +
               (xferNow ? ('<span><em>轉給本層</em>' + esc(xferNow) + '</span>') : '') +
@@ -478,6 +499,7 @@
               '<span><em>節點</em>' + nodes + '</span>' +
               '<span><em>附件</em>' + attsHtml(r.attachments) + '</span>' +
             '</div>' +
+            resignedNoticeHtml(r) +
             transferExtraHtml(r) +
             '<div class="case-body">' + esc(String(r.content || '').replace(/^【系統問題｜契約狀態：[^｜\n】]+(?:｜修改項目：[^｜】]+)?(?:｜細項：[^】]+)?】\n?/, '') || '（無內容）') + '</div>' +
             history +
