@@ -3,8 +3,10 @@
  *
  * 總管密碼只能看；寫入類後台 RPC 需要另一組「修改密碼」。
  * 本檔包裝 window.fetch：遇到 POST /rest/v1/rpc/<寫入函式> 且 body 有 p_secret，
- * 先用原密碼送一次（資料庫尚未套用修改密碼時照常可用＝向下相容）；被擋才把 p_secret
- * 換成本分頁 sessionStorage 內的修改密碼；尚未輸入時先跳出輸入框。
+ * 本分頁尚無修改密碼時，先用原密碼送一次（資料庫尚未套用修改密碼時照常可用＝向下相容）；
+ * 被擋才跳出輸入框要修改密碼並存入 sessionStorage。
+ * 已有修改密碼時直接使用，不再每次先試原密碼（避免累積失敗次數被資料庫依 IP 鎖定 10 分鐘）；
+ * 修改密碼被擋才清掉、改試原密碼一次，仍被擋再跳框。
  *
  * 必須在 supabase-js 與任何 createClient 之前載入：supabase-js v2 在 createClient 時
  * 會把當下的全域 fetch 存起來，晚載入就攔不到。各 admin/*.html 放在 <head> 內第一個 script。
@@ -256,13 +258,23 @@
     try { window.sessionStorage.setItem(MODE_KEY, v); } catch (_) { /* ignore */ }
   }
 
+  function replaceSecret(args, secret) {
+    return Object.assign({}, args, { p_secret: secret });
+  }
+
   async function sendWithEdit(target, baseInit, args) {
-    // 向下相容：資料庫還沒套用修改密碼時，原本的密碼寫入照常可用，不跳框。
-    // 第一次寫入先用原密碼送；被擋（回「…密碼…」錯誤）才改要修改密碼，之後本分頁直接用修改密碼。
-    // 每次都先用頁面原本帶的密碼（登入後台的密碼）送一次：
-    // 資料庫若接受（例如 12/10 財會退件已改回總管密碼）就直接回傳，不跳框；
-    // 只有被擋（回「…密碼…」錯誤）才要修改密碼。避免本分頁之前因刪除案件進入 edit 模式後，
-    // 其他動作也被要求輸入修改密碼。
+    // 12/11 修正（為倢回報連續刪除後「修改密碼不正確」）：資料庫 toolbox_check_admin_edit 同 IP
+    // 10 分鐘失敗 >= 20 次會鎖 10 分鐘（鎖定中連正確密碼也被擋）。以前每次寫入都先拿原密碼試探，
+    // 每次 +1 次失敗，連刪 20 筆就把自己鎖住。現在本分頁已有修改密碼時直接使用，不再先試原密碼。
+    var cached = getStored();
+    if (cached) {
+      var rc = await origFetch(target, Object.assign({}, baseInit, { body: JSON.stringify(replaceSecret(args, cached)) }));
+      if (!(await isSecretError(rc))) return rc;
+      // 修改密碼被擋（例如剛被更換）：清掉後改送原密碼一次，仍被擋才彈窗
+      setStored('');
+    }
+    // 無修改密碼（或剛清掉）：先用頁面原本帶的密碼送一次。
+    // 向下相容：資料庫尚未套用修改密碼、或該 RPC 已改回總管密碼時，照常可用，不跳框。
     var r0 = await origFetch(target, Object.assign({}, baseInit, { body: JSON.stringify(args) }));
     if (!(await isSecretError(r0))) {
       return r0;
