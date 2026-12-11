@@ -173,7 +173,7 @@
             ${status === '在職' ? joinedField(p.joined) : ''}
             ${field('office', '營業處', '例如 中一處')}
             ${status === '在職' ? field('deputy', '代理人') : ''}
-            ${status === '離職' ? '<p class="ado2-form-hint">儲存後會在後台記錄離職日，這一列轉成「待補」，並把人力明細改成離職（點數表不再列出）。</p>' : ''}
+            ${status === '離職' ? '<p class="ado2-form-hint">儲存後會在後台記錄離職日，這一列轉成「待補」，並把人力明細改成離職（點數表不再列出）；也會自動停用他的工具箱帳號並強制登出（若之後復職，需到後台帳號管理手動重新啟用）。</p>' : ''}
             <div class="ado2-form-btns">
                 <button type="button" class="ado2-btn ado2-btn--main" data-org-act="save"${view.busy ? ' disabled' : ''}>${view.busy ? '儲存中…' : '儲存'}</button>
                 <button type="button" class="ado2-btn" data-org-act="cancel">取消</button>
@@ -219,7 +219,7 @@
                     </span>
                 </a>
             </div>
-            ${view.canEdit ? '<p class="ado2-edit-tip">✏️ 你可以修改組織圖：點人員那一列就能改；離職會記離職日並轉成待補。</p>' : ''}
+            ${view.canEdit ? '<p class="ado2-edit-tip">✏️ 你可以修改組織圖：點人員那一列就能改；離職會記離職日並轉成待補，儲存後會自動停用他的工具箱帳號並強制登出（若之後復職，需到後台帳號管理手動重新啟用）。</p>' : ''}
             <div class="ado2-groups">${d.groups.map(group).join('')}</div>
             ${d.note ? `<p class="ado2-note">${esc(d.note)}</p>` : ''}`;
     }

@@ -890,6 +890,7 @@
       <div class="page-head"><h2>人力明細</h2><p>點數表、報表、評等、考試都只算這裡「在職」的人</p></div>
       <details class="help"><summary>注意事項</summary>
         <p>姓名要和星鴻審核人姓名、工具箱帳號姓名一致，才對得上點數和改善計畫。離職請改狀態，不要刪除。改完一列要按該列的「儲存」。</p>
+        <p>把人改成離職（或新增時就選離職）按儲存後，會自動停用他的工具箱帳號並強制登出（儲存前會再確認一次）；若之後復職，需到後台帳號管理手動重新啟用。</p>
       </details>
       <details class="fold">
         <summary>新增人員</summary>
@@ -932,7 +933,7 @@
       <div class="page-head"><h2>組織圖</h2><p>工具箱「行政專區」行事曆下方的「全台行政組織與人力配置」</p></div>
       <details class="help"><summary>怎麼改？</summary>
         <p>直接改格子，改完按最下面「儲存組織圖」才會生效（工具箱重新整理就看得到）。狀態選「待補」是黃色待補列；營業處填「工讀生」算工讀生（另計）；現有、待補、規劃人數會自動算。主管姓名填「待補」會顯示成虛線待補框。儲存時會把在職員工的<strong>部別／營業處</strong>同步到人力明細（個人點數）；組長仍以人力明細為準，需另改。</p>
-        <p>邱奕棋、黃怡婷、簡為倢、李芷琳、侯思廷登入工具箱後，可以直接在行政專區的組織圖點人員修改、新增或刪除待補；改成離職要填離職日，會記在下面「離職紀錄」，並同步把人力明細改成離職（點數表不再列出）。工具箱上顯示時會依部別→營業處→到職日自動排序；到職日請填「115年10月01日」這種格式，工具箱表格只顯示到月份，點開才看得到日期。前台有人改過後，這裡要重新整理再改，以免蓋掉。</p>
+        <p>邱奕棋、黃怡婷、簡為倢、李芷琳、侯思廷登入工具箱後，可以直接在行政專區的組織圖點人員修改、新增或刪除待補；改成離職要填離職日，會記在下面「離職紀錄」，並同步把人力明細改成離職（點數表不再列出），同時自動停用他的工具箱帳號並強制登出（若之後復職，需到後台帳號管理手動重新啟用）。工具箱上顯示時會依部別→營業處→到職日自動排序；到職日請填「115年10月01日」這種格式，工具箱表格只顯示到月份，點開才看得到日期。前台有人改過後，這裡要重新整理再改，以免蓋掉。</p>
       </details>
       <div id="org-editor" class="space-y-3"><p class="muted">讀取中…</p></div>
       <div class="row">
@@ -3339,6 +3340,7 @@
       $('btn-add-staff').addEventListener('click', async () => {
         const name = $('s-name').value.trim();
         if (!name) return say('請填姓名');
+        if ($('s-status').value === '離職' && !confirm(`新增 ${name} 為離職：儲存後會自動停用此人的工具箱帳號並強制登出，確定？`)) return;
         try {
           await saveStaff(null, name, $('s-kind').value, $('s-status').value, {
             region: $('s-region').value,
@@ -3379,6 +3381,9 @@
             await rpc('admin_points_admin_delete_staff', { p_id: tr.dataset.id });
           } else {
             const f = (k) => tr.querySelector(`[data-f="${k}"]`).value;
+            const prev = (data.staff || []).find((s) => String(s.id) === String(tr.dataset.id));
+            if (f('status') === '離職' && (!prev || prev.status !== '離職')
+              && !confirm(`${tr.dataset.name} 改成離職：儲存後會自動停用此人的工具箱帳號並強制登出，確定？`)) return;
             const projEl = tr.querySelector('[data-f="project"]');
             const project = projEl
               ? [...projEl.selectedOptions].map((o) => o.value).filter(Boolean).join('、')
