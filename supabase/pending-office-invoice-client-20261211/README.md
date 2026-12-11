@@ -2,6 +2,10 @@
 
 ## 狀態
 
+**已套用。** 2026-12-11 10:22（台北時間），經為倢確認（12/11「正式版確認，可以上正式版。」）後，以 migration `office_invoice_client_20261211`（version `20261211022218`）套用到共用 Supabase（project xpbownhiedurytlyqszu）。套用前確認 `fin_report_mine` 定義與 rollback.sql 基底一致（md5 3ab867d0…）；套用後 `pg_get_functiondef` 已含 `officeClient`，且保留 `stopPauseReason`，ACL 不變。回滾見 rollback.sql。
+
+（以下為套用前的原始說明）
+
 **未套用。** 為倢規定這次不能改資料庫，所以本資料夾只放待套用的檔案。沒有連線，也沒有在共用 Supabase 執行過任何指令。
 
 - `apply.sql`：重建 `fin_report_mine`（begin/commit，結尾 `notify pgrst, 'reload schema'`，可重複執行）
