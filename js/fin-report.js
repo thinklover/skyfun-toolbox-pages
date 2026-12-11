@@ -56,6 +56,34 @@
     }
     return item;
   }
+  /* 案件卡標題用的「地址／客戶」：r.address 本身不改（區域篩選、搜尋仍用它）。
+   * 商辦部 r.address 來自 address／clientInfo；「僅開立發票」與退押路徑不填 clientInfo（為倢 12/11），
+   * 這時退回同一路徑上真正填寫的客戶欄位：
+   *   退押：refundClient（退押客戶資訊，必填）→ invoiceClient（舊資料）→ invoiceBuyer（買受人）
+   *   其他：invoiceClient（舊資料）→ invoiceBuyer（買受人）；refundClient 只在退押區可填，其他項目不採用以免帶到殘值。
+   * officeRoom 是房號不是客戶名，不使用。 */
+  function caseClientDisplay(r) {
+    const addr = String((r && r.address) || '').trim();
+    if (addr || !r) return addr;
+    // 行政「我通報的案件」（fin_report_mine，含代理人／組員／管轄地區列）不回傳 payload：
+    // 改讀後端算好的 officeClient（pending-office-invoice-client-20261211；後端只對商辦部回傳非空）。
+    // 後端尚未套用時沒有此欄 → 照舊回傳空字串。
+    if (!(r.payload && typeof r.payload === 'object') && typeof r.officeClient === 'string') {
+      return r.officeClient.trim();
+    }
+    if (String(r.issueType || '') !== ISSUE_OFFICE) return addr;
+    const p = (r.payload && typeof r.payload === 'object') ? r.payload : {};
+    const keys = String(p.officeItem || '').trim() === BIZ_REFUND
+      ? ['refundClient', 'invoiceClient', 'invoiceBuyer']
+      : ['invoiceClient', 'invoiceBuyer'];
+    for (let i = 0; i < keys.length; i += 1) {
+      const v = p[keys[i]];
+      if (typeof v !== 'string' && typeof v !== 'number') continue;
+      const s = String(v).trim();
+      if (s) return s;
+    }
+    return '';
+  }
   const BIZ_ACT_BOTH = '查帳＋開立發票';
   const BIZ_ACT_CHECK = '僅查帳';
   const BIZ_ACT_INV = '僅開立發票';
@@ -2748,7 +2776,8 @@
     const tokens = q.split(/\s+/).filter(Boolean);
     if (!tokens.length) return true;
     const sp = stopPauseInfo(r);
-    const hay = [r.address, r.item, caseItemDisplay(r), r.userName, r.issueType, r.status, r.rejectReason,
+    const client = caseClientDisplay(r);
+    const hay = [r.address, client !== r.address ? client : '', r.item, caseItemDisplay(r), r.userName, r.issueType, r.status, r.rejectReason,
       sp ? '已暫停止付 暫停止付 ' + sp.by + ' ' + sp.reason : '']
       .map((x) => String(x || '')).join(' ').toLowerCase();
     return tokens.every((t) => hay.includes(t));
@@ -3516,7 +3545,7 @@
     return rows.map((r) => {
       const p = progressOf(r);
       const open = String(state.openDetailId) === String(r.id);
-      const heading = [caseItemDisplay(r), r.address].filter(Boolean).join('・') || '案件';
+      const heading = [caseItemDisplay(r), caseClientDisplay(r)].filter(Boolean).join('・') || '案件';
       const pendingFix = !!(r.payload && (r.payload.systemDataPendingFix || (r.payload.companyCompare && r.payload.companyCompare.systemDataPendingFix)));
       const fixBadge = pendingFix ? '<span class="fin-fix-badge">系統資料待更正</span>' : '';
       const who = (state.mineAll || r.viaProxy || r.viaArea || r.viaMember) && r.userName

@@ -715,6 +715,23 @@
         const k = typeKeyOf(issueType);
         return new Set(IMPORTANT_SHARED.concat(IMPORTANT_BY_TYPE[k] || IMPORTANT_HOUSING));
       }
+      /* 商辦部「僅開立發票」／退押路徑不填 clientInfo（為倢 12/11 客戶名稱看不到）：
+       * address、clientInfo 都空時，挑出該路徑實際填寫客戶名稱的欄位 key，把「那一列」移進摘要（不新增列、不重複）。
+       * 順序與前台 caseClientDisplay 一致：退押 refundClient → invoiceClient → invoiceBuyer；其他 invoiceClient → invoiceBuyer。
+       * officeRoom 是房號不是客戶名，不使用。 */
+      function officeClientFallbackKey(p, issueType) {
+        if (typeKeyOf(issueType) !== 'office') return '';
+        p = (p && typeof p === 'object' && !Array.isArray(p)) ? p : {};
+        const pick = (k) => {
+          const v = p[k];
+          return (typeof v === 'string' || typeof v === 'number') ? String(v).trim() : '';
+        };
+        if (pick('address') || pick('clientInfo')) return '';
+        const keys = pick('officeItem') === '退押'
+          ? ['refundClient', 'invoiceClient', 'invoiceBuyer']
+          : ['invoiceClient', 'invoiceBuyer'];
+        return keys.find((k) => !!pick(k)) || '';
+      }
       function fieldRowsHtml(list) {
         return '<div class="body-dl">' + list.map((r) =>
           '<div class="body-row"><div class="body-k">' + esc(r.label) + '</div><div class="body-v">' + esc(r.value) + '</div></div>'
@@ -730,6 +747,8 @@
         const stopHtml = stopPauseHtml(p);
         if (!rows.length && !p.companyCompare && !stopHtml) return '<span class="body-empty">—</span>';
         const important = importantKeysOf(r && r.issueType);
+        const clientKey = officeClientFallbackKey(p, r && r.issueType);
+        if (clientKey) important.add(clientKey);
         const main = rows.filter((x) => important.has(x.key));
         const more = rows.filter((x) => !important.has(x.key));
         const id = String((r && r.id) || '');
