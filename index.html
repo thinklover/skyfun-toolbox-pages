@@ -4097,6 +4097,8 @@
         .home-card-administration::before { background-image: url("assets/illus-q-feedback.svg"); }
         .home-card-hr::before { background-image: url("assets/illus-q-rentmgr.svg"); }
         .home-card-finance::before { background-image: url("assets/illus-q-landlord.svg"); }
+        .home-card-cs::before { background-image: url("assets/illus-q-tenant.svg"); }
+        .home-card-legal::before { background-image: url("assets/illus-q-announce.svg"); }
         .home-card-gm::before { background-image: url("assets/illus-q-announce.svg"); }
         .home-card-biz-sup::before { background-image: url("assets/illus-q-business.svg"); }
         .home-card-sponsor::before { background-image: none; background: radial-gradient(circle at 30% 30%, rgba(201, 162, 39, 0.25), transparent 60%); }
@@ -4600,6 +4602,8 @@
         #home-menu .home-card-administration { --m: #0d9488; --m-ink: #134e4a; --m-sub: #4f7a74; --m-line: #c9efe9; --m-bg1: #e9faf7; --m-bg2: #e4f4fb; }
         #home-menu .home-card-hr { --m: #db2777; --m-ink: #831843; --m-sub: #8a5a70; --m-line: #fbcfe8; --m-bg1: #fdf2f8; --m-bg2: #fce7f3; }
         #home-menu .home-card-finance { --m: #059669; --m-ink: #064e3b; --m-sub: #4f7a6c; --m-line: #a7f3d0; --m-bg1: #ecfdf5; --m-bg2: #d1fae5; }
+        #home-menu .home-card-cs { --m: #0284c7; --m-ink: #0c4a6e; --m-sub: #4f6f86; --m-line: #bae6fd; --m-bg1: #f0f9ff; --m-bg2: #e0f2fe; }
+        #home-menu .home-card-legal { --m: #1e3a8a; --m-ink: #172554; --m-sub: #525f80; --m-line: #c7d2fe; --m-bg1: #eef2ff; --m-bg2: #e0e7ff; }
         #home-menu .home-card-gm { --m: #475569; --m-ink: #0f172a; --m-sub: #64748b; --m-line: #cbd5e1; --m-bg1: #f8fafc; --m-bg2: #e2e8f0; }
         #home-menu .home-card-biz-sup { --m: #c2410c; --m-ink: #7c2d12; --m-sub: #9a6b4f; --m-line: #fdba74; --m-bg1: #fff7ed; --m-bg2: #ffedd5; }
         #home-menu .home-card-sponsor { --m: #c9a227; --m-ink: #192437; --m-sub: #6b5c3a; --m-line: #e8d7a8; --m-bg1: #fff9eb; --m-bg2: #f7f1e3; }
@@ -4687,6 +4691,7 @@
 <link rel="stylesheet" href="./css/zone-wide.css?v=20261203-zonewide1">
 <link rel="stylesheet" href="./css/complaint-desk.css?v=20261214-mrg1">
 <link rel="stylesheet" href="./css/toolbox-feedback.css?v=20261214-mrg1">
+<link rel="stylesheet" href="./css/masterui-scoped.css?v=20261214-mrg1-zmui1">
     <style id="upload-size-note-css">
         .upload-size-note { display: block; margin: 4px 0 0; font-size: 0.75rem; line-height: 1.4; color: #64748b; font-weight: 500; }
         label > .upload-size-note, .pt-sign-btns > .upload-size-note, .aqa-upload-row > .upload-size-note { display: inline-block; margin: 0 0 0 6px; }
@@ -4989,43 +4994,53 @@
                 <span>請先選擇下方專區；進入後再依需求開啟各項工具或資料。</span>
             </div>
 
-            <div class="layout-home-cards">
-                <div class="home-feature-card home-card-business" role="button" tabindex="0" onclick="showPage('business')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('business');}">
+            <div class="layout-home-cards mui">
+                <div class="home-feature-card home-card-business card card-interactive" role="button" tabindex="0" onclick="showPage('business')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('business');}">
                     <span class="hc-btn"><span class="hc-ico" aria-hidden="true">💼</span><span class="hc-name">業務專區</span><span class="hc-go" aria-hidden="true">→</span></span>
                     <span id="sf591-home-desc" class="hc-desc">含房東／房客／新人；租金水準、公證費、表單與考試。</span>
                 </div>
 
-                <div class="home-feature-card home-card-termination" role="button" tabindex="0" onclick="showPage('termination')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('termination');}">
+                <div class="home-feature-card home-card-termination card card-interactive" role="button" tabindex="0" onclick="showPage('termination')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('termination');}">
                     <span class="hc-btn"><span class="hc-ico" aria-hidden="true">📄</span><span class="hc-name">催收解約專區</span><span class="hc-go" aria-hidden="true">→</span></span>
                     <span class="hc-desc">欠租催收 SOP、文件產生器與期程試算。</span>
                 </div>
 
-                <div class="home-feature-card home-card-rentmgr hidden" role="button" tabindex="0" onclick="showPage('rentmanager')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('rentmanager');}">
+                <div class="home-feature-card home-card-rentmgr card card-interactive hidden" role="button" tabindex="0" onclick="showPage('rentmanager')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('rentmanager');}">
                     <span class="hc-btn"><span class="hc-ico" aria-hidden="true">🧑</span><span class="hc-name">租管師專區</span><span class="hc-go" aria-hidden="true">→</span></span>
                     <span class="hc-desc">路線圖、教材、快篩與任務板；依業務或租管師專線學習。</span>
                 </div>
 
-                <div class="home-feature-card home-card-administration hidden" role="button" tabindex="0" onclick="showPage('administration')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('administration');}">
+                <div class="home-feature-card home-card-administration card card-interactive hidden" role="button" tabindex="0" onclick="showPage('administration')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('administration');}">
                     <span class="hc-btn"><span class="hc-ico" aria-hidden="true">🏛️</span><span class="hc-name">行政專區</span><span class="hc-go" aria-hidden="true">→</span></span>
                     <span class="hc-desc">AI婷婷問答、績效中心、簽呈、表單與行政工具。</span>
                 </div>
 
-                <div class="home-feature-card home-card-hr" role="button" tabindex="0" onclick="showPage('hr')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('hr');}">
+                <div class="home-feature-card home-card-hr card card-interactive" role="button" tabindex="0" onclick="showPage('hr')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('hr');}">
                     <span class="hc-btn"><span class="hc-ico" aria-hidden="true">👥</span><span class="hc-name">人資專區</span><span class="hc-go" aria-hidden="true">→</span></span>
                     <span class="hc-desc">人事相關工具陸續建置中。</span>
                 </div>
 
-                <div class="home-feature-card home-card-finance" role="button" tabindex="0" onclick="try{sessionStorage.setItem('fin-back','home');sessionStorage.removeItem('fin-open-issue');}catch(e){} showPage('finance')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();try{sessionStorage.setItem('fin-back','home');sessionStorage.removeItem('fin-open-issue');}catch(e){} showPage('finance');}">
+                <div class="home-feature-card home-card-finance card card-interactive" role="button" tabindex="0" onclick="try{sessionStorage.setItem('fin-back','home');sessionStorage.removeItem('fin-open-issue');}catch(e){} showPage('finance')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();try{sessionStorage.setItem('fin-back','home');sessionStorage.removeItem('fin-open-issue');}catch(e){} showPage('finance');}">
                     <span class="hc-btn"><span class="hc-ico" aria-hidden="true">📒</span><span class="hc-name">財會專區</span><span class="hc-go" aria-hidden="true">→</span></span>
                     <span class="hc-desc">財務部問題回報：金流、款項、催收與商辦。</span>
                 </div>
 
-                <div class="home-feature-card home-card-gm" role="button" tabindex="0" onclick="showPage('gm-office')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('gm-office');}">
+                <div class="home-feature-card home-card-cs card card-interactive" role="button" tabindex="0" onclick="showPage('customer-service')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('customer-service');}">
+                    <span class="hc-btn"><span class="hc-ico" aria-hidden="true">🎧</span><span class="hc-name">客服專區</span><span class="hc-go" aria-hidden="true">→</span></span>
+                    <span class="hc-desc">客服相關工具陸續建置中。</span>
+                </div>
+
+                <div class="home-feature-card home-card-legal card card-interactive" role="button" tabindex="0" onclick="showPage('legal')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('legal');}">
+                    <span class="hc-btn"><span class="hc-ico" aria-hidden="true">⚖️</span><span class="hc-name">法務專區</span><span class="hc-go" aria-hidden="true">→</span></span>
+                    <span class="hc-desc">法務相關工具陸續建置中。</span>
+                </div>
+
+                <div class="home-feature-card home-card-gm card card-interactive" role="button" tabindex="0" onclick="showPage('gm-office')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('gm-office');}">
                     <span class="hc-btn"><span class="hc-ico" aria-hidden="true">🏢</span><span class="hc-name">總經理室專區</span><span class="hc-go" aria-hidden="true">→</span></span>
                     <span class="hc-desc">查看自己的分數與獎金；主管可看全部與會議計分。</span>
                 </div>
 
-                <div class="home-feature-card home-card-biz-sup" role="button" tabindex="0" onclick="showPage('biz-supervisor')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('biz-supervisor');}">
+                <div class="home-feature-card home-card-biz-sup card card-interactive" role="button" tabindex="0" onclick="showPage('biz-supervisor')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('biz-supervisor');}">
                     <span class="hc-btn"><span class="hc-ico" aria-hidden="true">🧭</span><span class="hc-name">業務主管專區</span><span class="hc-go" aria-hidden="true">→</span></span>
                     <span class="hc-desc">主管獎金、津貼與考核辦法。</span>
                 </div>
@@ -6144,6 +6159,36 @@
                 <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">📝</i>人資問題回報</span><span class="af-summary-hint">延展休假、加班、資遣、調班；送出後通知財務部會計</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
             </button>
             </div>
+        </div>
+
+        <!-- 專區頁面：客服（佔位，比照人資專區） -->
+        <div id="page-customer-service" class="hidden max-w-6xl mx-auto space-y-5 adz-hub">
+            <button type="button" onclick="showPage('home')" class="mb-2 btn btn-sm tone-slate-soft">
+                ← 返回首頁
+            </button>
+
+            <header class="adz-head">
+                <div>
+                    <p class="adz-kicker">星鴻社宅工具箱</p>
+                    <h2 class="adz-title">🎧 客服專區</h2>
+                    <p class="adz-sub">相關工具陸續建置中。</p>
+                </div>
+            </header>
+        </div>
+
+        <!-- 專區頁面：法務（佔位，比照人資專區） -->
+        <div id="page-legal" class="hidden max-w-6xl mx-auto space-y-5 adz-hub">
+            <button type="button" onclick="showPage('home')" class="mb-2 btn btn-sm tone-slate-soft">
+                ← 返回首頁
+            </button>
+
+            <header class="adz-head">
+                <div>
+                    <p class="adz-kicker">星鴻社宅工具箱</p>
+                    <h2 class="adz-title">⚖️ 法務專區</h2>
+                    <p class="adz-sub">相關工具陸續建置中。</p>
+                </div>
+            </header>
         </div>
 
         <!-- 人資：問題回報表單 -->
@@ -15161,7 +15206,7 @@
         <script src="./js/equip-depreciation.js?v=20261005-1"></script>
         <script src="./js/skyfun-job-titles.js"></script>
         <script src="./js/skyfun-departments.js"></script>
-        <script src="./js/toolbox-auth.js?v=20261208-sec1"></script>
+        <script src="./js/toolbox-auth.js?v=20261208-sec1-zmui1"></script>
         <script src="./js/docs-session.js?v=20261126-pdfauth"></script>
         <script src="./js/deep-link.js?v=20261201-noterm2"></script>
         <script src="./js/newbie-exam-data.js?v=20260930-1"></script>
@@ -17012,6 +17057,8 @@
             { page: 'hr-onboard', title: '內勤報到通知', category: '人資專區', keywords: '報到 入職 人事表單 信任租 試用期 底薪' },
             { page: 'hr-resign', title: '內勤離職通知', category: '人資專區', keywords: '離職 內勤 底薪' },
             { page: 'hr-report', title: '人資問題回報', category: '人資專區', keywords: '人資 出勤 延展休假 加班 資遣 調班 回報表單' },
+            { page: 'customer-service', title: '客服專區', category: '首頁專區', keywords: '客服 客戶服務 顧客服務 customer service' },
+            { page: 'legal', title: '法務專區', category: '首頁專區', keywords: '法務 法律 法規 契約 legal' },
             { page: 'finance', title: '財會專區', category: '首頁專區', keywords: '財會 會計 財務 請款 發票' },
             { page: 'fin-report', title: '財務部問題回報', category: '財會專區', keywords: '財務 包租 金流 退押 催收 止付 商辦 回報表單' },
             { file: './admin/fin-report-dashboard.html', title: '財務部問題回報後台', category: '管理工具', keywords: '財務 回報 會計 後台 下載' },
@@ -17034,7 +17081,7 @@
             { external: 'https://www.etax.nat.gov.tw/etwmain/etw113w1/address/query', title: '營登查詢系統', category: '外部連結', keywords: '營登 營業登記' },
         ];
         </script>
-        <script src="./js/home-search.js?v=20261214-mrg1"></script>
+        <script src="./js/home-search.js?v=20261214-mrg1-zmui1"></script>
         <script>
         const PAGE_ROUTE_MAP = {
             landlord: 'page-landlord',
@@ -17079,6 +17126,8 @@
             'hr-report': 'page-hr-report',
             'hr-onboard': 'page-hr-onboard',
             'hr-resign': 'page-hr-resign',
+            'customer-service': 'page-customer-service',
+            legal: 'page-legal',
             finance: 'page-finance',
             'fin-report': 'page-finance',
             'gm-office': 'page-meeting-scoreboard',
@@ -17273,6 +17322,12 @@
             'hr-onboard': true,
             'hr-resign': true
         };
+        const CUSTOMER_SERVICE_PAGES = {
+            'customer-service': true
+        };
+        const LEGAL_PAGES = {
+            legal: true
+        };
         const RENTMANAGER_ZONE_PAGES = {
             rentmanager: true,
             'rentmanager-links': true,
@@ -17349,6 +17404,14 @@
             }
             if (HR_PAGES[pageName] && !window.skyfunAuth?.canEnterFinanceHr?.()) {
                 window.alert('人資專區僅限行政、財務部與授權人員使用。');
+                pageName = 'home';
+            }
+            if (CUSTOMER_SERVICE_PAGES[pageName] && !window.skyfunAuth?.canEnterCustomerServiceZone?.()) {
+                window.alert('客服專區僅限行政、財務部與授權人員使用。');
+                pageName = 'home';
+            }
+            if (LEGAL_PAGES[pageName] && !window.skyfunAuth?.canEnterLegalZone?.()) {
+                window.alert('法務專區僅限行政、財務部與授權人員使用。');
                 pageName = 'home';
             }
             if (RENTMANAGER_ZONE_PAGES[pageName] && !window.skyfunAuth?.canEnterRentmanagerZone?.()) {

@@ -988,6 +988,16 @@
     return false;
   }
 
+  /** 客服專區：目前比照人資專區名單（之後要調整權限只改這裡） */
+  function canEnterCustomerServiceZone() {
+    return canEnterFinanceHr();
+  }
+
+  /** 法務專區：目前比照人資專區名單（之後要調整權限只改這裡） */
+  function canEnterLegalZone() {
+    return canEnterFinanceHr();
+  }
+
   /** 財會專區：既有財會／人資名單，再加上商辦部（只為填商辦表單，不開人資專區） */
   function canEnterFinanceZone() {
     if (canEnterFinanceHr()) return true;
@@ -1033,6 +1043,16 @@
     document.querySelectorAll('.home-card-hr').forEach((el) => {
       el.classList.toggle('hidden', !hrOk);
       el.toggleAttribute('aria-hidden', !hrOk);
+    });
+    const csOk = loggedIn && canEnterCustomerServiceZone();
+    document.querySelectorAll('.home-card-cs').forEach((el) => {
+      el.classList.toggle('hidden', !csOk);
+      el.toggleAttribute('aria-hidden', !csOk);
+    });
+    const legalOk = loggedIn && canEnterLegalZone();
+    document.querySelectorAll('.home-card-legal').forEach((el) => {
+      el.classList.toggle('hidden', !legalOk);
+      el.toggleAttribute('aria-hidden', !legalOk);
     });
     const rentmgrOk = loggedIn && canEnterRentmanagerZone();
     document.querySelectorAll('.home-card-rentmgr').forEach((el) => {
@@ -1349,6 +1369,8 @@
     canEnterAdminZone,
     canEnterBizSupervisor,
     canEnterFinanceHr,
+    canEnterCustomerServiceZone,
+    canEnterLegalZone,
     canEnterFinanceZone,
     canEnterRentmanagerZone,
     canViewAllScores,

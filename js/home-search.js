@@ -258,6 +258,12 @@
         'hr-onboard': true,
         'hr-resign': true
     };
+    const CUSTOMER_SERVICE_ZONE_SEARCH_PAGES = {
+        'customer-service': true
+    };
+    const LEGAL_ZONE_SEARCH_PAGES = {
+        legal: true
+    };
 
     function adminZoneSearchOk(item) {
         const page = item && item.page;
@@ -286,6 +292,12 @@
         }
         if (HR_ZONE_SEARCH_PAGES[page] || cat.indexOf('人資專區') >= 0) {
             return window.skyfunAuth?.canEnterFinanceHr?.() === true;
+        }
+        if (CUSTOMER_SERVICE_ZONE_SEARCH_PAGES[page] || cat.indexOf('客服專區') >= 0) {
+            return window.skyfunAuth?.canEnterCustomerServiceZone?.() === true;
+        }
+        if (LEGAL_ZONE_SEARCH_PAGES[page] || cat.indexOf('法務專區') >= 0) {
+            return window.skyfunAuth?.canEnterLegalZone?.() === true;
         }
         if (!ADMIN_ZONE_SEARCH_PAGES[page] && cat.indexOf('行政專區') < 0) return true;
         return window.skyfunAuth?.canEnterAdminZone?.() === true;
