@@ -171,8 +171,54 @@
         }
     }
 
+    /**
+     * 成績板「處所」：course_exam_overview 只有姓名；工具箱帳號 team 多為「行政管理部」不能用。
+     * 改用行政組織總覽 admin_org_get 的 groups[].people[].office，建 姓名 → 營業處 對照。
+     * 只載入一次；失敗不重打（下次登入完成事件才再試一次），沒載到就顯示「—」，不影響成績板。
+     */
+    const officeMap = { map: null, state: 'idle' }; // idle | loading | ok | fail
+    const AMBIGUOUS = Symbol('ambiguous');
+    function buildOfficeMap(data) {
+        const map = new Map();
+        (Array.isArray(data?.groups) ? data.groups : []).forEach((g) => {
+            (Array.isArray(g?.people) ? g.people : []).forEach((p) => {
+                const name = String(p?.name || '').trim();
+                const office = String(p?.office || '').trim();
+                if (!name || !office) return;
+                const prev = map.get(name);
+                if (prev === undefined) map.set(name, office);
+                else if (prev !== office) map.set(name, AMBIGUOUS);
+            });
+        });
+        return map;
+    }
+    function loadOfficeMap(retry) {
+        if (officeMap.state === 'loading' || officeMap.state === 'ok') return;
+        if (officeMap.state === 'fail' && !retry) return;
+        const auth = window.skyfunAuth;
+        const token = auth?.getToken?.();
+        if (!token || typeof auth?.rpc !== 'function') return; // 尚未登入：等 skyfun-auth-ready 再試
+        officeMap.state = 'loading';
+        Promise.resolve()
+            .then(() => auth.rpc('admin_org_get', { p_token: token }))
+            .then((res) => {
+                if (!res?.ok || !res.data) throw new Error(res?.error || 'admin_org_get 無資料');
+                officeMap.map = buildOfficeMap(res.data);
+                officeMap.state = 'ok';
+                if (view.tab === 'exam' || view.tab === 'board') refreshBoardOnly();
+            })
+            .catch(() => {
+                officeMap.state = 'fail';
+            });
+    }
+    function officeOf(r) {
+        const v = officeMap.map?.get(String(r?.name || '').trim());
+        return typeof v === 'string' && v ? v : '';
+    }
+
     function boardHtml(course) {
         if (!course) return '';
+        loadOfficeMap();
         const title = window.COURSE_EXAM?.[course]?.title || '本週小考';
         if (!window.CourseExam?.boardOf) {
             return `<div class="amt-board"><h3 class="amt-board-title">公開成績板</h3><p class="gx-muted">成績板元件尚未載入。</p></div>`;
@@ -198,6 +244,7 @@
                 return `<tr class="gx-board-row${me && r.name === me ? ' is-me' : ''}">
           <td class="num">${i + 1}</td>
           <td><span class="gx-who"><span class="gx-avatar" style="--h:${hueOf(r.name)}">${esc(String(r.name).slice(0, 1))}</span><b>${esc(r.name)}</b></span></td>
+          <td class="gx-office">${officeOf(r) ? esc(officeOf(r)) : '<span class="gx-dim">—</span>'}</td>
           <td class="gx-score-cell">${score == null ? '<span class="gx-dim">—</span>' : `<b class="gx-score ${scoreTone(score)}">${score}</b><i>分</i>`}</td>
           <td class="num">${r.correct != null ? `${r.correct}／${r.total}` : '—'}</td>
           <td class="num">${r.attempts || 0}</td>
@@ -215,8 +262,8 @@
         <div class="gx-stat is-retake"><span>待補考</span><b>${Math.max(0, items.length - passedN)}<i>人</i></b></div>
       </div>
       <div class="gx-board-wrap"><table class="gx-table gx-board-table">
-        <thead><tr><th class="num">#</th><th>姓名</th><th class="gx-score-cell">最高成績</th><th class="num">最高答對</th><th class="num">考試次數</th><th>最近交卷</th><th>狀態</th></tr></thead>
-        <tbody>${body || '<tr><td colspan="7" class="gx-muted">還沒有人考試，考完會顯示在這裡給大家看。</td></tr>'}</tbody>
+        <thead><tr><th class="num">#</th><th>姓名</th><th class="gx-office">處所</th><th class="gx-score-cell">最高成績</th><th class="num">最高答對</th><th class="num">考試次數</th><th>最近交卷</th><th>狀態</th></tr></thead>
+        <tbody>${body || '<tr><td colspan="8" class="gx-muted">還沒有人考試，考完會顯示在這裡給大家看。</td></tr>'}</tbody>
       </table></div>
       <p class="gx-muted">全員登入後都看得到姓名與成績；不顯示作答內容與正解。全部答對（100 分）才算通過，沒全對可重考。</p>
       </div></div>`;
@@ -574,6 +621,8 @@
             if (!m?.course || isLocalExam(m) || !window.CourseExam?.loadOverview) return;
             window.CourseExam.loadOverview(true).then(() => refreshBoardOnly()).catch(() => {});
         }, 15000);
+        /** 登入完成後再試載一次組織圖（處所對照），只重整成績板 */
+        document.addEventListener('skyfun-auth-ready', () => loadOfficeMap(true));
         render();
     }
 
