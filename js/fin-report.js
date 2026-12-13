@@ -2968,6 +2968,38 @@
       '</div>';
   }
 
+  /** 就地展開／收合案件明細，避免整表重繪造成畫面跳動 */
+  function applyOpenCaseDetailDom() {
+    const openId = String(state.openDetailId || '');
+    document.querySelectorAll('#page-finance [data-fin-row]').forEach((article) => {
+      const id = String(article.getAttribute('data-fin-row') || '');
+      const open = !!openId && id === openId;
+      article.classList.toggle('is-expanded', open);
+      let panel = article.querySelector('.fin-case-detail');
+      if (!open) {
+        if (panel) panel.remove();
+        return;
+      }
+      if (panel) return;
+      const row = (state.mine || []).find((x) => String(x.id) === id)
+        || (Array.isArray(state.mineFull) ? state.mineFull.find((x) => String(x.id) === id) : null);
+      if (!row) return;
+      panel = document.createElement('div');
+      panel.className = 'fin-case-detail';
+      panel.setAttribute('data-fin-case-detail', id);
+      panel.innerHTML = renderCasePayloadHtml(row);
+      const box = article.querySelector('.fin-approve-box, .fin-reject-box');
+      if (box) article.insertBefore(panel, box);
+      else article.appendChild(panel);
+    });
+  }
+
+  function toggleCaseRowDetail(rid) {
+    if (!rid) return;
+    state.openDetailId = String(state.openDetailId) === String(rid) ? '' : String(rid);
+    applyOpenCaseDetailDom();
+  }
+
   function renderCaseList(rows) {
     if (!rows.length) {
       return '<p class="fin-detail-empty">目前沒有符合條件的案件。</p>';
@@ -3489,8 +3521,8 @@
         if (row && !e.target.closest('a, input, textarea, button, label, .fin-act-bar, .fin-reject-box, .fin-approve-box, .fin-case-detail')) {
           const rid = row.getAttribute('data-fin-row') || '';
           if (!rid) return;
-          state.openDetailId = String(state.openDetailId) === String(rid) ? '' : String(rid);
-          renderDetail();
+          e.preventDefault();
+          toggleCaseRowDetail(rid);
         }
         return;
       }
@@ -3498,8 +3530,7 @@
       const act = actBtn.getAttribute('data-fin-act');
       if (!id || !act) return;
       if (act === 'toggle-detail') {
-        state.openDetailId = String(state.openDetailId) === String(id) ? '' : String(id);
-        renderDetail();
+        toggleCaseRowDetail(id);
         return;
       }
       if (act === 'zip') {
