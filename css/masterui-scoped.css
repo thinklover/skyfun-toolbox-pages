@@ -251,20 +251,38 @@
  * - 只作用於 #home-menu 內的 .layout-home-cards.mui；整段包在 @scope (.mui)，不支援 @scope 的瀏覽器會沿用原本卡片樣式。
  * - 各專區顏色沿用 index.html 既有 #home-menu .home-card-* 的 --m 系列變數（色條／圖示底色／邊框／按鈕）。
  * - 既有 #home-menu .home-feature-card 規則有 !important，這裡以 #home-menu :scope 提高權重覆蓋；
- *   不設定 display，保留 .hidden（權限卡）的隱藏行為。
+ *   不設定 display，權限卡顯示行為維持 index.html 原狀。
  * ─────────────────────────────────────────────────────────────── */
 @scope (.mui) {
+  /* 版面（-zmui2）：固定欄寬 + flex-wrap + justify-content:center。
+   * --zc-C：此寬度的欄數；每張卡寬 = 該欄數時的欄寬，所以 10 張在桌機剛好 5+5，
+   * 張數不足一整排時，最後一排自動置中（不依賴 .hidden 或任何計數）。 */
   #home-menu :scope.layout-home-cards {
+    --zc-C: 5;
+    --zc-gap: 1.25rem;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     align-items: stretch;
+    gap: var(--zc-gap);
   }
-
   #home-menu :scope > .home-feature-card.card {
     --card-padding: 1.25rem;
     --card-depth: var(--shadow-raised);
     --zc-bar: 5px;
+    --zc-go-h: 1.9rem;
+    --zc-go-space: 0.85rem;
+    /* 全站 word-break: keep-all，中文只在標點斷行；多欄時說明固定 3 行高（單欄 2 行），不截字 */
+    --zc-lines: 3;
+    flex: 0 0 calc((100% - (var(--zc-C) - 1) * var(--zc-gap)) / var(--zc-C));
+    width: auto;
+    max-width: 100%;
+    height: auto;
+    min-width: 0;
     gap: 0;
-    min-height: 9.75rem;
-    padding: calc(var(--card-padding) + var(--zc-bar)) var(--card-padding) var(--card-padding) !important;
+    min-height: 0;
+    /* 底部留出「進入」按鈕的位置（按鈕絕對定位在右下角，各卡對齊） */
+    padding: calc(var(--card-padding) + var(--zc-bar)) var(--card-padding) calc(var(--card-padding) + var(--zc-go-h) + var(--zc-go-space)) !important;
     border: 1px solid color-mix(in srgb, var(--m) 22%, var(--m-line)) !important;
     border-radius: calc(var(--radius-surface) * var(--corner-scale)) !important;
     background: linear-gradient(180deg, #ffffff 0%, #ffffff 55%, var(--m-bg1) 100%);
@@ -306,9 +324,13 @@
   }
 
   #home-menu :scope > .home-feature-card .hc-btn {
+    position: static;
+    gap: 0.85rem;
+    min-width: 0;
+  }
+  #home-menu :scope > .home-feature-card :is(.hc-ico, .hc-name) {
     position: relative;
     z-index: 1;
-    gap: 0.85rem;
   }
   #home-menu :scope > .home-feature-card .hc-ico {
     width: 3rem;
@@ -321,9 +343,19 @@
     font-size: 1.2rem;
     letter-spacing: 0.02em;
     color: var(--m-ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
+  /* 「進入」固定在卡片右下角：每張卡位置一致（覆蓋舊版窄卡時隱藏按鈕的 container query） */
   #home-menu :scope > .home-feature-card .hc-go {
-    padding: 0.4rem 0.85rem;
+    position: absolute;
+    z-index: 1;
+    right: var(--card-padding);
+    bottom: var(--card-padding);
+    display: inline-flex;
+    height: var(--zc-go-h);
+    padding: 0 0.95rem;
     /* 按鈕底色略加深，白字對比較足 */
     background: color-mix(in srgb, var(--m) 82%, #000);
     box-shadow: none;
@@ -335,23 +367,33 @@
     font-size: 0.875rem;
     line-height: 1.6;
     color: var(--color-text-body);
+    /* 固定行數高度（--zc-lines）、超過以「…」收尾 → 卡片等高 */
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--zc-lines, 2);
+    line-clamp: var(--zc-lines, 2);
+    overflow: hidden;
+    min-height: calc(var(--zc-lines, 2) * 1.6em);
+    flex: none;
   }
 
-  /* 平板窄寬：三欄太擠時改兩欄 */
-  @media (min-width: 641px) and (max-width: 900px) {
+  /* 平板（641–1099px）：最多 3 欄 */
+  @media (max-width: 1099px) {
     #home-menu :scope.layout-home-cards {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      --zc-C: 3;
+      --zc-gap: 1rem;
     }
   }
-  /* 手機（≤640px）：單欄、卡片變矮，整張卡都可點 */
+  /* 手機（≤640px）：520–640 兩欄、≤519 單欄；卡片變矮，整張卡都可點 */
   @media (max-width: 640px) {
     #home-menu :scope.layout-home-cards {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 0.75rem;
+      --zc-C: 2;
+      --zc-gap: 0.75rem;
     }
     #home-menu :scope > .home-feature-card.card {
       --card-padding: 1rem;
-      min-height: 0;
+      --zc-go-h: 1.75rem;
+      --zc-go-space: 0.6rem;
     }
     #home-menu :scope > .home-feature-card .hc-ico {
       width: 2.75rem;
@@ -366,6 +408,52 @@
       font-size: 0.84rem;
     }
   }
+  @media (max-width: 519px) {
+    #home-menu :scope.layout-home-cards {
+      --zc-C: 1;
+    }
+    /* 單欄：「進入」回到標題列右側（原本手機樣式），說明文字不留固定高度 */
+    #home-menu :scope > .home-feature-card.card {
+      --zc-lines: 2;
+      padding-bottom: var(--card-padding) !important;
+    }
+    #home-menu :scope > .home-feature-card .hc-go {
+      position: static;
+    }
+  }
+  /* 窄卡（桌機 1100–1279px 五欄、平板 641–819px 三欄，卡寬約 180–215px）：縮小內距／圖示／標題，說明保留 3 行 */
+  @media (min-width: 1100px) and (max-width: 1279px), (min-width: 641px) and (max-width: 819px) {
+    #home-menu :scope.layout-home-cards {
+      --zc-gap: 0.875rem;
+    }
+    #home-menu :scope > .home-feature-card.card {
+      --card-padding: 1rem;
+    }
+    #home-menu :scope > .home-feature-card .hc-btn {
+      gap: 0.6rem;
+    }
+    #home-menu :scope > .home-feature-card .hc-ico {
+      width: 2.5rem;
+      height: 2.5rem;
+      font-size: 1.25rem;
+    }
+    #home-menu :scope > .home-feature-card .hc-name {
+      font-size: 1rem;
+      letter-spacing: 0;
+    }
+    #home-menu :scope > .home-feature-card .hc-desc {
+      font-size: 0.78rem;
+      letter-spacing: 0;
+    }
+  }
+
+  /* 平板寬（960–1099px，卡寬約 275–330px）：說明兩行就放得下 */
+  @media (min-width: 960px) and (max-width: 1099px) {
+    #home-menu :scope > .home-feature-card.card {
+      --zc-lines: 2;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     #home-menu :scope > .home-feature-card.card,
     #home-menu :scope > .home-feature-card .hc-go {
