@@ -2184,6 +2184,11 @@ body.fin-check-open { overflow: hidden; }
   border-radius: 0.95rem;
   background: #fff;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  overflow-anchor: none;
+}
+#page-finance.is-fin-dash .fin-detail,
+#page-finance.is-fin-dash .fin-detail-list {
+  overflow-anchor: none;
 }
 #page-finance.is-fin-dash .fin-gauges {
   display: grid;

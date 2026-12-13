@@ -3494,6 +3494,26 @@
     renderCardDashboards();
   }
 
+  /** 篩選重繪時鎖住捲動，避免點狀態／地區後畫面往下跳 */
+  function renderDashKeepScroll() {
+    const x = window.scrollX || 0;
+    const y = window.scrollY || window.pageYOffset || 0;
+    try {
+      const ae = document.activeElement;
+      if (ae && ae !== document.body && ae.blur && ae.closest &&
+          ae.closest('#fin-dash-filters, #fin-gauges, #fin-area-filters, #fin-city-filters, #fin-issue-filters')) {
+        ae.blur();
+      }
+    } catch (_) { /* ignore */ }
+    renderDash();
+    const restore = () => { try { window.scrollTo(x, y); } catch (_) { /* ignore */ } };
+    restore();
+    requestAnimationFrame(() => {
+      restore();
+      requestAnimationFrame(restore);
+    });
+  }
+
   function patchMineRow(row) {
     if (!row || row.id == null) return;
     const mapped = mapFinanceInboxRow(row);
@@ -3630,22 +3650,26 @@
     $('fin-gauges')?.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-fin-detail]');
       if (!btn) return;
+      e.preventDefault();
       const key = btn.getAttribute('data-fin-detail') || '';
       const view = key === 'draft' ? 'drafts' : (isFinanceDash() ? 'cases' : 'types');
       if (state.detailKey === key && (state.detailView === view || (key !== 'draft' && state.detailView === 'types')) && !state.detailIssue) {
-        state.detailKey = '';
-        state.detailView = '';
+        /* 財會取消狀態時回到全部，避免空白又被 sync 成 all 造成跳動 */
+        state.detailKey = isFinanceDash() ? 'all' : '';
+        state.detailView = isFinanceDash() ? 'cases' : '';
         state.detailIssue = '';
       } else {
         state.detailKey = key;
         state.detailIssue = '';
         state.detailView = view;
       }
-      renderDash();
+      if (isFinanceDash()) renderDashKeepScroll();
+      else renderDash();
     });
     document.getElementById('page-finance')?.addEventListener('click', (e) => {
       const areaPill = e.target.closest('[data-fin-area-filter]');
       if (areaPill && isFinanceDash()) {
+        e.preventDefault();
         const nextArea = areaPill.getAttribute('data-fin-area-filter') || '';
         state.detailArea = nextArea;
         if (state.detailCity && state.detailCity !== '其他') {
@@ -3657,11 +3681,12 @@
         state.detailView = 'cases';
         if (!state.detailKey && !state.search) state.detailKey = 'all';
         state.openDetailId = '';
-        renderDash();
+        renderDashKeepScroll();
         return;
       }
       const cityPill = e.target.closest('[data-fin-city-filter]');
       if (cityPill && isFinanceDash()) {
+        e.preventDefault();
         const city = cityPill.getAttribute('data-fin-city-filter') || '';
         state.detailCity = city;
         if (city && city !== '其他' && FIN_AREA_CITY[city]) {
@@ -3670,17 +3695,18 @@
         state.detailView = 'cases';
         if (!state.detailKey && !state.search) state.detailKey = 'all';
         state.openDetailId = '';
-        renderDash();
+        renderDashKeepScroll();
         return;
       }
       const pill = e.target.closest('[data-fin-issue-filter]');
       if (!pill || !isFinanceDash()) return;
+      e.preventDefault();
       const issue = pill.getAttribute('data-fin-issue-filter') || '';
       state.detailIssue = issue;
       state.detailView = 'cases';
       if (!state.detailKey && !state.search) state.detailKey = 'all';
       state.openDetailId = '';
-      renderDash();
+      renderDashKeepScroll();
     });
     $('fin-detail')?.addEventListener('click', (e) => {
       const openBtn = e.target.closest('[data-fin-draft-open]');
@@ -3866,12 +3892,14 @@
       } else if (state.search && !state.detailKey && !state.detailIssue) {
         state.detailView = 'cases';
       }
-      renderDash();
+      if (isFinanceDash()) renderDashKeepScroll();
+      else renderDash();
     });
     $('fin-dash-search-clear')?.addEventListener('click', () => {
       state.search = '';
       if (search) search.value = '';
-      renderDash();
+      if (isFinanceDash()) renderDashKeepScroll();
+      else renderDash();
     });
   }
 
