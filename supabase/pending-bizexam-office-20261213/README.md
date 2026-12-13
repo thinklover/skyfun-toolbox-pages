@@ -1,5 +1,9 @@
 # 待套用：業務週會小考公開成績板「處所」欄（2026-12-13）
 
+**已套用。** 2026-12-14 00:46（台北時間），經處長確認（12/14 00:43「套用上正式版」）後，以 Supabase SQL（execute_sql，非 migration）執行 `apply.sql`，套用到共用 Supabase（project xpbownhiedurytlyqszu）：`create or replace` `course_exam_overview`，`items` 多回傳 `team`（處所）。驗證：函式定義含 `team`，仍為 `security definer`／`search_path=public`，權限（ACL）不變；`overview` 回傳的 `items` 含 `team` 欄位（active 帳號 305 個中 293 個有處所）。回滾見 rollback.sql。
+
+（以下為套用前的原始說明）
+
 > **狀態：尚未套用。** 要等處長說「套用」才執行 `apply.sql`。
 
 ## 用途
