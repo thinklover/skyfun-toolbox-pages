@@ -2218,6 +2218,26 @@ body.fin-check-open { overflow: hidden; }
   gap: 0.35rem;
   min-width: 0;
 }
+#page-finance.is-fin-dash .fin-status-pills {
+  gap: 0.45rem;
+}
+#page-finance.is-fin-dash .fin-gauges .fin-filter-label {
+  margin-top: 0.55rem;
+  font-size: 0.88rem;
+}
+#page-finance.is-fin-dash .fin-status-pill {
+  min-height: 2.55rem;
+  padding: 0.45rem 1.05rem;
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+#page-finance.is-fin-dash .fin-status-pill .fin-filter-pill-lab {
+  font-size: 0.95rem;
+}
+#page-finance.is-fin-dash .fin-status-pill .fin-filter-pill-n {
+  font-size: 1.05rem;
+  min-width: 1.35rem;
+}
 #page-finance.is-fin-dash .fin-filter-pills--city {
   gap: 0.3rem;
 }
