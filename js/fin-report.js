@@ -247,6 +247,7 @@
     openDetailId: '',
     search: '',
     errReasonFilter: '', /* 錯誤樣態：點退件原因後篩選 */
+    errPool: null, /* 行政錯誤樣態：全部人員案件（list_for_finance）；null＝未載入／無權 */
     dashBound: false,
     cardDashBound: false,
     inlineAck: { lease: false, deposit: false, managementFee: false, mgmtInAr: false },
@@ -2758,23 +2759,51 @@
       '<tbody>' + rows + '</tbody></table></div></section>';
   }
 
+  /** 行政錯誤樣態：優先用全部人員已退回（errPool）；無權／未載入時才退回自己的已退回 */
+  function errAnalysisBackRows() {
+    if (Array.isArray(state.errPool)) {
+      return state.errPool.filter((r) => finStatusBucket(r.status) === 'back');
+    }
+    return rowsByKey('back');
+  }
+
+  async function loadErrPool() {
+    if (isFinanceDash() || !token()) {
+      state.errPool = null;
+      return;
+    }
+    try {
+      const all = await rpc('fin_report_list_for_finance', { p_token: token(), p_limit: 500 });
+      if (all?.ok && Array.isArray(all.rows)) {
+        state.errPool = all.rows.map(mapFinanceInboxRow);
+        return;
+      }
+    } catch (_) {
+      /* 非財會／無權看全部時會被拒，錯誤樣態改用自己的已退回 */
+    }
+    state.errPool = null;
+  }
+
   function renderErrAnalysis() {
     const box = $('fin-err-analysis');
     if (!box) return;
-    // 財會介面不顯示；僅行政介面，資料＝上方「已退回案件」同一批
+    // 財會介面不顯示；僅行政介面，分析「所有人」的已退回
     if (isFinanceDash()) {
       box.hidden = true;
       box.innerHTML = '';
       return;
     }
     box.hidden = false;
-    const source = rowsByKey('back');
+    const source = errAnalysisBackRows();
     const data = buildErrAnalysis(source);
     const pkgShort = issueShort(ISSUE_PKG);
     const topIssueIsPkg = !!(data.topIssue && (data.topIssue[0] === pkgShort || String(data.topIssue[0]).indexOf('社宅包租金流') === 0));
     const filterOn = String(state.errReasonFilter || '').trim();
+    const scopeNote = Array.isArray(state.errPool)
+      ? '全部人員的已退回案件；退件原因原文分組，點原因可篩清單'
+      : '目前僅能分析自己的已退回（無權讀全部案件）';
     let html = '<div class="fin-err-head">' +
-      '<h3 class="fin-err-title">錯誤樣態分析<small>用上方「已退回案件」同一批資料；退件原因原文分組，點原因可篩清單</small></h3>' +
+      '<h3 class="fin-err-title">錯誤樣態分析<small>' + esc(scopeNote) + '</small></h3>' +
       '<button type="button" class="fin-err-clear" id="fin-err-clear"' + (filterOn ? '' : ' hidden') + '>清除原因篩選</button>' +
       '</div>';
     if (!data.total) {
@@ -3415,7 +3444,13 @@
         + (state.detailCity ? '｜' + state.detailCity : '');
     } else if (q) detailTitle = detailTitle + '｜搜尋「' + q + '」';
     if (title) title.textContent = detailTitle;
-    const base = state.detailKey ? dashRowsByKey(state.detailKey) : (state.mine || []).slice();
+    // 點錯誤樣態原因時：清單改用全部人員已退回（errPool），與分析同一批
+    let base;
+    if (!isFinanceDash() && state.detailKey === 'back' && Array.isArray(state.errPool)) {
+      base = errAnalysisBackRows();
+    } else {
+      base = state.detailKey ? dashRowsByKey(state.detailKey) : (state.mine || []).slice();
+    }
     list.innerHTML = renderCaseList(isFinanceDash() ? financeFilteredRows(base) : applyFinSearch(base));
   }
 
@@ -3775,6 +3810,7 @@
     state.leaderAreas = [];
     state.mineAll = false;
     state.leaderHandle = false;
+    state.errPool = null;
     if (!token()) {
       state.mineLoaded = true;
       renderDash();
@@ -3807,6 +3843,11 @@
       state.mine = [];
     }
     state.mineLoaded = true;
+    // 行政介面：另外抓全部人員案件給錯誤樣態（儀表板仍用自己的 mine）
+    if (usesAdminDash()) {
+      renderDash();
+      await loadErrPool();
+    }
     renderDash();
   }
 
