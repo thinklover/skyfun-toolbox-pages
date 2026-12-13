@@ -3485,7 +3485,8 @@
     renderFinanceIssueFilters();
     const shell = $('fin-dash-filters');
     if (shell && isFinanceDash()) {
-      ['fin-gauges', 'fin-area-filters', 'fin-city-filters', 'fin-issue-filters'].forEach((id) => {
+      /* 順序：狀態 → 分類 → 地區 → 縣市 */
+      ['fin-gauges', 'fin-issue-filters', 'fin-area-filters', 'fin-city-filters'].forEach((id) => {
         const el = $(id);
         if (el && el.parentNode === shell) shell.appendChild(el);
       });
