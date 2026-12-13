@@ -6667,11 +6667,11 @@
                             <button type="button" id="fin-addr-lookup" class="fin-addr-lookup-btn">查公司資料</button>
                             </div>
                             <div class="fin-addr-guide" id="fin-addr-guide">
-                            <p class="fin-addr-guide-title">按「查公司資料」會自動帶入下方欄位</p>
+                            <p class="fin-addr-guide-title">請先選上方「包租金流項目」，再查公司資料</p>
                             <ol class="fin-addr-guide-list">
-                            <li><span class="fin-addr-guide-num" aria-hidden="true">①</span><span>輸入物件地址（打路名也可以），按「查公司資料」</span></li>
-                            <li><span class="fin-addr-guide-num" aria-hidden="true">②</span><span>選擇租期</span></li>
-                            <li><span class="fin-addr-guide-num" aria-hidden="true">③</span><span>下方房東、房客、包租/轉租租期、租金、押金、管理費、案件類型會自動帶入</span></li>
+                            <li><span class="fin-addr-guide-num" aria-hidden="true">①</span><span>先選要辦的項目（續約／新媒合 → 新約；到期點交／解約退押 → 舊約）</span></li>
+                            <li><span class="fin-addr-guide-num" aria-hidden="true">②</span><span>輸入物件地址（打路名也可以），按「查公司資料」</span></li>
+                            <li><span class="fin-addr-guide-num" aria-hidden="true">③</span><span>選擇租期；下方房東、房客、租期、金額、案件類型會自動帶入</span></li>
                             <li><span class="fin-addr-guide-num" aria-hidden="true">④</span><span>到本頁最下方檢核表逐項確認</span></li>
                             </ol>
                             </div>
@@ -6762,17 +6762,20 @@
                     </label>
                     <div class="fin-issue-body" data-fin-panel="社宅包租金流相關(進件、解約或資料異動)">
                     <h3 class="hr-panel-title">包租金流相關</h3>
-                    <div class="hr-field">
+                    <div class="hr-field" id="fin-pkg-item-field">
                     <span class="hr-label hr-req">包租金流項目</span>
+                    <p class="hr-hint">請先選項目再查公司資料：續約／新媒合找<strong>新約／有效約</strong>；到期點交或解約退押找<strong>已到期／已解約舊約</strong>。</p>
                     <div class="hr-radios">
                     <label class="hr-radio"><input type="radio" name="fin-pkg-item" value="新媒合申請"> 新媒合申請</label>
                     <label class="hr-radio"><input type="radio" name="fin-pkg-item" value="續約轉包租申請"> 續約轉包租申請</label>
                     <label class="hr-radio"><input type="radio" name="fin-pkg-item" value="包租續約包租申請"> 包租續約包租申請</label>
                     <label class="hr-radio"><input type="radio" name="fin-pkg-item" value="解約再媒合/到期再媒合申請"> 解約再媒合/到期再媒合申請</label>
-                    <label class="hr-radio"><input type="radio" name="fin-pkg-item" value="到期或解約退押申請"> 到期或解約退押申請</label>
+                    <label class="hr-radio"><input type="radio" name="fin-pkg-item" value="到期或解約退押申請"> 到期點交／解約退押申請</label>
                     <label class="hr-radio"><input type="radio" name="fin-pkg-item" value="房東或房客資料異動(異動-更換房東客)"> 房東或房客資料異動(異動-更換房東客)</label>
                     </div>
                     </div>
+                    <!-- 共享區（地址／查公司）插在此標記之後：先選項目再查地址 -->
+                    <div id="fin-shared-anchor" data-fin-shared-after hidden aria-hidden="true"></div>
                     <div class="hr-field hr-files" data-fin-when="pkg-contract">
                     <label class="hr-req" for="fin-files-contract">契約書+行政檢核表</label>
                     <p class="hr-hint">包租契約、轉租契約與行政檢核表請上傳至同一欄位（圖片／PDF／Word／Excel）。</p>
@@ -15109,7 +15112,7 @@
         <script src="./js/biz-coverage.js?v=20261130-honest4"></script>
         <script src="./js/hr-report.js?v=20261107-hr12"></script>
         <script src="./js/fin-company-compare.js?v=20261209-leasekind1"></script>
-        <script src="./js/fin-report.js?v=20261213-errana1"></script>
+        <script src="./js/fin-report.js?v=20261214-lookup1"></script>
         <script src="./js/fin-wizard.js?v=20261129-finauto7"></script>
         <script src="./js/meeting-scoreboard.js?v=20261123-bonus-rank"></script>
         <script src="./js/course-exam-data.js?v=20261118-term-bonus"></script>

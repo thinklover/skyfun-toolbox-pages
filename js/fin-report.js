@@ -2075,6 +2075,12 @@
 
   async function lookupCompanyByAddress() {
     if (state.addrLooking) return;
+    // 包租金流須先選項目：續約／新媒合查有效新約；到期點交／解約退押查已到期／已解約舊約
+    if (checked('fin-issue') === ISSUE_PKG && !checked('fin-pkg-item')) {
+      setLookupStatus('請先選擇上方「包租金流項目」，再查公司資料（才能判斷要找新約還是舊約）', true);
+      $('fin-pkg-item-field')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      return;
+    }
     const address = val('fin-address');
     if (!address) {
       setLookupStatus('請先輸入物件地址或路名', true);
@@ -4080,7 +4086,13 @@
     const openBody = openCard && openCard.querySelector('.fin-issue-body');
     if (!shared || !footer) return;
     if (openBody) {
-      if (shared.parentNode !== openBody || openBody.firstChild !== shared) {
+      // 包租金流：共享區（地址／查公司）插在「包租金流項目」之後，先選項目再查地址
+      const after = openBody.querySelector('[data-fin-shared-after]');
+      if (after) {
+        if (shared.parentNode !== openBody || shared.previousElementSibling !== after) {
+          after.insertAdjacentElement('afterend', shared);
+        }
+      } else if (shared.parentNode !== openBody || openBody.firstChild !== shared) {
         openBody.insertBefore(shared, openBody.firstChild);
       }
       if (footer.parentNode !== openBody || openBody.lastChild !== footer) {
@@ -5305,10 +5317,10 @@
       if (e.target && e.target.closest && e.target.closest('#fin-form')) scheduleFinDraftSave();
       if (e.target.matches('input[name="fin-issue"]')) return;
       if (e.target.matches('input[name="fin-pkg-item"]')) {
-        // 切到／切離「到期或解約退押申請」或「解約再媒合／到期再媒合」：已查過地址的話，依新的項目重查合約（退押找已解約／已到期，其餘找有效合約）
+        // 切項目後：退押／再媒合找舊約，其餘找有效約；已有地址就依新模式重查
         const addrNow = val('fin-address');
         const modeNow = isRefundLookup() ? 'refund' : 'default';
-        if (addrNow && state.companySnapshot && state.snapshotMode && state.snapshotMode !== modeNow) {
+        if (addrNow && (state.snapshotMode !== modeNow || !state.companySnapshot)) {
           void loadLeasesForAddress(addrNow).catch((ex) => {
             clearLeasePick();
             setLookupStatus(ex.message || String(ex), true);
@@ -5317,6 +5329,11 @@
           syncLeaseKindUi();
           autoSwitchLeaseKind();
         }
+        const modeHint = isRefundLookup()
+          ? '目前項目會查「已到期／已解約」舊約（到期點交、解約退押、再媒合）'
+          : '目前項目會查「有效／新約」案件（新媒合、續約）';
+        if (!addrNow) setLookupStatus(modeHint + '。請輸入地址後按「查公司資料」。');
+        else if (state.snapshotMode === modeNow && state.companySnapshot) setLookupStatus(modeHint);
       }
       if (e.target.matches('input[name="fin-lease-contract-kind"]')) {
         // 使用者手動改「帶入合約」：之後改退押類型不再自動切換
