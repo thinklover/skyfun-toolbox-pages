@@ -2641,6 +2641,16 @@
     '</button>';
   }
 
+  /** 財會儀表板：狀態改為後台風格膠囊（含件數） */
+  function finStatusPillHtml(key, label, count, tone) {
+    const on = state.detailKey === key ? ' is-on' : '';
+    const toneCls = tone ? (' ' + tone) : '';
+    return '<button type="button" class="fin-filter-pill fin-status-pill' + toneCls + on + '" data-fin-detail="' + esc(key) + '" title="' + esc(label) + '">' +
+      '<span class="fin-filter-pill-lab">' + esc(label.replace(/案件$/, '')) + '</span>' +
+      '<b class="fin-filter-pill-n">' + count + '</b>' +
+    '</button>';
+  }
+
   function renderGauges() {
     const box = $('fin-gauges');
     if (!box) return;
@@ -2654,19 +2664,16 @@
     const logged = !!token();
     const hint = document.querySelector('#page-finance .fin-block--dash .fin-sec-title small');
     if (isFinanceDash()) {
-      if (hint) hint.textContent = '點狀態→七項件數→跳到卡片；財務可通過／處理中／退件';
-      box.innerHTML = [
-        finGaugeHtml('all', '全部案件', all, 'is-all',
-          logged ? (all ? '點擊看七項件數' : '尚無送出紀錄') : '請先登入'),
-        finGaugeHtml('wait', '待處理案件', wait, wait ? 'is-wait' : '',
-          logged ? (wait ? '點擊看七項待處理' : '目前沒有待處理案件') : '請先登入'),
-        finGaugeHtml('doing', '處理中案件', doingFin, doingFin ? 'is-doing' : '',
-          logged ? (doingFin ? '點擊看七項處理中' : '目前沒有處理中案件') : '請先登入'),
-        finGaugeHtml('done', '已結案案件', done, done ? 'is-done' : '',
-          logged ? (done ? '點擊看七項已結案' : '尚無已結案案件') : '請先登入'),
-        finGaugeHtml('back', '已退回案件', back, back ? 'is-back' : '',
-          logged ? (back ? '財務退回，點擊查看' : '目前沒有已退回案件') : '請先登入')
-      ].join('');
+      if (hint) hint.textContent = '點狀態或分類篩選；點卡片展開明細；右側可下載／通過／退件';
+      box.innerHTML = '<p class="fin-filter-label">狀態</p><div class="fin-filter-pills fin-status-pills" role="group" aria-label="案件狀態">' +
+        [
+          finStatusPillHtml('all', '全部案件', all, 'is-all'),
+          finStatusPillHtml('wait', '待處理案件', wait, wait ? 'is-wait' : ''),
+          finStatusPillHtml('doing', '處理中案件', doingFin, doingFin ? 'is-doing' : ''),
+          finStatusPillHtml('done', '已結案案件', done, done ? 'is-done' : ''),
+          finStatusPillHtml('back', '已退回案件', back, back ? 'is-back' : '')
+        ].join('') +
+      '</div>';
     } else {
       if (hint) hint.textContent = '點暫存可看本機草稿並繼續填；處理中含已送出尚未結案的案件';
       box.innerHTML = [
@@ -2845,6 +2852,20 @@
     });
   }
 
+  async function logFinanceDownload(reportId) {
+    try {
+      const res = await rpc('fin_report_log_download', {
+        p_token: token(),
+        p_id: Number(reportId)
+      });
+      if (!res || res.ok === false) {
+        console.warn('[fin-report] download log', (res && res.error) || res);
+      }
+    } catch (ex) {
+      console.warn('[fin-report] download log', ex);
+    }
+  }
+
   async function zipFinanceCase(r, btn) {
     const prev = btn ? btn.textContent : '';
     if (btn) { btn.disabled = true; btn.textContent = '打包中…'; }
@@ -2878,6 +2899,7 @@
       }
       const out = await zip.generateAsync({ type: 'blob' });
       triggerBlobDownload(out, zipName);
+      if (r && r.id != null) void logFinanceDownload(r.id);
       setMsg(failed.length
         ? ('已下載 ' + zipName + '（' + failed.length + ' 個附件失敗，詳見壓縮檔內清單）')
         : ('已下載 ' + zipName), failed.length ? 'warn' : 'ok');
@@ -2905,8 +2927,13 @@
     return String(r.issueType || '') === ISSUE_OFFICE;
   }
 
-  function renderCaseActions(r) {
-    if (!canActOn(r)) return '';
+  function renderCaseActionBar(r, extraBtns) {
+    const zipOrExtra = extraBtns || '';
+    if (!canActOn(r)) {
+      return zipOrExtra
+        ? ('<div class="fin-act-bar fin-act-bar--right">' + zipOrExtra + '</div>')
+        : '';
+    }
     const st = String(r.status || 'submitted');
     const doingBtn = st === 'processing'
       ? ''
@@ -2915,6 +2942,17 @@
     const approveBtn = office
       ? '<button type="button" class="fin-act-btn is-ok" data-fin-act="approve-toggle" data-fin-id="' + esc(r.id) + '">通過</button>'
       : '<button type="button" class="fin-act-btn is-ok" data-fin-act="closed" data-fin-id="' + esc(r.id) + '">通過</button>';
+    return '<div class="fin-act-bar fin-act-bar--right">' +
+      zipOrExtra +
+      doingBtn +
+      approveBtn +
+      '<button type="button" class="fin-act-btn is-reject" data-fin-act="reject-toggle" data-fin-id="' + esc(r.id) + '">退件</button>' +
+      '</div>';
+  }
+
+  function renderCaseActionBoxes(r) {
+    if (!canActOn(r)) return '';
+    const office = isOfficeCase(r);
     const approveBox = office
       ? '<div class="fin-approve-box" data-fin-approve-box="' + esc(r.id) + '" hidden>' +
         '<label class="fin-note-lab" for="fin-approve-note-' + esc(r.id) + '">通過備註（選填）</label>' +
@@ -2922,12 +2960,7 @@
         '<button type="button" class="fin-act-btn is-ok" data-fin-act="closed" data-fin-id="' + esc(r.id) + '">確認通過</button>' +
         '</div>'
       : '';
-    return '<div class="fin-act-bar">' +
-      doingBtn +
-      approveBtn +
-      '<button type="button" class="fin-act-btn is-reject" data-fin-act="reject-toggle" data-fin-id="' + esc(r.id) + '">退件</button>' +
-      '</div>' +
-      approveBox +
+    return approveBox +
       '<div class="fin-reject-box" data-fin-reject-box="' + esc(r.id) + '" hidden>' +
         '<label class="fin-note-lab" for="fin-reject-reason-' + esc(r.id) + '">退件原因（必填）</label>' +
         '<textarea id="fin-reject-reason-' + esc(r.id) + '" class="fin-reject-ta" rows="2" maxlength="1000" placeholder="請填退件原因（必填）"></textarea>' +
@@ -2959,22 +2992,24 @@
       const rejectNote = r.status === 'rejected'
         ? '<div class="fin-detail-type">已退回填寫人；補件重新送出後會回到財務待處理。</div>'
         : '';
-      const detailBtn = '<button type="button" class="fin-act-btn is-detail' + (open ? ' is-on' : '') + '" data-fin-act="toggle-detail" data-fin-id="' + esc(r.id) + '">' +
-        (open ? '收合明細' : '案件明細') + '</button>';
       const zipBtn = (isFinanceDash() && canFinanceHandle())
         ? '<button type="button" class="fin-act-btn is-zip" data-fin-act="zip" data-fin-id="' + esc(r.id) + '">一鍵下載</button>'
         : '';
       const detailPanel = open
         ? '<div class="fin-case-detail" data-fin-case-detail="' + esc(r.id) + '">' + renderCasePayloadHtml(r) + '</div>'
         : '';
-      return '<article class="fin-detail-row' + (open ? ' is-expanded' : '') + '" data-fin-row="' + esc(r.id) + '">' +
-        '<div class="fin-detail-top"><span class="fin-detail-when">' + esc(fmtMineWhen(r.createdAt)) + '</span>' +
-        '<span class="fin-mine-st ' + p.cls + '">' + esc(p.text) + '</span></div>' +
-        '<div class="fin-detail-title">' + esc(heading) + ' ' + fixBadge + '</div>' +
-        who + type + reason + rejectNote +
-        '<div class="fin-act-bar fin-act-bar--top">' + detailBtn + zipBtn + '</div>' +
+      return '<article class="fin-detail-row' + (open ? ' is-expanded' : '') + '" data-fin-row="' + esc(r.id) + '" title="點擊展開或收合明細">' +
+        '<div class="fin-detail-main">' +
+          '<div class="fin-detail-main-left">' +
+            '<div class="fin-detail-top"><span class="fin-detail-when">' + esc(fmtMineWhen(r.createdAt)) + '</span>' +
+            '<span class="fin-mine-st ' + p.cls + '">' + esc(p.text) + '</span></div>' +
+            '<div class="fin-detail-title">' + esc(heading) + ' ' + fixBadge + '</div>' +
+            who + type + reason + rejectNote +
+          '</div>' +
+          renderCaseActionBar(r, zipBtn) +
+        '</div>' +
         detailPanel +
-        renderCaseActions(r) +
+        renderCaseActionBoxes(r) +
         '</article>';
     }).join('');
   }
@@ -3063,8 +3098,18 @@
       return;
     }
 
-    /* 某一類型的案件：改顯示在該問題卡下方，不上方浮層 */
+    /* 某一類型的案件：行政顯示在問題卡下方；財會介面（填單已藏）改上方明細區 */
     if (state.detailIssue) {
+      let detailTitle = issueShort(state.detailIssue) + '｜' + (FIN_DETAIL_TITLE[state.detailKey] || '案件');
+      if (q) detailTitle = detailTitle + '｜搜尋「' + q + '」';
+      const rows = applyFinSearch(dashRowsByIssue(state.detailIssue, state.detailKey || 'all'));
+      if (isFinanceDash()) {
+        wrap.hidden = false;
+        wrap.classList.remove('hidden');
+        if (title) title.textContent = detailTitle;
+        list.innerHTML = renderCaseList(rows);
+        return;
+      }
       wrap.hidden = true;
       wrap.classList.add('hidden');
       list.innerHTML = '';
@@ -3072,9 +3117,6 @@
         .find((el) => el.getAttribute('data-fin-card') === state.detailIssue);
       if (!card) return;
       const box = ensureCardCasesBox(card);
-      let detailTitle = issueShort(state.detailIssue) + '｜' + (FIN_DETAIL_TITLE[state.detailKey] || '案件');
-      if (q) detailTitle = detailTitle + '｜搜尋「' + q + '」';
-      const rows = applyFinSearch(dashRowsByIssue(state.detailIssue, state.detailKey || 'all'));
       box.innerHTML = caseListHtml(rows, {
         title: detailTitle,
         close: true,
@@ -3097,6 +3139,15 @@
   }
 
   function renderCardDashboards() {
+    if (isFinanceDash()) {
+      document.querySelectorAll('#page-finance .fin-card-dash').forEach((el) => { el.innerHTML = ''; });
+      document.querySelectorAll('#page-finance .fin-card-cases').forEach((el) => {
+        el.hidden = true;
+        el.classList.add('hidden');
+        el.innerHTML = '';
+      });
+      return;
+    }
     document.querySelectorAll('#page-finance [data-fin-card]').forEach((card) => {
       const issueType = card.getAttribute('data-fin-card') || '';
       let box = card.querySelector('.fin-card-dash');
@@ -3155,10 +3206,63 @@
     await loadMine();
   }
 
+  function syncFinanceLayout() {
+    const page = $('page-finance');
+    const form = $('fin-form');
+    const fin = isFinanceDash();
+    if (page) page.classList.toggle('is-fin-dash', !!fin);
+    if (form) {
+      form.hidden = !!fin;
+      form.classList.toggle('hidden', !!fin);
+    }
+    const lead = page && page.querySelector('.fin-home-lead');
+    if (lead) lead.hidden = !!fin;
+    const hint = page && page.querySelector('.fin-block--dash .fin-sec-title small');
+    if (hint && fin) {
+      hint.textContent = '點狀態或分類篩選；點卡片展開明細；右側可下載／通過／退件';
+    }
+    /* 財會進頁預設列出全部案件，避免隱藏填單後清單空白 */
+    if (fin && !state.detailKey && !state.detailIssue && !String(state.search || '').trim()) {
+      state.detailKey = 'all';
+      state.detailView = 'cases';
+    }
+  }
+
+  function renderFinanceIssueFilters() {
+    const gauges = $('fin-gauges');
+    if (!gauges) return;
+    let box = $('fin-issue-filters');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'fin-issue-filters';
+      box.className = 'fin-issue-filters';
+      gauges.insertAdjacentElement('afterend', box);
+    }
+    if (!isFinanceDash()) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    box.hidden = false;
+    const base = state.detailKey ? dashRowsByKey(state.detailKey) : (state.mine || []).slice();
+    const filtered = applyFinSearch(base);
+    let html = '<p class="fin-filter-label">分類（與後台相同）</p><div class="fin-filter-pills" role="group" aria-label="案件分類">';
+    html += '<button type="button" class="fin-filter-pill' + (!state.detailIssue ? ' is-on' : '') + '" data-fin-issue-filter="">全部分類 ' + filtered.length + '</button>';
+    ISSUE_META.forEach((m) => {
+      const n = filtered.filter((r) => String(r.issueType || '') === m.type).length;
+      html += '<button type="button" class="fin-filter-pill' + (state.detailIssue === m.type ? ' is-on' : '') + '" data-fin-issue-filter="' + esc(m.type) + '">' +
+        esc(m.short) + ' ' + n + '</button>';
+    });
+    html += '</div>';
+    box.innerHTML = html;
+  }
+
   function renderDash() {
+    syncFinanceLayout();
     renderDashViewBar();
     try { renderLeaderScopeBar(); } catch (_) { /* 篩選列壞掉不影響儀表板 */ }
     renderGauges();
+    renderFinanceIssueFilters();
     renderDetail();
     renderCardDashboards();
   }
@@ -3300,7 +3404,7 @@
       const btn = e.target.closest('[data-fin-detail]');
       if (!btn) return;
       const key = btn.getAttribute('data-fin-detail') || '';
-      const view = key === 'draft' ? 'drafts' : 'types';
+      const view = key === 'draft' ? 'drafts' : (isFinanceDash() ? 'cases' : 'types');
       if (state.detailKey === key && (state.detailView === view || (key !== 'draft' && state.detailView === 'types')) && !state.detailIssue) {
         state.detailKey = '';
         state.detailView = '';
@@ -3310,6 +3414,16 @@
         state.detailIssue = '';
         state.detailView = view;
       }
+      renderDash();
+    });
+    document.getElementById('page-finance')?.addEventListener('click', (e) => {
+      const pill = e.target.closest('[data-fin-issue-filter]');
+      if (!pill || !isFinanceDash()) return;
+      const issue = pill.getAttribute('data-fin-issue-filter') || '';
+      state.detailIssue = issue;
+      state.detailView = 'cases';
+      if (!state.detailKey && !state.search) state.detailKey = 'all';
+      state.openDetailId = '';
       renderDash();
     });
     $('fin-detail')?.addEventListener('click', (e) => {
@@ -3370,7 +3484,16 @@
         return;
       }
       const actBtn = e.target.closest('[data-fin-act]');
-      if (!actBtn) return;
+      if (!actBtn) {
+        const row = e.target.closest('[data-fin-row]');
+        if (row && !e.target.closest('a, input, textarea, button, label, .fin-act-bar, .fin-reject-box, .fin-approve-box, .fin-case-detail')) {
+          const rid = row.getAttribute('data-fin-row') || '';
+          if (!rid) return;
+          state.openDetailId = String(state.openDetailId) === String(rid) ? '' : String(rid);
+          renderDetail();
+        }
+        return;
+      }
       const id = actBtn.getAttribute('data-fin-id');
       const act = actBtn.getAttribute('data-fin-act');
       if (!id || !act) return;
@@ -5642,7 +5765,15 @@
       issue = sessionStorage.getItem(FIN_OPEN_ISSUE_KEY) || '';
       if (issue) sessionStorage.removeItem(FIN_OPEN_ISSUE_KEY);
     } catch (_) { issue = ''; }
-    if (issue) openIssueCard(issue);
+    if (!issue) return;
+    if (isFinanceDash()) {
+      state.detailIssue = issue;
+      state.detailKey = state.detailKey || 'all';
+      state.detailView = 'cases';
+      renderDash();
+      return;
+    }
+    openIssueCard(issue);
   }
 
   window.finGoBack = finGoBack;
@@ -5669,6 +5800,7 @@
       syncPanels();
       ensureDraftModal();
       syncFinBackBtn();
+      syncFinanceLayout();
       if (!state.mineLoaded && !state.mineLoading) {
         state.mineLoading = true;
         loadMine().finally(() => { state.mineLoading = false; });
