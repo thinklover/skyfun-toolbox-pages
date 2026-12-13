@@ -246,6 +246,7 @@
     drafts: [],
     openDetailId: '',
     search: '',
+    errReasonFilter: '', /* 錯誤樣態：點退件原因後篩選 */
     dashBound: false,
     cardDashBound: false,
     inlineAck: { lease: false, deposit: false, managementFee: false, mgmtInAr: false },
@@ -2644,8 +2645,132 @@
     return tokens.every((t) => hay.includes(t));
   }
 
+  function normalizeRejectReason(s) {
+    const t = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+    return t || '未填原因';
+  }
+
+  function applyErrReasonFilter(rows) {
+    const f = String(state.errReasonFilter || '').trim();
+    if (!f) return rows || [];
+    return (rows || []).filter((r) => normalizeRejectReason(r.rejectReason) === f);
+  }
+
   function applyFinSearch(rows) {
-    return (rows || []).filter((r) => matchFinSearch(r, state.search));
+    const searched = (rows || []).filter((r) => matchFinSearch(r, state.search));
+    return applyErrReasonFilter(searched);
+  }
+
+  function countErrPairs(rows, keyFn) {
+    const map = new Map();
+    (rows || []).forEach((r) => {
+      const k = String(keyFn(r) || '').trim() || '其他';
+      map.set(k, (map.get(k) || 0) + 1);
+    });
+    return Array.from(map.entries()).sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), 'zh-Hant'));
+  }
+
+  function buildErrAnalysis(rows) {
+    const back = (rows || []).filter((r) => finStatusBucket(r.status) === 'back');
+    const total = back.length;
+    const byReason = countErrPairs(back, (r) => normalizeRejectReason(r.rejectReason));
+    const byIssue = countErrPairs(back, (r) => issueShort(r.issueType));
+    const byItem = countErrPairs(back, (r) => {
+      const d = caseItemDisplay(r) || String(r.item || '').trim();
+      return d || '';
+    }).filter(([name]) => !!name);
+    return {
+      total: total,
+      byReason: byReason,
+      byIssue: byIssue,
+      byItem: byItem,
+      topReason: byReason[0] || null,
+      topIssue: byIssue[0] || null
+    };
+  }
+
+  function finErrRankTableHtml(title, note, pairs, total, opts) {
+    const o = opts || {};
+    const clickable = !!o.clickable;
+    const pkgShort = issueShort(ISSUE_PKG);
+    if (!pairs.length) {
+      return '<section class="fin-err-card">' +
+        '<h5 class="fin-err-card-title">' + esc(title) + (note ? '<small>' + esc(note) + '</small>' : '') + '</h5>' +
+        '<p class="fin-err-empty">尚無資料</p></section>';
+    }
+    const top = pairs[0][1] || 1;
+    const cur = String(state.errReasonFilter || '');
+    const rows = pairs.slice(0, 12).map(([name, n], i) => {
+      const pct = total ? ((n / total) * 100).toFixed(1) + '%' : '—';
+      const isPkg = name === pkgShort || String(name).indexOf('社宅包租金流') === 0;
+      const isOn = clickable && cur && cur === name;
+      const cls = [
+        i < 3 ? 'is-top' : '',
+        isPkg ? 'is-pkg' : '',
+        isOn ? 'is-on' : ''
+      ].filter(Boolean).join(' ');
+      const attr = clickable
+        ? (' data-fin-err-reason="' + esc(name) + '" title="點此查看此退件原因的案件"')
+        : '';
+      return '<tr class="' + cls + '"' + attr + '>' +
+        '<td class="num">' + (i + 1) + '</td>' +
+        '<td><span class="fin-err-name" title="' + esc(name) + '">' + esc(name) + '</span></td>' +
+        '<td class="num"><b>' + n + '</b></td>' +
+        '<td class="num">' + pct + '</td>' +
+        '<td><div class="fin-err-bar" aria-hidden="true"><span style="width:' + ((n / top) * 100) + '%"></span></div></td>' +
+        '</tr>';
+    }).join('');
+    return '<section class="fin-err-card' + (o.pkgCard ? ' fin-err-card--pkg' : '') + '">' +
+      '<h5 class="fin-err-card-title">' + esc(title) + (note ? '<small>' + esc(note) + '</small>' : '') + '</h5>' +
+      '<div class="fin-err-table-wrap"><table class="fin-err-table">' +
+      '<thead><tr><th class="num">#</th><th>名稱</th><th class="num">件數</th><th class="num">占比</th><th>分布</th></tr></thead>' +
+      '<tbody>' + rows + '</tbody></table></div></section>';
+  }
+
+  function renderErrAnalysis() {
+    const box = $('fin-err-analysis');
+    if (!box) return;
+    if (isFinanceDash()) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    box.hidden = false;
+    const data = buildErrAnalysis(state.mine || []);
+    const pkgShort = issueShort(ISSUE_PKG);
+    const topIssueIsPkg = !!(data.topIssue && (data.topIssue[0] === pkgShort || String(data.topIssue[0]).indexOf('社宅包租金流') === 0));
+    const filterOn = String(state.errReasonFilter || '').trim();
+    let html = '<div class="fin-err-head">' +
+      '<h3 class="fin-err-title">錯誤樣態分析<small>依目前可見的已退回案件；退件原因原文分組</small></h3>' +
+      '<button type="button" class="fin-err-clear" id="fin-err-clear"' + (filterOn ? '' : ' hidden') + '>清除原因篩選</button>' +
+      '</div>';
+    if (!data.total) {
+      html += '<p class="fin-err-empty">尚無已退回案件。</p>';
+      box.innerHTML = html;
+      return;
+    }
+    html += '<div class="fin-err-summary">' +
+      '<span class="fin-err-chip"><span class="fin-err-chip-lab">退回</span><b>' + data.total + '</b> 件</span>' +
+      (data.topReason
+        ? ('<span class="fin-err-chip"><span class="fin-err-chip-lab">最常見原因</span><span class="fin-err-chip-val" title="' + esc(data.topReason[0]) + '">' +
+          esc(data.topReason[0]) + '</span><b>' + data.topReason[1] + '</b></span>')
+        : '') +
+      (data.topIssue
+        ? ('<span class="fin-err-chip' + (topIssueIsPkg ? ' fin-err-chip--pkg' : '') + '"><span class="fin-err-chip-lab">退回最多分類</span><span class="fin-err-chip-val">' +
+          esc(data.topIssue[0]) + '</span><b>' + data.topIssue[1] + '</b></span>')
+        : '') +
+      (filterOn
+        ? ('<span class="fin-err-chip"><span class="fin-err-chip-lab">目前篩選</span><span class="fin-err-chip-val" title="' + esc(filterOn) + '">' + esc(filterOn) + '</span></span>')
+        : '') +
+      '</div>';
+    html += '<div class="fin-err-grid">' +
+      finErrRankTableHtml('退件原因排行', '點列可篩已退回', data.byReason, data.total, { clickable: true }) +
+      finErrRankTableHtml('分類排行', '問題類型', data.byIssue, data.total, { pkgCard: topIssueIsPkg }) +
+      (data.byItem.length
+        ? finErrRankTableHtml('項目排行', '表單項目', data.byItem, data.total, {})
+        : '') +
+      '</div>';
+    box.innerHTML = html;
   }
 
   function applyFinAreaFilter(rows) {
@@ -3168,7 +3293,7 @@
     syncFinSearchClear();
     clearCardCasePanels();
 
-    if (!state.detailKey && !state.detailIssue && !state.detailArea && !state.detailCity && !q) {
+    if (!state.detailKey && !state.detailIssue && !state.detailArea && !state.detailCity && !state.errReasonFilter && !q) {
       wrap.hidden = true;
       wrap.classList.add('hidden');
       return;
@@ -3248,6 +3373,9 @@
     let detailTitle = FIN_DETAIL_TITLE[state.detailKey] || '明細';
     if (state.detailArea) detailTitle = (detailTitle === '明細' ? '案件' : detailTitle) + '｜' + state.detailArea;
     if (state.detailCity) detailTitle = (detailTitle === '明細' ? '案件' : detailTitle) + '｜' + state.detailCity;
+    if (state.errReasonFilter) {
+      detailTitle = (detailTitle === '明細' ? '已退回案件' : detailTitle) + '｜原因「' + state.errReasonFilter + '」';
+    }
     if (q && !state.detailKey) {
       detailTitle = '搜尋結果「' + q + '」'
         + (state.detailArea ? '｜' + state.detailArea : '')
@@ -3324,6 +3452,7 @@
     state.detailIssue = '';
     state.detailArea = '';
     state.detailCity = '';
+    state.errReasonFilter = '';
     state.openDetailId = '';
     await loadMine();
   }
@@ -3491,6 +3620,7 @@
         if (el && el.parentNode === shell) shell.appendChild(el);
       });
     }
+    renderErrAnalysis();
     renderDetail();
     renderCardDashboards();
   }
@@ -3747,11 +3877,31 @@
       state.detailIssue = '';
       state.detailArea = '';
       state.detailCity = '';
+      state.errReasonFilter = '';
       state.detailView = '';
       state.search = '';
       const input = $('fin-dash-search');
       if (input) input.value = '';
       renderDash();
+    });
+    $('fin-err-analysis')?.addEventListener('click', (e) => {
+      const clearBtn = e.target.closest('#fin-err-clear');
+      if (clearBtn) {
+        state.errReasonFilter = '';
+        renderDash();
+        return;
+      }
+      const row = e.target.closest('[data-fin-err-reason]');
+      if (!row || isFinanceDash()) return;
+      const reason = row.getAttribute('data-fin-err-reason') || '';
+      if (!reason) return;
+      state.errReasonFilter = String(state.errReasonFilter) === reason ? '' : reason;
+      state.detailKey = 'back';
+      state.detailView = 'cases';
+      state.detailIssue = '';
+      state.openDetailId = '';
+      renderDash();
+      try { $('fin-detail')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) { /* ignore */ }
     });
     async function onCaseListClick(e) {
       const closeCard = e.target.closest('[data-fin-card-cases-close]');

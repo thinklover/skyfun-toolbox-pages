@@ -2549,3 +2549,194 @@ body.fin-check-open { overflow: hidden; }
     justify-content: flex-start;
   }
 }
+
+/* ─── 行政介面：錯誤樣態分析（對齊錯誤排行精簡版） ─── */
+#page-finance .fin-block--err {
+  --z: #be123c;
+  --z-bg: #fff1f2;
+  --z-line: #fecdd3;
+  --z-icon: '📉';
+}
+#page-finance .fin-block--err[hidden] { display: none !important; }
+#page-finance .fin-err-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 0.85rem;
+  margin: 0 0 0.75rem;
+}
+#page-finance .fin-err-title {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 900;
+  color: #0f172a;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+#page-finance .fin-err-title small {
+  margin-left: 0.45rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #64748b;
+  white-space: normal;
+}
+#page-finance .fin-err-clear {
+  border: 1px solid #fda4af;
+  background: #fff;
+  color: #be123c;
+  border-radius: 999px;
+  padding: 0.28rem 0.75rem;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+#page-finance .fin-err-clear[hidden] { display: none !important; }
+#page-finance .fin-err-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0 0 0.85rem;
+}
+#page-finance .fin-err-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid #fecdd3;
+  border-radius: 0.65rem;
+  background: #fff;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #475569;
+  max-width: 100%;
+}
+#page-finance .fin-err-chip b {
+  font-weight: 900;
+  color: #be123c;
+  font-variant-numeric: tabular-nums;
+}
+#page-finance .fin-err-chip--pkg {
+  border-color: #86efac;
+  background: #ecfdf5;
+  color: #065f46;
+}
+#page-finance .fin-err-chip--pkg b { color: #047857; }
+#page-finance .fin-err-chip-lab {
+  color: #64748b;
+  font-weight: 700;
+  white-space: nowrap;
+}
+#page-finance .fin-err-chip-val {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 800;
+  color: #0f172a;
+}
+#page-finance .fin-err-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.65rem;
+}
+@media (min-width: 720px) {
+  #page-finance .fin-err-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1100px) {
+  #page-finance .fin-err-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+#page-finance .fin-err-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 0.85rem;
+  background: #fff;
+  padding: 0.65rem 0.7rem 0.75rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  min-width: 0;
+}
+#page-finance .fin-err-card-title {
+  margin: 0 0 0.45rem;
+  font-size: 0.95rem;
+  font-weight: 900;
+  color: #0f172a;
+  white-space: nowrap;
+}
+#page-finance .fin-err-card-title small {
+  margin-left: 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #64748b;
+}
+#page-finance .fin-err-empty {
+  margin: 0;
+  padding: 0.55rem 0.15rem;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #64748b;
+}
+#page-finance .fin-err-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+}
+#page-finance .fin-err-table th,
+#page-finance .fin-err-table td {
+  padding: 0.35rem 0.3rem;
+  border-bottom: 1px solid #f1f5f9;
+  text-align: left;
+  vertical-align: middle;
+}
+#page-finance .fin-err-table th {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #64748b;
+  white-space: nowrap;
+}
+#page-finance .fin-err-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#page-finance .fin-err-table tbody tr.is-top td { background: #fff7ed; }
+#page-finance .fin-err-table tbody tr.is-pkg td { background: #ecfdf5; }
+#page-finance .fin-err-table tbody tr.is-on td {
+  background: #fff1f2;
+  box-shadow: inset 3px 0 0 #e11d48;
+}
+#page-finance .fin-err-table tbody tr[data-fin-err-reason] {
+  cursor: pointer;
+}
+#page-finance .fin-err-table tbody tr[data-fin-err-reason]:hover td {
+  background: #fef2f2;
+}
+#page-finance .fin-err-name {
+  display: block;
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 800;
+  color: #0f172a;
+}
+#page-finance .fin-err-bar {
+  width: 4.5rem;
+  height: 0.45rem;
+  border-radius: 999px;
+  background: #f1f5f9;
+  overflow: hidden;
+}
+#page-finance .fin-err-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #fb7185, #e11d48);
+  min-width: 0;
+}
+#page-finance .fin-err-card--pkg .fin-err-bar > span {
+  background: linear-gradient(90deg, #34d399, #059669);
+}
