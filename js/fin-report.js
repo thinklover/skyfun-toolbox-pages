@@ -841,8 +841,33 @@
 
   /** 到期或解約退押申請、解約再媒合／到期再媒合：要找已解約／已到期的舊合約（不是最新有效合約） */
   const OLD_CONTRACT_PKG = [PKG_REFUND, PKG_REMATCH];
+  /** 查公司模式：地址旁「這次要查哪種約」優先；未選時才依包租金流項目推斷 */
+  function lookupMode() {
+    const m = checked('fin-lookup-mode');
+    if (m === 'old' || m === 'new') return m;
+    if (checked('fin-issue') === ISSUE_PKG && OLD_CONTRACT_PKG.includes(checked('fin-pkg-item'))) return 'old';
+    return 'new';
+  }
   function isRefundLookup() {
-    return checked('fin-issue') === ISSUE_PKG && OLD_CONTRACT_PKG.includes(checked('fin-pkg-item'));
+    return lookupMode() === 'old';
+  }
+  function setLookupMode(want) {
+    const wrap = $('fin-lookup-mode-wrap');
+    if (!wrap || (want !== 'old' && want !== 'new')) return;
+    const el = wrap.querySelector('input[name="fin-lookup-mode"][value="' + want + '"]');
+    if (el) el.checked = true;
+  }
+  function syncLookupModeUi(opts) {
+    const wrap = $('fin-lookup-mode-wrap');
+    if (!wrap) return;
+    const show = checked('fin-issue') === ISSUE_PKG && !hideCompanyAddrFields();
+    wrap.hidden = !show;
+    if (!show) return;
+    const pkg = checked('fin-pkg-item');
+    // 選了包租金流項目時，對齊新約／舊約；force 時覆寫（改項目）
+    if (pkg && (opts && opts.force || !checked('fin-lookup-mode'))) {
+      setLookupMode(OLD_CONTRACT_PKG.includes(pkg) ? 'old' : 'new');
+    }
   }
 
   /**
@@ -2075,10 +2100,10 @@
 
   async function lookupCompanyByAddress() {
     if (state.addrLooking) return;
-    // 包租金流須先選項目：續約／新媒合查有效新約；到期點交／解約退押查已到期／已解約舊約
-    if (checked('fin-issue') === ISSUE_PKG && !checked('fin-pkg-item')) {
-      setLookupStatus('請先選擇上方「包租金流項目」，再查公司資料（才能判斷要找新約還是舊約）', true);
-      $('fin-pkg-item-field')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    // 包租金流：地址旁必須先選「這次要查哪種約」（新約／舊約）
+    if (checked('fin-issue') === ISSUE_PKG && !hideCompanyAddrFields() && !checked('fin-lookup-mode')) {
+      setLookupStatus('請先在地址上方選「這次要查哪種約」（新約＝續約／新媒合；舊約＝到期點交／解約）', true);
+      $('fin-lookup-mode-wrap')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
       return;
     }
     const address = val('fin-address');
@@ -4086,13 +4111,8 @@
     const openBody = openCard && openCard.querySelector('.fin-issue-body');
     if (!shared || !footer) return;
     if (openBody) {
-      // 包租金流：共享區（地址／查公司）插在「包租金流項目」之後，先選項目再查地址
-      const after = openBody.querySelector('[data-fin-shared-after]');
-      if (after) {
-        if (shared.parentNode !== openBody || shared.previousElementSibling !== after) {
-          after.insertAdjacentElement('afterend', shared);
-        }
-      } else if (shared.parentNode !== openBody || openBody.firstChild !== shared) {
+      // 共享區置頂：地址旁有「這次要查哪種約」，不必先翻到包租金流項目
+      if (shared.parentNode !== openBody || openBody.firstChild !== shared) {
         openBody.insertBefore(shared, openBody.firstChild);
       }
       if (footer.parentNode !== openBody || openBody.lastChild !== footer) {
@@ -4165,6 +4185,7 @@
     syncDepositOptions(pkgItem);
     syncUploadLabels(depositType, pkgDocsList, pkgItem);
     syncLeaseKindUi();
+    syncLookupModeUi();
 
     document.querySelectorAll('#page-finance [data-fin-panel]').forEach((el) => {
       const keys = String(el.getAttribute('data-fin-panel') || '').split('|');
@@ -5317,10 +5338,12 @@
       if (e.target && e.target.closest && e.target.closest('#fin-form')) scheduleFinDraftSave();
       if (e.target.matches('input[name="fin-issue"]')) return;
       if (e.target.matches('input[name="fin-pkg-item"]')) {
-        // 切項目後：退押／再媒合找舊約，其餘找有效約；已有地址就依新模式重查
+        // 切項目 → 對齊「這次要查哪種約」；退押／再媒合＝舊約，其餘＝新約
+        const prevMode = state.snapshotMode || '';
+        syncLookupModeUi({ force: true });
         const addrNow = val('fin-address');
         const modeNow = isRefundLookup() ? 'refund' : 'default';
-        if (addrNow && (state.snapshotMode !== modeNow || !state.companySnapshot)) {
+        if (addrNow && (prevMode !== modeNow || !state.companySnapshot)) {
           void loadLeasesForAddress(addrNow).catch((ex) => {
             clearLeasePick();
             setLookupStatus(ex.message || String(ex), true);
@@ -5330,10 +5353,25 @@
           autoSwitchLeaseKind();
         }
         const modeHint = isRefundLookup()
-          ? '目前項目會查「已到期／已解約」舊約（到期點交、解約退押、再媒合）'
-          : '目前項目會查「有效／新約」案件（新媒合、續約）';
+          ? '目前查「舊約」（到期點交／解約退押／再媒合）'
+          : '目前查「新約／有效約」（新媒合、續約）';
         if (!addrNow) setLookupStatus(modeHint + '。請輸入地址後按「查公司資料」。');
-        else if (state.snapshotMode === modeNow && state.companySnapshot) setLookupStatus(modeHint);
+        else if (prevMode === modeNow && state.companySnapshot) setLookupStatus(modeHint);
+      }
+      if (e.target.matches('input[name="fin-lookup-mode"]')) {
+        const addrNow = val('fin-address');
+        if (addrNow) {
+          void loadLeasesForAddress(addrNow).catch((ex) => {
+            clearLeasePick();
+            setLookupStatus(ex.message || String(ex), true);
+          });
+        } else {
+          setLookupStatus(
+            isRefundLookup()
+              ? '已選「舊約」。輸入地址後按查公司資料（找已到期／已解約）。'
+              : '已選「新約」。輸入地址後按查公司資料（找有效約／續約）。'
+          );
+        }
       }
       if (e.target.matches('input[name="fin-lease-contract-kind"]')) {
         // 使用者手動改「帶入合約」：之後改退押類型不再自動切換

@@ -708,6 +708,22 @@
 #page-finance .fin-addr-wide {
   width: 100%;
 }
+#page-finance .fin-lookup-mode {
+  margin: 0 0 0.55rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #99f6e4;
+  border-radius: 0.75rem;
+  background: #f0fdfa;
+}
+#page-finance .fin-lookup-mode .hr-label {
+  margin-bottom: 0.35rem;
+}
+#page-finance .fin-lookup-mode-hint {
+  margin-left: 0.25rem;
+  color: #0f766e;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
 #page-finance .fin-addr-row {
   display: grid;
   grid-template-columns: 1fr auto;
