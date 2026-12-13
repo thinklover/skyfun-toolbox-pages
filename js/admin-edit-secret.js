@@ -67,6 +67,7 @@
     'complaint_desk_admin_set_viewer',
     'complaint_desk_remind_run',
     'complaint_desk_remind_set_line',
+    'course_exam_admin_delete', // 處長 12/14 01:20：行政周會考試成績後台刪除成績（軟刪除），需修改密碼
     // 處長 12/10 10:00：財會專區只有刪除整個案件要修改密碼；退件／改狀態／LINE 通知改回總管密碼
     // （已移除 fin_report_admin_reject、_set_status、_set_line_notify；SQL 見 supabase/pending-fin-edit-secret-20261210/）
     'fin_report_admin_delete',
