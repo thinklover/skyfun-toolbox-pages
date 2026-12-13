@@ -230,6 +230,11 @@
 .amt-ref-text b { font-size: 0.9rem; }
 .amt-ref-text small { display: block; margin-top: 0.1rem; font-size: 0.76rem; color: #64748b; }
 .amt-ref-go { flex: none; font-size: 0.8rem; font-weight: 800; color: #c2410c; }
+/* 有簡報圖的週會附出題簡報（115/12/14 併入小考）：簡報區下方摺疊 */
+.amt-brief-fold { margin-top: 0.75rem; border: 1px solid #fed7aa; border-radius: 0.9rem; background: #fff7ed; }
+.amt-brief-fold > summary { cursor: pointer; padding: 0.65rem 0.95rem; font-size: 0.92rem; font-weight: 900; color: #9a3412; list-style-position: inside; }
+.amt-brief-fold[open] > summary { border-bottom: 1px solid #fed7aa; }
+.amt-brief-fold > .amt-brief { border: 0; border-radius: 0 0 0.9rem 0.9rem; }
 /* 簡報：PPT 式左側縮圖＋右側放映區 */
 .amt-deck { display: grid; grid-template-columns: 11rem minmax(0, 1fr); height: min(74vh, 46rem); border: 1px solid #d5dce6; border-radius: 0.9rem; overflow: hidden; background: #e9edf2; }
 .amt-rail { display: flex; flex-direction: column; gap: 0.55rem; padding: 0.65rem 0.55rem; overflow-y: auto; background: #f4f6f9; border-right: 1px solid #d5dce6; scroll-behavior: smooth; }

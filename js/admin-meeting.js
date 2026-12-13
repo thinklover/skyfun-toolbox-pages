@@ -5,8 +5,10 @@
 (function () {
     const MEETINGS = [
         {
+            /* 處長 12/13 23:48「幫我合併在12/14」：原「115/12/08 行政週會小考」（admquiz1208）併入本次週會。
+               小考沿用課程代碼 meetadm1208（supabase/pending-meetadm1208-exam/ 待套用）；出題簡報連結放在週會簡報下方摺疊區 */
             id: '1151214',
-            course: null,
+            course: 'meetadm1208',
             date: '115/12/14',
             title: '行政周會',
             slideVer: '20261214-a1',
@@ -17,15 +19,7 @@
                 '行政管理部公告｜到期點交與提前解約',
                 '行政管理部公告｜客訴案件登錄與回報提醒',
                 '系統公告｜表單 5 與租金補貼申請書版本（115.12.09）'
-            ]
-        },
-        {
-            /* 處長 12/13：業務周會「1130 小考」複製一份到行政周會、改名。沒有自己的簡報圖：簡報重點＝8 個出題簡報連結（開業務周會預覽） */
-            id: 'admquiz1208',
-            course: 'meetadm1208',
-            date: '115/12/08',
-            title: '行政週會小考：實登稽核・領款收據・管理費應收（20 題）',
-            slides: [],
+            ],
             brief: {
                 intro: '出自 11/30、11/23、11/02、10/05、09/14 業務週會簡報｜共 20 題單選題（實價登錄稽核 7 題、領款收據 7 題、管理費應收 6 題）。題目全部出自下列簡報頁，全部答對（100 分）才算通過。',
                 refBase: './docs/weekly-meeting/?v=20261208-wkm1',
@@ -40,7 +34,7 @@
                     { title: '③ 包租金流 Q&A：匯錯虛擬帳戶與包租應收帳款', note: '1005業務周會 第 26 張・財務核對後消除應收、跨公司須退款重匯', open: '1005業務周會', p: 26 }
                 ]
             },
-            examNote: '這份小考的線上計分準備中，若暫時無法開始考試，請稍後再試；可先到「簡報重點」看出題簡報。'
+            examNote: '這份小考的線上計分準備中，若暫時無法開始考試，請稍後再試；可先到「週會簡報」分頁下方的「小考重點・出題簡報」看出題簡報。'
         },
         {
             id: '1151207',
@@ -401,7 +395,7 @@
             body = `${searchBarHtml()}${deckHtml(m)}<div class="amt-cta">
                         <p class="amt-tip">用 ← → 方向鍵或點投影片左右兩側翻頁。簡報僅供線上預覽，無法完全防止截圖。${n ? (localExam ? '看完簡報後請完成線上小考，全部答對才算通過；這次測試站先在本機批改，成績不會出現在公開成績板。' : '看完簡報後請完成線上小考，全部答對才算通過；成績會公開排在「公開成績」。') : '這份簡報沒有線上小考。'}</p>
                         <div class="amt-cta-row">${n ? `<button type="button" class="amt-cta-btn" data-amt="tab" data-tab="exam">📝 開始線上小考（${n} 題）→</button>${localExam ? '' : '<button type="button" class="amt-cta-btn amt-cta-btn--soft" data-amt="tab" data-tab="board">🏆 看公開成績</button>'}` : ''}${pptxLink}</div>
-                    </div>`;
+                    </div>${briefFoldHtml(m)}`;
         }
         return `<div class="amt-head">${picker}<div class="amt-tabs">${tabs}</div></div>${body}`;
     }
@@ -410,8 +404,8 @@
     function isBriefOnly(m) {
         return !!(m?.brief && !(m.slides || []).length);
     }
-    function briefHtml(m, n, localExam) {
-        const b = m.brief || {};
+    /** 簡報重點內容：出處說明＋出題簡報連結（開業務周會預覽） */
+    function briefBoxHtml(b) {
         const base = b.refBase || '';
         const refs = (b.refs || [])
             .map((r) => {
@@ -422,7 +416,20 @@
         return `<div class="amt-brief">
             ${b.intro ? `<p class="amt-brief-intro">${esc(b.intro)}</p>` : ''}
             ${refs ? `<h3 class="amt-brief-title">考前先看這幾張簡報（點一下開新分頁預覽，不提供下載）</h3><ul class="amt-refs">${refs}</ul>` : ''}
-        </div>
+        </div>`;
+    }
+    /** 有簡報圖、又附出題簡報的週會（例：115/12/14 併入 meetadm1208 小考）：放在簡報區下方的摺疊區 */
+    function briefFoldHtml(m) {
+        if (!m?.brief || isBriefOnly(m)) return '';
+        const k = (m.brief.refs || []).length;
+        return `<details class="amt-brief-fold">
+            <summary>📑 小考重點・出題簡報${k ? `（${k}）` : ''}</summary>
+            ${briefBoxHtml(m.brief)}
+        </details>`;
+    }
+    function briefHtml(m, n, localExam) {
+        const b = m.brief || {};
+        return `${briefBoxHtml(b)}
         <div class="amt-cta">
             <p class="amt-tip">${n ? (localExam ? '看完簡報重點後請完成線上小考，全部答對才算通過；這次測試站先在本機批改，成績不會出現在公開成績板。' : '看完簡報重點後請完成線上小考，全部答對才算通過；成績會公開排在「公開成績」。') : '這份項目沒有線上小考。'}</p>
             <div class="amt-cta-row">${n ? `<button type="button" class="amt-cta-btn" data-amt="tab" data-tab="exam">📝 開始線上小考（${n} 題）→</button>${localExam ? '' : '<button type="button" class="amt-cta-btn amt-cta-btn--soft" data-amt="tab" data-tab="board">🏆 看公開成績</button>'}` : ''}</div>
