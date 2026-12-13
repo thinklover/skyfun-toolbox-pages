@@ -2701,14 +2701,6 @@
     return Array.from(map.entries()).sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), 'zh-Hant'));
   }
 
-  /** 錯誤樣態資料源＝與「已退回案件」同一批（財會再套地區／縣市／分類／搜尋；不含原因篩選以免排行被縮成一列） */
-  function errAnalysisSourceRows() {
-    const back = dashRowsByKey('back');
-    if (!isFinanceDash()) return back;
-    const searched = (back || []).filter((r) => matchFinSearch(r, state.search));
-    return applyFinIssueFilter(applyFinCityFilter(applyFinAreaFilter(searched)));
-  }
-
   function buildErrAnalysis(rows) {
     const back = (rows || []).filter((r) => finStatusBucket(r.status) === 'back');
     const total = back.length;
@@ -2769,14 +2761,20 @@
   function renderErrAnalysis() {
     const box = $('fin-err-analysis');
     if (!box) return;
+    // 財會介面不顯示；僅行政介面，資料＝上方「已退回案件」同一批
+    if (isFinanceDash()) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
     box.hidden = false;
-    const source = errAnalysisSourceRows();
+    const source = rowsByKey('back');
     const data = buildErrAnalysis(source);
     const pkgShort = issueShort(ISSUE_PKG);
     const topIssueIsPkg = !!(data.topIssue && (data.topIssue[0] === pkgShort || String(data.topIssue[0]).indexOf('社宅包租金流') === 0));
     const filterOn = String(state.errReasonFilter || '').trim();
     let html = '<div class="fin-err-head">' +
-      '<h3 class="fin-err-title">錯誤樣態分析<small>直接用上方「已退回案件」同一批資料；退件原因原文分組，點原因可篩清單</small></h3>' +
+      '<h3 class="fin-err-title">錯誤樣態分析<small>用上方「已退回案件」同一批資料；退件原因原文分組，點原因可篩清單</small></h3>' +
       '<button type="button" class="fin-err-clear" id="fin-err-clear"' + (filterOn ? '' : ' hidden') + '>清除原因篩選</button>' +
       '</div>';
     if (!data.total) {
@@ -3920,11 +3918,11 @@
       renderDash();
     });
     $('fin-err-analysis')?.addEventListener('click', (e) => {
+      if (isFinanceDash()) return;
       const clearBtn = e.target.closest('#fin-err-clear');
       if (clearBtn) {
         state.errReasonFilter = '';
-        if (isFinanceDash()) renderDashKeepScroll();
-        else renderDash();
+        renderDash();
         return;
       }
       const row = e.target.closest('[data-fin-err-reason]');
@@ -3936,8 +3934,7 @@
       state.detailView = 'cases';
       state.detailIssue = '';
       state.openDetailId = '';
-      if (isFinanceDash()) renderDashKeepScroll();
-      else renderDash();
+      renderDash();
       try { $('fin-detail')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) { /* ignore */ }
     });
     async function onCaseListClick(e) {
