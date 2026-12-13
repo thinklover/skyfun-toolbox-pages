@@ -20,6 +20,29 @@
             ]
         },
         {
+            /* 處長 12/13：業務周會「1130 小考」複製一份到行政周會、改名。沒有自己的簡報圖：簡報重點＝8 個出題簡報連結（開業務周會預覽） */
+            id: 'admquiz1208',
+            course: 'meetadm1208',
+            date: '115/12/08',
+            title: '行政週會小考：實登稽核・領款收據・管理費應收（20 題）',
+            slides: [],
+            brief: {
+                intro: '出自 11/30、11/23、11/02、10/05、09/14 業務週會簡報｜共 20 題單選題（實價登錄稽核 7 題、領款收據 7 題、管理費應收 6 題）。題目全部出自下列簡報頁，全部答對（100 分）才算通過。',
+                refBase: './docs/weekly-meeting/?v=20261208-wkm1',
+                refs: [
+                    { title: '① 複審與實價登錄查錯獎懲辦法（115/11/27 增補）', note: '1130業務週會 第 5 張・查錯獎勵 300 元／案、處長／業務／複審秘書懲處、財務查錯', open: '1130業務週會', p: 5 },
+                    { title: '① 複審中後租期／租金異動處理原則', note: '0914業務周會 第 4 張・複審中之後改租期或租金一律停用重建，避免實登錯誤與逾期', open: '0914業務周會', p: 4 },
+                    { title: '② 領款收據使用時機（1151016 版）', note: '1130業務週會 第 3 張・代管轉包租、包租轉代管、星華轉星鴻', open: '1130業務週會', p: 3 },
+                    { title: '② 領款收據新版調整（115/10/16）', note: '1102業務週會 第 9 張・媒合版／解約版、取消勾選、簽收對象', open: '1102業務週會', p: 9 },
+                    { title: '② 星華包租到期 → 星鴻包租續約 應備資料', note: '1123業務週會 第 6 張・到期點交單備註、星華退押收據、星鴻續約收據', open: '1123業務週會', p: 6 },
+                    { title: '③ 管理費何時要勾選「列入公司應收」', note: '1130業務週會 第 4 張・一併匯入公司才勾、直接繳管委會不勾', open: '1130業務週會', p: 4 },
+                    { title: '③ 解約流程異動（管理費等結清照片）', note: '0914業務周會 第 5 張・送出包租／轉租解約要上傳水、電、瓦斯、管理費結清與匯款憑據', open: '0914業務周會', p: 5 },
+                    { title: '③ 包租金流 Q&A：匯錯虛擬帳戶與包租應收帳款', note: '1005業務周會 第 26 張・財務核對後消除應收、跨公司須退款重匯', open: '1005業務周會', p: 26 }
+                ]
+            },
+            examNote: '這份小考的線上計分準備中，若暫時無法開始考試，請稍後再試；可先到「簡報重點」看出題簡報。'
+        },
+        {
             id: '1151207',
             course: 'meet1151207',
             date: '115/12/07',
@@ -353,7 +376,8 @@
             : `<span class="amt-date">${esc(m.date)} ${esc(m.title)}</span>`;
         const n = examCount(m);
         const localExam = !!(m.examLocal || window.COURSE_EXAM?.[m.course]?.examLocal);
-        const tabList = [['slides', `📑 週會簡報（${m.slides.length} 張）`]];
+        const briefOnly = isBriefOnly(m);
+        const tabList = [['slides', briefOnly ? '📑 簡報重點' : `📑 週會簡報（${m.slides.length} 張）`]];
         if (n) {
             tabList.push(['exam', `📝 線上小考（${n} 題）`]);
             if (!localExam) tabList.push(['board', '🏆 公開成績']);
@@ -367,7 +391,9 @@
         } else if (view.tab === 'exam' && n) {
             body = localExam
                 ? localExamHtml(m)
-                : `<div class="amt-exam" data-cx-root></div>${boardHtml(m.course)}`;
+                : `${m.examNote ? `<p class="amt-tip amt-exam-note">${esc(m.examNote)}</p>` : ''}<div class="amt-exam" data-cx-root></div>${boardHtml(m.course)}`;
+        } else if (briefOnly) {
+            body = `${searchBarHtml()}${briefHtml(m, n, localExam)}`;
         } else {
             const pptxLink = m.pptx
                 ? `<a class="amt-cta-btn amt-cta-btn--soft" href="${esc(m.pptx)}" download>📥 下載簡報（PPTX）</a>`
@@ -378,6 +404,29 @@
                     </div>`;
         }
         return `<div class="amt-head">${picker}<div class="amt-tabs">${tabs}</div></div>${body}`;
+    }
+
+    /** 沒有簡報圖、只有「簡報重點」（出題簡報連結）的項目，例如從業務周會複製來的小考 */
+    function isBriefOnly(m) {
+        return !!(m?.brief && !(m.slides || []).length);
+    }
+    function briefHtml(m, n, localExam) {
+        const b = m.brief || {};
+        const base = b.refBase || '';
+        const refs = (b.refs || [])
+            .map((r) => {
+                const href = `${base}${base.includes('?') ? '&' : '?'}open=${encodeURIComponent(r.open || '')}&p=${Number(r.p) || 1}`;
+                return `<li><a class="amt-ref" href="${esc(href)}" target="_blank" rel="noopener"><span class="amt-ref-text"><b>${esc(r.title)}</b><small>${esc(r.note || '')}</small></span><span class="amt-ref-go">開啟 ›</span></a></li>`;
+            })
+            .join('');
+        return `<div class="amt-brief">
+            ${b.intro ? `<p class="amt-brief-intro">${esc(b.intro)}</p>` : ''}
+            ${refs ? `<h3 class="amt-brief-title">考前先看這幾張簡報（點一下開新分頁預覽，不提供下載）</h3><ul class="amt-refs">${refs}</ul>` : ''}
+        </div>
+        <div class="amt-cta">
+            <p class="amt-tip">${n ? (localExam ? '看完簡報重點後請完成線上小考，全部答對才算通過；這次測試站先在本機批改，成績不會出現在公開成績板。' : '看完簡報重點後請完成線上小考，全部答對才算通過；成績會公開排在「公開成績」。') : '這份項目沒有線上小考。'}</p>
+            <div class="amt-cta-row">${n ? `<button type="button" class="amt-cta-btn" data-amt="tab" data-tab="exam">📝 開始線上小考（${n} 題）→</button>${localExam ? '' : '<button type="button" class="amt-cta-btn amt-cta-btn--soft" data-amt="tab" data-tab="board">🏆 看公開成績</button>'}` : ''}</div>
+        </div>`;
     }
 
     function lexState() {
@@ -439,6 +488,7 @@
     function goSlide(i) {
         const m = meeting();
         const root = document.getElementById('admin-meeting-root');
+        if (!m?.slides?.length) return;
         const next = Math.max(0, Math.min(m.slides.length - 1, i));
         view.slide = next;
         const deck = root?.querySelector('.amt-deck');
@@ -536,6 +586,7 @@
         if (view.tab !== 'slides' || !fold?.open || page?.classList.contains('hidden')) return;
         if (e.target.closest?.('input, textarea, select, [contenteditable="true"]') || e.altKey || e.ctrlKey || e.metaKey) return;
         const n = meeting().slides.length;
+        if (!n) return; // 沒有簡報圖的項目（簡報重點）不攔方向鍵
         if (e.key === 'ArrowLeft' || e.key === 'PageUp') goSlide(view.slide - 1);
         else if (e.key === 'ArrowRight' || e.key === 'PageDown' || (e.key === ' ' && document.fullscreenElement)) goSlide(view.slide + 1);
         else if (e.key === 'Home') goSlide(0);
