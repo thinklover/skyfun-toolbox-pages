@@ -612,7 +612,13 @@
 
   /** 已轉出且下游已完成：離開已轉出，改列入已完成 */
   function openTransferredRows() {
-    return (state.transferred || []).filter((r) => String(r && r.status) !== 'done');
+    return (state.transferred || []).filter((r) => String(r && r.status) !== 'done' && !inInboxResigned(r));
+  }
+
+  /** 離職行政的案件已在我的待處理（接手）時，不在已轉出／已完成重複列出（無新鍵時永遠 false） */
+  function inInboxResigned(r) {
+    if (!authorResigned(r) || !r || r.id == null) return false;
+    return (state.inbox || []).some((x) => x && String(x.id) === String(r.id));
   }
 
   /** 前台已完成：自己經手、自己送出且已完成，以及自己轉出後已完成；全員一覽僅後台 */
@@ -621,6 +627,7 @@
     const map = new Map();
     const take = (r) => {
       if (!r || r.id == null) return;
+      if (inInboxResigned(r)) return;
       const mineDone = String(r.status) === 'done' && String(r.authorName || '').trim() === me;
       const iDid = iHandled(r);
       if (mineDone || iDid) map.set(String(r.id), r);
@@ -831,8 +838,49 @@
     return String(r.handlerLevel || 'manager');
   }
 
+  /** 送單行政已離職（後端 row_json 的 authorResigned；後端尚未套用時沒有此鍵＝false，行為與原本相同） */
+  function authorResigned(r) {
+    return !!(r && r.authorResigned === true);
+  }
+
+  function normName(s) {
+    return String(s || '').replace(/[\s\u3000]/g, '');
+  }
+
+  /** 離職行政的案件由我接手：我是系統指定的小組長（接手人），或我是管理員（備援窗口） */
+  function isMyTakeover(r) {
+    if (!authorResigned(r)) return false;
+    if (myRoleKey() === 'super') return true;
+    const me = normName(myDisplayName());
+    return !!(me && normName(r.authorSuccessor) === me);
+  }
+
+  /** 醒目提示條：原送單行政已離職，系統自動轉由小組長接手（查無小組長＝紅橘色） */
+  function resignedNoticeHtml(r) {
+    if (!authorResigned(r)) return '';
+    const fb = r.authorSuccessorFallback === true;
+    const who = String(r.authorSuccessor || '').trim();
+    const author = String(r.authorName || '').trim();
+    const text = String(r.authorNotice || '').trim() || (fb
+      ? `原送單行政 ${author} 已離職，查無在職小組長，轉由行政管理部窗口 ${who || '黃怡婷'} 接手`
+      : `原送單行政 ${author} 已離職，系統自動轉由小組長 ${who} 接手`);
+    const tone = fb
+      ? 'background:#ffedd5;border:1px solid #f97316;color:#9a3412;'
+      : 'background:#fef9c3;border:1px solid #eab308;color:#854d0e;';
+    return `<div class="bsc-resigned-notice${fb ? ' is-fallback' : ''}" role="note" style="margin:6px 0;padding:6px 10px;border-radius:8px;font-size:13px;font-weight:600;line-height:1.5;${tone}">⚠️ ${esc(text)}</div>`;
+  }
+
+  /** LINE 通知對象文字：離職行政的案件改通知接手人 */
+  function notifyTargetText(r) {
+    if (authorResigned(r) && String(r.authorSuccessor || '').trim()) {
+      return `接手人 ${String(r.authorSuccessor).trim()}（原送單行政已離職）`;
+    }
+    return '填寫人';
+  }
+
   function isMyReturned(r) {
     if (levelOf(r) !== 'author' || r.status !== 'pending') return false;
+    if (isMyTakeover(r)) return true;
     const u = meUser();
     const myId = String(u?.id || u?.userId || '');
     if (myId && String(r.userId || '') === myId) return true;
@@ -1025,7 +1073,7 @@
           : `已由${String(r.handledBy || r.modifierName || (rentCase ? '租管行政' : '處長')).trim()}完成${doneAt}`))
       : `${(level === 'manager' && !rentCase && String(r.modifierName || '').trim() === EXTRA_MODIFIER) ? '待行政 ' + EXTRA_MODIFIER : (levelMap[level] || level)}${level === 'admin' && r.handlerAdminName ? `｜${r.handlerAdminName}` : ''}`;
     const pendingTag = showPending
-      ? (level === 'author' ? '待你修改' : '待處理')
+      ? (level === 'author' ? ((authorResigned(r) && !isMyReturned(r)) ? '待接手人修改' : '待你修改') : '待處理')
       : tagText;
     const pendingClass = showPending
       ? (level === 'author' ? 'rejected' : 'pending')
@@ -1037,10 +1085,10 @@
       </div>
       <div class="bsc-item-meta">媒合編號 ${esc(r.matchNo)} · ${esc(when(r.createdAt))}${
         (showPending || showTransferred || showCompleted)
-          ? ` · 填寫人 ${esc(r.authorName)}${r.team ? `（${esc(r.team)}）` : ''}`
+          ? ` · 填寫人 ${esc(r.authorName)}${authorResigned(r) ? '（已離職）' : ''}${r.team ? `（${esc(r.team)}）` : ''}`
           : (mod ? ` · ${rentCase ? '租管行政' : '處長'} ${esc(mod)}` : '')
       }</div>
-      ${transferChainHtml(r, opts)}
+      ${resignedNoticeHtml(r)}${transferChainHtml(r, opts)}
       <div><span class="bsc-level bsc-level--${esc(showCompleted ? 'manager' : level)}">${esc(levelText)}</span></div>
       ${Array.isArray(r.nodes) && r.nodes.length ? `<div class="bsc-node-tags">${r.nodes.map((n) => `<span class="bsc-node-tag">${esc(displayNode(n))}</span>`).join('')}</div>` : ''}
       <div class="bsc-item-body">${esc(stripSysPrefix(r.content))}</div>
@@ -1351,12 +1399,13 @@
         p_note: note
       });
       if (!res?.ok) throw new Error(res?.error || '標記失敗');
+      const doneWho = notifyTargetText(state.inbox.find((x) => String(x.id) === String(id)));
       closeDoneModal();
       setMsg(lineNote(
         res.line,
         myRoleKey() === 'super'
-          ? (note ? '已標記完成並送出留言，已 LINE 通知填寫人、承辦行政與處經理' : '已標記完成，並已 LINE 通知填寫人、承辦行政與處經理')
-          : (note ? '已標記完成並送出留言，已 LINE 通知填寫人' : '已標記完成，並已 LINE 通知填寫人'),
+          ? (note ? `已標記完成並送出留言，已 LINE 通知${doneWho}、承辦行政與處經理` : `已標記完成，並已 LINE 通知${doneWho}、承辦行政與處經理`)
+          : (note ? `已標記完成並送出留言，已 LINE 通知${doneWho}` : `已標記完成，並已 LINE 通知${doneWho}`),
         '已標記完成，但 LINE 未送出'
       ), 'ok');
       await Promise.all([loadInbox(), loadMine()]);
@@ -1483,7 +1532,8 @@
     if (hint) {
       hint.textContent = patchMode
         ? ('可修改內容與節點，並補上傳照片（最多 ' + MAX_FILES + ' 個）')
-        : (row.adminNote ? ('退回紀錄：' + row.adminNote) : '請依退回原因修改後重新送出');
+        : ((isMyTakeover(row) ? ('原送單行政 ' + String(row.authorName || '').trim() + ' 已離職，由你代為修改重送。') : '')
+          + (row.adminNote ? ('退回紀錄：' + row.adminNote) : '請依退回原因修改後重新送出'));
       hint.classList.remove('is-err');
     }
     if (!patchMode) {
@@ -1701,12 +1751,13 @@
         p_reason: reason
       });
       if (!res?.ok) throw new Error(res?.error || '退件失敗');
+      const rejWho = notifyTargetText(res.row || state.inbox.find((x) => String(x.id) === String(id)));
       closeRejectModal();
         setMsg(lineNote(
           res.line,
           myRoleKey() === 'super'
-            ? '已退回填寫人，並已 LINE 通知填寫人、承辦行政與處經理'
-            : '已退回填寫人，並已 LINE 通知',
+            ? `已退回填寫人，並已 LINE 通知${rejWho}、承辦行政與處經理`
+            : (rejWho === '填寫人' ? '已退回填寫人，並已 LINE 通知' : `已退回填寫人，並已 LINE 通知${rejWho}`),
           '已退回填寫人並記錄原因，但 LINE 未送出'
         ), 'ok');
       await Promise.all([loadInbox(), loadMine()]);

@@ -8,9 +8,17 @@
 (function (global) {
   'use strict';
 
-  var API = '/api/complaint-review';
+  /* 後端：正式網域走 Render skyfun-petition-ai 的 /api/complaint-review；測試站走同網域 Pages Function。
+     可用 window.SKYFUN_COMPLAINT_AI_URL 指定完整網址；設成 'off' 則跳過 AI 檢查、回覆直接送出（緊急關閉開關）。 */
+  var RENDER_API = 'https://skyfun-petition-ai.onrender.com/api/complaint-review';
+  function isProdHost() {
+    try { return /(?:^|\.)toolbox\.skyfunsystem\.com$/i.test(String((global.location && global.location.hostname) || '')); } catch (e) { return false; }
+  }
+  var API = global.SKYFUN_COMPLAINT_AI_URL || (isProdHost() ? RENDER_API : '/api/complaint-review');
   var TIMEOUT_MS = 65000;
   var styleDone = false;
+
+  function aiDisabled() { return global.SKYFUN_COMPLAINT_AI_URL === 'off'; }
 
   function esc(v) {
     return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
@@ -61,8 +69,15 @@
   }
 
   function run(opts) {
-    injectStyle();
     var original = String(opts.reply || '').trim();
+    if (aiDisabled()) {
+      return Promise.resolve({
+        send: true,
+        text: original,
+        review: { at: new Date().toISOString(), model: '', answered: null, choice: 'skipped', error: 'disabled' }
+      });
+    }
+    injectStyle();
     var host = opts.mount || document.body;
     return new Promise(function (resolve) {
       var dlg = document.createElement('dialog');

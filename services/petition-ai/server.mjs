@@ -336,7 +336,7 @@ const FALLBACK_MODELS = ['gemini-3-flash-preview', 'gemini-3.5-flash-lite', 'gem
 
 export async function askGemini(prompt, opts = {}) {
   if (!API_KEY) throw new Error('AI 服務尚未設定金鑰');
-  const perCallMs = opts.perCallMs || TIMEOUT_MS;
+  const perCallMs = opts.perCallMs || 45000; // 單一模型卡住就換下一個，不等滿 TIMEOUT_MS
   const totalMs = opts.totalMs || 0; // 0＝不限總時間（沿用各模型各自逾時）
   const t0 = Date.now();
   let lastErr = null;

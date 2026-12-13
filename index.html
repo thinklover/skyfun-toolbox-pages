@@ -4660,9 +4660,9 @@
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="./js/supabase-config.js"></script>
-<link rel="stylesheet" href="./css/admin-points.css?v=20261207-opai1">
-<link rel="stylesheet" href="./css/spot-audit-log.css?v=20261207-spotslim1">
-<link rel="stylesheet" href="./css/auto-filing.css?v=20261129-dedup1">
+<link rel="stylesheet" href="./css/admin-points.css?v=20261214-mrg1">
+<link rel="stylesheet" href="./css/spot-audit-log.css?v=20261214-mrg1">
+<link rel="stylesheet" href="./css/auto-filing.css?v=20261214-mrg1">
 <link rel="stylesheet" href="./css/admin-zone.css?v=20261203-zone3">
 <link rel="stylesheet" href="./css/biz-case-transfer.css?v=20261210-addr2">
         <link rel="stylesheet" href="./css/rentmgr-followup.css?v=20261130-term1">
@@ -4680,12 +4680,13 @@
 <link rel="stylesheet" href="./css/biz-system-change.css?v=20261204-sysiss7">
 <link rel="stylesheet" href="./css/service-star.css?v=20261209-star6">
 <link rel="stylesheet" href="./css/hr-report.css?v=20261123-sop68">
-<link rel="stylesheet" href="./css/fin-report.css?v=20261214-errdash1">
+<link rel="stylesheet" href="./css/fin-report.css?v=20261214-mrg1">
 <link rel="stylesheet" href="./css/fin-wizard.css?v=20261129-finauto7">
 <link rel="stylesheet" href="./css/meeting-scoreboard.css?v=20261123-bonus-rank">
 <link rel="stylesheet" href="./css/zone-hub.css?v=20261206-hub1">
 <link rel="stylesheet" href="./css/zone-wide.css?v=20261203-zonewide1">
-<link rel="stylesheet" href="./css/complaint-desk.css?v=20261208-flow1">
+<link rel="stylesheet" href="./css/complaint-desk.css?v=20261214-mrg1">
+<link rel="stylesheet" href="./css/toolbox-feedback.css?v=20261214-mrg1">
     <style id="upload-size-note-css">
         .upload-size-note { display: block; margin: 4px 0 0; font-size: 0.75rem; line-height: 1.4; color: #64748b; font-weight: 500; }
         label > .upload-size-note, .pt-sign-btns > .upload-size-note, .aqa-upload-row > .upload-size-note { display: inline-block; margin: 0 0 0 6px; }
@@ -5400,8 +5401,8 @@
                 </section>
                 <div class="acf-toolbar">
                     <div class="acf-filters" id="acf-filters" role="tablist" aria-label="篩選狀態"></div>
-                    <label class="acf-list-month">月份
-                        <select id="acf-list-month" aria-label="依申請月份排列"></select>
+                    <label class="acf-dash-month acf-list-month">月份
+                        <select id="acf-list-month" aria-label="依申請月份排列"><option value="all">全部</option></select>
                     </label>
                     <input type="search" id="acf-q" class="acf-search" placeholder="搜尋地址／申請人／業務／處所" aria-label="搜尋註銷申請">
                     <button type="button" class="acf-submit acf-new" id="acf-new">＋ 新增註銷申請</button>
@@ -6608,7 +6609,7 @@
             </header>
                 <p class="fin-home-lead">1. 填單後預計三個工作天完成。<br>2. 財務退件會退回填寫人（並 LINE 通知）；請至「補件與資料查詢」重新送件後，案件會回到財務「待處理」。<br>3. 北五處未提供六個月繳租證明不需要簽呈；若未走正常兩押一租，仍需提供領款收據，但不需要照會。<br>4. 送出後會 LINE 通知財務部已綁定的會計；附件請至後台下載。</p>
                 <p class="hr-admin-link">
-                    <a class="hr-admin-btn" href="./admin/fin-report-dashboard.html?v=20261209-offitem1" target="_blank" rel="noopener">財務部問題回報後台 →</a>
+                    <a class="hr-admin-btn" href="./admin/fin-report-dashboard.html?v=20261214-mrg1" target="_blank" rel="noopener">財務部問題回報後台 →</a>
                 </p>
 
                 <section class="fin-block fin-block--dash" aria-label="案件儀表板">
@@ -15106,11 +15107,11 @@
         <script src="./js/biz-handover.js?v=20261123-sop-fix2"></script>
         <script src="./js/admin-handover.js?v=20261123-sop-fix2"></script>
         <script src="./js/office-directory.js?v=20261208-bei2"></script>
-        <script src="./js/biz-escrow-handover.js?v=20261207-name2"></script>
+        <script src="./js/biz-escrow-handover.js?v=20261214-mrg1"></script>
         <script src="./js/complaint-address-match.js?v=20261207-addr2"></script>
-        <script src="./js/complaint-ai-review.js?v=20261207-ai1"></script>
-        <script src="./js/complaint-desk.js?v=20261208-flow1"></script>
-        <script src="./js/biz-system-change.js?v=20261208-deposit1"></script>
+        <script src="./js/complaint-ai-review.js?v=20261214-mrg1"></script>
+        <script src="./js/complaint-desk.js?v=20261214-mrg1"></script>
+        <script src="./js/biz-system-change.js?v=20261214-mrg1"></script>
         <script src="./js/service-star-xlsx.js?v=20261202-star5"></script>
         <script src="./js/service-star.js?v=20261209-star6"></script>
         <script src="./js/biz-bonus-data.js?v=20261124-star2bb"></script>
@@ -15118,20 +15119,20 @@
         <script src="./js/coverage-insured-data.js?v=20261130-honest4"></script>
         <script src="./js/biz-coverage.js?v=20261130-honest4"></script>
         <script src="./js/hr-report.js?v=20261107-hr12"></script>
-        <script src="./js/fin-company-compare.js?v=20261209-leasekind1"></script>
-        <script src="./js/fin-report.js?v=20261214-errdash1"></script>
+        <script src="./js/fin-company-compare.js?v=20261214-mrg1"></script>
+        <script src="./js/fin-report.js?v=20261214-mrg1"></script>
         <script src="./js/fin-wizard.js?v=20261129-finauto7"></script>
         <script src="./js/meeting-scoreboard.js?v=20261123-bonus-rank"></script>
         <script src="./js/course-exam-data.js?v=20261118-term-bonus"></script>
-        <script src="./js/admin-meeting-exam-data.js?v=20261213-sys1"></script>
+        <script src="./js/admin-meeting-exam-data.js?v=20261214-mrg1"></script>
         <script src="./js/course-exam.js?v=20261116-contract"></script>
         <script src="./js/sim-practice.js?v=20261124-nosim"></script>
         <script src="./js/improve-plan.js?v=20261017-61"></script>
         <script src="./js/growth-compass.js?v=20261124-nosim"></script>
-        <script src="./js/spot-audit-log.js?v=20261207-spotslim1"></script>
-        <script src="./js/admin-points.js?v=20261209-monthly1"></script>
-        <script src="./js/auto-filing-rules.js?v=20261129-dedup1"></script>
-        <script src="./js/auto-filing.js?v=20261129-dedup1"></script>
+        <script src="./js/spot-audit-log.js?v=20261214-mrg1"></script>
+        <script src="./js/admin-points.js?v=20261214-mrg1"></script>
+        <script src="./js/auto-filing-rules.js?v=20261214-mrg1"></script>
+        <script src="./js/auto-filing.js?v=20261214-mrg1"></script>
         <script src="./js/spot-notice.js?v=20261013-1"></script>
         <script src="./js/upload-size-note.js?v=20261208-upsizenote1"></script>
         <script src="./js/photo-guide-data.js"></script>
@@ -15167,15 +15168,15 @@
         <script src="./js/newbie-exam.js?v=20261030-1"></script>
         <script src="./js/subsidy-checkin.js?v=20260930-1"></script>
         <script src="./js/subsidy-petition.js?v=20261001-3"></script>
-        <script src="./js/admin-cancel-form.js?v=20261213-listmonth1"></script>
+        <script src="./js/admin-cancel-form.js?v=20261214-mrg1"></script>
         <script src="./js/admin-calendar-sheet.js?v=20261011-1"></script>
         <script src="./js/admin-calendar.js?v=20261011-5"></script>
-        <script src="./js/admin-org.js?v=20261024-orgdoc"></script>
-        <script src="./js/admin-meeting.js?v=20261214-a1"></script>
+        <script src="./js/admin-org.js?v=20261214-mrg1"></script>
+        <script src="./js/admin-meeting.js?v=20261214-mrg1"></script>
     <script src="./js/petition.js?v=20261018-35"></script>
         <script src="./js/receipt-endorsement-form.js?v=20261125-1to1b"></script>
 <script src="./js/lite-hide-api.js?v=20261109-newbie"></script>
-<script src="./js/site-file-search-index.js?v=20261208-wkm1"></script>
+<script src="./js/site-file-search-index.js?v=20261214-mrg1"></script>
         <script src="./js/tenant-eligibility-legal.js"></script>
         <script src="./js/tenant-eligibility-regions.js"></script>
         <script src="./js/tenant-eligibility-calc.js"></script>
@@ -16929,6 +16930,7 @@
             { file: './admin/accounts-dashboard.html', title: '帳號管理後台', category: '管理工具', keywords: '後台 admin 帳號 開通 停用 登入紀錄 管理員' },
             { file: './admin/newbie-dashboard.html', title: '新人業績後台', category: '管理工具', keywords: '後台 admin 業績 任務 管理員 儀表板 dashboard KPI 新人' },
             { file: './admin/admin-qa-dashboard.html', title: '行政 QA 檢核後台', category: '管理工具', keywords: '後台 admin 行政 問答 QA 檢核 點數 小組長' },
+            { file: './admin/quiz-dashboard.html', title: '線上小考成績總表（即時成績、各題答錯率、匯出 CSV）', category: '管理工具', keywords: '後台 admin 線上小考 週會小考 測驗 成績 總表 答錯率 手機作答 quiz' },
             { file: './admin/newbie-exam-dashboard.html', title: '財補考試成績後台', category: '管理工具', keywords: '後台 admin 財補 考試 成績 考卷 A卷 B卷 結訓考 新人' },
             { file: './admin/admin-points-dashboard.html', title: '行政績效中心後台（報表、組長登錄、考試成績、改善計畫）', category: '管理工具', keywords: '後台 admin 行政績效中心 行政點數表 每月進度報表 手填點數 審件抽查 客訴 教育訓練 執行要點 考試 成績 補考 改善計畫 人力明細' },
             { file: './admin/admin-meeting-exam-dashboard.html', title: '行政周會考試成績後台（15秒自動更新）', category: '管理工具', keywords: '後台 admin 行政周會 週會 小考 考試成績 自動更新 星鴻系統公告' },
@@ -17014,7 +17016,8 @@
             { page: 'fin-report', title: '財務部問題回報', category: '財會專區', keywords: '財務 包租 金流 退押 催收 止付 商辦 回報表單' },
             { file: './admin/fin-report-dashboard.html', title: '財務部問題回報後台', category: '管理工具', keywords: '財務 回報 會計 後台 下載' },
             { file: './admin/hr-report-dashboard.html', title: '人資問題回報後台', category: '管理工具', keywords: '人資 回報 出勤 附件 會計 後台 下載' },
-            { file: './admin/complaint-desk-dashboard.html?v=20261208-editpw2', title: '客訴處理後台', category: '管理工具', keywords: '客訴 客訴處理 後台 案件 查看 刪除 公會 處長 LINE' },
+            { file: './admin/feedback-dashboard.html', title: '意見回饋管理後台', category: '管理工具', keywords: '後台 admin 意見回饋 回饋 建議 優化 BUG 回報 截圖 feedback' },
+            { file: './admin/complaint-desk-dashboard.html?v=20261214-mrg1', title: '客訴處理後台', category: '管理工具', keywords: '客訴 客訴處理 後台 案件 查看 刪除 公會 處長 LINE' },
             { page: 'gm-office', title: '總經理室專區', category: '首頁專區', keywords: '總經理室 總經理 決策 經營 分數 獎金 記分板' },
             { page: 'meeting-scoreboard', title: '會議計分中心', category: '總經理室專區', keywords: '會議 計分 加減分 排行 系統會議 月會 主管 專案 分數 獎金 記分板' },
 
@@ -17031,7 +17034,7 @@
             { external: 'https://www.etax.nat.gov.tw/etwmain/etw113w1/address/query', title: '營登查詢系統', category: '外部連結', keywords: '營登 營業登記' },
         ];
         </script>
-        <script src="./js/home-search.js?v=20261210-rmcash1"></script>
+        <script src="./js/home-search.js?v=20261214-mrg1"></script>
         <script>
         const PAGE_ROUTE_MAP = {
             landlord: 'page-landlord',
@@ -18446,5 +18449,6 @@
             </div>
         </div>
     </div>
+<script src="./js/toolbox-feedback.js?v=20261214-mrg1" defer></script>
 </body>
 </html>

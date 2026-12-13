@@ -211,3 +211,12 @@
 #page-complaint-desk .cd-act .cd-btn { width: 100%; }
 #page-complaint-desk .cd-act small { font-size: 12px; color: var(--cd-muted); line-height: 1.45; }
 #page-complaint-desk .cd-act-close { display: flex; justify-content: flex-end; margin-top: 10px; }
+
+/* 20261208 flow2：時間軸（預設收合）、LINE 未綁定提醒、卡住原因分類 */
+#page-complaint-desk details.cd-timeline > summary { cursor: pointer; font-size: 16px; font-weight: 800; }
+#page-complaint-desk details.cd-timeline[open] > summary { margin-bottom: 10px; }
+#page-complaint-desk .cd-history li.cd-tl-line { border-left-color: #93c5fd; }
+#page-complaint-desk .cd-history li.cd-tl-return { border-left-color: #fdba74; }
+#page-complaint-desk .cd-linewarn { margin-top: 10px; border-radius: 9px; background: #fff7ed; border: 1px solid #fed7aa; padding: 8px 12px; color: #9a3412; font-size: 13px; }
+#page-complaint-desk #cd-blockerTypeWrap { border: 0; padding: 0; margin: 0 0 10px; }
+#page-complaint-desk #cd-blockerTypeWrap label { font-weight: 500; display: flex; gap: 6px; align-items: center; }

@@ -41,6 +41,8 @@
         files: {},
         busy: false,
         loaded: false,
+        // 申請列表的月份篩選：'all'＝全部；月份以送出時間（createdAt）的台北時間年月判斷
+        listMonth: 'all',
         dash: { loading: false, loaded: false, rows: [], error: '', month: '' }
     };
 
@@ -486,12 +488,39 @@
 
     /* ---------- 列表 ---------- */
 
+    function listMonths() {
+        return [...new Set((state.items || []).map((it) => dashYm(it.createdAt)).filter(Boolean))].sort().reverse();
+    }
+
+    function listMonthRows() {
+        const all = state.items || [];
+        const m = state.listMonth || 'all';
+        return m === 'all' ? all : all.filter((it) => dashYm(it.createdAt) === m);
+    }
+
+    function renderListMonthSelect() {
+        const sel = $('acf-list-month');
+        if (!sel) return;
+        const all = state.items || [];
+        const months = listMonths();
+        if (state.listMonth !== 'all' && !months.includes(state.listMonth)) state.listMonth = 'all';
+        const cur = state.listMonth;
+        sel.innerHTML = '<option value="all"' + (cur === 'all' ? ' selected' : '') + '>全部（' + all.length + '）</option>' +
+            months.map((m) => '<option value="' + esc(m) + '"' + (m === cur ? ' selected' : '') + '>' +
+                esc(dashMonthLabel(m)) + '（' + all.filter((it) => dashYm(it.createdAt) === m).length + '）</option>').join('');
+        sel.value = cur;
+    }
+
     function renderFilters() {
+        renderListMonthSelect();
         const box = $('acf-filters');
         if (!box) return;
+        const rows = listMonthRows();
+        const n = (st) => rows.filter((it) => (it.status || 'pending') === st).length;
+        const counts = { all: rows.length, pending: n('pending'), done: n('done'), rejected: n('rejected') };
         box.innerHTML = FILTERS.map(([value, label, key]) =>
             '<button type="button" class="acf-chip' + (state.filter === value ? ' is-active' : '') + '" data-filter="' + value + '">' +
-            label + ' ' + (state.counts[key] ?? 0) + '</button>').join('');
+            label + ' ' + (counts[key] ?? 0) + '</button>').join('');
     }
 
     function fillListMonthSelect(pool) {
@@ -609,7 +638,9 @@
         const box = $('acf-list');
         if (!box) return;
         if (message) { box.innerHTML = '<p class="acf-empty">' + esc(message) + '</p>'; return; }
-        if (!state.items.length) {
+        // applyListView 已依月份／狀態寫入 state.items；空訊息帶月份提示
+        const shown = state.items || [];
+        if (!shown.length) {
             const monthHint = state.listMonth && state.listMonth !== 'all' ? dashMonthLabel(state.listMonth) + ' ' : '';
             box.innerHTML = '<p class="acf-empty">' +
                 (state.query || state.filter || (state.listMonth && state.listMonth !== 'all')
@@ -617,7 +648,7 @@
                     : '目前沒有註銷申請。') + '</p>';
             return;
         }
-        box.innerHTML = state.items.map((it) => {
+        box.innerHTML = shown.map((it) => {
             const [cls, label] = STATUS[it.status] || STATUS.pending;
             const open = state.openId === it.id;
             return '<div class="acf-item' + (it.status === 'done' ? ' is-done' : '') + (it.status === 'rejected' ? ' is-rejected' : '') + (open ? ' is-open' : '') + '">' +
@@ -867,7 +898,7 @@
     async function loadList() {
         if (!token()) { renderList('登入工具箱後可查看註銷申請列表。'); return; }
         try {
-            // 狀態／月份在前端篩，才能依月份重算各狀態筆數並排列
+            // 狀態／月份在前端篩（applyListView），才能依月份重算各狀態筆數並排列
             const res = await rpc('object_cancel_list', { p_token: token(), p_query: state.query, p_status: '', p_limit: 2000 });
             state.allItems = res.items || [];
             if (typeof res.canDecide === 'boolean') state.serverCanDecide = res.canDecide;

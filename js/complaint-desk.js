@@ -8,6 +8,10 @@
  * 20261208 flow1：流程追蹤——填單人、目前節點／在誰手上／停留多久、卡住原因、主管可多次回覆（進度回報／正式回覆），
  *   回覆可「修改」「恢復上一版」（不覆蓋歷史，保留每一版）、主管可撤回正式回覆；案件視窗按鈕依角色與節點只顯示此刻能做的動作。
  *   資料仍整筆存在案件 JSON；資料庫補強見 supabase/pending-complaint-desk-flow/（未套用也能用）。
+ * 20261208 flow2：角色依「這一筆案件」判斷（處長、區協理可主管回覆）；狀態名稱一律「待誰做什麼」；停留時間從進入這一關算；
+ *   處理歷程改成一條時間軸（預設收合）；轉到下一關通知接手人（complaint_desk_flow_notify，測試模式只發簡為倢，未套用時只記錄未發送）；
+ *   逾期顯示超過多久、誰還沒回；退件顯示「被○○退回：原因」；卡住原因分等內部／等外部；新增「轉錯人／改派」。
+ *   資料庫部分見 supabase/pending-complaint-desk-flow2/（未套用）。
  * DOM id 一律加 cd- 前綴；localStorage key：skyfun-complaint-desk-v1
  */
 (function (global) {
@@ -51,12 +55,13 @@
   ];
   /* 客訴類型：公司內部客訴不需要縣市／期數／公會；中心／公會客訴才需要 */
   var TYPES = { internal: '公司內部客訴', guild: '中心/公會客訴' };
+  /* 20261208 flow2：狀態名稱一律寫成「待誰做什麼」 */
   var STATES = {
-    draft: '待轉送',
+    draft: '待行政轉送主管',
     waiting: '待主管回覆',
-    returned: '退件待補件',
-    overdue: '已逾期',
-    replied: '已回覆',
+    returned: '公會退件・待主管補件回覆',
+    overdue: '已逾期・待主管回覆',
+    replied: '主管已回覆・待行政處理',
     closed: '已結案'
   };
   var GROUPS = [
@@ -406,7 +411,7 @@
       '<dialog id="cd-returnDialog" aria-labelledby="cd-returnTitle"><form id="cd-returnForm">' +
         '<div class="cd-dialog-head"><h3 id="cd-returnTitle">公會退件，退回主管補件</h3><button type="button" class="cd-btn cd-close" data-cd-close="returnDialog" aria-label="關閉">×</button></div>' +
         '<div class="cd-body cd-grid">' +
-          '<p class="cd-helper cd-full">送出後案件回到「公會退件・處主管補件中」，由下面兩位負責補件回覆，並記在流程紀錄。</p>' +
+          '<p class="cd-helper cd-full">送出後案件回到「公會退件・待主管補件回覆」，由下面兩位負責補件回覆，並記在流程紀錄。</p>' +
           '<p class="cd-helper cd-full" id="cd-returnReopenNote" hidden>這個案件已結案。送出後會重新開啟，原結案紀錄與先前每一次退件都會保留在處理歷程。</p>' +
           '<label class="cd-field cd-full">公會退件原因<textarea class="cd-control" name="reason" required></textarea></label>' +
           '<label class="cd-field">處主管<input class="cd-control" name="supervisor" required></label>' +
@@ -436,9 +441,19 @@
           '<button type="submit" class="cd-btn cd-primary" value="yes">確認結案</button></div>' +
       '</form></dialog>' +
 
+      '<dialog id="cd-reassignDialog" aria-labelledby="cd-reassignTitle"><form id="cd-reassignForm">' +
+        '<div class="cd-dialog-head"><h3 id="cd-reassignTitle">轉錯人／改派</h3><button type="button" class="cd-btn cd-close" data-cd-close="reassignDialog" aria-label="關閉">×</button></div>' +
+        '<div class="cd-body cd-grid"><p class="cd-helper cd-full" id="cd-reassignCurrent"></p>' +
+          '<label class="cd-field cd-full">改派給（負責人姓名）<input class="cd-control" name="supervisor" required></label>' +
+          '<label class="cd-field cd-full">改派原因（必填）<textarea class="cd-control" name="reason" required></textarea></label>' +
+          '<p class="cd-helper cd-full">送出後「目前在誰手上」改成新的負責人，原本的負責紀錄保留在時間軸，並通知新接手的人（測試模式只發給簡為倢）。</p></div>' +
+        '<div class="cd-actions"><button type="button" class="cd-btn" data-cd-close="reassignDialog">取消</button>' +
+          '<button type="submit" class="cd-btn cd-primary">確認改派</button></div>' +
+      '</form></dialog>' +
+
       '<dialog id="cd-textDialog" aria-labelledby="cd-textTitle"><form id="cd-textForm">' +
         '<div class="cd-dialog-head"><h3 id="cd-textTitle"></h3><button type="button" class="cd-btn cd-close" data-cd-close="textDialog" aria-label="關閉">×</button></div>' +
-        '<div class="cd-body"><p class="cd-helper" id="cd-textHelp"></p><label class="cd-field"><span id="cd-textLabel"></span><textarea class="cd-control" name="text" rows="5" required></textarea></label></div>' +
+        '<div class="cd-body"><p class="cd-helper" id="cd-textHelp"></p><fieldset class="cd-field" id="cd-blockerTypeWrap" hidden><legend>在等誰</legend><label><input type="radio" name="blockerType" value="internal" checked> 等內部人員（主管、行政、業務…）</label><label><input type="radio" name="blockerType" value="external"> 等外部（房東、房客、公會、廠商…）</label></fieldset><label class="cd-field"><span id="cd-textLabel"></span><textarea class="cd-control" name="text" rows="5" required></textarea></label></div>' +
         '<div class="cd-actions"><button type="button" class="cd-btn" data-cd-close="textDialog">取消</button>' +
           '<button type="submit" class="cd-btn cd-primary" id="cd-textSubmit">儲存</button></div>' +
       '</form></dialog>' +
@@ -492,7 +507,7 @@
 
     var rows = filtered.map(function (e) {
       var item = e.item;
-      var label = e.status === 'overdue' && item.returned ? '補件逾期' : STATES[e.status];
+      var label = e.status === 'overdue' && item.returned ? '已逾期・待主管補件回覆' : (e.status === 'replied' && typeOf(item) === 'internal' ? '主管已回覆・待行政確認結案' : (e.status === 'replied' && item.guildReplied ? '已回覆公會・待行政確認結案' : (e.status === 'replied' ? '主管已回覆・待行政回覆公會' : STATES[e.status])));
       var isInternal = typeOf(item) === 'internal';
       var lineNote = item.lineNotice
         ? '<small class="cd-line ' + (item.lineNotice.ok ? 'cd-line-ok' : 'cd-line-miss') + '">' +
@@ -503,7 +518,7 @@
       var fileNote = Array.isArray(item.attachments) && item.attachments.length
         ? '<small class="cd-line">📎 附件 ' + item.attachments.length + '</small>' : '';
       var fl = flowOf(item, now);
-      var stuck = item.blocker && item.blocker.text && e.status !== 'closed' ? item.blocker.text : (fl.auto[0] || '');
+      var stuck = item.blocker && item.blocker.text && e.status !== 'closed' ? blockerTypeLabel(item.blocker) + item.blocker.text : (fl.returnedBy && ['returned', 'overdue'].indexOf(e.status) >= 0 ? fl.returnedBy : (fl.auto[0] || ''));
       var filler = fillerOf(item);
       var replyCount = repliesOf(item).length;
       var reopenNote = (item.closedLog || []).length ? '<small class="cd-line cd-line-miss">公會再退件（第 ' + (item.returns || []).length + ' 次）</small>' : '';
@@ -615,7 +630,7 @@
     }
     item.history.push([taipeiTime(), editing ? '行政更新待轉送案件' : '行政建檔', withActor([])]);
     if (forward) {
-      item.history.push([item.forwarded, '行政轉送給 ' + item.supervisor + '（主管處理中）', withActor([['轉給', item.supervisor], ['首次回覆期限', displayTime(item.deadline)]])]);
+      item.history.push([item.forwarded, '行政轉送給 ' + item.supervisor + '（待主管回覆）', withActor([['轉給', item.supervisor], ['首次回覆期限', displayTime(item.deadline)]])]);
     }
     var ok = saveItem(item);
     $('formDialog').close();
@@ -628,6 +643,8 @@
     } else if (ok) {
       notify(forward ? '已記錄轉送及回覆期限' : '已儲存待轉送案件');
     }
+    /* 轉送給主管但原本的 LINE 通知沒開：用接手通知（測試模式）補記 */
+    if (forward && !needNotify) notifyHandoff(item.id, 'forward', item.supervisor);
   }
 
   /* ---------- 地址帶入：媒合編號、代管業務、縣市、期數、處所 ---------- */
@@ -1110,12 +1127,116 @@
   var proxyOpen = {};
   var textMode = null;
 
-  /* 角色：行政（可進行政專區）／主管；沒有登入系統的本機示範＝兩邊的按鈕都顯示 */
-  function roleOf() {
-    var a = global.skyfunAuth;
-    if (!a || typeof a.canEnterAdminZone !== 'function' || !authReady()) return 'demo';
-    return a.canEnterAdminZone() ? 'admin' : 'supervisor';
+  /* ---------- 20261208 flow2：角色（依案件判斷是不是負責主管）、接手通知（測試模式）、改派 ---------- */
+  /* 角色改成「依這一筆案件」判斷：
+     - 行政：行政管理部、總經理室、職稱含「行政」、全區開通名單（簡為倢、邱奕棋、黃怡婷）。
+     - 負責主管：登入者名字＝案件的處所負責主管／退件收件處主管／退件收件區協理；或登入者是該處處長（OfficeDirectory）；
+       或職稱是營業處經理／儲備處經理且處別是該處。
+     - 職稱是區協理：分區對照資料庫沒有，先一律當作可回覆的主管（後端 SQL 套用後同樣放行）。
+     處長、區協理以前只因「能進行政專區」就被當成行政，看不到「送出正式回覆」。 */
+  var FULL_ACCESS = ['簡為倢', '邱奕棋', '黃怡婷'];
+  function meInfo() {
+    try {
+      var u = global.skyfunAuth && typeof global.skyfunAuth.getUser === 'function' ? global.skyfunAuth.getUser() : null;
+      u = u || {};
+      return {
+        name: String(u.name || u.username || '').trim(),
+        team: String(u.team || '').trim(),
+        title: String(u.jobTitle || u.job_title || '').trim()
+      };
+    } catch (e) { return { name: '', team: '', title: '' }; }
   }
+  function sameName(a, b) {
+    a = String(a || '').replace(/\s+/g, '');
+    b = String(b || '').replace(/\s+/g, '');
+    return !!a && a === b;
+  }
+  function rolesFor(item) {
+    var a = global.skyfunAuth;
+    if (!a || typeof a.canEnterAdminZone !== 'function' || !authReady()) return { demo: true, admin: true, supervisor: true };
+    var me = meInfo();
+    var admin = FULL_ACCESS.indexOf(me.name) >= 0 || me.team === '行政管理部' || me.team === '總經理室' || me.title.indexOf('行政') >= 0;
+    var names = [item.supervisor];
+    if (item.returned) names.push(item.returned.supervisor, item.returned.director);
+    var supervisor = names.some(function (n) { return sameName(n, me.name); });
+    if (!supervisor && OD.head && sameName(OD.head(item.office), me.name)) supervisor = true;
+    if (!supervisor && ['營業處經理', '儲備處經理', '儲備營業處經理'].indexOf(me.title) >= 0 && OD.teamMatches && OD.teamMatches(me.team, item.office)) supervisor = true;
+    if (!supervisor && ['區協理', '營業區協理'].indexOf(me.title) >= 0) supervisor = true;
+    if (!admin && !supervisor) supervisor = !a.canEnterAdminZone();
+    return { demo: false, admin: admin, supervisor: supervisor };
+  }
+
+  /* 接手通知：沿用 complaint_desk_notify，但新的資料庫函式 complaint_desk_flow_notify
+     （supabase/pending-complaint-desk-flow2/，未套用）預設「測試模式」只發給簡為倢。
+     函式還沒套用時不改用舊的 complaint_desk_notify（那支會直接發給該處處長），只在時間軸記「未發送」。 */
+  var HANDOFF_NOTIFY_RPC = 'complaint_desk_flow_notify';
+  async function sendHandoffNotify(item, stage, to) {
+    var auth = global.skyfunAuth;
+    if (!auth || typeof auth.rpc !== 'function' || !authReady()) return { ok: false, text: '尚未登入，未發送 LINE' };
+    try {
+      var res = await auth.rpc(HANDOFF_NOTIFY_RPC, { p_token: auth.getToken(), p_data: {
+        stage: stage, to: to || '', type: typeOf(item), match: item.match, office: item.office,
+        address: item.address, description: item.description, supervisor: item.supervisor || '',
+        deadline: (item.returned && item.returned.deadline) || item.deadline || ''
+      } });
+      if (!res || res.ok === false) return { ok: false, text: (res && res.error) || 'LINE 通知失敗' };
+      var prefix = res.testMode ? '測試模式：只發給簡為倢' + ((res.original || []).length ? '（原本應通知：' + res.original.join('、') + '）' : '') + '；' : '';
+      if (res.recipients > 0) {
+        return { ok: true, text: prefix + '已 LINE 通知 ' + (res.sent || []).join('、') + ((res.notBound || []).length ? '（' + res.notBound.join('、') + ' 尚未綁定 LINE）' : ''), notBound: res.notBound || [] };
+      }
+      return { ok: false, text: prefix + (res.error || '沒有送達'), notBound: res.notBound || [] };
+    } catch (e) {
+      var msg = String((e && e.message) || e || '');
+      if (/complaint_desk_flow_notify|could not find|PGRST202|schema cache/i.test(msg)) {
+        return { ok: false, text: '接手通知尚未啟用（資料庫函式未套用），未發送 LINE' };
+      }
+      return { ok: false, text: 'LINE 通知失敗：' + msg };
+    }
+  }
+  /* 轉到下一關後呼叫：把通知結果寫進時間軸（history） */
+  async function notifyHandoff(id, stage, to) {
+    var item = cases.filter(function (c) { return c.id === id; })[0];
+    if (!item || isDemoId(id)) return;
+    var result = await sendHandoffNotify(item, stage, to);
+    item = cases.filter(function (c) { return c.id === id; })[0] || item;
+    var time = taipeiTime();
+    var details = [['接手人', to || '—'], ['結果', result.text]];
+    var updated = Object.assign({}, item, {
+      handoffNotice: { time: time, ok: result.ok, text: result.text, to: to || '', notBound: result.notBound || [] },
+      history: caseHistory(item).concat([[time, result.ok ? 'LINE 通知接手人' : 'LINE 未通知到接手人', details]])
+    });
+    saveItem(updated);
+    render();
+    if (selectedId === id && $('detailDialog').open) openDetails(updated);
+  }
+
+  function openReassign(item) {
+    var form = $('reassignForm');
+    form.reset();
+    form.elements.namedItem('supervisor').value = '';
+    $('reassignCurrent').textContent = '目前負責：' + ((item.returned ? [item.returned.supervisor, item.returned.director].filter(Boolean).join('、') : item.supervisor) || '未填');
+    $('reassignDialog').showModal();
+  }
+  function submitReassign(event) {
+    event.preventDefault();
+    var item = selectedCase();
+    if (!item || ['draft', 'closed'].indexOf(stateOf(item)) >= 0) return;
+    var f = event.target.elements;
+    var to = f.namedItem('supervisor').value.trim();
+    var reason = f.namedItem('reason').value.trim();
+    if (!to) return showFieldError(f.namedItem('supervisor'), '請填寫改派給誰。');
+    if (!reason) return showFieldError(f.namedItem('reason'), '請填寫改派原因。');
+    var time = taipeiTime();
+    var from = item.returned ? [item.returned.supervisor, item.returned.director].filter(Boolean).join('、') : (item.supervisor || '');
+    var rec = { time: time, by: actorName(), from: from, to: to, reason: reason };
+    var changes = { reassignments: (item.reassignments || []).concat([rec]) };
+    if (item.returned) changes.returned = Object.assign({}, item.returned, { supervisor: to, director: item.returned.director });
+    else changes.supervisor = to;
+    $('reassignDialog').close();
+    updateDetails(item, changes, '轉錯人／改派', [['原負責', from || '未填'], ['轉給', to], ['原因', reason]], time);
+    notifyHandoff(item.id, 'reassign', to);
+  }
+
   function fillerOf(item) { return String(item.createdBy || item._createdBy || '').trim(); }
   function withActor(details) {
     var list = (details || []).slice();
@@ -1159,8 +1280,8 @@
   }
   function canEditReply(item, r) {
     if (!r || r.legacy || stateOf(item) === 'closed') return false;
-    var role = roleOf();
-    return role === 'demo' || (!!r.by && r.by === actorName());
+    var role = rolesFor(item);
+    return role.demo || (!!r.by && r.by === actorName());
   }
   /* 主管撤回正式回覆：只有行政還沒回覆公會、也還沒結案時可以 */
   function canWithdraw(item) {
@@ -1174,7 +1295,7 @@
     now = now || taipeiTime();
     var st = stateOf(item, now);
     var internal = typeOf(item) === 'internal';
-    var f = { state: st, node: '', owner: '', since: '', deadline: '', next: '', auto: [] };
+    var f = { state: st, node: '', owner: '', since: '', deadline: '', next: '', auto: [], returnedBy: '' };
     if (st === 'draft') {
       f.node = '行政建檔・待轉送主管';
       f.owner = '行政' + (fillerOf(item) ? '（' + fillerOf(item) + '）' : '');
@@ -1202,10 +1323,14 @@
       var ret = item.returned;
       f.owner = ret ? [ret.supervisor, ret.director].filter(Boolean).join('、') : (item.supervisor || '處所主管');
       f.since = ret ? ret.time : item.forwarded;
+      /* 主管撤回正式回覆：從撤回時間重新算停留 */
+      var wd = (item.replies || []).map(function (r) { return r && r.withdrawn && r.withdrawn.time; }).filter(Boolean).sort();
+      if (wd.length && String(wd[wd.length - 1]) > String(f.since || '')) f.since = wd[wd.length - 1];
       f.deadline = ret ? ret.deadline : item.deadline;
-      f.node = (ret ? '公會退件・處主管補件中' : '主管處理中') + (st === 'overdue' ? '（已逾期）' : '');
+      f.node = (ret ? '公會退件・待主管補件回覆' : '待主管回覆') + (st === 'overdue' ? '（已逾期 ' + stayText(f.deadline, now) + '，' + f.owner + ' 還沒回）' : '');
       f.next = '主管：處理完按「送出正式回覆（交回行政）」；還沒處理完可先「只回報進度」。';
-      if (st === 'overdue') f.auto.push('已超過回覆期限 ' + displayTime(f.deadline) + '，' + f.owner + ' 還沒正式回覆');
+      if (st === 'overdue') f.auto.push('超過期限 ' + stayText(f.deadline, now) + '（期限 ' + displayTime(f.deadline) + '），' + f.owner + ' 還沒正式回覆');
+      if (ret && ret.reason) f.returnedBy = '被' + (ret.by || '行政') + '退回（公會退件）：' + ret.reason;
       if (item.lineNotice && !item.lineNotice.ok) f.auto.push('LINE 沒通知到處長：' + item.lineNotice.text);
     }
     var progress = repliesOf(item).filter(function (r) { return r.kind === 'progress'; });
@@ -1228,10 +1353,14 @@
     }).join('') + '</ol>';
   }
 
+  var BLOCKER_TYPES = { internal: '等內部人員：', external: '等外部（房東、公會等）：' };
+  function blockerTypeLabel(b) { return (b && BLOCKER_TYPES[b.type]) || ''; }
+
   function blockerHtml(item, f) {
     var lines = [];
+    if (f.returnedBy && ['returned', 'overdue'].indexOf(f.state) >= 0) lines.push('<li><b>' + esc(f.returnedBy) + '</b><small>退件紀錄</small></li>');
     if (item.blocker && item.blocker.text && f.state !== 'closed') {
-      lines.push('<li><b>' + esc(item.blocker.text) + '</b><small>' + esc([item.blocker.by, displayTime(item.blocker.time)].filter(Boolean).join('・')) + ' 標記</small></li>');
+      lines.push('<li><b>' + esc(blockerTypeLabel(item.blocker) + item.blocker.text) + '</b><small>' + esc([item.blocker.by, displayTime(item.blocker.time)].filter(Boolean).join('・')) + ' 標記</small></li>');
     }
     f.auto.forEach(function (t) { lines.push('<li>' + esc(t) + '<small>系統判斷</small></li>'); });
     return lines.length ? '<div class="cd-stuck"><strong>⚠️ 卡住原因</strong><ul>' + lines.join('') + '</ul></div>' : '';
@@ -1245,13 +1374,28 @@
       ['填單人', filler || '未記錄（舊案件；資料庫補件 SQL 套用後會顯示登錄帳號）'],
       ['目前節點', f.node],
       ['目前在誰手上', f.owner],
-      ['停在這個節點', f.since ? displayTime(f.since) + ' 起，已 ' + stayText(f.since, now) : '—']
+      ['進入這一關', f.since ? displayTime(f.since) + '，已停留 ' + stayText(f.since, now) : '—']
     ];
     if (f.deadline) rows.push(['回覆期限', displayTime(f.deadline)]);
     if (f.lastProgress && ['waiting', 'returned', 'overdue'].indexOf(f.state) >= 0) rows.push(['主管最近一次進度回報', displayTime(f.lastProgress.time) + '　' + replyText(f.lastProgress)]);
+    if ((item.reassignments || []).length) {
+      var ra = item.reassignments[item.reassignments.length - 1];
+      rows.push(['改派', displayTime(ra.time) + '　' + (ra.from || '未填') + ' → ' + ra.to + '（' + ra.reason + '）']);
+    }
     return '<div class="cd-flow cd-flow-' + f.state + '"><h4>流程追蹤</h4>' + stepsHtml(item, f) +
       '<dl class="cd-grid">' + rows.map(function (r) { return '<div><dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd></div>'; }).join('') + '</dl>' +
-      blockerHtml(item, f) + '</div>';
+      blockerHtml(item, f) + lineWarnHtml(item, f) + '</div>';
+  }
+
+  function lineWarnHtml(item, f) {
+    var warns = [];
+    var hn = item.handoffNotice;
+    if (hn && f.state !== 'closed') {
+      if ((hn.notBound || []).length) warns.push('接手人 ' + hn.notBound.join('、') + ' 尚未綁定 LINE，請用其他方式通知。');
+      else if (!hn.ok) warns.push('接手通知：' + hn.text);
+    }
+    if (item.lineNotice && !item.lineNotice.ok && f.state !== 'closed' && !(hn && !hn.ok)) warns.push('LINE 通知處長：' + item.lineNotice.text);
+    return warns.length ? '<div class="cd-linewarn">📵 ' + warns.map(esc).join('<br>') + '</div>' : '';
   }
 
   function repliesHtml(item) {
@@ -1287,10 +1431,10 @@
   /* 依目前節點與角色，只列出「此刻能做的動作」；建議的下一步設成主要按鈕 */
   function actionsFor(item) {
     var st = stateOf(item);
-    var role = roleOf();
+    var role = rolesFor(item);
     var internal = typeOf(item) === 'internal';
-    var admin = role === 'admin' || role === 'demo';
-    var sup = role === 'supervisor' || role === 'demo';
+    var admin = role.admin;
+    var sup = role.supervisor;
     var active = ['waiting', 'returned', 'overdue'].indexOf(st) >= 0;
     var list = [];
     var replyOpen = active && (sup || proxyOpen[item.id]);
@@ -1305,6 +1449,9 @@
     }
     if (active && admin && !sup && !proxyOpen[item.id]) {
       list.push({ id: 'proxyReply', label: '代主管登錄回覆', help: '主管用電話或 LINE 回了，由行政代為登錄；回覆會標示「行政代登」。' });
+    }
+    if (st !== 'draft' && st !== 'closed' && (admin || sup)) {
+      list.push({ id: 'reassign', label: '轉錯人／改派', help: '案件轉錯人或要換人處理時按：填新的負責人和原因，原本的負責紀錄保留在時間軸，並通知新接手的人。' });
     }
     if (active && admin && lineNotifyOn()) {
       var urgent = st === 'overdue' || (item.lineNotice && !item.lineNotice.ok);
@@ -1324,7 +1471,7 @@
           help: '確認處理完畢，案件改成「已結案」、不再提醒；按了會再確認一次。' });
       }
       if (sup && canWithdraw(item)) {
-        list.push({ id: 'withdrawReply', label: '撤回正式回覆', help: '行政還沒回覆公會前可撤回，案件回到「主管處理中」；原回覆保留在紀錄。' });
+        list.push({ id: 'withdrawReply', label: '撤回正式回覆', help: '行政還沒回覆公會前可撤回，案件回到「待主管回覆」；原回覆保留在紀錄。' });
       }
     }
     if (st === 'closed' && admin && !internal) {
@@ -1359,6 +1506,11 @@
     $('textLabel').textContent = label;
     $('textSubmit').textContent = submitText;
     form.elements.namedItem('text').value = value || '';
+    $('blockerTypeWrap').hidden = mode.kind !== 'blocker';
+    if (mode.kind === 'blocker') {
+      var bt = form.elements.namedItem('blockerType');
+      Array.prototype.forEach.call(bt, function (r) { r.checked = r.value === (mode.blockerType || 'internal'); });
+    }
     $('textDialog').showModal();
   }
 
@@ -1373,9 +1525,10 @@
     var time = taipeiTime();
     if (mode.kind === 'blocker') {
       $('textDialog').close();
-      var b = { text: text, by: actorName(), time: time };
+      var typeEl = event.target.elements.namedItem('blockerType');
+      var b = { text: text, by: actorName(), time: time, type: typeEl && typeEl.value === 'external' ? 'external' : 'internal' };
       updateDetails(item, { blocker: b, blockers: (item.blockers || []).concat([b]) },
-        item.blocker ? '更新卡住原因' : '標記卡住原因', [['卡住原因', text]].concat(item.blocker ? [['原本的原因', item.blocker.text]] : []), time);
+        item.blocker ? '更新卡住原因' : '標記卡住原因', [['卡住原因', blockerTypeLabel(b) + text]].concat(item.blocker ? [['原本的原因', item.blocker.text]] : []), time);
       return;
     }
     if (mode.kind === 'edit') {
@@ -1412,13 +1565,46 @@
 
   function withdrawReply(item) {
     if (!canWithdraw(item)) return;
-    if (!confirmAction('撤回正式回覆？\n\n案件會回到「主管處理中」，回覆期限照原本的算；原本的回覆內容會保留在回覆紀錄（標示已撤回）。')) return;
+    if (!confirmAction('撤回正式回覆？\n\n案件會回到「待主管回覆」，回覆期限照原本的算；原本的回覆內容會保留在回覆紀錄（標示已撤回）。')) return;
     var time = taipeiTime();
     var lf = latestFinal(item);
     var replies = (item.replies || []).map(function (r) {
       return r.id === lf.id ? Object.assign({}, r, { withdrawn: { time: time, by: actorName() } }) : r;
     });
-    updateDetails(item, { replies: replies, replied: '', response: '' }, '主管撤回正式回覆（案件回到主管處理中）', [['撤回的回覆', replyText(lf)]], time);
+    updateDetails(item, { replies: replies, replied: '', response: '' }, '主管撤回正式回覆（案件回到待主管回覆）', [['撤回的回覆', replyText(lf)]], time);
+  }
+
+  /* 一條時間軸：處理歷程（建檔、轉送、改派、進度回報、正式回覆、修改、恢復、退件、卡住原因、結案、LINE 通知）
+     ＋主管回覆每一次「修改／恢復」版本（若歷程裡沒有對應紀錄才補），依時間排序；預設收合。 */
+  function timelineHtml(item) {
+    var rows = caseHistory(item).map(function (row, i) {
+      return { time: row[0], seq: i, action: row[1], details: row[2] || [] };
+    });
+    var seen = {};
+    rows.forEach(function (r) { seen[r.time + '|' + r.action] = 1; });
+    repliesOf(item).forEach(function (rp, ri) {
+      rp.versions.slice(1).forEach(function (v) {
+        var act = (v.type === 'restore' ? '恢復主管回覆上一版' : '修改主管回覆') + '（第 ' + (ri + 1) + ' 則）';
+        var dup = rows.some(function (r) { return r.time === v.time && /修改主管回覆|恢復主管回覆/.test(r.action); });
+        if (!dup) rows.push({ time: v.time, seq: 1000 + ri, action: act, details: [[VERSION_TYPE[v.type] || v.type, v.text], ['處理人', v.by || '']] });
+      });
+      if (rp.withdrawn && rp.withdrawn.time && !rows.some(function (r) { return /撤回/.test(r.action) && r.time === rp.withdrawn.time; })) {
+        rows.push({ time: rp.withdrawn.time, seq: 2000 + ri, action: '主管撤回正式回覆', details: [['處理人', rp.withdrawn.by || '']] });
+      }
+    });
+    rows.sort(function (a, b) { return String(a.time).localeCompare(String(b.time)) || a.seq - b.seq; });
+    var lis = rows.map(function (row) {
+      var by = detailValue(row.details, '處理人');
+      var to = detailValue(row.details, '轉給') || detailValue(row.details, '接手人') || detailValue(row.details, '退件收件人');
+      var messages = row.details.filter(function (d) { return ['處理人', '轉給', '接手人'].indexOf(d[0]) < 0; }).map(function (d) {
+        return '<div class="cd-history-message"><strong>' + esc(d[0]) + '</strong><p>' + esc(d[1]) + '</p></div>';
+      }).join('');
+      var cls = /LINE/.test(row.action) ? ' cd-tl-line' : (/退回|退件/.test(row.action) ? ' cd-tl-return' : '');
+      return '<li class="' + cls.trim() + '"><strong>' + esc(row.action) + '</strong>' +
+        '<time>' + displayTime(row.time) + (by ? '・' + esc(by) : '') + (to && to !== by ? ' → 轉給 ' + esc(to) : '') + '</time>' + messages + '</li>';
+    }).join('');
+    return '<details class="cd-block cd-timeline"><summary>時間軸：完整流程紀錄（共 ' + rows.length + ' 筆，點開查看）</summary>' +
+      '<ol class="cd-history">' + (lis || '<li>尚無紀錄</li>') + '</ol></details>';
   }
 
   /* ---------- 明細 ---------- */
@@ -1440,7 +1626,7 @@
     var status = stateOf(item);
     selectedId = item.id;
     var returned = item.returned;
-    var statusText = status === 'overdue' && returned ? '補件逾期' : STATES[status];
+    var statusText = flowOf(item).node;
     var internal = typeOf(item) === 'internal';
     var facts = [
       ['媒合編號', item.match], ['案件狀態', statusText],
@@ -1464,19 +1650,13 @@
     var fields = facts.map(function (f) {
       return '<div><dt>' + f[0] + '</dt><dd>' + esc(f[1]) + '</dd></div>';
     }).join('');
-    var log = caseHistory(item).map(function (row) {
-      var by = detailValue(row[2], '處理人');
-      var messages = row[2].filter(function (d) { return d[0] !== '處理人'; }).map(function (d) {
-        return '<div class="cd-history-message"><strong>' + esc(d[0]) + '</strong><p>' + esc(d[1]) + '</p></div>';
-      }).join('');
-      return '<li><strong>' + esc(row[1]) + '</strong><time>' + displayTime(row[0]) + (by ? '・' + esc(by) : '') + '</time>' + messages + '</li>';
-    }).join('');
+    /* 時間軸：處理歷程（含轉派、退件、卡住原因、結案、LINE 通知）＋主管回覆的修改／恢復版本，依時間排序；預設收合 */
     var active = ['waiting', 'returned', 'overdue'].indexOf(status) >= 0;
     var replyLabel = returned ? '補件回覆' : '主管回覆';
-    var role = roleOf();
+        var role = rolesFor(item);
     var replyVisible = active && (role !== 'admin' || proxyOpen[item.id]);
     var replyForm = replyVisible
-      ? '<form class="cd-block" id="cd-replyForm"><h4>' + (role === 'admin' ? '代主管登錄回覆' : '回覆這個案件') + '</h4>' +
+      ? '<form class="cd-block" id="cd-replyForm"><h4>' + (role.admin && !role.supervisor ? '代主管登錄回覆' : '回覆這個案件') + '</h4>' +
         '<p class="cd-helper">寫完按下方「送出正式回覆（交回行政）」或「只回報進度」。每一次回覆都會保留，之後可以修改，原文不會被蓋掉。</p>' +
         '<label class="cd-field">' + replyLabel +
         '內容<textarea class="cd-control" name="response" required></textarea></label>' +
@@ -1487,7 +1667,7 @@
       '<div class="cd-block"><h4>案件資料</h4><dl class="cd-grid">' + fields + '</dl></div>' +
       '<div class="cd-block"><h4>客訴內容</h4><p class="cd-copy">' + esc(item.description) + '</p></div>' +
       repliesHtml(item) + attachmentsHtml(item) + replyForm +
-      '<div class="cd-block"><h4>流程紀錄（每一步誰做的、什麼時候）</h4><ol class="cd-history">' + log + '</ol></div>';
+      timelineHtml(item);
     $('detailActions').innerHTML = actionsHtml(item);
     if (!$('detailDialog').open) $('detailDialog').showModal();
   }
@@ -1552,6 +1732,7 @@
       ['退件收件人', '處主管：' + returned.supervisor + ' ／ 區協理：' + returned.director],
       ['補件回覆期限', displayTime(returned.deadline)]
     ].concat(reopen ? [['原結案時間', displayTime(item.closed)], ['第幾次退件', String(changes.returns.length)]] : []), time);
+    notifyHandoff(item.id, 'return', [returned.supervisor, returned.director].filter(Boolean).join('、'));
   }
 
   function submitDecision(event) {
@@ -1578,7 +1759,7 @@
     var message = el.value.trim();
     if (!message) return showFieldError(el, '請輸入回覆內容。');
     var kind = event.submitter && event.submitter.value === 'progress' ? 'progress' : 'final';
-    var action = kind === 'progress' ? '主管回報進度（案件仍在主管處理中）'
+    var action = kind === 'progress' ? '主管回報進度（案件仍待主管回覆）'
       : (item.returned ? '處主管補件正式回覆（交回行政）' : '主管正式回覆（交回行政）');
     var AR = global.ComplaintAiReview;
     var auth = authReady();
@@ -1641,7 +1822,7 @@
       var round = (current.returns || []).length;
       var me = actorName();
       var reply = {
-        id: uid(), kind: kind, round: round, by: me, time: time, onBehalf: roleOf() === 'admin',
+        id: uid(), kind: kind, round: round, by: me, time: time, onBehalf: (function () { var rr = rolesFor(current); return rr.admin && !rr.supervisor; })(),
         versions: [{ type: 'original', text: finalText, time: time, by: me }]
       };
       if (uploaded.length) reply.files = uploaded.map(function (a) { return a.name; });
@@ -1654,6 +1835,7 @@
         changes.attachments = (current.attachments || []).concat(uploaded.map(function (a) { return Object.assign({ round: round }, a); }));
       }
       updateDetails(current, changes, action, details, time);
+      if (kind === 'final') notifyHandoff(current.id, 'reply-final', '行政' + (fillerOf(current) ? '（' + fillerOf(current) + '）' : ''));
     }
   }
 
@@ -1728,9 +1910,10 @@
       if (event.target.id === 'cd-returnCase') showReturnForm(selectedCase());
       if (event.target.id === 'cd-guildReply') { var gc = selectedCase(); if (gc) showGuildForm(gc); }
       if (event.target.id === 'cd-proxyReply') { var pc = selectedCase(); if (pc) { proxyOpen[pc.id] = true; openDetails(pc); var ta = document.querySelector('#cd-replyForm textarea'); if (ta) ta.focus(); } }
+      if (event.target.id === 'cd-reassign') { var ac = selectedCase(); if (ac) openReassign(ac); }
       if (event.target.id === 'cd-blocker') {
         var bc = selectedCase();
-        if (bc) openTextDialog({ kind: 'blocker' }, bc.blocker ? '更新卡住原因' : '標記卡住原因',
+        if (bc) openTextDialog({ kind: 'blocker', blockerType: bc.blocker && bc.blocker.type }, bc.blocker ? '更新卡住原因' : '標記卡住原因',
           '寫下這個案件為什麼還解決不了、在等誰（例：等房東回覆修繕報價、租客電話聯絡不上）。清單與明細會顯示，並記在流程紀錄。',
           '卡住原因', '儲存卡住原因', bc.blocker ? bc.blocker.text : '');
       }
@@ -1768,6 +1951,7 @@
     });
     $('detailDialog').addEventListener('submit', submitReply);
     $('textForm').addEventListener('submit', submitText);
+    $('reassignForm').addEventListener('submit', submitReassign);
     ['detailDialog', 'returnDialog', 'guildDialog', 'textDialog'].forEach(function (name) {
       $(name).addEventListener('input', function (event) {
         if (event.target.setCustomValidity) event.target.setCustomValidity('');

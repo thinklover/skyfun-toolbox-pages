@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <script src="../js/admin-edit-secret.js?v=20261210-finedit2"></script>
+  <script src="../js/admin-edit-secret.js?v=20261210-finedit2-noprobe1-mrg1"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>財務部問題回報後台 — 星鴻工具箱</title>
   <!-- v=20261203-ofform2 辦公室租金入帳／繳款預設國泰、月繳；影印費／傳真費拆開並加月份欄；表頭年度用當年民國年；商辦項目子分類可一鍵下載並依月份分資料夾。沿用 ofform1 押金位置與三種匯出 -->
@@ -48,6 +48,12 @@
     .st-closed { background: #f1f5f9; color: #475569; }
     .st-rejected { background: #fee2e2; color: #991b1b; }
     .st-resubmitted { background: #fef9c3; color: #a16207; }
+    /* 止付通知「暫停止付」（處長 12/11） */
+    .st-paused { display: inline-block; margin-top: 0.25rem; padding: 0.12rem 0.45rem; border-radius: 999px; background: #ea580c; color: #fff; font-size: 0.72rem; font-weight: 800; white-space: nowrap; }
+    .stp-box { margin: 0 0 0.45rem; padding: 0.4rem 0.55rem; border: 1px solid #fdba74; border-left: 5px solid #ea580c; border-radius: 0.5rem; background: #fff7ed; color: #7c2d12; font-size: 0.78rem; line-height: 1.45; }
+    .stp-box .stp-badge { display: inline-block; margin-right: 0.35rem; padding: 0.1rem 0.45rem; border-radius: 999px; background: #ea580c; color: #fff; font-size: 0.72rem; font-weight: 800; }
+    .stp-box .stp-meta { font-weight: 700; color: #9a3412; }
+    .stp-box .stp-reason { margin-top: 0.2rem; white-space: pre-wrap; overflow-wrap: anywhere; }
     .status-filters, .type-filters { display: flex; flex-wrap: wrap; gap: 0.4rem; }
     .status-filters button, .type-filters button {
       border: 1px solid #cbd5e1; background: #fff; color: #334155;
@@ -578,10 +584,35 @@
         'refundClient', 'refundBank', 'refundBranch', 'refundName', 'refundAccount', 'refundFee', 'refundAmount', 'bizRefundNote',
         'note'
       ];
+      /* 暫停止付紀錄（處長 12/11；fin_report_pause_stop 寫入 payload，status 不變）：不進一般欄位，改用中文專屬區塊 */
+      const STOP_PAUSE_KEYS = ['stopPaused', 'stopPausedAt', 'stopPausedBy', 'stopPauseReason'];
+      function stopPauseOf(p) {
+        p = (p && typeof p === 'object' && !Array.isArray(p)) ? p : {};
+        if (!(p.stopPaused === true || String(p.stopPaused) === 'true')) return null;
+        const pick = (k) => String(p[k] == null ? '' : p[k]).trim();
+        return { at: pick('stopPausedAt'), by: pick('stopPausedBy'), reason: pick('stopPauseReason') };
+      }
+      function stopPauseEntries(p) {
+        const sp = stopPauseOf(p);
+        if (!sp) return [];
+        const out = [{ label: '暫停止付', value: '已暫停止付' }];
+        if (sp.at) out.push({ label: '暫停時間', value: fmt(sp.at) });
+        if (sp.by) out.push({ label: '暫停操作人', value: sp.by });
+        if (sp.reason) out.push({ label: '暫停原因', value: sp.reason });
+        return out;
+      }
+      function stopPauseHtml(p) {
+        const sp = stopPauseOf(p);
+        if (!sp) return '';
+        return '<div class="stp-box"><span class="stp-badge">已暫停止付</span>' +
+          '<span class="stp-meta">暫停時間：' + esc(sp.at ? fmt(sp.at) : '—') + (sp.by ? '（' + esc(sp.by) + '）' : '') + '</span>' +
+          (sp.reason ? '<div class="stp-reason">暫停原因：' + esc(sp.reason) + '</div>' : '') +
+          '</div>';
+      }
       function payloadEntries(p, issueType) {
         p = p || {};
         const seen = new Set();
-        const hide = new Set(['companyCompare']);
+        const hide = new Set(['companyCompare'].concat(STOP_PAUSE_KEYS));
         const out = [];
         let order = PAYLOAD_ORDER;
         if (typeKeyOf(issueType) === 'office' || String(issueType || '') === '商辦部') {
@@ -646,7 +677,7 @@
           rows + '</div></details>';
       }
       function payloadText(p, issueType) {
-        const rows = payloadEntries(p, issueType);
+        const rows = stopPauseEntries(p).concat(payloadEntries(p, issueType));
         return rows.length ? rows.map((r) => r.label + '：' + r.value).join('\n') : '—';
       }
       const IMPORTANT_SHARED = ['address', 'landlord', 'tenant', 'note'];
@@ -684,6 +715,23 @@
         const k = typeKeyOf(issueType);
         return new Set(IMPORTANT_SHARED.concat(IMPORTANT_BY_TYPE[k] || IMPORTANT_HOUSING));
       }
+      /* 商辦部「僅開立發票」／退押路徑不填 clientInfo（為倢 12/11 客戶名稱看不到）：
+       * address、clientInfo 都空時，挑出該路徑實際填寫客戶名稱的欄位 key，把「那一列」移進摘要（不新增列、不重複）。
+       * 順序與前台 caseClientDisplay 一致：退押 refundClient → invoiceClient → invoiceBuyer；其他 invoiceClient → invoiceBuyer。
+       * officeRoom 是房號不是客戶名，不使用。 */
+      function officeClientFallbackKey(p, issueType) {
+        if (typeKeyOf(issueType) !== 'office') return '';
+        p = (p && typeof p === 'object' && !Array.isArray(p)) ? p : {};
+        const pick = (k) => {
+          const v = p[k];
+          return (typeof v === 'string' || typeof v === 'number') ? String(v).trim() : '';
+        };
+        if (pick('address') || pick('clientInfo')) return '';
+        const keys = pick('officeItem') === '退押'
+          ? ['refundClient', 'invoiceClient', 'invoiceBuyer']
+          : ['invoiceClient', 'invoiceBuyer'];
+        return keys.find((k) => !!pick(k)) || '';
+      }
       function fieldRowsHtml(list) {
         return '<div class="body-dl">' + list.map((r) =>
           '<div class="body-row"><div class="body-k">' + esc(r.label) + '</div><div class="body-v">' + esc(r.value) + '</div></div>'
@@ -696,13 +744,17 @@
         const badge = pending
           ? '<div style="margin:0 0 0.4rem;display:inline-block;padding:0.1rem 0.45rem;border-radius:999px;background:#ffedd5;color:#9a3412;font-size:0.72rem;font-weight:800">系統資料待更正</div>'
           : '';
-        if (!rows.length && !p.companyCompare) return '<span class="body-empty">—</span>';
+        const stopHtml = stopPauseHtml(p);
+        if (!rows.length && !p.companyCompare && !stopHtml) return '<span class="body-empty">—</span>';
         const important = importantKeysOf(r && r.issueType);
+        const clientKey = officeClientFallbackKey(p, r && r.issueType);
+        if (clientKey) important.add(clientKey);
         const main = rows.filter((x) => important.has(x.key));
         const more = rows.filter((x) => !important.has(x.key));
         const id = String((r && r.id) || '');
         const open = detailsOpen.has(id);
         let html = '<div class="body-wrap' + (open ? ' is-open' : '') + '" data-fin-body-wrap="' + esc(id) + '">';
+        html += stopHtml;
         html += badge;
         html += fieldRowsHtml(main.length ? main : (more.length ? [] : rows));
         if (more.length) {
@@ -772,6 +824,7 @@
         rows.push(['申請時間', fmt(r.createdAt)]);
         rows.push(['狀態', statusText(r.status)]);
         if (r.rejectReason) rows.push(['退件原因', r.rejectReason]);
+        stopPauseEntries(r.payload).forEach((e) => rows.push([e.label, e.value]));
         payloadEntries(r.payload, r.issueType).forEach((e) => rows.push([e.label, e.value]));
         const files = Array.isArray(r.files) ? r.files : [];
         if (!files.length) rows.push(['附件', '（無）']);
@@ -998,7 +1051,7 @@
             '<td class="sel-cell col-nowr">' + selCell + '</td>' +
             '<td class="col-nowr">' + esc(fmt(r.createdAt)) + '</td>' +
             '<td class="col-nowr"><b>#' + esc(r.id) + '</b></td>' +
-            '<td class="col-nowr">' + statusLabel(st) + '</td>' +
+            '<td class="col-nowr">' + statusLabel(st) + (stopPauseOf(r.payload) ? '<div><span class="st-paused">已暫停止付</span></div>' : '') + '</td>' +
             '<td class="type col-nowr">' + esc(typeLabelOf(r.issueType)) +
               (String(r.issueType || '') !== typeLabelOf(r.issueType)
                 ? '<div class="muted">' + esc(r.issueType) + '</div>'
@@ -1499,7 +1552,12 @@
           if (idx >= 0 && res.row) allRows[idx] = res.row;
           else await load();
           render();
-          document.getElementById('msg').textContent = '已退件 #' + id;
+          const line = res.line;
+          document.getElementById('msg').textContent = !line
+            ? '已退件 #' + id
+            : (Number(line.recipients || 0) > 0
+              ? '已退件 #' + id + '，已 LINE 通知 ' + Number(line.recipients) + ' 人'
+              : '已退件 #' + id + '（LINE 未送出）');
         } catch (err) {
           btn.disabled = false;
           document.getElementById('msg').textContent = err.message || String(err);
