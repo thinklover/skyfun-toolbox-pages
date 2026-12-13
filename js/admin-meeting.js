@@ -1,14 +1,29 @@
 /**
- * 行政專區 › 行政週會：每次週會的簡報＋線上小考（小考沿用 CourseExam，題庫在 admin-meeting-exam-data.js，答案只在 Supabase）
+ * 行政專區 › 行政周會：每次週會的簡報＋線上小考（小考沿用 CourseExam，題庫在 admin-meeting-exam-data.js，答案只在 Supabase）
  * 新增一次週會：MEETINGS 最前面加一筆，簡報圖放 assets/meetings/<id>/01.jpg…，題目用 包租代管題庫/meeting-exam-export.mjs 產生
  */
 (function () {
     const MEETINGS = [
         {
+            id: '1151207',
+            course: 'meet1151207',
+            date: '115/12/07',
+            title: '行政周會',
+            slideVer: '20261213-sys1',
+            pptx: './assets/meetings/1151207/115.12.07 星鴻系統公告｜可編輯簡報.pptx',
+            slides: [
+                '系統公告｜物件與房客審核提醒',
+                '系統公告｜實價登錄稽核改版',
+                '系統公告｜解約與到期點交',
+                '系統公告｜工具箱新增客訴處理專區',
+                '系統公告｜客訴回覆、結案與退件'
+            ]
+        },
+        {
             id: '1151130',
             course: 'meet1151130',
             date: '115/11/30',
-            title: '行政週會',
+            title: '行政周會',
             slideVer: '20261130-a11',
             slides: [
                 '封面｜週會佈達事項溝通',
@@ -28,7 +43,7 @@
             id: '1151123',
             course: null,
             date: '115/11/23',
-            title: '行政週會',
+            title: '行政周會',
             slides: [
                 '封面｜週會佈達事項溝通',
                 '業管部宣達｜12月獎金核對時間點',
@@ -42,7 +57,7 @@
             id: '1151102',
             course: null,
             date: '115/11/02',
-            title: '行政週會',
+            title: '行政周會',
             slides: [
                 '封面｜週會佈達事項溝通',
                 '業管部宣達｜11月獎金核對時間點',
@@ -84,7 +99,7 @@
             id: '1151012',
             course: 'meet1151012',
             date: '115/10/12',
-            title: '行政週會',
+            title: '行政周會',
             slides: [
                 '系統公告｜未成年房東資料上傳說明',
                 '系統公告｜未成年帳戶指定人佐證文件上傳',
@@ -215,7 +230,7 @@
     }
     function searchBarHtml() {
         return `<form class="amt-search" data-amt-search role="search">
-            <input type="search" class="amt-search-input" data-amt-q placeholder="🔍 搜尋週會內容（例：解約、押金、未成年）" value="${esc(view.q)}" aria-label="搜尋行政週會" />
+            <input type="search" class="amt-search-input" data-amt-q placeholder="🔍 搜尋週會內容（例：解約、押金、未成年）" value="${esc(view.q)}" aria-label="搜尋行政周會" />
             <button type="submit" class="amt-search-btn">搜尋</button>
             <button type="button" class="amt-search-clear" data-amt="clear"${view.q ? '' : ' hidden'}>清除</button>
         </form>
@@ -292,9 +307,12 @@
                 ? localExamHtml(m)
                 : `<div class="amt-exam" data-cx-root></div>${boardHtml(m.course)}`;
         } else {
+            const pptxLink = m.pptx
+                ? `<a class="amt-cta-btn amt-cta-btn--soft" href="${esc(m.pptx)}" download>📥 下載簡報（PPTX）</a>`
+                : '';
             body = `${searchBarHtml()}${deckHtml(m)}<div class="amt-cta">
                         <p class="amt-tip">用 ← → 方向鍵或點投影片左右兩側翻頁。簡報僅供線上預覽，無法完全防止截圖。${n ? (localExam ? '看完簡報後請完成線上小考，全部答對才算通過；這次測試站先在本機批改，成績不會出現在公開成績板。' : '看完簡報後請完成線上小考，全部答對才算通過；成績會公開排在「公開成績」。') : '這份簡報沒有線上小考。'}</p>
-                        ${n ? `<div class="amt-cta-row"><button type="button" class="amt-cta-btn" data-amt="tab" data-tab="exam">📝 開始線上小考（${n} 題）→</button>${localExam ? '' : '<button type="button" class="amt-cta-btn amt-cta-btn--soft" data-amt="tab" data-tab="board">🏆 看公開成績</button>'}</div>` : ''}
+                        <div class="amt-cta-row">${n ? `<button type="button" class="amt-cta-btn" data-amt="tab" data-tab="exam">📝 開始線上小考（${n} 題）→</button>${localExam ? '' : '<button type="button" class="amt-cta-btn amt-cta-btn--soft" data-amt="tab" data-tab="board">🏆 看公開成績</button>'}` : ''}${pptxLink}</div>
                     </div>`;
         }
         return `<div class="amt-head">${picker}<div class="amt-tabs">${tabs}</div></div>${body}`;
@@ -532,6 +550,15 @@
                 if (view.tab === 'exam' || view.tab === 'board') refreshBoardOnly();
             });
         }
+        /** 公開成績／小考頁：每 15 秒自動刷新成績板 */
+        setInterval(() => {
+            const fold = document.getElementById('admin-meeting-zone');
+            if (!fold?.open) return;
+            if (view.tab !== 'exam' && view.tab !== 'board') return;
+            const m = meeting();
+            if (!m?.course || isLocalExam(m) || !window.CourseExam?.loadOverview) return;
+            window.CourseExam.loadOverview(true).then(() => refreshBoardOnly()).catch(() => {});
+        }, 15000);
         render();
     }
 

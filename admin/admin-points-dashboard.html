@@ -749,7 +749,7 @@
     <div id="tab-training" class="space-y-4 hidden">
       <div class="page-head"><h2>教育訓練</h2><p>所有人的影片觀看進度與考試分數；系統自動判定，不用登錄</p></div>
       <details class="help"><summary>怎麼算通過？</summary>
-        <p>物審、房客、預審、複審：看完教學影片（看過 95% 以上）＋線上考試滿分才算通過（模擬實作暫關閉，不列入通過條件）。題庫與作答明細仍可在「審核模擬系統」後台查看。執行要點：線上考試全部題目都考過滿分就算通過，明細看「執行要點考試」。行政週會小考（115/10/12、115/10/19 行政會議・09月審件錯誤考題 30 題）只有考試、沒有影片與實作，滿分才算通過，一併列在「每人進度」與「考試紀錄」。</p>
+        <p>物審、房客、預審、複審：看完教學影片（看過 95% 以上）＋線上考試滿分才算通過（模擬實作暫關閉，不列入通過條件）。題庫與作答明細仍可在「審核模擬系統」後台查看。執行要點：線上考試全部題目都考過滿分就算通過，明細看「執行要點考試」。行政周會小考（含 115/12/07 星鴻系統公告、115/11/30、115/10/12、115/10/19）只有考試、沒有影片與實作，滿分才算通過，一併列在「每人進度」與「考試紀錄」。另有專頁 <a href="./admin-meeting-exam-dashboard.html" target="_blank" rel="noopener">行政周會考試成績（15 秒自動更新）</a>。</p>
       </details>
       <div class="toolbar">
         <div class="flex gap-2 pb-1">
@@ -2316,8 +2316,10 @@
 
       const COURSES = Core.VIDEO_COURSES.map((key) => ({ key, label: Core.SKILL_NODES.find((n) => n.key === key)?.label || key }));
       const MEET_COURSES = [
+        { key: 'meet1151207', label: '115/12/07 行政周會小考（星鴻系統公告）' },
+        { key: 'meet1151130', label: '115/11/30 行政周會小考' },
         { key: 'meet1151019', label: '115/10/19 行政會議小考（30題）' },
-        { key: 'meet1151012', label: '115/10/12 行政週會小考' }
+        { key: 'meet1151012', label: '115/10/12 行政周會小考' }
       ];
       const COURSE_LABEL = new Map([...COURSES, ...MEET_COURSES].map((c) => [c.key, c.label]));
       const train = { loaded: false, loading: false, view: 'people', people: new Map(), videos: new Map(), items: [], guide: new Map(), guideTotal: 0, sim: new Map(), simTarget: 3 };
@@ -2498,6 +2500,10 @@
       $('t-leader').addEventListener('change', renderTraining);
       $('t-course').addEventListener('change', renderTraining);
       $('t-refresh').addEventListener('click', loadTraining);
+      /** 教育訓練頁開啟時，每 15 秒自動重抓考試成績（含行政周會小考） */
+      setInterval(() => {
+        if (tab === 'training' && train.loaded && !train.loading) loadTraining();
+      }, 15000);
       $('t-csv').addEventListener('click', () => {
         if (!train.loaded) return;
         const courses = trainCourses();
