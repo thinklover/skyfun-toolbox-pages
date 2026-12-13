@@ -2473,19 +2473,31 @@ body.fin-check-open { overflow: hidden; }
   padding: 0.75rem 0.85rem;
   border-color: #e2e8f0;
   background: #f8fafc;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
+  overflow-x: hidden; /* 不要橫向捲軸；長字改換行 */
+  min-width: 0;
 }
 #page-finance.is-fin-dash .fin-case-body {
   gap: 0.55rem;
-  min-width: min(100%, 42rem);
+  min-width: 0;
+  width: 100%;
+}
+#page-finance.is-fin-dash .fin-case-fields {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#page-finance.is-fin-dash .fin-case-files {
+  min-width: 0;
+  max-width: 100%;
 }
 @media (min-width: 900px) {
-  /* 欄位單欄吃滿寬度，附件靠右；避免兩欄把地址擠換行 */
+  /* 左欄位、右附件；兩欄都 minmax(0,…) 避免附件蓋住備註／地址 */
   #page-finance.is-fin-dash .fin-case-body {
-    grid-template-columns: minmax(0, 1fr) max-content;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 15rem);
     gap: 0.55rem 1rem;
     align-items: start;
+  }
+  #page-finance.is-fin-dash .fin-case-files {
+    justify-self: stretch;
   }
 }
 #page-finance.is-fin-dash .fin-case-dl {
@@ -2495,25 +2507,27 @@ body.fin-check-open { overflow: hidden; }
   min-width: 0;
 }
 #page-finance.is-fin-dash .fin-case-dl-row {
-  grid-template-columns: max-content minmax(max-content, 1fr);
+  grid-template-columns: max-content minmax(0, 1fr);
   gap: 0.15rem 0.75rem;
   font-size: 0.98rem;
   line-height: 1.4;
   padding: 0.1rem 0;
   align-items: baseline;
-}
-#page-finance.is-fin-dash .fin-case-k,
-#page-finance.is-fin-dash .fin-case-v {
-  white-space: nowrap;
+  min-width: 0;
 }
 #page-finance.is-fin-dash .fin-case-k {
+  white-space: nowrap;
   font-size: 0.92rem;
   font-weight: 800;
   color: #475569;
 }
 #page-finance.is-fin-dash .fin-case-v {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   font-size: 1rem;
   font-weight: 800;
+  min-width: 0;
 }
 #page-finance.is-fin-dash .fin-case-files-title {
   margin: 0 0 0.4rem;
@@ -2523,13 +2537,20 @@ body.fin-check-open { overflow: hidden; }
   white-space: nowrap;
 }
 #page-finance.is-fin-dash .fin-case-atts {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
   gap: 0.4rem;
-  max-width: 16rem;
+  max-width: 100%;
 }
 #page-finance.is-fin-dash .fin-case-att {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
   padding: 0.4rem 0.8rem;
   font-size: 0.88rem;
-  max-width: 16rem;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
