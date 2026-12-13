@@ -247,6 +247,7 @@
     openDetailId: '',
     search: '',
     errReasonFilter: '', /* 錯誤樣態：點退件原因後篩選 */
+    errRankOpen: false, /* 錯誤樣態：排行明細摺疊是否展開 */
     errPool: null, /* 行政錯誤樣態：全部人員案件（list_for_finance）；null＝未載入／無權 */
     dashBound: false,
     cardDashBound: false,
@@ -2721,6 +2722,11 @@
     };
   }
 
+  const FIN_ERR_PIE_COLORS = [
+    '#e11d48', '#f59e0b', '#0ea5e9', '#14b8a6', '#a855f7',
+    '#f43f5e', '#22c55e', '#f97316', '#64748b', '#ec4899'
+  ];
+
   function finErrRankTableHtml(title, note, pairs, total, opts) {
     const o = opts || {};
     const clickable = !!o.clickable;
@@ -2757,6 +2763,56 @@
       '<div class="fin-err-table-wrap"><table class="fin-err-table">' +
       '<thead><tr><th class="num">#</th><th>名稱</th><th class="num">件數</th><th class="num">占比</th><th>分布</th></tr></thead>' +
       '<tbody>' + rows + '</tbody></table></div></section>';
+  }
+
+  /** 儀表板：退件原因圓餅＋摘要（對齊實登錯誤排行） */
+  function finErrReasonPieHtml(pairs, total) {
+    const CH = window.AdminPointsCharts;
+    const list = Array.isArray(pairs) ? pairs : [];
+    if (!CH?.pie || !total || !list.length) return '';
+    const maxSlice = 8;
+    const head = list.slice(0, maxSlice);
+    const shown = head.reduce((s, p) => s + (p[1] || 0), 0);
+    const parts = head.map(([label, value], i) => ({
+      label,
+      value,
+      color: FIN_ERR_PIE_COLORS[i % FIN_ERR_PIE_COLORS.length],
+      filterable: true
+    }));
+    if (list.length > maxSlice && total > shown) {
+      parts.push({
+        label: '其他',
+        value: total - shown,
+        color: '#94a3b8',
+        filterable: false
+      });
+    }
+    const top = parts[0];
+    if (!top) return '';
+    const pct = (n) => ((n / total) * 100).toFixed(1) + '%';
+    const cur = String(state.errReasonFilter || '');
+    const rows = Math.ceil(parts.length / 2);
+    return '<div class="fin-err-gpie apt-gpie">' +
+      '<div class="apt-gpie-chart">' + CH.pie({ parts, center: total, sub: '件退回' }) + '</div>' +
+      '<div class="apt-gpie-side"><div class="apt-gpie-hl">' +
+      '<p><span>最常見退件原因</span><b style="color:' + top.color + '" title="' + esc(top.label) + '">' +
+      esc(top.label) + '</b><em>' + top.value + ' 件・占 ' + pct(top.value) + '</em></p>' +
+      '<p><span>原因種類</span><b>' + list.length + '</b><em>種退件原因</em></p>' +
+      '</div></div>' +
+      '<div class="apt-gpie-body"><ul class="apt-gpie-list" style="--rows:' + rows + '">' +
+      parts.map((p, i) => {
+        const isOn = p.filterable && cur && cur === p.label;
+        const inner = '<i style="background:' + p.color + '"></i>' +
+          '<span title="' + esc(p.label) + '">' + esc(p.label) + '</span>' +
+          '<b>' + p.value + '</b><em>' + pct(p.value) + '</em>' +
+          '<s><u style="width:' + ((p.value / Math.max(top.value, 1)) * 100) + '%;background:' + p.color + '"></u></s>';
+        const hit = p.filterable
+          ? ('<button type="button" class="fin-err-pie-hit' + (isOn ? ' is-on' : '') +
+            '" data-fin-err-reason="' + esc(p.label) + '" title="點此篩選此退件原因">' + inner + '</button>')
+          : ('<div class="fin-err-pie-hit">' + inner + '</div>');
+        return '<li class="' + (i < 3 ? 'is-top' : '') + (isOn ? ' is-on' : '') + '">' + hit + '</li>';
+      }).join('') +
+      '</ul></div></div>';
   }
 
   /** 行政錯誤樣態：優先用全部人員已退回（errPool）；無權／未載入時才退回自己的已退回 */
@@ -2800,7 +2856,7 @@
     const topIssueIsPkg = !!(data.topIssue && (data.topIssue[0] === pkgShort || String(data.topIssue[0]).indexOf('社宅包租金流') === 0));
     const filterOn = String(state.errReasonFilter || '').trim();
     const scopeNote = Array.isArray(state.errPool)
-      ? '全部人員的已退回案件；退件原因原文分組，點原因可篩清單'
+      ? '全部人員已退回；點原因可篩清單'
       : '目前僅能分析自己的已退回（無權讀全部案件）';
     let html = '<div class="fin-err-head">' +
       '<h3 class="fin-err-title">錯誤樣態分析<small>' + esc(scopeNote) + '</small></h3>' +
@@ -2825,13 +2881,20 @@
         ? ('<span class="fin-err-chip"><span class="fin-err-chip-lab">目前篩選</span><span class="fin-err-chip-val" title="' + esc(filterOn) + '">' + esc(filterOn) + '</span></span>')
         : '') +
       '</div>';
-    html += '<div class="fin-err-grid">' +
+    const pie = finErrReasonPieHtml(data.byReason, data.total);
+    if (pie) {
+      html += pie;
+      html += '<p class="fin-err-hint">點原因看該原因的已退回清單，再點一次取消篩選。</p>';
+    }
+    html += '<details class="fin-err-rank-fold" data-fin-err-rank-fold' + (state.errRankOpen ? ' open' : '') + '>' +
+      '<summary>排行明細<small>退件原因／分類／項目</small></summary>' +
+      '<div class="fin-err-grid">' +
       finErrRankTableHtml('退件原因排行', '點列可篩已退回', data.byReason, data.total, { clickable: true }) +
       finErrRankTableHtml('分類排行', '問題類型', data.byIssue, data.total, { pkgCard: topIssueIsPkg }) +
       (data.byItem.length
         ? finErrRankTableHtml('項目排行', '表單項目', data.byItem, data.total, {})
         : '') +
-      '</div>';
+      '</div></details>';
     box.innerHTML = html;
   }
 
@@ -3958,7 +4021,11 @@
       if (input) input.value = '';
       renderDash();
     });
-    $('fin-err-analysis')?.addEventListener('click', (e) => {
+    const errBox = $('fin-err-analysis');
+    errBox?.addEventListener('toggle', (e) => {
+      if (e.target.matches?.('[data-fin-err-rank-fold]')) state.errRankOpen = !!e.target.open;
+    });
+    errBox?.addEventListener('click', (e) => {
       if (isFinanceDash()) return;
       const clearBtn = e.target.closest('#fin-err-clear');
       if (clearBtn) {
