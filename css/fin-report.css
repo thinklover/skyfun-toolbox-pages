@@ -2193,10 +2193,14 @@ body.fin-check-open { overflow: hidden; }
   flex-wrap: wrap;
   gap: 0.4rem;
 }
+#page-finance.is-fin-dash .fin-area-filters,
 #page-finance.is-fin-dash .fin-issue-filters {
-  margin: 0 0 0.85rem;
-  padding: 0.55rem 0 0.15rem;
+  margin: 0 0 0.55rem;
+  padding: 0.45rem 0 0.1rem;
   border-top: 1px solid #f1f5f9;
+}
+#page-finance.is-fin-dash .fin-issue-filters {
+  margin-bottom: 0.85rem;
 }
 #page-finance.is-fin-dash .fin-filter-pill {
   display: inline-flex;

@@ -239,6 +239,7 @@
     mineLoading: false,
     detailKey: '',
     detailIssue: '',
+    detailArea: '', /* '' | 北區 | 中區 | 南區 | 其他 */
     detailView: '', /* '' | 'types' | 'cases' | 'drafts' */
     currentDraftId: '',
     drafts: [],
@@ -719,6 +720,42 @@
     const s = String(address || '').normalize('NFKC').replace(/臺/g, '台').replace(/\s+/g, '');
     const m = s.match(/^(.{2,3}[縣市])/);
     return m ? m[1] : '其他';
+  }
+
+  const FIN_AREA_ORDER = ['北區', '中區', '南區'];
+  const FIN_AREA_CITY = {
+    台北市: '北區', 新北市: '北區', 基隆市: '北區', 宜蘭縣: '北區', 桃園市: '北區',
+    新竹市: '北區', 新竹縣: '北區', 苗栗縣: '北區',
+    台中市: '中區', 彰化縣: '中區', 南投縣: '中區', 雲林縣: '中區',
+    嘉義市: '南區', 嘉義縣: '南區', 台南市: '南區', 高雄市: '南區', 屏東縣: '南區'
+  };
+
+  /** 與後端 fin_report_case_area 同語意：有 caseArea 用伺服器值；否則依地址縣市／處所推算 */
+  function areaOfOffice(office) {
+    const x = String(office || '').normalize('NFKC').replace(/臺/g, '台').replace(/\s+/g, '');
+    if (!x) return '';
+    if (x.endsWith('館')) {
+      if (x.indexOf('台中') === 0) return '中區';
+      if (['中華館', '信義館', '新莊館', '大安館'].indexOf(x) >= 0) return '北區';
+      return '';
+    }
+    if (x.endsWith('處') || /處$/.test(x)) {
+      if (x.indexOf('南投') === 0) return '中區';
+      const h = x.charAt(0);
+      if ('北基宜桃竹苗'.indexOf(h) >= 0) return '北區';
+      if ('中彰雲'.indexOf(h) >= 0) return '中區';
+      if ('嘉南高屏'.indexOf(h) >= 0) return '南區';
+    }
+    return '';
+  }
+
+  function rowCaseArea(r) {
+    const server = String((r && r.caseArea) || '').trim();
+    if (server) return server;
+    const addr = String((r && r.address) || (r && r.payload && (r.payload.address || r.payload.clientInfo)) || '').trim();
+    const city = cityOfAddress(addr);
+    if (city && FIN_AREA_CITY[city]) return FIN_AREA_CITY[city];
+    return areaOfOffice(r && r.office) || '';
   }
 
   function setAddrPickOpen(open) {
@@ -2589,13 +2626,34 @@
     if (!q) return true;
     const tokens = q.split(/\s+/).filter(Boolean);
     if (!tokens.length) return true;
-    const hay = [r.address, r.item, caseItemDisplay(r), r.userName, r.issueType, r.status, r.rejectReason]
+    const hay = [r.address, r.item, caseItemDisplay(r), r.userName, r.issueType, r.status, r.rejectReason, r.office, rowCaseArea(r)]
       .map((x) => String(x || '')).join(' ').toLowerCase();
     return tokens.every((t) => hay.includes(t));
   }
 
   function applyFinSearch(rows) {
     return (rows || []).filter((r) => matchFinSearch(r, state.search));
+  }
+
+  function applyFinAreaFilter(rows) {
+    const area = String(state.detailArea || '').trim();
+    if (!area) return rows || [];
+    return (rows || []).filter((r) => {
+      const a = rowCaseArea(r);
+      if (area === '其他') return !a || FIN_AREA_ORDER.indexOf(a) < 0;
+      return a === area;
+    });
+  }
+
+  function applyFinIssueFilter(rows) {
+    const issue = String(state.detailIssue || '').trim();
+    if (!issue) return rows || [];
+    return (rows || []).filter((r) => String(r.issueType || '') === issue);
+  }
+
+  /** 財會清單：狀態列之後再套搜尋／地區／分類 */
+  function financeFilteredRows(baseRows) {
+    return applyFinIssueFilter(applyFinAreaFilter(applyFinSearch(baseRows || [])));
   }
 
   function syncFinSearchClear() {
@@ -3089,7 +3147,7 @@
     syncFinSearchClear();
     clearCardCasePanels();
 
-    if (!state.detailKey && !state.detailIssue && !q) {
+    if (!state.detailKey && !state.detailIssue && !state.detailArea && !q) {
       wrap.hidden = true;
       wrap.classList.add('hidden');
       return;
@@ -3133,8 +3191,11 @@
     /* 某一類型的案件：行政顯示在問題卡下方；財會介面（填單已藏）改上方明細區 */
     if (state.detailIssue) {
       let detailTitle = issueShort(state.detailIssue) + '｜' + (FIN_DETAIL_TITLE[state.detailKey] || '案件');
+      if (state.detailArea) detailTitle = detailTitle + '｜' + state.detailArea;
       if (q) detailTitle = detailTitle + '｜搜尋「' + q + '」';
-      const rows = applyFinSearch(dashRowsByIssue(state.detailIssue, state.detailKey || 'all'));
+      const rows = isFinanceDash()
+        ? financeFilteredRows(dashRowsByIssue(state.detailIssue, state.detailKey || 'all'))
+        : applyFinSearch(dashRowsByIssue(state.detailIssue, state.detailKey || 'all'));
       if (isFinanceDash()) {
         wrap.hidden = false;
         wrap.classList.remove('hidden');
@@ -3163,11 +3224,12 @@
     wrap.hidden = false;
     wrap.classList.remove('hidden');
     let detailTitle = FIN_DETAIL_TITLE[state.detailKey] || '明細';
-    if (q && !state.detailKey) detailTitle = '搜尋結果「' + q + '」';
+    if (state.detailArea) detailTitle = (detailTitle === '明細' ? '案件' : detailTitle) + '｜' + state.detailArea;
+    if (q && !state.detailKey) detailTitle = '搜尋結果「' + q + '」' + (state.detailArea ? '｜' + state.detailArea : '');
     else if (q) detailTitle = detailTitle + '｜搜尋「' + q + '」';
     if (title) title.textContent = detailTitle;
     const base = state.detailKey ? dashRowsByKey(state.detailKey) : (state.mine || []).slice();
-    list.innerHTML = renderCaseList(applyFinSearch(base));
+    list.innerHTML = renderCaseList(isFinanceDash() ? financeFilteredRows(base) : applyFinSearch(base));
   }
 
   function renderCardDashboards() {
@@ -3234,6 +3296,7 @@
     state.detailKey = '';
     state.detailView = '';
     state.detailIssue = '';
+    state.detailArea = '';
     state.openDetailId = '';
     await loadMine();
   }
@@ -3260,24 +3323,62 @@
     }
   }
 
-  function renderFinanceIssueFilters() {
-    const gauges = $('fin-gauges');
-    if (!gauges) return;
-    let box = $('fin-issue-filters');
+  function financeFilterBaseRows() {
+    return state.detailKey ? dashRowsByKey(state.detailKey) : (state.mine || []).slice();
+  }
+
+  function ensureFinanceFilterBox(id, className, afterEl) {
+    let box = $(id);
     if (!box) {
       box = document.createElement('div');
-      box.id = 'fin-issue-filters';
-      box.className = 'fin-issue-filters';
-      gauges.insertAdjacentElement('afterend', box);
+      box.id = id;
+      box.className = className;
+      if (afterEl) afterEl.insertAdjacentElement('afterend', box);
     }
+    return box;
+  }
+
+  function renderFinanceAreaFilters() {
+    const gauges = $('fin-gauges');
+    if (!gauges) return;
+    const box = ensureFinanceFilterBox('fin-area-filters', 'fin-area-filters', gauges);
     if (!isFinanceDash()) {
       box.hidden = true;
       box.innerHTML = '';
       return;
     }
     box.hidden = false;
-    const base = state.detailKey ? dashRowsByKey(state.detailKey) : (state.mine || []).slice();
-    const filtered = applyFinSearch(base);
+    const base = applyFinIssueFilter(applyFinSearch(financeFilterBaseRows()));
+    const otherN = base.filter((r) => {
+      const a = rowCaseArea(r);
+      return !a || FIN_AREA_ORDER.indexOf(a) < 0;
+    }).length;
+    let html = '<p class="fin-filter-label">地區</p><div class="fin-filter-pills" role="group" aria-label="案件地區">';
+    html += '<button type="button" class="fin-filter-pill' + (!state.detailArea ? ' is-on' : '') + '" data-fin-area-filter="">全部地區 ' + base.length + '</button>';
+    FIN_AREA_ORDER.forEach((area) => {
+      const n = base.filter((r) => rowCaseArea(r) === area).length;
+      html += '<button type="button" class="fin-filter-pill' + (state.detailArea === area ? ' is-on' : '') + '" data-fin-area-filter="' + esc(area) + '">' +
+        esc(area) + ' ' + n + '</button>';
+    });
+    if (otherN) {
+      html += '<button type="button" class="fin-filter-pill' + (state.detailArea === '其他' ? ' is-on' : '') + '" data-fin-area-filter="其他">其他 ' + otherN + '</button>';
+    }
+    html += '</div>';
+    box.innerHTML = html;
+  }
+
+  function renderFinanceIssueFilters() {
+    const areaBox = $('fin-area-filters');
+    const gauges = $('fin-gauges');
+    if (!gauges) return;
+    const box = ensureFinanceFilterBox('fin-issue-filters', 'fin-issue-filters', areaBox || gauges);
+    if (!isFinanceDash()) {
+      box.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    box.hidden = false;
+    const filtered = applyFinAreaFilter(applyFinSearch(financeFilterBaseRows()));
     let html = '<p class="fin-filter-label">分類（與後台相同）</p><div class="fin-filter-pills" role="group" aria-label="案件分類">';
     html += '<button type="button" class="fin-filter-pill' + (!state.detailIssue ? ' is-on' : '') + '" data-fin-issue-filter="">全部分類 ' + filtered.length + '</button>';
     ISSUE_META.forEach((m) => {
@@ -3294,6 +3395,7 @@
     renderDashViewBar();
     try { renderLeaderScopeBar(); } catch (_) { /* 篩選列壞掉不影響儀表板 */ }
     renderGauges();
+    renderFinanceAreaFilters();
     renderFinanceIssueFilters();
     renderDetail();
     renderCardDashboards();
@@ -3449,6 +3551,15 @@
       renderDash();
     });
     document.getElementById('page-finance')?.addEventListener('click', (e) => {
+      const areaPill = e.target.closest('[data-fin-area-filter]');
+      if (areaPill && isFinanceDash()) {
+        state.detailArea = areaPill.getAttribute('data-fin-area-filter') || '';
+        state.detailView = 'cases';
+        if (!state.detailKey && !state.search) state.detailKey = 'all';
+        state.openDetailId = '';
+        renderDash();
+        return;
+      }
       const pill = e.target.closest('[data-fin-issue-filter]');
       if (!pill || !isFinanceDash()) return;
       const issue = pill.getAttribute('data-fin-issue-filter') || '';
@@ -3477,6 +3588,7 @@
     $('fin-detail-close')?.addEventListener('click', () => {
       state.detailKey = '';
       state.detailIssue = '';
+      state.detailArea = '';
       state.detailView = '';
       state.search = '';
       const input = $('fin-dash-search');
