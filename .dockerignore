@@ -1,0 +1,14 @@
+# 正式站（nginx 靜態站）建置時不要把 repo 專用目錄與已移除的 webhook 檔打進映像；網站執行時不會載入這些路徑。
+.git
+.github
+.cursor
+.vscode
+scripts
+supabase
+workers
+services
+functions
+node_modules
+archive
+DEPLOY-SOURCE.md
+docs/領款收據照會LINE通知/LINE-Webhook網址.txt
