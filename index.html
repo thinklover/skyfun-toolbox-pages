@@ -1199,8 +1199,11 @@
         #cancel-obj-zone .acf-dash-title { margin: 0; font-size: 1.05rem; font-weight: 900; color: #312e81; }
         #cancel-obj-zone .acf-dash-sub { margin: 0.2rem 0 0; font-size: 0.76rem; color: #64748b; }
         #cancel-obj-zone .acf-dash-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
-        #cancel-obj-zone .acf-dash-month { font-size: 0.74rem; font-weight: 800; color: #475569; display: inline-flex; align-items: center; gap: 0.3rem; }
-        #cancel-obj-zone .acf-dash-month select { font-size: 0.78rem; border: 1px solid #cbd5e1; border-radius: 0.5rem; padding: 0.28rem 0.45rem; background: #fff; color: #0f172a; }
+        #cancel-obj-zone .acf-dash-month,
+        #cancel-obj-zone .acf-list-month { font-size: 0.74rem; font-weight: 800; color: #475569; display: inline-flex; align-items: center; gap: 0.3rem; }
+        #cancel-obj-zone .acf-dash-month select,
+        #cancel-obj-zone .acf-list-month select { font-size: 0.78rem; border: 1px solid #cbd5e1; border-radius: 0.5rem; padding: 0.28rem 0.45rem; background: #fff; color: #0f172a; }
+        #cancel-obj-zone .acf-list-month { flex: 0 0 auto; }
         #cancel-obj-zone .acf-dash-btn { border: 1px solid #c7d2fe; background: #eef2ff; color: #3730a3; border-radius: 0.55rem; padding: 0.32rem 0.75rem; font-size: 0.76rem; font-weight: 800; cursor: pointer; }
         #cancel-obj-zone .acf-dash-btn:hover { background: #e0e7ff; }
         #cancel-obj-zone .acf-dash-btn:disabled { opacity: 0.6; cursor: wait; }
@@ -5397,6 +5400,9 @@
                 </section>
                 <div class="acf-toolbar">
                     <div class="acf-filters" id="acf-filters" role="tablist" aria-label="篩選狀態"></div>
+                    <label class="acf-list-month">月份
+                        <select id="acf-list-month" aria-label="依申請月份排列"></select>
+                    </label>
                     <input type="search" id="acf-q" class="acf-search" placeholder="搜尋地址／申請人／業務／處所" aria-label="搜尋註銷申請">
                     <button type="button" class="acf-submit acf-new" id="acf-new">＋ 新增註銷申請</button>
                 </div>
@@ -15151,7 +15157,7 @@
         <script src="./js/newbie-exam.js?v=20261030-1"></script>
         <script src="./js/subsidy-checkin.js?v=20260930-1"></script>
         <script src="./js/subsidy-petition.js?v=20261001-3"></script>
-        <script src="./js/admin-cancel-form.js?v=20261208-cancelacl1-bei2"></script>
+        <script src="./js/admin-cancel-form.js?v=20261213-listmonth1"></script>
         <script src="./js/admin-calendar-sheet.js?v=20261011-1"></script>
         <script src="./js/admin-calendar.js?v=20261011-5"></script>
         <script src="./js/admin-org.js?v=20261024-orgdoc"></script>

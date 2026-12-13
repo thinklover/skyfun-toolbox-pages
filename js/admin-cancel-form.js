@@ -30,9 +30,11 @@
 
     const state = {
         items: [],
+        allItems: [],
         counts: {},
         filter: '',
         query: '',
+        listMonth: '',
         openId: null,
         rejecting: null,
         serverCanDecide: null,
@@ -492,6 +494,43 @@
             label + ' ' + (state.counts[key] ?? 0) + '</button>').join('');
     }
 
+    function fillListMonthSelect(pool) {
+        const sel = $('acf-list-month');
+        if (!sel) return;
+        const nowYm = dashYm();
+        const dataMonths = [...new Set((pool || []).map((r) => dashYm(r.createdAt)).filter(Boolean))];
+        const months = [...new Set([nowYm, ...dataMonths])].sort().reverse();
+        let cur = state.listMonth;
+        if (!cur || (cur !== 'all' && !months.includes(cur))) {
+            cur = dataMonths.includes(nowYm) || !dataMonths.length ? nowYm : dataMonths.sort().reverse()[0];
+            state.listMonth = cur;
+        }
+        sel.innerHTML = months.map((m) =>
+            '<option value="' + esc(m) + '"' + (m === cur ? ' selected' : '') + '>' +
+            esc(dashMonthLabel(m)) + '（' + (pool || []).filter((r) => dashYm(r.createdAt) === m).length + '）</option>'
+        ).join('') +
+            '<option value="all"' + (cur === 'all' ? ' selected' : '') + '>全部月份（' + (pool || []).length + '）</option>';
+    }
+
+    /** 依月份篩選後重算狀態筆數，再依狀態篩出列表（同月內依申請時間新→舊） */
+    function applyListView() {
+        const pool = state.allItems || [];
+        fillListMonthSelect(pool);
+        const month = state.listMonth || 'all';
+        const inMonth = month === 'all' ? pool.slice() : pool.filter((r) => dashYm(r.createdAt) === month);
+        state.counts = {
+            all: inMonth.length,
+            pending: inMonth.filter((r) => (r.status || 'pending') === 'pending').length,
+            done: inMonth.filter((r) => r.status === 'done').length,
+            rejected: inMonth.filter((r) => r.status === 'rejected').length
+        };
+        const filtered = state.filter
+            ? inMonth.filter((r) => (r.status || 'pending') === state.filter)
+            : inMonth;
+        filtered.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+        state.items = filtered;
+    }
+
     function filesHtml(item) {
         const files = state.files[item.id];
         if (!files) return '<p class="acf-empty">載入簽呈中…</p>';
@@ -571,7 +610,11 @@
         if (!box) return;
         if (message) { box.innerHTML = '<p class="acf-empty">' + esc(message) + '</p>'; return; }
         if (!state.items.length) {
-            box.innerHTML = '<p class="acf-empty">' + (state.query || state.filter ? '沒有符合的申請。' : '目前沒有註銷申請。') + '</p>';
+            const monthHint = state.listMonth && state.listMonth !== 'all' ? dashMonthLabel(state.listMonth) + ' ' : '';
+            box.innerHTML = '<p class="acf-empty">' +
+                (state.query || state.filter || (state.listMonth && state.listMonth !== 'all')
+                    ? monthHint + '沒有符合的申請。'
+                    : '目前沒有註銷申請。') + '</p>';
             return;
         }
         box.innerHTML = state.items.map((it) => {
@@ -824,11 +867,12 @@
     async function loadList() {
         if (!token()) { renderList('登入工具箱後可查看註銷申請列表。'); return; }
         try {
-            const res = await rpc('object_cancel_list', { p_token: token(), p_query: state.query, p_status: state.filter, p_limit: 500 });
-            state.items = res.items || [];
-            state.counts = res.counts || {};
+            // 狀態／月份在前端篩，才能依月份重算各狀態筆數並排列
+            const res = await rpc('object_cancel_list', { p_token: token(), p_query: state.query, p_status: '', p_limit: 2000 });
+            state.allItems = res.items || [];
             if (typeof res.canDecide === 'boolean') state.serverCanDecide = res.canDecide;
             state.loaded = true;
+            applyListView();
             if (state.openId && !state.items.some((it) => it.id === state.openId)) state.openId = null;
             renderList();
             if (state.openId) loadFiles(state.openId);
@@ -938,7 +982,15 @@
             const chip = e.target.closest('[data-filter]');
             if (!chip) return;
             state.filter = chip.dataset.filter;
-            loadList();
+            applyListView();
+            if (state.openId && !state.items.some((it) => it.id === state.openId)) state.openId = null;
+            renderList();
+        });
+        $('acf-list-month')?.addEventListener('change', (e) => {
+            state.listMonth = e.target.value || 'all';
+            applyListView();
+            if (state.openId && !state.items.some((it) => it.id === state.openId)) state.openId = null;
+            renderList();
         });
         let qTimer = null;
         $('acf-q')?.addEventListener('input', (e) => {
