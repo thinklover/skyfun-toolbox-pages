@@ -196,6 +196,7 @@
       if (!name || HIDE.has(name)) return;
       items.push({
         name,
+        team: String(row.team || '').trim(),
         passed: !!row.passed,
         attempts: Number(row.attempts) || 0,
         best: row.best == null ? null : scoreOf(Number(row.best), Number(row.total) || total),

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex" />
   <title>解約系統操作教學影片｜業務周會｜星鴻社宅工具箱</title>
-  <link rel="stylesheet" href="./exam-board.css?v=20261208-cv2" />
+  <link rel="stylesheet" href="./exam-board.css?v=20261208-cv2-bizoffice1" />
   <style>
     :root { --bg:#f4f7fb; --ink:#0f172a; --muted:#64748b; --accent:#6366f1; --border:#e2e8f0; --radius:16px; }
     * { box-sizing: border-box; }
@@ -206,7 +206,7 @@
             return d;
           }
         };
-        if (!window.CourseExam) await loadScript('../../js/course-exam.js?v=20261116-contract');
+        if (!window.CourseExam) await loadScript('../../js/course-exam.js?v=20261116-contract-bizoffice1');
       })();
       return serverReady;
     }
@@ -232,9 +232,9 @@
       var rows = items.map(function (r, i) {
         var sc = r.best == null ? null : Number(r.best);
         var state = r.passed ? ['is-done', '✅ 滿分通過'] : (sc != null ? ['is-retake', '待補考'] : ['is-none', '尚未交卷']);
-        return '<tr class="gx-board-row' + (me && r.name === me ? ' is-me' : '') + '"><td class="num">' + (i + 1) + '</td><td><span class="gx-who"><span class="gx-avatar" style="--h:' + hue(r.name) + '">' + esc(String(r.name).slice(0, 1)) + '</span><b>' + esc(r.name) + '</b></span></td><td class="gx-score-cell">' + (sc == null ? '<span class="gx-dim">—</span>' : '<b class="gx-score ' + (sc >= 100 ? 'is-full' : sc >= 60 ? 'is-good' : sc > 0 ? 'is-low' : 'is-zero') + '">' + sc + '</b><i>分</i>') + '</td><td class="num">' + (r.correct != null ? r.correct + '／' + r.total : '—') + '</td><td class="num">' + (r.attempts || 0) + '</td><td>' + fmtT(r.lastAt) + '</td><td><span class="gx-board-state ' + state[0] + '">' + state[1] + '</span></td></tr>';
+        return '<tr class="gx-board-row' + (me && r.name === me ? ' is-me' : '') + '"><td class="num">' + (i + 1) + '</td><td><span class="gx-who"><span class="gx-avatar" style="--h:' + hue(r.name) + '">' + esc(String(r.name).slice(0, 1)) + '</span><b>' + esc(r.name) + '</b></span></td><td class="gx-office">' + (String(r.team || '').trim() ? esc(String(r.team).trim()) : '<span class="gx-dim">—</span>') + '</td><td class="gx-score-cell">' + (sc == null ? '<span class="gx-dim">—</span>' : '<b class="gx-score ' + (sc >= 100 ? 'is-full' : sc >= 60 ? 'is-good' : sc > 0 ? 'is-low' : 'is-zero') + '">' + sc + '</b><i>分</i>') + '</td><td class="num">' + (r.correct != null ? r.correct + '／' + r.total : '—') + '</td><td class="num">' + (r.attempts || 0) + '</td><td>' + fmtT(r.lastAt) + '</td><td><span class="gx-board-state ' + state[0] + '">' + state[1] + '</span></td></tr>';
       }).join('');
-      return title + '<div class="gx-board"><div class="gx-board-head"><div class="gx-stat is-main"><span>已考人數</span><b>' + items.length + '<i>人</i></b></div><div class="gx-stat is-done"><span>滿分通過</span><b>' + passed + '<i>人</i></b></div><div class="gx-stat is-retake"><span>待補考</span><b>' + Math.max(0, items.length - passed) + '<i>人</i></b></div></div><div class="gx-board-wrap"><table class="gx-table gx-board-table"><thead><tr><th class="num">#</th><th>姓名</th><th class="gx-score-cell">最高成績</th><th class="num">最高答對</th><th class="num">考試次數</th><th>最近交卷</th><th>狀態</th></tr></thead><tbody>' + (rows || '<tr><td colspan="7" class="gx-muted">還沒有人考試，考完會顯示在這裡給大家看。</td></tr>') + '</tbody></table></div><p class="gx-muted">全員登入後都看得到姓名與成績；不顯示作答內容與正解。全部答對（100 分）才算通過，沒全對可重考。</p></div>';
+      return title + '<div class="gx-board"><div class="gx-board-head"><div class="gx-stat is-main"><span>已考人數</span><b>' + items.length + '<i>人</i></b></div><div class="gx-stat is-done"><span>滿分通過</span><b>' + passed + '<i>人</i></b></div><div class="gx-stat is-retake"><span>待補考</span><b>' + Math.max(0, items.length - passed) + '<i>人</i></b></div></div><div class="gx-board-wrap"><table class="gx-table gx-board-table"><thead><tr><th class="num">#</th><th>姓名</th><th class="gx-office">處所</th><th class="gx-score-cell">最高成績</th><th class="num">最高答對</th><th class="num">考試次數</th><th>最近交卷</th><th>狀態</th></tr></thead><tbody>' + (rows || '<tr><td colspan="8" class="gx-muted">還沒有人考試，考完會顯示在這裡給大家看。</td></tr>') + '</tbody></table></div><p class="gx-muted">全員登入後都看得到姓名與成績；不顯示作答內容與正解。全部答對（100 分）才算通過，沒全對可重考。</p></div>';
     }
     function renderBoard() {
       var root = document.getElementById('board-root');
