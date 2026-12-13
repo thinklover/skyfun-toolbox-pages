@@ -3494,10 +3494,13 @@
     renderCardDashboards();
   }
 
-  /** 篩選重繪時鎖住捲動，避免點狀態／地區後畫面往下跳 */
+  /** 篩選重繪時以篩選列錨定視窗位置；案件變少高度縮短也不跳 */
   function renderDashKeepScroll() {
-    const x = window.scrollX || 0;
+    const anchorEl = () => $('fin-dash-filters') || $('fin-gauges') || $('page-finance');
+    const before = anchorEl();
+    const topBefore = before ? before.getBoundingClientRect().top : null;
     const y = window.scrollY || window.pageYOffset || 0;
+    const x = window.scrollX || 0;
     try {
       const ae = document.activeElement;
       if (ae && ae !== document.body && ae.blur && ae.closest &&
@@ -3506,11 +3509,25 @@
       }
     } catch (_) { /* ignore */ }
     renderDash();
-    const restore = () => { try { window.scrollTo(x, y); } catch (_) { /* ignore */ } };
+    const restore = () => {
+      try {
+        const after = anchorEl();
+        if (after && topBefore != null) {
+          const delta = after.getBoundingClientRect().top - topBefore;
+          if (Math.abs(delta) > 0.5) window.scrollBy(0, delta);
+          else window.scrollTo(x, y);
+        } else {
+          window.scrollTo(x, y);
+        }
+      } catch (_) { /* ignore */ }
+    };
     restore();
     requestAnimationFrame(() => {
       restore();
-      requestAnimationFrame(restore);
+      requestAnimationFrame(() => {
+        restore();
+        setTimeout(restore, 0);
+      });
     });
   }
 

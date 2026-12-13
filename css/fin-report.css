@@ -2350,9 +2350,12 @@ body.fin-check-open { overflow: hidden; }
   border: 1px solid #e2e8f0;
   border-radius: 0.95rem;
   background: #f8fafc;
+  /* 案件變少時維持區塊高度，減少整頁高度驟縮造成的跳動 */
+  min-height: min(32rem, 58vh);
 }
 #page-finance.is-fin-dash .fin-detail-list {
   gap: 0.55rem;
+  min-height: 12rem;
 }
 #page-finance.is-fin-dash .fin-detail-row {
   gap: 0.35rem;
