@@ -181,7 +181,7 @@
     if (row.type === 'object') {
       // 一般物審
       if (status === '送審中 → 已生效') return { item: 'obj', group: 'obj' };
-      // 人工審核 → 已生效：一般人工審核放行，計點；同案件同業績月只認列一次（obj_re 照一般群組去重）
+      // 人工審核 → 已生效：一般人工審核放行，計點；與首次放行（obj）共用去重鍵，同案件同業績月合計只認列一次
       if (status === '人工審核 → 已生效') return { item: 'obj', group: 'obj_re' };
       // 停用後重新送審（停用 → 已生效）不再計點
       return { item: null };
@@ -189,7 +189,7 @@
     if (row.type === 'tenant') {
       // 一般房客審
       if (TENANT_TO_EFFECTIVE.test(status)) return { item: 'tenant', group: 'tenant' };
-      // 人工審核 → 已生效：一般人工審核放行，計點；同案件同業績月只認列一次（tenant_re 照一般群組去重）
+      // 人工審核 → 已生效：一般人工審核放行，計點；與首次放行（tenant）共用去重鍵，同案件同業績月合計只認列一次
       if (status === '人工審核 → 已生效') return { item: 'tenant', group: 'tenant_re' };
       // 停用後重新送審（停用 → 已生效）不再計點
       return { item: null };
@@ -219,8 +219,12 @@
    * 同案件判斷鍵：系統 id；合約另加「編號＋地址」與完整編號。
    * 退件重送時系統會開新 id；產編前編號只有前綴（如 L2M105），需搭配地址才能分辨。
    * 合約停用／駁回後重新審件：停用當下會清掉這些鍵，之後再審可再認列（物件／房客不清鍵）。
+   * 物件 obj／obj_re 共用同一組鍵、房客 tenant／tenant_re 共用同一組鍵：
+   * 同案件不論首次放行或人工審核放行，同業績月合計只認列第一次。
    */
+  const CASE_KEY_GROUP = { obj_re: 'obj', tenant_re: 'tenant' };
   function caseKeys(row, group) {
+    group = CASE_KEY_GROUP[group] || group;
     const keys = [`${row.type}|id:${row.targetId}|${group}`];
     if (row.type === 'contract') {
       const no = String(row.no || '').replace(/\s+/g, '');
@@ -651,7 +655,7 @@
       if (!c.group) continue;
       const keys = caseKeys(r, c.group);
       // 合約停用後再生效（prod_re）不跨筆去重，每次都計點（維持原行為）；
-      // 物件／房客 obj_re／tenant_re 照一般群組去重：同案件同業績月只認列一次。
+      // 物件 obj／obj_re、房客 tenant／tenant_re 共用去重鍵：同案件不論首次或人工審核放行，同業績月只認列一次。
       const isReRelease = c.group === 'prod_re';
       const dup = !isReRelease && keys.some((k) => seen.has(k));
       if (!isReRelease) keys.forEach((k) => seen.add(k));

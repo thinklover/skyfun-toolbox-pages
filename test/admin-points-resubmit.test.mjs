@@ -123,6 +123,54 @@ test('e) 不同案件各自計點、不同人不互相影響', () => {
   assert.equal(counts(res, '乙').tenant, 1);
 });
 
+test('f) 物件 送審中→已生效 後又 人工審核→已生效（同案件）合計只計 1；反序也只計 1', () => {
+  const res = run([R(1, 'object', 'o30', '送審中 → 已生效', '甲'), R(2, 'object', 'o30', '人工審核 → 已生效', '乙')]);
+  assert.equal(counts(res, '甲').obj, 1);
+  assert.equal(counts(res, '乙').obj || 0, 0);
+  assert.equal(total(res, '甲') + total(res, '乙'), 1);
+  assert.equal(res.duplicates.length, 1);
+  assert.equal(res.duplicates[0].status, '人工審核 → 已生效');
+  assert.equal(res.duplicates[0].item, 'obj');
+  const rev = run([R(1, 'object', 'o31', '人工審核 → 已生效', '甲'), R(2, 'object', 'o31', '送審中 → 已生效', '甲')]);
+  assert.equal(counts(rev, '甲').obj, 1);
+  assert.equal(total(rev, '甲'), 1);
+  assert.equal(rev.duplicates.length, 1);
+  assert.equal(rev.duplicates[0].status, '送審中 → 已生效');
+});
+
+test('g) 房客 財調中→已生效 後又 人工審核→已生效（同案件）合計只計 1；反序也只計 1', () => {
+  const res = run([R(1, 'tenant', 't30', '財調中 → 已生效', '甲'), R(2, 'tenant', 't30', '人工審核 → 已生效', '甲')]);
+  assert.equal(counts(res, '甲').tenant, 1);
+  assert.equal(total(res, '甲'), 1);
+  assert.equal(res.duplicates.length, 1);
+  const rev = run([R(1, 'tenant', 't31', '人工審核 → 已生效', '甲'), R(2, 'tenant', 't31', '未財調 → 已生效', '乙')]);
+  assert.equal(counts(rev, '甲').tenant, 1);
+  assert.equal(counts(rev, '乙').tenant || 0, 0);
+  assert.equal(rev.duplicates.length, 1);
+  // 中間停用／駁回也不清鍵
+  const mid = run([
+    R(1, 'tenant', 't32', '已退件 → 已生效', '甲'),
+    R(2, 'tenant', 't32', '已生效 → 已駁回', '甲'),
+    R(3, 'tenant', 't32', '人工審核 → 已生效', '甲')
+  ]);
+  assert.equal(counts(mid, '甲').tenant, 1);
+});
+
+test('h) 物件與房客不互相影響；不同案件各自計；合約 prod／prod_re 不受影響', () => {
+  const res = run([
+    R(1, 'object', 'x1', '送審中 → 已生效', '甲'),
+    R(1, 'tenant', 'x1', '人工審核 → 已生效', '甲'), // 同 targetId 但不同 type
+    R(2, 'object', 'x2', '人工審核 → 已生效', '甲'),
+    R(2, 'tenant', 'x3', '財調中 → 已生效', '甲'),
+    R(3, 'contract', 'c9', '待產編 → 已生效', '甲', { no: 'L2M10400099999' }),
+    R(4, 'contract', 'c9', '停用 → 已生效', '甲', { no: 'L2M10400099999' })
+  ]);
+  assert.equal(counts(res, '甲').obj, 2);
+  assert.equal(counts(res, '甲').tenant, 2);
+  assert.equal(counts(res, '甲').p4, 2);
+  assert.equal(res.duplicates.length, 0);
+});
+
 test('業績月外的紀錄不影響；不同業績月各自計 1 次', () => {
   const rows = [
     { id: 1, time: '2026/11/20 10:00:00', date: '2026-11-20', type: 'object', targetId: 'o20', status: '人工審核 → 已生效', auditor: '甲' },

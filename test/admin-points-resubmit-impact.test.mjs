@@ -1,7 +1,8 @@
 /**
- * Regression（唯讀、不連網）：真實 2026-11 業績月資料，比對舊版 core（origin/preview/integration）與新版 core。
- * 只允許物件／房客件數變少，其他項目欄位完全相同；新版總點不得多於舊版。
- * 另輸出 /workspace/disable-resub-20261213/impact-2026-11.json／.md。
+ * Regression（唯讀、不連網）：真實 2026-11 業績月資料，比對原始舊版 core（origin/preview/integration）、
+ * 上一輪（548ec61）與新版 core。
+ * 只允許物件／房客件數變少，其他項目欄位完全相同；新版總點不得多於舊版／上一輪。
+ * 另輸出 /workspace/disable-resub-20261213/impact-2026-11.json／.md、impact-2026-11-vs-prev.json。
  * 真實資料或 git 物件不存在時略過。
  */
 import test from 'node:test';
@@ -16,12 +17,15 @@ import NewCore from '../js/admin-points-core.js';
 
 const REAL = '/workspace/admin-points-monthly/real/';
 const OUT_DIR = '/workspace/disable-resub-20261213/';
+/** 原始舊規則（548ec61 的父版本：obj_re／tenant_re 不去重、停用後重送照計） */
 const OLD_REF = 'origin/preview/integration:js/admin-points-core.js';
+/** 上一輪（548ec61：停用後重送不計點，但首次放行與人工審核放行仍各算 1 點） */
+const PREV_REF = '548ec61:js/admin-points-core.js';
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-function loadOldCore() {
+function loadOldCore(ref = OLD_REF) {
   try {
-    const src = execFileSync('git', ['-C', repo, 'show', OLD_REF], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const src = execFileSync('git', ['-C', repo, 'show', ref], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ap-oldcore-'));
     const file = path.join(dir, 'admin-points-core.cjs');
     fs.writeFileSync(file, src);
@@ -60,6 +64,58 @@ function loadInputs(Core, range) {
 
 const auditFile = REAL + 'admin-points_audit3_2026-10-29_2026-11-28.json';
 const OldCore = fs.existsSync(auditFile) ? loadOldCore() : null;
+const PrevCore = fs.existsSync(auditFile) ? loadOldCore(PREV_REF) : null;
+const caseOf = (r) => `${r.type}|${r.targetId}`;
+const objTenantRecs = (res) =>
+  res.people.flatMap((p) => p.records.filter((r) => r.item === 'obj' || r.item === 'tenant').map((r) => ({ ...r, who: p.name })));
+const multiCases = (recs) => {
+  const m = new Map();
+  for (const r of recs) m.set(caseOf(r), (m.get(caseOf(r)) || 0) + 1);
+  return [...m].filter(([, n]) => n > 1).map(([k]) => k);
+};
+/** 相對上一輪的統計（先跑，再由下一個測試寫進 .md） */
+let vsPrev = null;
+
+test('真實 2026-11：物件／房客同一案件同業績月最多計 1 點；相對 548ec61 只會變少', { skip: !(OldCore && PrevCore) && '缺真實資料或舊版 core' }, () => {
+  const range = NewCore.perfMonthRange(2026, 11);
+  const inputs = loadInputs(NewCore, range);
+  const prevRes = PrevCore.computeMonthFromPayloads(structuredClone(inputs)).result;
+  const newRes = NewCore.computeMonthFromPayloads(structuredClone(inputs)).result;
+  const prevRecs = objTenantRecs(prevRes);
+  const newRecs = objTenantRecs(newRes);
+  assert.deepEqual(multiCases(newRecs), [], '新版同案件不得重複計點');
+  const prevIds = new Set(prevRecs.map((r) => r.id));
+  const newIds = new Set(newRecs.map((r) => r.id));
+  assert.deepEqual(newRecs.filter((r) => !prevIds.has(r.id)), [], '新版不得多出計點紀錄');
+  const dropped = prevRecs.filter((r) => !newIds.has(r.id));
+  const prevMulti = multiCases(prevRecs);
+  const prevBy = new Map(prevRes.people.map((p) => [p.name, p.month]));
+  const perPerson = [];
+  for (const p of newRes.people) {
+    const pm = prevBy.get(p.name);
+    assert.ok(pm, `${p.name} 上一輪也要有`);
+    assert.ok(p.month.total <= pm.total, `${p.name} 不可比上一輪多`);
+    for (const k of Object.keys(pm.counts)) {
+      if (k !== 'obj' && k !== 'tenant') assert.equal(p.month.counts[k], pm.counts[k], `${p.name} ${k} 必須相同`);
+    }
+    if (p.month.total !== pm.total) perPerson.push({ name: p.name, prevTotal: pm.total, newTotal: p.month.total, delta: p.month.total - pm.total });
+  }
+  perPerson.sort((a, b) => a.delta - b.delta || a.name.localeCompare(b.name, 'zh-Hant'));
+  vsPrev = {
+    prevRef: PREV_REF,
+    prevMultiCases: prevMulti.length,
+    prevMultiObject: prevMulti.filter((k) => k.startsWith('object|')).length,
+    prevMultiTenant: prevMulti.filter((k) => k.startsWith('tenant|')).length,
+    newMultiCases: multiCases(newRecs).length,
+    droppedRecords: dropped.length,
+    droppedPoints: dropped.reduce((s, r) => s + (r.points || 0), 0),
+    droppedObject: dropped.filter((r) => r.item === 'obj').length,
+    droppedTenant: dropped.filter((r) => r.item === 'tenant').length,
+    perPerson,
+    dropped: dropped.map((r) => ({ who: r.who, type: r.type, targetId: r.targetId, status: r.status, time: r.time, points: r.points }))
+  };
+  fs.writeFileSync(OUT_DIR + 'impact-2026-11-vs-prev.json', JSON.stringify(vsPrev, null, 2) + '\n');
+});
 
 test('真實 2026-11：新版不會比舊版多算，只有 obj／tenant 變少，其他項目完全相同', { skip: !OldCore && '缺真實資料或舊版 core' }, () => {
   const range = NewCore.perfMonthRange(2026, 11);
@@ -109,7 +165,7 @@ test('真實 2026-11：新版不會比舊版多算，只有 obj／tenant 變少�
   const changed = impact.filter((r) => r.delta !== 0 || r.obj.old !== r.obj.new || r.tenant.old !== r.tenant.new);
   const sum = (f) => changed.reduce((s, r) => s + f(r), 0);
   const md = [
-    `# 2026-11 業績月（${range.start}～${range.end}）物件／房客停用後重新送審不再計點：影響`,
+    `# 2026-11 業績月（${range.start}～${range.end}）物件／房客停用後重送不計點＋同案件首次／人工審核放行合計只算 1 點：影響（相對原始舊規則 origin/preview/integration）`,
     '',
     `有差異 ${changed.length} 人／共 ${impact.length} 人；總點差 ${sum((r) => r.delta)}（物件 ${sum((r) => r.obj.new - r.obj.old)} 件、房客 ${sum((r) => r.tenant.new - r.tenant.old)} 件）`,
     '',
@@ -117,6 +173,19 @@ test('真實 2026-11：新版不會比舊版多算，只有 obj／tenant 變少�
     '|---|---:|---:|---:|---|---|',
     ...changed.map((r) => `| ${r.name} | ${r.oldTotal} | ${r.newTotal} | ${r.delta} | ${r.obj.old}→${r.obj.new} | ${r.tenant.old}→${r.tenant.new} |`),
     ''
-  ].join('\n');
-  fs.writeFileSync(OUT_DIR + 'impact-2026-11.md', md);
+  ];
+  if (vsPrev) {
+    const v = vsPrev;
+    md.push(
+      `## 相對上一輪（548ec61：首次放行與人工審核放行各算 1 點）`,
+      '',
+      `上一輪同案件重複計點 ${v.prevMultiCases} 件（物件 ${v.prevMultiObject}、房客 ${v.prevMultiTenant}）→ 本輪 ${v.newMultiCases} 件；又少 ${v.droppedRecords} 筆、${v.droppedPoints} 點（物件 ${v.droppedObject}、房客 ${v.droppedTenant}），影響 ${v.perPerson.length} 人（明細見 impact-2026-11-vs-prev.json）`,
+      '',
+      '| 姓名 | 上一輪總點 | 本輪總點 | 差 |',
+      '|---|---:|---:|---:|',
+      ...v.perPerson.map((r) => `| ${r.name} | ${r.prevTotal} | ${r.newTotal} | ${r.delta} |`),
+      ''
+    );
+  }
+  fs.writeFileSync(OUT_DIR + 'impact-2026-11.md', md.join('\n'));
 });
