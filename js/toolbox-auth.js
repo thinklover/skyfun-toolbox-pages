@@ -1022,6 +1022,24 @@
     return false;
   }
 
+  /** 客服專區內的既有工具入口：各自沿用原工具權限（不因客服專區權限放寬）；都看不到時保留「陸續建置中」 */
+  const CS_SUB_EMPTY = '相關工具陸續建置中。';
+  const CS_SUB_WITH_TOOLS = '客服常用工具入口；其他工具陸續建置中。';
+  function syncCustomerServiceEntries(loggedIn) {
+    const cdOk = loggedIn && (canEnterAdminZone() || canEnterBizSupervisor());
+    const bctOk = loggedIn && canEnterBizSupervisor();
+    [['cs-complaint-desk-card', cdOk], ['cs-case-transfer-card', bctOk]].forEach(([id, ok]) => {
+      const el = $(id);
+      if (!el) return;
+      el.classList.toggle('hidden', !ok);
+      el.toggleAttribute('aria-hidden', !ok);
+    });
+    const any = cdOk || bctOk;
+    $('cs-tools')?.classList.toggle('hidden', !any);
+    const sub = $('cs-zone-sub');
+    if (sub) sub.textContent = any ? CS_SUB_WITH_TOOLS : CS_SUB_EMPTY;
+  }
+
   function syncAdminZoneEntry() {
     const loggedIn = !!session?.user;
     const adminOk = loggedIn && canEnterAdminZone();
@@ -1049,6 +1067,7 @@
       el.classList.toggle('hidden', !csOk);
       el.toggleAttribute('aria-hidden', !csOk);
     });
+    syncCustomerServiceEntries(loggedIn);
     const legalOk = loggedIn && canEnterLegalZone();
     document.querySelectorAll('.home-card-legal').forEach((el) => {
       el.classList.toggle('hidden', !legalOk);

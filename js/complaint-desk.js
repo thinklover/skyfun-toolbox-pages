@@ -1984,6 +1984,13 @@
   function backTarget() {
     var target = '';
     try { target = global.sessionStorage.getItem(BACK_KEY) || ''; } catch (e) { target = ''; }
+    /* 從客服專區進來：仍有客服專區權限才回客服專區，否則照原本規則 */
+    if (target === 'customer-service') {
+      var csOk = global.skyfunAuth && typeof global.skyfunAuth.canEnterCustomerServiceZone === 'function'
+        && global.skyfunAuth.canEnterCustomerServiceZone();
+      if (csOk) return target;
+      target = '';
+    }
     if (target !== 'administration' && target !== 'biz-supervisor') {
       target = global.skyfunAuth && typeof global.skyfunAuth.canEnterAdminZone === 'function' && global.skyfunAuth.canEnterAdminZone()
         ? 'administration' : 'biz-supervisor';
@@ -1995,7 +2002,8 @@
     var btn = document.getElementById('cd-back-btn');
     if (!btn) return;
     var target = backTarget();
-    btn.textContent = target === 'administration' ? '← 返回行政專區' : '← 返回業務主管專區';
+    btn.textContent = target === 'administration' ? '← 返回行政專區'
+      : (target === 'customer-service' ? '← 返回客服專區' : '← 返回業務主管專區');
     btn.setAttribute('data-cd-target', target);
     if (!btn.getAttribute('data-cd-bound')) {
       btn.setAttribute('data-cd-bound', '1');

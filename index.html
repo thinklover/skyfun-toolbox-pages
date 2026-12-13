@@ -6171,9 +6171,32 @@
                 <div>
                     <p class="adz-kicker">星鴻社宅工具箱</p>
                     <h2 class="adz-title">🎧 客服專區</h2>
-                    <p class="adz-sub">相關工具陸續建置中。</p>
+                    <p class="adz-sub" id="cs-zone-sub">相關工具陸續建置中。</p>
                 </div>
             </header>
+
+            <!-- 客服專區入口：沿用既有工具，權限不放寬（各卡顯示條件見 toolbox-auth.js syncAdminZoneEntry；進入仍經 showPage 檢查） -->
+            <div id="cs-tools" class="hidden">
+            <h3 class="adz-sec">主要功能</h3>
+            <div class="adz-quick adz-quick--featured adz-quick--2x2">
+            <button type="button" class="apt-entry adz-hero adz-hero--cyan hidden" id="cs-complaint-desk-card" aria-hidden="true" onclick="sessionStorage.setItem('cd-back','customer-service'); showPage('complaint-desk')">
+                <span class="apt-entry-icon" aria-hidden="true">📨</span>
+                <span class="apt-entry-text">
+                    <strong>客訴處理專區</strong>
+                    <small>公會通知 · 轉送主管 · 回覆期限</small>
+                </span>
+                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
+            <button type="button" class="apt-entry adz-hero adz-hero--gold hidden" id="cs-case-transfer-card" aria-hidden="true" onclick="sessionStorage.setItem('bct-back','customer-service'); showPage('biz-mgr-case-transfer')">
+                <span class="apt-entry-icon" aria-hidden="true">🔁</span>
+                <span class="apt-entry-text">
+                    <strong>處長代管案件移轉</strong>
+                    <small>承接、移交租管部與自管規定</small>
+                </span>
+                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
+            </div>
+            </div>
         </div>
 
         <!-- 專區頁面：法務（佔位，比照人資專區） -->
@@ -11935,7 +11958,7 @@
 
         <!-- 業務主管專區：處長代管案件移轉（代管案件獎金｜承接、移交與自管；115/10/22 修訂） -->
         <div id="page-biz-mgr-case-transfer" class="hidden max-w-7xl mx-auto space-y-4">
-            <button type="button" onclick="showPage('biz-supervisor')" class="mb-2 btn btn-sm tone-slate-soft">
+            <button type="button" id="bct-back-btn" data-bct-target="biz-supervisor" onclick="showPage(this.getAttribute('data-bct-target') || 'biz-supervisor')" class="mb-2 btn btn-sm tone-slate-soft">
                 ← 返回業務主管專區
             </button>
             <div class="bct-shell">
@@ -15155,7 +15178,7 @@
         <script src="./js/biz-escrow-handover.js?v=20261214-mrg1"></script>
         <script src="./js/complaint-address-match.js?v=20261207-addr2"></script>
         <script src="./js/complaint-ai-review.js?v=20261214-mrg1"></script>
-        <script src="./js/complaint-desk.js?v=20261214-mrg1"></script>
+        <script src="./js/complaint-desk.js?v=20261214-mrg1-csent1"></script>
         <script src="./js/biz-system-change.js?v=20261214-mrg1"></script>
         <script src="./js/service-star-xlsx.js?v=20261202-star5"></script>
         <script src="./js/service-star.js?v=20261209-star6"></script>
@@ -15206,7 +15229,7 @@
         <script src="./js/equip-depreciation.js?v=20261005-1"></script>
         <script src="./js/skyfun-job-titles.js"></script>
         <script src="./js/skyfun-departments.js"></script>
-        <script src="./js/toolbox-auth.js?v=20261208-sec1-zmui1"></script>
+        <script src="./js/toolbox-auth.js?v=20261208-sec1-zmui1-csent1"></script>
         <script src="./js/docs-session.js?v=20261126-pdfauth"></script>
         <script src="./js/deep-link.js?v=20261201-noterm2"></script>
         <script src="./js/newbie-exam-data.js?v=20260930-1"></script>
@@ -16994,13 +17017,13 @@
             { page: 'business-bonus', title: '業務獎金辦法', category: '業務專區', keywords: '獎金 獎金辦法 高專 星財補 點獎金 激勵 婚育 知悉 儀表板 媒合費 代管費 簽呈 公告 通知 公司 第9 第10 第11 業績月 1150824 服務之星 獎勵 1151120' },
             { page: 'business-coverage', title: '誠實險', category: '業務主管專區', keywords: '誠實險 誠信險 投保率 未投保 電訪 處長 分機 新媒合' },
             { page: 'business-toolbox', title: '工具箱綁定', category: '業務主管專區', keywords: '工具箱 綁定率 未綁定 正職 兼職 營業處' },
-            { page: 'biz-mgr-case-transfer', title: '處長代管案件移轉', category: '業務主管專區', keywords: '處長 代管 案件 移轉 移交 承接 自管 租管部 離職 1000 代管費 獎金 提前續約率 面訪 營業處經理' },
+            { page: 'biz-mgr-case-transfer', title: '處長代管案件移轉', category: '業務主管專區', keywords: '處長 代管 案件 移轉 移交 承接 自管 租管部 離職 1000 代管費 獎金 提前續約率 面訪 營業處經理 客服專區' },
             { page: 'biz-mgr-report', title: '社宅管報儀表板', category: '業務主管專區', keywords: '管報 儀表板 業績 包租率 政策戶 新件 續約 應收帳款' },
             { file: './admin/coverage-list-dashboard.html', title: '誠實險名單後台', category: '管理工具', keywords: '後台 誠實險 名單 投保 未產件 代管 覆寫 復原' },
             { file: './admin/coverage-call-dashboard.html', title: '誠實險電訪紀錄後台', category: '管理工具', keywords: '後台 誠實險 誠信險 電訪 處長 分機 撥打時間' },
             { file: './admin/biz-system-change-dashboard.html', title: '系統欄位更改通報後台', category: '管理工具', keywords: '後台 admin 系統欄位 更改 通報 業務' },
             { page: 'admin-handover', title: '行政離職交接', category: '行政專區', keywords: '離職 交接 行政 經手 審核 接手 checklist 匯出' },
-            { page: 'complaint-desk', title: '客訴處理專區', category: '行政專區', keywords: '客訴 客訴處理 公司內部客訴 中心客訴 公會客訴 LINE 通知處長 公會 公會通知 轉送 主管 回覆期限 退件 補件 結案 逾期 處所 處主管 區協理 嘉義市政府 臺南公會 台北公會 新北公會 桃園公會 台中公會 高雄公會' },
+            { page: 'complaint-desk', title: '客訴處理專區', category: '行政專區', keywords: '客訴 客訴處理 客服專區 公司內部客訴 中心客訴 公會客訴 LINE 通知處長 公會 公會通知 轉送 主管 回覆期限 退件 補件 結案 逾期 處所 處主管 區協理 嘉義市政府 臺南公會 台北公會 新北公會 桃園公會 台中公會 高雄公會' },
             { page: 'termination', title: '催收解約專區', category: '首頁專區', keywords: '催收 解約 退租 終止 退還 欠租 存證信函' },
             { page: 'equip-dep', title: '設備損壞賠償試算', category: '催收解約專區', keywords: '點交 解約點交 設備 損壞 賠償 折舊 殘值 耐用年限 家電 家具 冷氣 冰箱 洗衣機' },
             { page: 'newbie-business', title: '業務新人專線', category: '新人專區', keywords: '業務 新人 開發房東 場勘 收資料 路線圖 快篩' },
@@ -17081,7 +17104,7 @@
             { external: 'https://www.etax.nat.gov.tw/etwmain/etw113w1/address/query', title: '營登查詢系統', category: '外部連結', keywords: '營登 營業登記' },
         ];
         </script>
-        <script src="./js/home-search.js?v=20261214-mrg1-zmui1"></script>
+        <script src="./js/home-search.js?v=20261214-mrg1-zmui1-csent1"></script>
         <script>
         const PAGE_ROUTE_MAP = {
             landlord: 'page-landlord',
@@ -17356,6 +17379,22 @@
             } catch (e) { /* ignore */ }
         }
 
+        /** 處長代管案件移轉的返回鈕：從客服專區卡片進來（且仍有客服專區權限）回客服專區，其餘一律回業務主管專區 */
+        function syncCaseTransferBack(fromPage) {
+            const btn = document.getElementById('bct-back-btn');
+            if (!btn) return;
+            let src = '';
+            try {
+                /* 從客服專區以外的地方進來（業務主管專區、首頁搜尋、直接開網址…）就清掉來源，回到預設 */
+                if (fromPage !== 'customer-service' && fromPage !== 'biz-mgr-case-transfer') sessionStorage.removeItem('bct-back');
+                src = sessionStorage.getItem('bct-back') || '';
+            } catch (e) { src = ''; }
+            const toCs = src === 'customer-service' && !!window.skyfunAuth?.canEnterCustomerServiceZone?.();
+            const target = toCs ? 'customer-service' : 'biz-supervisor';
+            btn.setAttribute('data-bct-target', target);
+            btn.textContent = toCs ? '← 返回客服專區' : '← 返回業務主管專區';
+        }
+
         function showPage(pageName, opts = {}) {
             if (pageName === 'business-deposit-refund' || pageName === 'business-bao-deposit-refund') {
                 pageName = 'termination';
@@ -17496,6 +17535,7 @@
             if (pageName === 'admin-object-cancel' && typeof window.adminCancelFormOnShow === 'function') window.adminCancelFormOnShow();
             if (pageName === 'admin-points' && typeof window.adminPointsInit === 'function') window.adminPointsInit();
             if (pageName === 'complaint-desk' && typeof window.complaintDeskInit === 'function') window.complaintDeskInit();
+            if (pageName === 'biz-mgr-case-transfer') syncCaseTransferBack(fromPage);
             if (pageName === 'business-auto-filing' && typeof window.autoFilingInit === 'function') window.autoFilingInit();
             if (pageName === 'business-service-star' && window.ServiceStar && typeof window.ServiceStar.onShow === 'function') window.ServiceStar.onShow();
             if (pageName === 'business' && window.ServiceStar && typeof window.ServiceStar.refreshBanner === 'function') window.ServiceStar.refreshBanner();
