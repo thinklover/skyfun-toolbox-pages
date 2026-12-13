@@ -154,13 +154,13 @@
   }
   /** 房客首次放行（不含停用後再審的「人工審核 → 已生效」） */
   const TENANT_TO_EFFECTIVE = /^(財調中|未財調|已退件) → 已生效$/;
-  /** 系統停用後再核准到已生效（物件／房客）也認列點數 */
+  /** 停用 → 已生效：合約另給產編點（prod_re）；物件／房客停用後重新送審不再計點 */
   const DISABLED_TO_EFFECTIVE = /^(系統停用|已停用|停用) → 已生效$/;
   const PERIOD_4 = new Set(['04', '41']);
   const PERIOD_5 = new Set(['05']);
-  /** 審核時間紀錄變成系統停用／已停用／停用 → 之後重新審件可再認列 */
+  /** 審核時間紀錄變成系統停用／已停用／停用 → 合約之後重新審件可再認列（物件／房客不清鍵） */
   const TO_DISABLED = /→\s*(系統停用|已停用|停用)\s*$/;
-  /** 駁回後重送／再放行：審核軌常只有「→ 已駁回」，停用本身不一定進審核時間紀錄 */
+  /** 合約駁回後重送／再放行：審核軌常只有「→ 已駁回」（物件／房客不清鍵） */
   const TO_REJECTED = /→\s*已駁回\s*$/;
   const GROUPS_BY_TYPE = {
     object: ['obj', 'obj_re'],
@@ -181,19 +181,17 @@
     if (row.type === 'object') {
       // 一般物審
       if (status === '送審中 → 已生效') return { item: 'obj', group: 'obj' };
-      // 系統停用後再審核到已生效：審核時間紀錄多為「人工審核 → 已生效」（與首次送審分開認列）
-      if (status === '人工審核 → 已生效' || DISABLED_TO_EFFECTIVE.test(status)) {
-        return { item: 'obj', group: 'obj_re' };
-      }
+      // 人工審核 → 已生效：一般人工審核放行，計點；同案件同業績月只認列一次（obj_re 照一般群組去重）
+      if (status === '人工審核 → 已生效') return { item: 'obj', group: 'obj_re' };
+      // 停用後重新送審（停用 → 已生效）不再計點
       return { item: null };
     }
     if (row.type === 'tenant') {
       // 一般房客審
       if (TENANT_TO_EFFECTIVE.test(status)) return { item: 'tenant', group: 'tenant' };
-      // 停用後再審：人工審核 → 已生效／停用 → 已生效（與首次分開去重，同預審／複審停用後可再計點）
-      if (status === '人工審核 → 已生效' || DISABLED_TO_EFFECTIVE.test(status)) {
-        return { item: 'tenant', group: 'tenant_re' };
-      }
+      // 人工審核 → 已生效：一般人工審核放行，計點；同案件同業績月只認列一次（tenant_re 照一般群組去重）
+      if (status === '人工審核 → 已生效') return { item: 'tenant', group: 'tenant_re' };
+      // 停用後重新送審（停用 → 已生效）不再計點
       return { item: null };
     }
     if (row.type !== 'contract') return { item: null };
@@ -220,7 +218,7 @@
   /**
    * 同案件判斷鍵：系統 id；合約另加「編號＋地址」與完整編號。
    * 退件重送時系統會開新 id；產編前編號只有前綴（如 L2M105），需搭配地址才能分辨。
-   * 系統停用後重新審件：停用當下會清掉這些鍵，之後再審可再認列。
+   * 合約停用／駁回後重新審件：停用當下會清掉這些鍵，之後再審可再認列（物件／房客不清鍵）。
    */
   function caseKeys(row, group) {
     const keys = [`${row.type}|id:${row.targetId}|${group}`];
@@ -234,11 +232,11 @@
   }
 
   /**
-   * 該筆若為「變成停用」或「已駁回」，回傳要從去重集合清掉的鍵（讓後續重新審件可再計點）。
-   * 實務上物件／房客停用常只寫在變更記錄「資料狀態變更」，審核時間紀錄看不到 → 停用，
-   * 但重送前多半會有 → 已駁回；兩者都清，避免第二次已生效被去重吃掉。
+   * 合約該筆若為「變成停用」或「已駁回」，回傳要從去重集合清掉的鍵（讓後續重新審件可再計點）。
+   * 物件／房客：停用後重新送審不再另計點，停用或駁回一律不清鍵（回傳 []）。
    */
   function disableResetKeys(row) {
+    if (row.type === 'object' || row.type === 'tenant') return [];
     const status = String(row.status || '').replace(/\s+/g, ' ').trim();
     if (!TO_DISABLED.test(status) && !TO_REJECTED.test(status)) return [];
     const groups = GROUPS_BY_TYPE[row.type] || [];
@@ -643,7 +641,7 @@
     };
 
     for (const r of sorted) {
-      // 審核紀錄若有「→ 停用」，清掉去重鍵（讓後續一般送審也可再認）
+      // 合約審核紀錄若有「→ 停用／→ 已駁回」，清掉去重鍵（讓後續重新送審可再認；物件／房客不清）
       const reset = disableResetKeys(r);
       if (reset.length) {
         reset.forEach((k) => seen.delete(k));
@@ -652,9 +650,9 @@
       const c = classify(r);
       if (!c.group) continue;
       const keys = caseKeys(r, c.group);
-      // 停用／駁回後再放行（*_re）：審核軌不一定有 → 停用可清鍵（如明德街多次人工審核→已生效），
-      // 故 *_re 不跨筆去重，每次放行都計點；首次送審（obj／tenant／prod 等）仍去重。
-      const isReRelease = /_re$/.test(c.group);
+      // 合約停用後再生效（prod_re）不跨筆去重，每次都計點（維持原行為）；
+      // 物件／房客 obj_re／tenant_re 照一般群組去重：同案件同業績月只認列一次。
+      const isReRelease = c.group === 'prod_re';
       const dup = !isReRelease && keys.some((k) => seen.has(k));
       if (!isReRelease) keys.forEach((k) => seen.add(k));
       if (dup) {

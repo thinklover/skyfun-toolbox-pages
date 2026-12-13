@@ -68,8 +68,8 @@ export function makeFixture(range, opts = {}) {
   A(T(6), 'contract', 'c-s-3', 'L2M30500012345', '台中市西區民生路3號', '待產編 → 已生效', N.small); // p5
   A(T(7), 'contract', 'c-s-4', 'L2M30900012345', '台中市西區民生路4號', '待產編 → 已生效', N.small); // 未知期別
   A(T(8), 'object', 'obj-s-9', '', '', '送審中 → 已生效', N.small);
-  A(T(9), 'object', 'obj-s-9', '', '', '已生效 → 系統停用', N.small); // 清鍵
-  A(T(10), 'object', 'obj-s-9', '', '', '送審中 → 已生效', N.small); // 停用後再計
+  A(T(9), 'object', 'obj-s-9', '', '', '已生效 → 系統停用', N.small); // 物件停用不清鍵
+  A(T(10), 'object', 'obj-s-9', '', '', '送審中 → 已生效', N.small); // 停用後重新送審不再計點
   A(T(3), 'contract', 'c-s-5', '', '', '已生效 → 已生效', N.small); // 不再給實登點
   A(before, 'object', 'obj-s-old', '', '', '送審中 → 已生效', N.small); // 業績月外
   // 陳小華（工讀生）

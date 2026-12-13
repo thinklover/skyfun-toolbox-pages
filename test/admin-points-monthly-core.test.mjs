@@ -91,7 +91,7 @@ test('完整資料：computeMonthFromPayloads 與 load() 原流程逐字相同�
   assert.equal(t[NAMES.big], 260);
   // 林小美：各來源手算
   const s = byName.get(NAMES.small).month;
-  assert.equal(s.counts.obj, 3, '物審 2＋停用後重審 1');
+  assert.equal(s.counts.obj, 2, '物審 2（停用後重新送審不再另計）');
   assert.equal(s.counts.tenant, 2);
   assert.equal(s.counts.pre, 1);
   assert.equal(s.counts.rev, 1);
@@ -106,7 +106,7 @@ test('完整資料：computeMonthFromPayloads 與 load() 原流程逐字相同�
   assert.equal(s.manualPoints['其他'], 2);
   assert.equal(s.manualPoints['案件意見修正'], 1);
   assert.equal(s.manualPoints['清冊意見修正'], 1);
-  assert.equal(s.total, 33);
+  assert.equal(s.total, 32);
   // 工讀生：同址包租那張不認實登點
   assert.equal(t[NAMES.part], 4);
   assert.equal(byName.get(NAMES.part).month.counts.lvr, 0);
