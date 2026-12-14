@@ -3034,8 +3034,7 @@
 
   /** 儀表板資料來源：state.mine（含小組長檢視範圍），財會介面再套用區域與月份（交集） */
   function dashBaseRows() {
-    /* 12/14 案件時間區間：狀態卡件數、類別膠囊、清單都跟著變 */
-    const rows = applyFinTime(state.mine || []);
+    const rows = state.mine || [];
     const region = finRegionActive();
     const month = finMonthActive();
     if (region === 'all' && month === 'all') return rows;
@@ -3200,54 +3199,8 @@
     return (rows || []).filter((r) => normalizeRejectReason(r.rejectReason) === f);
   }
 
-  /* ===== 12/14 案件時間區間（處長「新增搜尋案件時間 日期及時間 開始跟結束」） =====
-   * datetime-local 視為瀏覽器當地時間（台北）；開始含、結束含到該分鐘 59 秒；依 createdAt。開始晚於結束時提示並不套用。 */
-  function parseFinLocalDateTime(v) {
-    const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(v || ''));
-    if (!m) return null;
-    const d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], 0, 0);
-    return Number.isNaN(d.getTime()) ? null : d.getTime();
-  }
-
-  function readFinTimeRange() {
-    const f = parseFinLocalDateTime($('fin-time-from')?.value);
-    const t = parseFinLocalDateTime($('fin-time-to')?.value);
-    let msg = '';
-    if (f != null && t != null && f > t) {
-      msg = '開始時間晚於結束時間，未套用時間篩選';
-      state.timeFrom = null;
-      state.timeTo = null;
-    } else {
-      state.timeFrom = f;
-      state.timeTo = t == null ? null : t + 59999;
-    }
-    const msgEl = $('fin-time-msg');
-    if (msgEl) { msgEl.textContent = msg; msgEl.hidden = !msg; }
-    const clear = $('fin-time-clear');
-    if (clear) clear.hidden = !($('fin-time-from')?.value || $('fin-time-to')?.value);
-  }
-
-  function finTimeActive() {
-    return state.timeFrom != null || state.timeTo != null;
-  }
-
-  function inFinTimeRange(r) {
-    if (!finTimeActive()) return true;
-    const iso = r && ((r.createdAt != null && r.createdAt !== '') ? r.createdAt : r.created_at);
-    const ms = new Date(iso).getTime();
-    if (Number.isNaN(ms)) return false;
-    if (state.timeFrom != null && ms < state.timeFrom) return false;
-    if (state.timeTo != null && ms > state.timeTo) return false;
-    return true;
-  }
-
-  function applyFinTime(rows) {
-    if (!finTimeActive()) return rows || [];
-    return (rows || []).filter(inFinTimeRange);
-  }
-
   function applyFinSearch(rows) {
-    const searched = (rows || []).filter((r) => matchFinSearch(r, state.search) && inFinTimeRange(r));
+    const searched = (rows || []).filter((r) => matchFinSearch(r, state.search));
     return applyErrReasonFilter(searched);
   }
 
@@ -3536,10 +3489,17 @@
   }
 
   const FIN_DASH_FILTER_HINT = '點狀態／分類／地區／縣市／區域／月份篩選；點卡片展開明細';
+  /* 處長 12/14 財會改用後台：財會介面標題說明 */
+  const FIN_MOVED_HINT = '財會處理已改到「財務部問題回報後台」';
 
   function renderGauges() {
     const box = $('fin-gauges');
     if (!box) return;
+    /* 財會介面只顯示改用後台提示卡；暫存清單更新（refreshDraftList）也不要再畫財會狀態列 */
+    if (isFinanceDash()) {
+      renderFinanceMovedNotice(true);
+      return;
+    }
     const all = dashBaseRows().length;
     const wait = rowsByKey('wait').length;
     const doing = dashRowsByKey('doing').length;
@@ -3578,40 +3538,6 @@
           logged ? (done ? '點擊看七項已結案' : '尚無已結案案件') : '請先登入')
       ].join('');
     }
-  }
-
-  /**
-   * 處長 12/14「儀錶板 新增案件類別可以點選」：行政介面 5 張狀態卡下方一列「案件類別」膠囊。
-   * 件數＝全部狀態（套搜尋與時間區間）；點了列出該類別全部狀態案件（沿用 detailIssue＋detailKey='all' 流程），再點一次取消。
-   */
-  function renderAdminIssueBar() {
-    let bar = $('fin-admin-issue-bar');
-    const gauges = $('fin-gauges');
-    if (isFinanceDash() || !token()) {
-      if (bar) { bar.hidden = true; bar.innerHTML = ''; }
-      return;
-    }
-    if (!bar) {
-      if (!gauges || !gauges.parentNode) return;
-      bar = document.createElement('div');
-      bar.id = 'fin-admin-issue-bar';
-      bar.className = 'fin-admin-issue-bar';
-      bar.setAttribute('role', 'group');
-      bar.setAttribute('aria-label', '案件類別');
-    }
-    if (gauges && gauges.parentNode && gauges.nextSibling !== bar) {
-      gauges.parentNode.insertBefore(bar, gauges.nextSibling);
-    }
-    const base = applyFinSearch(dashBaseRows());
-    bar.hidden = false;
-    bar.innerHTML = '<span class="fin-admin-issue-lab">案件類別</span><div class="fin-admin-issue-chips">' +
-      ISSUE_META.map((m) => {
-        const n = base.filter((r) => String(r.issueType || '') === m.type).length;
-        const on = state.detailIssue === m.type && state.detailKey === 'all';
-        return '<button type="button" class="fin-admin-issue-chip' + (on ? ' is-on' : '') + (n ? '' : ' is-empty') +
-          '" data-fin-admin-issue="' + esc(m.type) + '" aria-pressed="' + (on ? 'true' : 'false') + '" title="' + esc(m.type) + '（全部狀態）">' +
-          '<span aria-hidden="true">' + m.ico + '</span>' + esc(m.short) + '<b>' + n + '</b></button>';
-      }).join('') + '</div>';
   }
 
   function renderTypeBreakdown(statusKey) {
@@ -4484,7 +4410,7 @@
     syncFinSearchClear();
     clearCardCasePanels();
 
-    if (!state.detailKey && !state.detailIssue && !state.detailArea && !state.detailCity && !state.errReasonFilter && !q && !finTimeActive()) {
+    if (!state.detailKey && !state.detailIssue && !state.detailArea && !state.detailCity && !state.errReasonFilter && !q) {
       wrap.hidden = true;
       wrap.classList.add('hidden');
       return;
@@ -4531,7 +4457,6 @@
       if (state.detailArea) detailTitle = detailTitle + '｜' + state.detailArea;
       if (state.detailCity) detailTitle = detailTitle + '｜' + state.detailCity;
       if (q) detailTitle = detailTitle + '｜搜尋「' + q + '」';
-      if (finTimeActive()) detailTitle = detailTitle + '｜時間區間';
       const rows = isFinanceDash()
         ? financeFilteredRows(dashRowsByIssue(state.detailIssue, state.detailKey || 'all'))
         : applyFinSearch(dashRowsByIssue(state.detailIssue, state.detailKey || 'all'));
@@ -4552,8 +4477,7 @@
       box.innerHTML = caseListHtml(rows, {
         title: detailTitle,
         close: true,
-        /* 從「案件類別」膠囊（detailKey='all'）進來時不顯示「回七項分類」 */
-        back: !!state.detailKey && state.detailKey !== 'all'
+        back: !!state.detailKey
       });
       box.hidden = false;
       box.classList.remove('hidden');
@@ -4574,7 +4498,6 @@
         + (state.detailArea ? '｜' + state.detailArea : '')
         + (state.detailCity ? '｜' + state.detailCity : '');
     } else if (q) detailTitle = detailTitle + '｜搜尋「' + q + '」';
-    if (finTimeActive()) detailTitle = (detailTitle === '明細' ? '案件' : detailTitle) + '｜時間區間';
     if (title) title.textContent = detailTitle;
     // 點錯誤樣態原因時：清單改用全部人員已退回（errPool），與分析同一批
     let base;
@@ -4672,7 +4595,8 @@
     if (lead) lead.hidden = !!fin;
     const hint = page && page.querySelector('.fin-block--dash .fin-sec-title small');
     if (hint && fin) {
-      hint.textContent = FIN_DASH_FILTER_HINT;
+      /* 財會介面只剩改用後台提示卡（renderFinanceMovedNotice），標題說明不再提篩選 */
+      hint.textContent = FIN_MOVED_HINT;
     }
     /* 財會進頁預設列出全部案件，避免隱藏填單後清單空白 */
     if (fin && !state.detailKey && !state.detailIssue && !String(state.search || '').trim()) {
@@ -4811,7 +4735,7 @@
    * 不再顯示財會儀表板、篩選、清單與處理按鈕；行政介面時把提示卡藏起來、其餘照舊。
    */
   const FIN_MOVED_HIDE_IDS = [
-    'fin-time-range', 'fin-gauges', 'fin-admin-issue-bar', 'fin-detail', 'fin-dash-filters',
+    'fin-gauges', 'fin-detail', 'fin-dash-filters',
     'fin-region-bar', 'fin-month-bar', 'fin-leader-scope-bar', 'fin-err-analysis'
   ];
   function renderFinanceMovedNotice(on) {
@@ -4823,10 +4747,9 @@
     }
     const searchBar = page && page.querySelector('.fin-block--dash .fin-search-bar');
     if (searchBar) searchBar.hidden = !!on;
-    const timeBar = $('fin-time-range');
-    if (timeBar) timeBar.hidden = !!on;
     const gauges = $('fin-gauges');
     if (gauges) gauges.hidden = !!on;
+    /* 切回行政時標題說明由 renderGauges 的行政分支重設（與 68e28cd 相同） */
     if (!on) return;
     FIN_MOVED_HIDE_IDS.forEach((id) => {
       const el = $(id);
@@ -4844,7 +4767,7 @@
       el.innerHTML = '';
     });
     const hint = page && page.querySelector('.fin-block--dash .fin-sec-title small');
-    if (hint) hint.textContent = '財會處理已改到「財務部問題回報後台」';
+    if (hint) hint.textContent = FIN_MOVED_HINT;
   }
 
   function renderDash() {
@@ -4870,8 +4793,6 @@
         if (el && el.parentNode === shell) shell.appendChild(el);
       });
     }
-    /* 須在 renderFinanceAreaFilters 把 #fin-gauges 移回篩選殼外之後才插在狀態卡下方 */
-    try { renderAdminIssueBar(); } catch (_) { /* 類別列壞掉不影響儀表板 */ }
     renderErrAnalysis();
     renderDetail();
     renderCardDashboards();
@@ -5109,46 +5030,6 @@
       state.openDetailId = '';
       renderDash();
     });
-    /* 12/14 行政介面「案件類別」膠囊：列出該類別全部狀態案件；再點一次取消 */
-    document.addEventListener('click', (e) => {
-      const chip = e.target.closest && e.target.closest('[data-fin-admin-issue]');
-      if (!chip || isFinanceDash()) return;
-      e.preventDefault();
-      const issueType = chip.getAttribute('data-fin-admin-issue') || '';
-      if (!issueType) return;
-      if (state.detailIssue === issueType && state.detailKey === 'all') {
-        state.detailIssue = '';
-        state.detailKey = '';
-        state.detailView = '';
-        state.openDetailId = '';
-        renderDash();
-        return;
-      }
-      state.detailIssue = issueType;
-      state.detailKey = 'all';
-      state.detailView = 'cases';
-      state.openDetailId = '';
-      openIssueCard(issueType);
-      renderDash();
-      const card = Array.from(document.querySelectorAll('#page-finance [data-fin-card]'))
-        .find((el) => el.getAttribute('data-fin-card') === issueType);
-      const box = card && card.querySelector('.fin-card-cases');
-      try { (box || card)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
-    });
-    /* 12/14 案件時間區間 */
-    ['fin-time-from', 'fin-time-to'].forEach((id) => {
-      $(id)?.addEventListener('change', () => {
-        readFinTimeRange();
-        state.openDetailId = '';
-        renderDash();
-      });
-    });
-    $('fin-time-clear')?.addEventListener('click', () => {
-      if ($('fin-time-from')) $('fin-time-from').value = '';
-      if ($('fin-time-to')) $('fin-time-to').value = '';
-      readFinTimeRange();
-      renderDash();
-    });
     $('fin-gauges')?.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-fin-detail]');
       if (!btn) return;
@@ -5236,10 +5117,6 @@
       state.search = '';
       const input = $('fin-dash-search');
       if (input) input.value = '';
-      /* 12/14：收合時一併清除時間區間，否則明細會因時間篩選仍在而收不起來 */
-      if ($('fin-time-from')) $('fin-time-from').value = '';
-      if ($('fin-time-to')) $('fin-time-to').value = '';
-      readFinTimeRange();
       renderDash();
     });
     const errBox = $('fin-err-analysis');

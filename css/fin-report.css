@@ -3540,7 +3540,7 @@ body.fin-check-open { overflow: hidden; }
   #page-finance .fin-spause-modal textarea { font-size: 16px; }
 }
 
-/* ===== 12/14 財會統一改用後台：提示卡、案件時間區間、行政「案件類別」膠囊、刪除自己的案件、止付類別其他說明 ===== */
+/* ===== 12/14 財會統一改用後台：提示卡、刪除自己的案件、止付類別其他說明 ===== */
 #page-finance .fin-moved-notice {
   margin: 0 0 0.8rem;
   padding: 0.9rem 1rem;
@@ -3554,55 +3554,6 @@ body.fin-check-open { overflow: hidden; }
 #page-finance .fin-moved-title { margin: 0 0 0.3rem; font-size: 1rem; font-weight: 900; }
 #page-finance .fin-moved-text { margin: 0 0 0.6rem; font-size: 0.88rem; font-weight: 700; line-height: 1.5; }
 #page-finance .fin-moved-btn { display: inline-block; }
-#page-finance .fin-time-range {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem 0.6rem;
-  margin: -0.3rem 0 0.7rem;
-  font-size: 0.82rem;
-  color: #334155;
-}
-#page-finance .fin-time-range[hidden] { display: none !important; }
-#page-finance .fin-time-lab { font-weight: 800; color: #64748b; }
-#page-finance .fin-time-field { display: inline-flex; align-items: center; gap: 0.3rem; font-weight: 700; }
-#page-finance .fin-time-field input {
-  border: 1px solid #cbd5e1;
-  border-radius: 0.55rem;
-  padding: 0.3rem 0.45rem;
-  font-size: 0.82rem;
-  background: #fff;
-  color: #0f172a;
-}
-#page-finance .fin-time-msg { color: #b91c1c; font-weight: 800; }
-#page-finance .fin-admin-issue-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem 0.6rem;
-  margin: 0.7rem 0 0.2rem;
-}
-#page-finance .fin-admin-issue-bar[hidden] { display: none !important; }
-#page-finance .fin-admin-issue-lab { font-size: 0.78rem; font-weight: 800; color: #64748b; }
-#page-finance .fin-admin-issue-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-#page-finance .fin-admin-issue-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  border: 1px solid #cbd5e1;
-  border-radius: 999px;
-  background: #fff;
-  color: #334155;
-  padding: 0.3rem 0.75rem;
-  font: inherit;
-  font-size: 0.8rem;
-  font-weight: 800;
-  cursor: pointer;
-}
-#page-finance .fin-admin-issue-chip b { color: #0369a1; }
-#page-finance .fin-admin-issue-chip.is-empty { opacity: 0.6; }
-#page-finance .fin-admin-issue-chip:hover { background: #f8fafc; }
-#page-finance .fin-admin-issue-chip.is-on { border-color: #0284c7; background: #e0f2fe; color: #0369a1; }
 #page-finance .fin-delown-cta {
   display: flex;
   flex-wrap: wrap;
