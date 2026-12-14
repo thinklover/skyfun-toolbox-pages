@@ -62,6 +62,8 @@
     /** 公司系統人事清單的到職日（Worker 名冊 people[].hireDate）；人力明細沒有的人才用 */
     companyHireByName: new Map(),
     hireError: '',
+    /** 到職未滿兩個月名單的排序 */
+    seniorSort: { key: 'hire', dir: 'asc' },
     /** 兩張舊卡片預設收合；點標題展開 */
     flagOpen: { idle: false, busy: false },
     sheetInsured: [],
@@ -1021,26 +1023,57 @@
   }
 
   /**
-   * 到職兩個月內未保：
+   * 到職未滿兩個月（2026-12-15 改：原本只列未保的，現在到職未滿兩個月的人全部列出，旁邊標投保狀態）：
    * - 人員範圍＝scopedPeople()（已套用 全部／正職／兼職、排除租管線與非營業處），再套用頁面選中的地區卡片／營業處。
-   * - 到職日＝人力明細 admin_points_view staff.hireDate 優先；沒有的才用公司系統人事清單（Worker 名冊 people[].hireDate，來源欄位 reportDate）；兩個月內＝到職日加 2 個月 > 今天（到職日距今天未滿 2 個月；剛好滿 2 個月不列入，與「滿兩個月」規則互補），且到職日不晚於今天。
-   * - 未投保＝頁面已合併的 person.insured 為 false（名冊＋投保試算表＋名單後台覆寫）。
-   * 到職日不明的人不列入，另外列出；投保名冊讀不到的營業處不判斷，避免把已投保的人誤列。
+   * - 到職日＝人力明細 admin_points_view staff.hireDate 優先；沒有的才用公司系統人事清單（Worker 名冊 people[].hireDate）；未滿兩個月＝到職日加 2 個月 > 今天，且到職日不晚於今天（剛好滿 2 個月不列入）。
+   * - 投保＝頁面已合併的 person.insured（名冊＋投保試算表＋名單後台覆寫）；該營業處投保名冊讀不到、或投保名單整段／全部讀不到而未投保的，標「無法判斷」。
+   * - 表頭可點擊排序（姓名、地區／營業處、到職日、已到職、投保），再點一次反向；預設依到職日由早到晚。
+   * 到職日不明的人不列入，另外列出。
    */
+  const SENIOR_COLS = [
+    { key: 'name', label: '姓名' },
+    { key: 'place', label: '地區／營業處' },
+    { key: 'hire', label: '到職日' },
+    { key: 'tenure', label: '已到職' },
+    { key: 'insured', label: '投保' }
+  ];
+  const SENIOR_INSURED_RANK = { '未投保': 0, '無法判斷': 1, '已投保': 2 };
+
+  function seniorOfficeOrder(office) {
+    let i = 0;
+    for (const r of REGIONS) {
+      const idx = r.teams.indexOf(office);
+      if (idx >= 0) return i + idx;
+      i += r.teams.length + 1;
+    }
+    return 999;
+  }
+
+  function seniorCompare(a, b, key) {
+    const byName = () => String(a.person.name).localeCompare(String(b.person.name), 'zh-Hant');
+    if (key === 'name') return byName();
+    if (key === 'place') return (seniorOfficeOrder(a.person.office) - seniorOfficeOrder(b.person.office)) || byName();
+    if (key === 'insured') return (SENIOR_INSURED_RANK[a.status] - SENIOR_INSURED_RANK[b.status]) || (a.hireDate < b.hireDate ? -1 : a.hireDate > b.hireDate ? 1 : 0) || byName();
+    /* hire 與 tenure 都看天數：已到職天數多＝到職日早 */
+    return (tenureDays(a.hireDate) - tenureDays(b.hireDate)) * (key === 'tenure' ? 1 : -1) || byName();
+  }
+
   function seniorUninsuredHtml() {
-    const head = '<h3>到職兩個月內未保';
+    const head = '<h3>到職未滿兩個月';
     const sheetErr = [state.sheetError, state.sheetInsuredError].filter(Boolean).join('、');
     const insuredCount = (state.insured || []).length + (state.sheetInsured || []).length;
-    if (sheetErr && !insuredCount) {
-      return '<section class="cv-senior">' + head + '<small>—</small></h3><p class="cv-note">投保名冊這次讀不到，無法判斷誰沒有投保，名單先不列出。</p></section>';
-    }
+    const sheetAllFail = !!(sheetErr && !insuredCount);
     if (!state.hireByName.size && !state.companyHireByName.size) {
       return '<section class="cv-senior">' + head + '<small>—</small></h3><p class="cv-note">到職日還沒讀到' + (state.hireError ? '（' + esc(state.hireError) + '）' : '') + '，名單先不列出。</p></section>';
     }
     const failedOffices = new Set();
+    let sheetPartFail = false;
     String(sheetErr || '').split('、').forEach((piece) => {
-      const m = piece.trim().match(/^(.+?)(?:名單|名冊)讀不到/);
-      if (m) failedOffices.add(m[1].trim());
+      const text = piece.trim();
+      if (!text) return;
+      const m = text.match(/^(.+?)(?:名單|名冊)讀不到/);
+      if (m && !/^投保/.test(text)) failedOffices.add(m[1].trim());
+      else sheetPartFail = true;
     });
     const region = REGIONS.find((item) => item.id === state.openRegion.ins) || null;
     const office = state.openOffice.ins || '';
@@ -1052,33 +1085,49 @@
     }
     const rows = [];
     const unknown = [];
-    const skippedOffice = new Set();
+    const unreadableOffices = new Set();
     pool.forEach((person) => {
-      if (person.insured) return;
-      if (failedOffices.has(person.office)) { skippedOffice.add(person.office); return; }
       const hire = hiredAtLeastTwoMonths(person.name);
       if (!hire.known) { unknown.push(person.name); return; }
       if (hire.ok) return;
       if (tenureDays(hire.hireDate) < 0) return;
-      rows.push({ person, hireDate: hire.hireDate });
+      let status;
+      if (person.insured) status = '已投保';
+      else if (sheetAllFail || sheetPartFail || failedOffices.has(person.office)) {
+        status = '無法判斷';
+        if (failedOffices.has(person.office)) unreadableOffices.add(person.office);
+      } else status = '未投保';
+      rows.push({ person, hireDate: hire.hireDate, status });
     });
-    rows.sort((a, b) => (a.hireDate < b.hireDate ? -1 : a.hireDate > b.hireDate ? 1 : String(a.person.name).localeCompare(String(b.person.name), 'zh-Hant')));
+    const sort = state.seniorSort || { key: 'hire', dir: 'asc' };
+    rows.sort((a, b) => (sort.dir === 'desc' ? -1 : 1) * seniorCompare(a, b, sort.key));
     const scopeText = office ? office : region ? region.label : '全區';
     const kindText = state.kind === '正職' || state.kind === '兼職' ? state.kind : '全部';
+    const uninsuredN = rows.filter((r) => r.status === '未投保').length;
+    const unknownN = rows.filter((r) => r.status === '無法判斷').length;
+    const headRow = SENIOR_COLS.map((col) => {
+      const active = sort.key === col.key;
+      const arrow = active ? (sort.dir === 'asc' ? ' ▲' : ' ▼') : '';
+      return '<th scope="col" aria-sort="' + (active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none') + '">'
+        + '<button type="button" class="cv-senior-sort' + (active ? ' cv-senior-sort--on' : '') + '" data-cv-senior-sort="' + col.key + '">' + esc(col.label) + '<span aria-hidden="true">' + arrow + '</span></button></th>';
+    }).join('');
+    const statusClass = (st) => (st === '未投保' ? 'cv-ins-no' : st === '已投保' ? 'cv-ins-yes' : 'cv-ins-unk');
     const body = rows.length
-      ? '<div class="cv-senior-wrap"><table class="cv-senior-table"><thead><tr><th>姓名</th><th>地區／營業處</th><th>到職日</th><th>已到職</th></tr></thead><tbody>' + rows.map((row) => '<tr>'
+      ? '<div class="cv-senior-wrap"><table class="cv-senior-table"><thead><tr>' + headRow + '</tr></thead><tbody>' + rows.map((row) => '<tr>'
           + '<td>' + esc(row.person.name) + '</td>'
           + '<td>' + esc(regionLabelOf(row.person.office)) + '／' + esc(row.person.office) + '</td>'
           + '<td>' + esc(row.hireDate) + '</td>'
           + '<td>' + esc(tenureText(row.hireDate)) + '</td>'
+          + '<td class="' + statusClass(row.status) + '">' + esc(row.status) + '</td>'
         + '</tr>').join('') + '</tbody></table></div>'
       : '<p class="cv-empty">沒有符合的人。</p>';
     return '<section class="cv-senior">'
-      + head + '<small>' + rows.length + '</small></h3>'
-      + '<p class="cv-note">到職日距今天未滿 2 個月，而且沒有誠實險投保紀錄。到職日以人力明細為主，沒有的用公司系統人事資料補。依到職日由早到晚排序。範圍：' + esc(scopeText) + '・' + esc(kindText) + '（跟著上方地區／營業處與正職／兼職切換）。</p>'
+      + head + '<small>' + rows.length + '</small>' + (rows.length ? '<small class="cv-senior-sub">未投保 ' + uninsuredN + (unknownN ? '・無法判斷 ' + unknownN : '') + '</small>' : '') + '</h3>'
+      + '<p class="cv-note">到職日距今天未滿 2 個月的人都列出，旁邊標投保狀態。到職日以人力明細為主，沒有的用公司系統人事資料補。點表頭可排序，預設依到職日由早到晚。範圍：' + esc(scopeText) + '・' + esc(kindText) + '（跟著上方地區／營業處與正職／兼職切換）。</p>'
       + body
       + (unknown.length ? '<p class="cv-note">查不到到職日，未列入：' + esc(unknown.join('、')) + '</p>' : '')
-      + (skippedOffice.size ? '<p class="cv-note">' + esc([...skippedOffice].join('、')) + ' 的投保名冊讀不到，這些處先不判斷。</p>' : '')
+      + (sheetAllFail || sheetPartFail ? '<p class="cv-note">投保名冊這次有讀不到的部分，沒有投保紀錄的人標「無法判斷」。</p>' : '')
+      + (unreadableOffices.size ? '<p class="cv-note">' + esc([...unreadableOffices].join('、')) + ' 的投保名冊讀不到，這些處沒有投保紀錄的人標「無法判斷」。</p>' : '')
       + (state.hireError ? '<p class="cv-note">到職日：' + esc(state.hireError) + '</p>' : '')
       + '</section>';
   }
@@ -1862,6 +1911,16 @@
       }
       state.loaded = false;
       load(true);
+      return;
+    }
+    const seniorBtn = event.target.closest('[data-cv-senior-sort]');
+    if (seniorBtn) {
+      const key = seniorBtn.getAttribute('data-cv-senior-sort');
+      if (SENIOR_COLS.some((col) => col.key === key)) {
+        const cur = state.seniorSort || { key: 'hire', dir: 'asc' };
+        state.seniorSort = cur.key === key ? { key, dir: cur.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' };
+        render();
+      }
       return;
     }
     const foldBtn = event.target.closest('[data-cv-fold]');

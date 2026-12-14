@@ -1246,3 +1246,12 @@
 #page-business-coverage .cv-flag--folded > :not(h3) { display: none !important; }
 #page-business-coverage .cv-flag-toggle { cursor: pointer; user-select: none; }
 #page-business-coverage .cv-fold-hint { margin-left: 8px; font-size: 12px; font-weight: 500; color: #64748b; }
+
+/* 到職未滿兩個月：表頭排序、投保欄顏色 */
+#page-business-coverage .cv-senior-sort { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 2px; font: inherit; color: inherit; }
+#page-business-coverage .cv-senior-sort:hover, #page-business-coverage .cv-senior-sort:focus-visible { color: #1d4ed8; text-decoration: underline; }
+#page-business-coverage .cv-senior-sort--on { color: #1d4ed8; }
+#page-business-coverage .cv-senior-table td.cv-ins-no { color: #b91c1c; font-weight: 700; background: #fef2f2; }
+#page-business-coverage .cv-senior-table td.cv-ins-yes { color: #15803d; }
+#page-business-coverage .cv-senior-table td.cv-ins-unk { color: #92400e; }
+#page-business-coverage .cv-senior h3 small.cv-senior-sub { color: #64748b; font-weight: 400; font-size: 13px; }
