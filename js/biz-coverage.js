@@ -156,6 +156,23 @@
     return /已達本輪請求上限|本輪請求上限/.test(String(msg || ''));
   }
 
+  function coverageMerge() {
+    return window.BizCoverageMerge || null;
+  }
+
+  function isSubrequestMessage(msg) {
+    const lib = coverageMerge();
+    return lib ? lib.isSubrequestMessage(msg) : /too many subrequests/i.test(String(msg || ''));
+  }
+
+  /** Cloudflare「Too many subrequests」英文原文不給使用者看，改成白話 */
+  function explainSubrequest(kind, raw) {
+    if (!isSubrequestMessage(raw)) return '';
+    const prefix = kind === 'prod' ? '產件' : kind === 'escrow' ? '代管' : kind === 'sheet' ? '名冊' : '人事';
+    const lib = coverageMerge();
+    return `${prefix}：${lib ? lib.SUBREQUEST_MESSAGE : '公司系統同步一次要求太多，系統已改成分段讀取；若仍出現請通知管理員'}。`;
+  }
+
   function explainCap(kind, raw) {
     if (!isCapMessage(raw)) return '';
     const prefix = kind === 'prod' ? '產件' : '人事';
@@ -353,7 +370,7 @@
   /** 代管＝代管姓名是這個人的已生效案件；同地址包租與轉租算一件 */
   function escrowTotal(name) {
     const prod = state.production;
-    if (!prod || !Array.isArray(prod.counts)) return null;
+    if (!prod || prod.loading || !Array.isArray(prod.counts)) return null;
     const hit = prod.counts.find((row) => norm(row.name) === norm(name));
     if (hit) return Number(hit.total) || 0;
     return prod.cumulativeError ? null : 0;
@@ -903,9 +920,9 @@
         <button type="button" class="cv-refresh" data-cv-refresh${state.loading ? ' disabled' : ''}>${state.loading ? '比對中…' : '重新整理'}</button>
       </div>
       ${state.error ? `<p class="cv-error">${esc(state.error)}</p>` : ''}
-      ${state.hrError ? `<p class="cv-error">${esc(explainCap('hr', state.hrError) || (`人事：${state.hrError}。比率顯示無資料。`))}${state.usedLocalRoster ? ' 以下先顯示本機暫存的上一筆成功資料。' : ''}</p>` : ''}
+      ${state.hrError ? `<p class="cv-error">${esc(explainCap('hr', state.hrError) || explainSubrequest('hr', state.hrError) || (`人事：${state.hrError}。比率顯示無資料。`))}${state.usedLocalRoster ? ' 以下先顯示本機暫存的上一筆成功資料。' : ''}</p>` : ''}
       ${state.sheetInsuredError ? `<p class="cv-note">投保名單補齊：${esc(state.sheetInsuredError)}</p>` : ''}
-      ${mode === 'ins' && state.sheetError ? `<p class="cv-note">名冊：${esc(state.sheetError)}</p>` : ''}
+      ${mode === 'ins' && state.sheetError ? `<p class="cv-note">${esc(explainSubrequest('sheet', state.sheetError) || `名冊：${state.sheetError}`)}</p>` : ''}
       ${mode === 'ins' && state.licenseError ? `<p class="cv-note">證照：${esc(state.licenseError)}</p>` : ''}
       <div class="cv-boards">
         ${boardHtml(mode)}
@@ -960,10 +977,11 @@
   function flagHtml() {
     const prod = state.production;
     if (!prod) return '';
+    if (prod.loading) return '<p class="cv-note">產件與代管件數分段讀取中…（投保率已先顯示，讀完會自動補上未產件與代管 10 件名單）</p>';
     const months = prod.months || [];
     const label = months.map((month) => month.label).join('、') || '近兩個月';
     const prodNote = prod.error
-      ? `<p class="cv-note">${esc(explainCap('prod', prod.error) || (`產件：${prod.error}。未產件與代管 10 件名單暫不列出。`))}${state.usedLocalRoster ? ' 以下先顯示本機暫存的上一筆成功資料。' : ''}</p>`
+      ? `<p class="cv-note">${esc(explainCap('prod', prod.error) || explainSubrequest('prod', prod.error) || (`產件：${prod.error}。未產件與代管 10 件名單暫不列出。`))}${state.usedLocalRoster ? ' 以下先顯示本機暫存的上一筆成功資料。' : ''}</p>`
       : '';
     if (prod.error && !(prod.counts || []).length) return prodNote;
     const countOf = new Map((prod.counts || []).map((row) => [norm(row.name), row]));
@@ -1027,7 +1045,7 @@
     });
     const line = (row, extraBits) => personBlock(row.person, extraBits, true);
     const escrowNote = prod.cumulativeError
-      ? `<p class="cv-note">代管：${esc(prod.cumulativeError)}。下列是目前已撈到的。</p>`
+      ? `<p class="cv-note">${esc(explainSubrequest('escrow', prod.cumulativeError) || `代管：${prod.cumulativeError}。`)}下列是目前已撈到的。</p>`
       : '';
     const openName = norm(state.openPerson);
     const openIdle = !!(openName && idle.some((row) => norm(row.person.name) === openName));
@@ -1187,6 +1205,167 @@
     });
   }
 
+  /** 產件分段：每次呼叫之間間隔，避免連續打 Worker／公司系統 */
+  const PROD_STEP_GAP_MS = 400;
+  /** 安全上限：單一 part 最多呼叫幾次（正常 prod-month 1～3 次、prod-total 約 4～10 次） */
+  const PROD_MAX_STEPS = 40;
+  /** 每次 load 遞增；背景產件迴圈發現不是最新一輪就丟掉結果 */
+  let prodGen = 0;
+
+  function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  async function getJson(url, t) {
+    const res = await fetch(url, { headers: { 'X-Skyfun-Session': t } });
+    const data = await res.json().catch(() => ({}));
+    return { res, data: data || {} };
+  }
+
+  /** 同源 Pages：投保名單分兩段讀（每段約 11 個分頁），依 part1、part2 順序合併 */
+  async function loadSheetParts(t) {
+    const lib = coverageMerge();
+    const parts = await Promise.all(['1', '2'].map(async (part) => {
+      const fallback = `投保名單（第 ${part} 段）讀不到`;
+      try {
+        const { res, data } = await getJson(`/api/coverage-insured-sheet?part=${part}`, t);
+        if (!res.ok || !data.ok) {
+          const msg = data.error || fallback;
+          return { failed: true, sheetError: isSubrequestMessage(msg) ? fallback : msg };
+        }
+        return data;
+      } catch {
+        return { failed: true, sheetError: fallback };
+      }
+    }));
+    return lib.mergeInsuredParts(parts);
+  }
+
+  function baseCacheBody() {
+    return {
+      ok: true,
+      fetchedAt: new Date().toISOString(),
+      people: (state.people || []).map((p) => ({ name: p.name, office: p.office, title: p.title, kind: p.kind, lane: p.lane })),
+      hrAllNames: state.hrAllNames || [],
+      insured: state.insured || [],
+      hrError: '',
+      sheetError: state.sheetError || '',
+      production: null
+    };
+  }
+
+  /** 舊版 Worker（?part=hr 沒有回 part）：整包 roster 照舊處理 */
+  function applyLegacyRoster(roster) {
+    let body = roster;
+    state.capBlocked = isCapMessage(roster.hrError) || isCapMessage(roster.production && roster.production.error);
+    state.usedLocalRoster = false;
+    if (state.capBlocked || roster.hrError) {
+      const cached = readLocalRoster();
+      if (cached && (cached.people || []).length) {
+        body = cached;
+        state.usedLocalRoster = true;
+      }
+    }
+    state.hrError = roster.hrError || '';
+    state.sheetError = body.sheetError || roster.sheetError || '';
+    state.insured = body.insured || [];
+    state.hrAllNames = body.hrAllNames || [];
+    state.production = body.production || { months: [], counts: [], error: '產件無資料' };
+    if (!state.usedLocalRoster) writeLocalRoster(roster);
+    return body.people || [];
+  }
+
+  /** 新版：人事（part=hr）＋名冊（Pages 兩段）；產件之後背景分段 */
+  function applyHrPart(roster, sheet) {
+    state.capBlocked = isCapMessage(roster.hrError);
+    state.usedLocalRoster = false;
+    let cached = null;
+    if (state.capBlocked || roster.hrError) {
+      cached = readLocalRoster();
+      if (cached && (cached.people || []).length) state.usedLocalRoster = true;
+      else cached = null;
+    }
+    state.hrError = roster.hrError || '';
+    state.sheetError = sheet.sheetError || '';
+    state.insured = sheet.anyOk ? sheet.insured : ((cached && cached.insured) || []);
+    state.hrAllNames = cached ? (cached.hrAllNames || []) : (roster.hrAllNames || []);
+    state.production = cached && cached.production ? cached.production : { months: [], counts: [], loading: true };
+    return cached ? (cached.people || []) : (roster.people || []);
+  }
+
+  /**
+   * 產件背景分段：先 prod-month 依 next，再 prod-total 依 next；每次間隔約 400ms。
+   * 任何一次 HTTP 非 2xx／ok:false／error 就停，不重試。完成後組成與舊版相同形狀的 production。
+   */
+  async function loadProductionParts(t, gen, force) {
+    const lib = coverageMerge();
+    const stale = () => gen !== prodGen || token() !== t;
+    const refresh = force ? '&refresh=1' : '';
+    const base = `${rpaBase()}/api/hr/coverage-roster`;
+    let calls = 0;
+    const step = async (part, cursor) => {
+      if (calls > 0) await sleep(PROD_STEP_GAP_MS);
+      calls += 1;
+      if (stale()) return null;
+      const url = `${base}?part=${part}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}${refresh}`;
+      try {
+        const { res, data } = await getJson(url, t);
+        if (!res.ok || data.ok === false) return { error: data.error || `產件讀不到（HTTP ${res.status}）` };
+        return data;
+      } catch (err) {
+        return { error: (err && err.message) || '產件讀不到' };
+      }
+    };
+    const input = { months: [], monthRows: [], monthPartial: false, monthError: '', totalUnits: [], totalPartial: false, totalError: '' };
+    let cursor = '';
+    for (let i = 0; i < PROD_MAX_STEPS; i++) {
+      const data = await step('prod-month', cursor);
+      if (!data || stale()) return;
+      if (Array.isArray(data.months)) input.months = data.months;
+      if (data.error) {
+        input.monthError = data.error;
+        break;
+      }
+      input.monthRows.push(...(data.rows || []));
+      if (data.partial) input.monthPartial = true;
+      if (!data.next) break;
+      cursor = data.next;
+      if (i === PROD_MAX_STEPS - 1) input.monthPartial = true;
+    }
+    if (!input.monthError) {
+      cursor = '';
+      for (let i = 0; i < PROD_MAX_STEPS; i++) {
+        const data = await step('prod-total', cursor);
+        if (!data || stale()) return;
+        input.totalUnits.push(...(data.units || []));
+        if (data.error) {
+          input.totalError = data.error;
+          break;
+        }
+        if (data.partial) {
+          input.totalPartial = true;
+          break;
+        }
+        if (!data.next) break;
+        cursor = data.next;
+        if (i === PROD_MAX_STEPS - 1) input.totalPartial = true;
+      }
+    }
+    if (stale()) return;
+    const production = lib.buildProduction(input);
+    const cachedProd = state.usedLocalRoster && state.production && !state.production.loading ? state.production : null;
+    if (production.error && cachedProd) {
+      /* 沿用：已用本機暫存時，新的產件失敗就繼續顯示暫存的產件 */
+    } else {
+      state.production = production;
+    }
+    if (isCapMessage(production.error)) state.capBlocked = true;
+    if (!state.usedLocalRoster && !state.hrError && !production.error) {
+      writeLocalRoster({ ...baseCacheBody(), production });
+    }
+    render();
+  }
+
   async function load(force) {
     const t = token();
     if (!t) {
@@ -1199,38 +1378,35 @@
     if (state.loaded && !force) return;
     state.loading = true;
     state.error = '';
+    const gen = ++prodGen;
+    const split = !!coverageMerge();
+    let runProdParts = false;
+    let sheet = null;
     render();
     try {
-      const [rosterRes, dashRes, callRes] = await Promise.all([
-        fetch(`${rpaBase()}/api/hr/coverage-roster${force ? '?refresh=1' : ''}`, { headers: { 'X-Skyfun-Session': t } }),
+      const rosterUrl = split
+        ? `${rpaBase()}/api/hr/coverage-roster?part=hr${force ? '&refresh=1' : ''}`
+        : `${rpaBase()}/api/hr/coverage-roster${force ? '?refresh=1' : ''}`;
+      const [rosterRes, sheetPack, dashRes, callRes] = await Promise.all([
+        fetch(rosterUrl, { headers: { 'X-Skyfun-Session': t } }),
+        split ? loadSheetParts(t) : Promise.resolve(null),
         window.skyfunAuth?.rpc ? window.skyfunAuth.rpc('toolbox_biz_bonus_ack_dash', { p_token: t }) : Promise.resolve(null),
         window.skyfunAuth?.rpc ? window.skyfunAuth.rpc('biz_coverage_call_list', { p_token: t }) : Promise.resolve(null)
       ]);
+      sheet = sheetPack;
       const roster = await rosterRes.json().catch(() => ({}));
       if (!rosterRes.ok || !roster.ok) throw new Error(roster.error || '人事對照讀不到');
       if (dashRes && !dashRes.ok) throw new Error(dashRes.error || '工具箱名單讀不到');
       seedSheetInsuredFromPage();
-      let body = roster;
-      state.capBlocked = isCapMessage(roster.hrError) || isCapMessage(roster.production && roster.production.error);
-      state.usedLocalRoster = false;
-      if (state.capBlocked || roster.hrError) {
-        const cached = readLocalRoster();
-        if (cached && (cached.people || []).length) {
-          body = cached;
-          state.usedLocalRoster = true;
-          state.capBlocked = state.capBlocked || isCapMessage(roster.hrError) || isCapMessage(roster.production && roster.production.error);
-        }
-      }
-      state.hrError = roster.hrError || '';
-      state.sheetError = body.sheetError || roster.sheetError || '';
-      state.insured = body.insured || [];
-      state.hrAllNames = body.hrAllNames || [];
-      state.production = body.production || { months: [], counts: [], error: '產件無資料' };
-      if (state.usedLocalRoster && roster.hrError && !state.hrError) state.hrError = roster.hrError;
-      if (state.usedLocalRoster && roster.hrError) state.hrError = roster.hrError;
+      const legacy = !split || roster.part !== 'hr';
+      const people = legacy ? applyLegacyRoster(roster) : applyHrPart(roster, sheet);
       state.users = (dashRes && dashRes.users) || [];
-      if (!state.usedLocalRoster) writeLocalRoster(roster);
-      state.people = joinPeople(body.people || [], state.insured, state.users);
+      state.people = joinPeople(people, state.insured, state.users);
+      if (!legacy && !state.usedLocalRoster && !state.hrError) writeLocalRoster(baseCacheBody());
+      runProdParts = !legacy && !state.capBlocked;
+      if (!legacy && !runProdParts && state.production && state.production.loading) {
+        state.production = { months: [], counts: [], error: '產件無資料' };
+      }
       if (callRes && callRes.ok === false) state.callError = callRes.error || '電訪紀錄讀不到';
       state.calls = new Map(((callRes && callRes.rows) || []).map((row) => [row.matchNo, row]));
       state.loaded = true;
@@ -1256,10 +1432,11 @@
       render();
     }
     if (state.loaded) {
-      void loadSheetInsured(t);
+      void loadSheetInsured(t, sheet);
       void loadHireDates(t);
       void loadPlans(t);
       void loadOverrides(t);
+      if (runProdParts) void loadProductionParts(t, gen, force);
       if (!state.capBlocked) {
         void loadCases(t);
         void syncRateHistory(t);
@@ -1285,7 +1462,7 @@
     return false;
   }
 
-  async function loadSheetInsured(t) {
+  async function loadSheetInsured(t, prefetched) {
     const tokenNow = t || token();
     seedSheetInsuredFromPage();
     if (!tokenNow || !state.loaded) {
@@ -1293,6 +1470,15 @@
       return;
     }
     try {
+      if (coverageMerge()) {
+        /* 分兩段讀（Pages 每次執行子請求較少）；load() 已讀過就直接用，不重打 */
+        const merged = prefetched || await loadSheetParts(tokenNow);
+        if (!merged.anyOk) throw new Error(merged.sheetError || '投保試算表讀不到');
+        /* 分頁讀不到的訊息已經在「名冊：」顯示，這裡不重複 */
+        applySheetInsured(merged.insured || [], merged.sheetError === state.sheetError ? '' : (merged.sheetError || ''));
+        render();
+        return;
+      }
       const res = await fetch('/api/coverage-insured-sheet', {
         headers: { 'X-Skyfun-Session': tokenNow }
       });
@@ -1300,7 +1486,8 @@
       if (!res.ok || !data.ok) throw new Error(data.error || '投保試算表讀不到');
       applySheetInsured(data.insured || [], data.sheetError || '');
     } catch (err) {
-      if (!state.sheetInsured.length) state.sheetInsuredError = err.message || '投保試算表讀不到';
+      const msg = err.message || '投保試算表讀不到';
+      if (!state.sheetInsured.length && msg !== state.sheetError) state.sheetInsuredError = msg;
     }
     render();
   }
