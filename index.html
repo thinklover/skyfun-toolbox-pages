@@ -4686,7 +4686,7 @@
 <link rel="stylesheet" href="./css/hr-report.css?v=20261123-sop68">
 <link rel="stylesheet" href="./css/fin-report.css?v=20261214-mrg1-finbo1-ec1-bo1-adm0">
 <link rel="stylesheet" href="./css/fin-wizard.css?v=20261129-finauto7">
-<link rel="stylesheet" href="./css/meeting-scoreboard.css?v=20261123-bonus-rank">
+<link rel="stylesheet" href="./css/meeting-scoreboard.css?v=20261123-bonus-rank-mfee1">
 <link rel="stylesheet" href="./css/zone-hub.css?v=20261206-hub1">
 <link rel="stylesheet" href="./css/zone-wide.css?v=20261203-zonewide1">
 <link rel="stylesheet" href="./css/complaint-desk.css?v=20261214-mrg1">
@@ -7723,6 +7723,7 @@
                     <nav class="msb-bar-nav" aria-label="會議計分導覽">
                         <button type="button" class="msb-nav-btn is-on" data-msb-view="dash">總表</button>
                         <button type="button" class="msb-nav-btn" data-msb-view="records">加減分紀錄</button>
+                        <button type="button" class="msb-nav-btn msb-nav-btn--mfee" data-msb-view="matchfee">💰 媒合費表</button>
                         <button type="button" class="msb-nav-btn" data-msb-view="settings" hidden>設定</button>
                     </nav>
                     <button type="button" class="msb-btn msb-btn--ghost" onclick="showPage('home')">← 首頁</button>
@@ -7919,6 +7920,10 @@
                     </div>
                     <p id="msb-records-count" class="msb-filter-note"></p>
                     <div class="msb-table-wrap"><table id="msb-all-table" class="msb-table"></table></div>
+                </section>
+
+                <section class="msb-panel gmf-panel" data-msb-panel="matchfee" hidden>
+                    <div id="gm-mfee-root"><p class="msb-filter-note">媒合費表載入中…</p></div>
                 </section>
 
                 <section class="msb-panel" data-msb-panel="settings" hidden>
@@ -15226,7 +15231,8 @@
         <script src="./js/fin-company-compare.js?v=20261214-mrg1-exaddr1"></script>
         <script src="./js/fin-report.js?v=20261214-mrg1-exaddr1-finbo1-ec1-bo1-adm0"></script>
         <script src="./js/fin-wizard.js?v=20261129-finauto7"></script>
-        <script src="./js/meeting-scoreboard.js?v=20261123-bonus-rank"></script>
+        <script src="./js/meeting-scoreboard.js?v=20261123-bonus-rank-mfee1"></script>
+        <script src="./js/gm-match-fee.js?v=20261214-mfee1"></script>
         <script src="./js/course-exam-data.js?v=20261118-term-bonus"></script>
         <script src="./js/admin-meeting-exam-data.js?v=20261214-mrg1-admq1-finq1214-finq2-finq3-finq4-fin10"></script>
         <script src="./js/course-exam.js?v=20261116-contract"></script>
@@ -17124,7 +17130,7 @@
             { file: './admin/hr-report-dashboard.html', title: '人資問題回報後台', category: '管理工具', keywords: '人資 回報 出勤 附件 會計 後台 下載' },
             { file: './admin/feedback-dashboard.html', title: '意見回饋管理後台', category: '管理工具', keywords: '後台 admin 意見回饋 回饋 建議 優化 BUG 回報 截圖 feedback' },
             { file: './admin/complaint-desk-dashboard.html?v=20261214-mrg1', title: '客訴處理後台', category: '管理工具', keywords: '客訴 客訴處理 後台 案件 查看 刪除 公會 處長 LINE' },
-            { page: 'gm-office', title: '總經理室專區', category: '首頁專區', keywords: '總經理室 總經理 決策 經營 分數 獎金 記分板' },
+            { page: 'gm-office', title: '總經理室專區', category: '首頁專區', keywords: '總經理室 總經理 決策 經營 分數 獎金 記分板 媒合費 媒合費表 媒合 社宅 包租代管 弱勢戶 一般戶 換居戶 續約 再媒合 業務 電銷' },
             { page: 'meeting-scoreboard', title: '會議計分中心', category: '總經理室專區', keywords: '會議 計分 加減分 排行 系統會議 月會 主管 專案 分數 獎金 記分板' },
 
             { page: 'admin-qa', title: '行政問答 QA', category: '行政專區', keywords: '行政 問答 QA 提問 回答 點數 關鍵字 搜尋 小組長 檢核' },

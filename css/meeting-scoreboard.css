@@ -1034,3 +1034,104 @@ body.msb-modal-open { overflow: hidden; }
   }
   #page-meeting-scoreboard .msb-detail-note { display: none; }
 }
+
+/* 總經理室｜媒合費可領金額表（js/gm-match-fee.js） */
+#page-meeting-scoreboard .msb-nav-btn--mfee { color: #b45309; }
+#page-meeting-scoreboard .msb-nav-btn--mfee.is-on { background: #fffbeb; color: #b45309; }
+#page-meeting-scoreboard .gmf-panel { min-width: 0; }
+#page-meeting-scoreboard .gmf-unit { font-size: 0.78rem; font-weight: 700; color: var(--msb-muted); }
+#page-meeting-scoreboard .gmf-alert {
+  margin: 0 0 0.55rem;
+  padding: 0.5rem 0.7rem;
+  border-radius: 0.55rem;
+  background: #fff7ed;
+  border: 1px solid #fdba74;
+  color: #9a3412;
+  font-size: 0.84rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+#page-meeting-scoreboard .gmf-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  margin: 0 0 0.5rem;
+  font-size: 0.8rem;
+}
+#page-meeting-scoreboard .gmf-wrap {
+  max-width: 100%;
+  border: 1px solid var(--msb-line);
+  border-radius: 0.75rem;
+}
+#page-meeting-scoreboard .gmf-table { min-width: 58rem; table-layout: auto; }
+#page-meeting-scoreboard .gmf-table thead th {
+  vertical-align: bottom;
+  white-space: normal;
+  color: var(--msb-ink);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+#page-meeting-scoreboard .gmf-th--ts { background: #fefce8; }
+#page-meeting-scoreboard .gmf-th-sub {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #b45309;
+}
+#page-meeting-scoreboard .gmf-pending {
+  display: inline-block;
+  margin-top: 0.2rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: #fee2e2;
+  color: #b91c1c;
+  font-size: 0.7rem;
+  font-weight: 900;
+}
+#page-meeting-scoreboard .gmf-region {
+  white-space: normal;
+  min-width: 8.5rem;
+  max-width: 11rem;
+  font-weight: 900;
+  font-size: 0.86rem;
+  background: #f8fafc;
+  border-right: 1px solid var(--msb-line);
+  vertical-align: top;
+}
+#page-meeting-scoreboard .gmf-tag {
+  display: inline-block;
+  margin-left: 0.3rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: #0f766e;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 900;
+  vertical-align: 0.1em;
+}
+#page-meeting-scoreboard .gmf-row--first td,
+#page-meeting-scoreboard .gmf-row--first th { border-top: 2px solid var(--msb-line); }
+#page-meeting-scoreboard .gmf-row--hl td,
+#page-meeting-scoreboard .gmf-row--hl .gmf-region { background: #ecfdf5; }
+#page-meeting-scoreboard .gmf-idn { font-weight: 800; }
+#page-meeting-scoreboard .gmf-cell { text-align: right; font-variant-numeric: tabular-nums; }
+#page-meeting-scoreboard .gmf-cell--ts { background: #fefce8; }
+#page-meeting-scoreboard .gmf-co,
+#page-meeting-scoreboard .gmf-ag { display: block; }
+#page-meeting-scoreboard .gmf-legend .gmf-co,
+#page-meeting-scoreboard .gmf-legend .gmf-ag { display: inline; }
+#page-meeting-scoreboard .gmf-co { font-size: 0.76rem; color: var(--msb-muted); font-weight: 700; }
+#page-meeting-scoreboard .gmf-ag { font-size: 0.95rem; color: #b45309; font-weight: 900; }
+#page-meeting-scoreboard .gmf-star { color: #b91c1c; font-weight: 900; }
+#page-meeting-scoreboard .gmf-rules {
+  margin-top: 0.75rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: 0.7rem;
+  background: #f8fafc;
+  border: 1px solid var(--msb-line);
+  font-size: 0.84rem;
+  line-height: 1.6;
+}
+#page-meeting-scoreboard .gmf-rules h3 { margin: 0 0 0.3rem; font-size: 0.92rem; font-weight: 900; }
+#page-meeting-scoreboard .gmf-rules ul { margin: 0; padding-left: 1.2rem; list-style: disc; }
+#page-meeting-scoreboard .gmf-src { margin: 0.45rem 0 0; font-size: 0.76rem; color: var(--msb-muted); }
