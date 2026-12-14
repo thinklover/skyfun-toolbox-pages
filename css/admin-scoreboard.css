@@ -1,0 +1,859 @@
+/* 行政計分表｜行政專區（沿用會議計分中心 css/meeting-scoreboard.css 的版面語彙與配色）
+ * 全部選擇器都限定在 #page-admin-scoreboard 內（彈窗也留在頁面內，不搬到 body），不影響其他頁。
+ * 由 meeting-scoreboard.css 轉換（msb- → asb-）並去掉分區／部門／組織圖等行政版用不到的規則。 */
+#page-admin-scoreboard {
+  --asb-ink: #0b1220;
+  --asb-muted: #64748b;
+  --asb-line: #e2e8f0;
+  --asb-bg: #f4f7f8;
+  --asb-card: #fff;
+  --asb-primary: #0f766e;
+  --asb-plus: #047857;
+  --asb-minus: #b91c1c;
+  --asb-glow: rgba(15, 118, 110, 0.08);
+  max-width: min(1760px, 98vw);
+  margin: 0 auto;
+  padding: 0.85rem 1rem 2.25rem;
+  color: var(--asb-ink);
+  background:
+  radial-gradient(1200px 420px at 8% -10%, rgba(15, 118, 110, 0.09), transparent 55%),
+  radial-gradient(900px 380px at 92% 0%, rgba(15, 23, 42, 0.05), transparent 50%),
+  var(--asb-bg);
+  border-radius: 1rem;
+}
+#page-admin-scoreboard .asb-period {
+  display: flex;
+  background: #eef2f3;
+  padding: 0.22rem;
+  border-radius: 0.7rem;
+}
+#page-admin-scoreboard .asb-period button {
+  border: 0;
+  background: transparent;
+  padding: 0.48rem 1.05rem;
+  border-radius: 0.55rem;
+  font-weight: 800;
+  font-size: 0.98rem;
+  line-height: 1.2;
+  color: var(--asb-muted);
+  cursor: pointer;
+}
+#page-admin-scoreboard .asb-period button.is-on {
+  background: #fff;
+  color: var(--asb-ink);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+#page-admin-scoreboard #asb-year {
+  width: 6.4rem;
+  border: 1px solid var(--asb-line);
+  border-radius: 0.6rem;
+  padding: 0.48rem 0.65rem;
+  font-size: 0.95rem;
+  background: #fff;
+}
+#page-admin-scoreboard .asb-rank-dash {
+  margin: 0 0 1rem;
+  padding: 0.85rem 0.95rem 1rem;
+  border: 1px solid rgba(226, 232, 240, 0.95);
+  border-radius: 1rem;
+  background: linear-gradient(145deg, #ffffff 0%, #f7fffc 55%, #f0fdfa 100%);
+  box-shadow: 0 10px 28px -18px rgba(15, 23, 42, 0.22);
+}
+#page-admin-scoreboard .asb-rank-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.85rem;
+  margin-bottom: 0.7rem;
+}
+#page-admin-scoreboard .asb-rank-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 900;
+  color: #0f172a;
+}
+#page-admin-scoreboard .asb-rank-sub {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #64748b;
+}
+#page-admin-scoreboard .asb-rank-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+#page-admin-scoreboard .asb-rank-col {
+  min-width: 0;
+  padding: 0.65rem 0.7rem 0.75rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.85rem;
+  background: #fff;
+}
+#page-admin-scoreboard .asb-rank-col h4 {
+  margin: 0 0 0.5rem;
+  font-size: 0.88rem;
+  font-weight: 900;
+  color: #0f766e;
+  letter-spacing: 0.04em;
+}
+#page-admin-scoreboard .asb-rank-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+#page-admin-scoreboard .asb-rank-card {
+  display: grid;
+  grid-template-columns: 1.6rem minmax(0, 1fr) auto;
+  gap: 0.45rem;
+  align-items: center;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid #eef2f7;
+  border-radius: 0.65rem;
+  background: #f8fafc;
+}
+#page-admin-scoreboard .asb-rank-card.is-gold {
+  background: #fffbeb; border-color: #fcd34d;
+}
+#page-admin-scoreboard .asb-rank-card.is-silver {
+  background: #f8fafc; border-color: #cbd5e1;
+}
+#page-admin-scoreboard .asb-rank-card.is-bronze {
+  background: #fff7ed; border-color: #fdba74;
+}
+#page-admin-scoreboard .asb-rank-no {
+  width: 1.45rem;
+  height: 1.45rem;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 900;
+  background: #e2e8f0;
+  color: #334155;
+}
+#page-admin-scoreboard .asb-rank-card.is-gold .asb-rank-no {
+  background: #f59e0b; color: #fff;
+}
+#page-admin-scoreboard .asb-rank-card.is-silver .asb-rank-no {
+  background: #64748b; color: #fff;
+}
+#page-admin-scoreboard .asb-rank-card.is-bronze .asb-rank-no {
+  background: #ea580c; color: #fff;
+}
+#page-admin-scoreboard .asb-rank-meta {
+  min-width: 0;
+}
+#page-admin-scoreboard .asb-rank-name {
+  display: block;
+  font-size: 0.88rem;
+  font-weight: 900;
+  color: #0f172a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#page-admin-scoreboard .asb-rank-dept {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#page-admin-scoreboard .asb-rank-score {
+  font-size: 0.95rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: #0f766e;
+  white-space: nowrap;
+}
+#page-admin-scoreboard .asb-rank-score small {
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: #64748b;
+}
+#page-admin-scoreboard .asb-rank-empty {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #94a3b8;
+}
+@media (max-width: 1100px) {
+  #page-admin-scoreboard .asb-rank-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 680px) {
+  #page-admin-scoreboard .asb-rank-grid {
+    grid-template-columns: 1fr;
+  }
+}
+#page-admin-scoreboard .asb-app {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+#page-admin-scoreboard .asb-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem 1rem;
+  padding: 0.65rem 0.85rem;
+  background: var(--asb-card);
+  border: 1px solid var(--asb-line);
+  border-radius: 0.85rem;
+}
+#page-admin-scoreboard .asb-bar-brand {
+  display: flex;
+  flex-direction: column;
+  min-width: 7rem;
+}
+#page-admin-scoreboard .asb-bar-brand strong {
+  font-size: 1rem;
+  font-weight: 900;
+}
+#page-admin-scoreboard .asb-bar-brand span {
+  font-size: 0.72rem;
+  color: var(--asb-muted);
+  font-weight: 700;
+}
+#page-admin-scoreboard .asb-bar-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  flex: 1;
+}
+#page-admin-scoreboard .asb-nav-btn {
+  border: 0;
+  background: transparent;
+  color: var(--asb-muted);
+  font-weight: 800;
+  font-size: 0.88rem;
+  padding: 0.4rem 0.7rem;
+  border-radius: 0.55rem;
+  cursor: pointer;
+}
+#page-admin-scoreboard .asb-nav-btn.is-on {
+  background: #ecfdf5;
+  color: var(--asb-primary);
+}
+#page-admin-scoreboard .asb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  border: 1px solid var(--asb-line);
+  background: #fff;
+  color: var(--asb-ink);
+  border-radius: 0.6rem;
+  padding: 0.4rem 0.75rem;
+  font-weight: 800;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+#page-admin-scoreboard .asb-btn--ghost {
+  background: #f8fafc;
+}
+#page-admin-scoreboard .asb-btn--primary {
+  background: var(--asb-primary);
+  border-color: #0f766e;
+  color: #fff;
+}
+#page-admin-scoreboard .asb-msg {
+  min-height: 1.1rem;
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--asb-muted);
+}
+#page-admin-scoreboard .asb-msg.is-ok {
+  color: var(--asb-plus); font-weight: 700;
+}
+#page-admin-scoreboard .asb-msg.is-err {
+  color: var(--asb-minus); font-weight: 700;
+}
+#page-admin-scoreboard .asb-scope-note {
+  margin: 0;
+  padding: 0.45rem 0.7rem;
+  border-radius: 0.55rem;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  color: #9a3412;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+#page-admin-scoreboard .asb-panel {
+  background: var(--asb-card);
+  border: 1px solid var(--asb-line);
+  border-radius: 0.85rem;
+  padding: 0.85rem;
+}
+#page-admin-scoreboard .asb-head-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+  margin-bottom: 0.65rem;
+}
+#page-admin-scoreboard .asb-page-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 900;
+}
+#page-admin-scoreboard .asb-head-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+#page-admin-scoreboard #asb-month,
+#page-admin-scoreboard #asb-staff-q,
+#page-admin-scoreboard .asb-filters input,
+#page-admin-scoreboard .asb-filters select,
+#page-admin-scoreboard .asb-add-row input {
+  border: 1px solid var(--asb-line);
+  border-radius: 0.55rem;
+  padding: 0.38rem 0.55rem;
+  font-size: 0.84rem;
+  background: #fff;
+}
+#page-admin-scoreboard #asb-month {
+  border-radius: 0.6rem;
+  padding: 0.48rem 0.65rem;
+  font-size: 0.95rem;
+}
+#page-admin-scoreboard #asb-staff-q {
+  min-width: 10rem;
+}
+#page-admin-scoreboard .asb-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.5rem;
+}
+#page-admin-scoreboard .asb-table-panel {
+  border: 1px solid rgba(226, 232, 240, 0.95);
+  border-radius: 0.75rem;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.7) inset;
+}
+#page-admin-scoreboard .asb-table-head {
+  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+  border-bottom: 1px solid var(--asb-line);
+}
+#page-admin-scoreboard .asb-table-wrap {
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+}
+#page-admin-scoreboard .asb-table-wrap--zone-lg,
+#page-admin-scoreboard .asb-table-wrap--zone-sm {
+  max-height: none;
+}
+#page-admin-scoreboard .asb-table {
+  width: 100%;
+  min-width: 40rem;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.9rem;
+  background: #fff;
+}
+#page-admin-scoreboard .asb-col-title {
+  width: 20%;
+}
+#page-admin-scoreboard .asb-col-name {
+  width: 16%;
+}
+#page-admin-scoreboard .asb-col-score {
+  width: 11%;
+}
+#page-admin-scoreboard .asb-col-bonus {
+  width: 13%;
+}
+#page-admin-scoreboard .asb-col-act {
+  width: 7.8rem;
+}
+#page-admin-scoreboard .asb-table th,
+#page-admin-scoreboard .asb-table td {
+  padding: 0.48rem 0.7rem;
+  border-bottom: 1px solid #f1f5f9;
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+  overflow: visible;
+  word-break: keep-all;
+}
+#page-admin-scoreboard .asb-th-sort {
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+#page-admin-scoreboard .asb-th-sort:hover,
+#page-admin-scoreboard .asb-th-sort.is-sorted {
+  color: var(--asb-primary);
+}
+#page-admin-scoreboard .asb-sort-mark {
+  font-size: 0.72em;
+  font-weight: 900;
+}
+#page-admin-scoreboard .asb-table thead th {
+  background: #f8fafc;
+  font-size: 0.75rem;
+  font-weight: 900;
+  color: var(--asb-muted);
+  letter-spacing: 0.02em;
+  border-bottom: 0;
+}
+#page-admin-scoreboard .asb-table .num {
+  text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+#page-admin-scoreboard .asb-table .act {
+  text-align: right; white-space: nowrap;
+}
+#page-admin-scoreboard .asb-table .asb-title-cell {
+  color: #475569;
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+#page-admin-scoreboard .asb-table tbody tr.asb-person-row {
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+#page-admin-scoreboard .asb-table tbody tr.asb-person-row:hover {
+  background: #f0fdfa;
+}
+#page-admin-scoreboard .asb-table tbody tr.asb-person-row.is-open {
+  background: #ecfdf5;
+}
+#page-admin-scoreboard .asb-table .pos {
+  color: var(--asb-plus); font-weight: 800;
+}
+#page-admin-scoreboard .asb-table .neg {
+  color: var(--asb-minus); font-weight: 800;
+}
+#page-admin-scoreboard .asb-nil {
+  color: #94a3b8;
+}
+#page-admin-scoreboard .asb-name {
+  font-weight: 800;
+}
+#page-admin-scoreboard .asb-detail-row td {
+  padding: 0;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+}
+#page-admin-scoreboard .asb-detail-sheet {
+  padding: 0.55rem 0.75rem 0.65rem;
+  border-left: 3px solid var(--asb-primary);
+  margin: 0.15rem 0.4rem 0.35rem;
+  background: linear-gradient(90deg, rgba(15, 118, 110, 0.06), transparent 40%);
+  border-radius: 0 0.55rem 0.55rem 0;
+}
+#page-admin-scoreboard .asb-detail-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.28rem;
+}
+#page-admin-scoreboard .asb-detail-list li {
+  display: grid;
+  grid-template-columns: 5.2rem minmax(0, 1.2fr) 3.2rem minmax(0, 1fr);
+  gap: 0.45rem;
+  align-items: baseline;
+  font-size: 0.78rem;
+}
+#page-admin-scoreboard .asb-detail-date {
+  color: var(--asb-muted); font-weight: 700;
+}
+#page-admin-scoreboard .asb-detail-item {
+  font-weight: 800; color: #334155;
+}
+#page-admin-scoreboard .asb-detail-score {
+  text-align: right; font-variant-numeric: tabular-nums; font-weight: 900;
+}
+#page-admin-scoreboard .asb-detail-note {
+  color: #64748b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#page-admin-scoreboard .asb-detail-empty {
+  margin: 0;
+  color: var(--asb-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+#page-admin-scoreboard .asb-chip--on {
+  background: #ccfbf1;
+  color: #0f766e;
+}
+#page-admin-scoreboard .asb-you {
+  display: inline-block;
+  margin-left: 0.2rem;
+  padding: 0.05rem 0.35rem;
+  border-radius: 999px;
+  background: #dbeafe;
+  color: #1d4ed8;
+  font-size: 0.68rem;
+  font-weight: 900;
+}
+#page-admin-scoreboard .asb-chip {
+  display: inline-block;
+  margin-left: 0.2rem;
+  padding: 0.05rem 0.3rem;
+  border-radius: 0.35rem;
+  background: #f1f5f9;
+  color: #64748b;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+#page-admin-scoreboard .asb-cell-btn {
+  border: 0;
+  background: transparent;
+  padding: 0.1rem 0.2rem;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border-radius: 0.35rem;
+}
+#page-admin-scoreboard .asb-cell-btn:hover:not(:disabled) {
+  background: #ecfdf5;
+}
+#page-admin-scoreboard .asb-cell-btn:disabled {
+  cursor: default;
+}
+#page-admin-scoreboard .asb-act-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 3.4rem;
+  height: 1.55rem;
+  padding: 0 0.4rem;
+  border-radius: 0.4rem;
+  border: 1px solid var(--asb-line);
+  background: #fff;
+  font-weight: 800;
+  font-size: 0.68rem;
+  cursor: pointer;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+#page-admin-scoreboard .asb-act-btn + .asb-act-btn {
+  margin-left: 0.2rem;
+}
+#page-admin-scoreboard .asb-act-btn.is-plus {
+  color: #163832; border-color: #163832; background: #f3f7f4; border-radius: 999px;
+}
+#page-admin-scoreboard .asb-link {
+  border: 0;
+  background: none;
+  color: #0f766e;
+  font-weight: 800;
+  font-size: 0.78rem;
+  cursor: pointer;
+  padding: 0 0.15rem;
+}
+#page-admin-scoreboard .asb-link--danger {
+  color: #b91c1c;
+}
+#page-admin-scoreboard .asb-filter-note,
+#page-admin-scoreboard .asb-empty {
+  margin: 0.45rem 0 0;
+  color: var(--asb-muted);
+  font-size: 0.8rem;
+}
+#page-admin-scoreboard .asb-self {
+  margin-bottom: 0.55rem;
+}
+#page-admin-scoreboard .asb-card {
+  border: 1px solid var(--asb-line);
+  border-radius: 0.75rem;
+  padding: 0.75rem;
+  background: #fff;
+}
+#page-admin-scoreboard .asb-card h3 {
+  margin: 0 0 0.55rem;
+  font-size: 0.92rem;
+  font-weight: 900;
+}
+#page-admin-scoreboard #asb-editors {
+  margin-bottom: 0.75rem;
+}
+#page-admin-scoreboard #asb-editor-q {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0.35rem 0 0.55rem;
+  border: 1px solid var(--asb-line);
+  border-radius: 0.55rem;
+  padding: 0.45rem 0.65rem;
+  font: inherit;
+}
+#page-admin-scoreboard #asb-editors-list {
+  display: grid;
+  gap: 0.35rem;
+  max-height: 22rem;
+  overflow: auto;
+}
+#page-admin-scoreboard .asb-editor-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.4rem 0.2rem;
+  border-bottom: 1px solid #f1f5f9;
+}
+#page-admin-scoreboard .asb-editor-row b {
+  font-weight: 800;
+}
+#page-admin-scoreboard .asb-editor-row small {
+  display: block;
+  color: var(--asb-muted);
+  font-weight: 650;
+}
+#page-admin-scoreboard .asb-add-row {
+  display: flex;
+  gap: 0.4rem;
+  margin-bottom: 0.55rem;
+}
+#page-admin-scoreboard .asb-add-row input {
+  flex: 1;
+}
+#page-admin-scoreboard .asb-modal {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 10050;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  box-sizing: border-box;
+}
+#page-admin-scoreboard .asb-modal[hidden] {
+  display: none !important;
+}
+#page-admin-scoreboard .asb-modal-backdrop,
+#page-admin-scoreboard .asb-modal .asb-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+}
+#page-admin-scoreboard .asb-modal-sheet,
+#page-admin-scoreboard .asb-modal .asb-modal-sheet {
+  position: relative;
+  z-index: 1;
+  width: min(560px, 100%);
+  max-height: min(92vh, 900px);
+  overflow: auto;
+  margin: auto;
+  background: #fff;
+  border-radius: 1rem;
+  padding: 1rem 1.1rem 1.1rem;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.2);
+}
+#page-admin-scoreboard .asb-modal {
+  --asb-ink: #0f172a;
+  --asb-muted: #64748b;
+  --asb-line: #e2e8f0;
+  --asb-primary: #0f766e;
+  color: var(--asb-ink);
+  font-family: inherit;
+}
+#page-admin-scoreboard .asb-modal .asb-modal-head,
+#page-admin-scoreboard .asb-modal-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+#page-admin-scoreboard .asb-modal .asb-modal-head h3,
+#page-admin-scoreboard .asb-modal-head h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 900;
+}
+#page-admin-scoreboard .asb-modal .asb-modal-board,
+#page-admin-scoreboard .asb-modal-board {
+  margin: 0.15rem 0 0;
+  color: var(--asb-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+#page-admin-scoreboard .asb-modal .asb-modal-x,
+#page-admin-scoreboard .asb-modal-x {
+  border: 0;
+  background: #f1f5f9;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  font-size: 1.2rem;
+  cursor: pointer;
+}
+#page-admin-scoreboard .asb-modal .asb-form-grid,
+#page-admin-scoreboard .asb-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.65rem;
+}
+#page-admin-scoreboard .asb-modal .asb-field,
+#page-admin-scoreboard .asb-field {
+  display: flex; flex-direction: column; gap: 0.25rem;
+}
+#page-admin-scoreboard .asb-modal .asb-field[hidden],
+#page-admin-scoreboard .asb-field[hidden] {
+  display: none;
+}
+#page-admin-scoreboard .asb-modal .asb-field--full,
+#page-admin-scoreboard .asb-field--full {
+  grid-column: 1 / -1;
+}
+#page-admin-scoreboard .asb-modal .asb-field label,
+#page-admin-scoreboard .asb-field label {
+  font-size: 0.78rem; font-weight: 800; color: #334155;
+}
+#page-admin-scoreboard .asb-modal .asb-field .asb-req::after,
+#page-admin-scoreboard .asb-field .asb-req::after {
+  content: ' *'; color: #dc2626;
+}
+#page-admin-scoreboard .asb-modal .asb-field input,
+#page-admin-scoreboard .asb-modal .asb-field select,
+#page-admin-scoreboard .asb-modal .asb-field textarea,
+#page-admin-scoreboard .asb-field input,
+#page-admin-scoreboard .asb-field select,
+#page-admin-scoreboard .asb-field textarea {
+  border: 1px solid var(--asb-line);
+  border-radius: 0.55rem;
+  padding: 0.45rem 0.55rem;
+  font-size: 0.9rem;
+}
+#page-admin-scoreboard .asb-modal .asb-modal-actions,
+#page-admin-scoreboard .asb-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.45rem;
+  margin-top: 0.85rem;
+}
+#page-admin-scoreboard .asb-modal .asb-btn {
+  border: 1px solid var(--asb-line);
+  border-radius: 0.55rem;
+  padding: 0.4rem 0.85rem;
+  font-size: 0.88rem;
+  font-weight: 800;
+  cursor: pointer;
+  background: #fff;
+  color: var(--asb-ink);
+}
+#page-admin-scoreboard .asb-modal .asb-btn--ghost {
+  background: #f8fafc;
+}
+#page-admin-scoreboard .asb-modal .asb-btn--primary {
+  background: var(--asb-primary);
+  border-color: var(--asb-primary);
+  color: #fff;
+}
+#page-admin-scoreboard .asb-modal .asb-msg {
+  min-height: 1.2rem;
+  margin: 0.4rem 0 0;
+  font-size: 0.82rem;
+}
+#page-admin-scoreboard .asb-modal .asb-msg.is-ok {
+  color: #047857; font-weight: 700;
+}
+#page-admin-scoreboard .asb-modal .asb-msg.is-err {
+  color: #b91c1c; font-weight: 700;
+}
+@media (max-width: 720px) {
+  #page-admin-scoreboard {
+    padding: 0.5rem 0.55rem 1.5rem;
+  }
+  #page-admin-scoreboard .asb-form-grid {
+    grid-template-columns: 1fr;
+  }
+  #page-admin-scoreboard .asb-bar {
+    padding: 0.55rem;
+  }
+  #page-admin-scoreboard .asb-detail-list li {
+    grid-template-columns: 4.5rem minmax(0, 1fr) 2.8rem;
+  }
+  #page-admin-scoreboard .asb-detail-note {
+    display: none;
+  }
+}
+
+/* ===== 行政版新增 ===== */
+#page-admin-scoreboard .asb-col-title { width: 24%; }
+#page-admin-scoreboard .asb-col-name { width: 24%; }
+#page-admin-scoreboard .asb-col-score { width: 14%; }
+#page-admin-scoreboard .asb-col-bonus { width: 20%; }
+#page-admin-scoreboard .asb-col-act { width: 7.8rem; }
+#page-admin-scoreboard .asb-people-panel { margin-top: 0.25rem; }
+#page-admin-scoreboard .asb-people-meta {
+  margin: 0 0 0.45rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--asb-muted);
+}
+#page-admin-scoreboard .asb-rank-grid--admin { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 680px) {
+  #page-admin-scoreboard .asb-rank-grid--admin { grid-template-columns: 1fr; }
+}
+#page-admin-scoreboard .asb-unavailable {
+  margin: 1rem 0;
+  padding: 1.1rem 1.2rem;
+  border: 1.5px solid #fcd34d;
+  border-left: 6px solid #d97706;
+  border-radius: 0.9rem;
+  background: #fffbeb;
+  color: #78350f;
+}
+#page-admin-scoreboard .asb-unavailable[hidden] { display: none; }
+#page-admin-scoreboard .asb-unavailable strong { display: block; font-size: 1.05rem; font-weight: 900; margin-bottom: 0.25rem; }
+#page-admin-scoreboard .asb-unavailable p { margin: 0; font-size: 0.86rem; font-weight: 700; }
+#page-admin-scoreboard .asb-is-off [data-asb-panel],
+#page-admin-scoreboard .asb-is-off .asb-bar-nav { display: none !important; }
+#page-admin-scoreboard .asb-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  #page-admin-scoreboard .asb-settings-grid { grid-template-columns: 1fr; }
+}
+#page-admin-scoreboard .asb-list {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  border: 1px solid var(--asb-line);
+  border-radius: 0.65rem;
+  background: #fff;
+}
+#page-admin-scoreboard .asb-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.65rem;
+  border-bottom: 1px solid var(--asb-line);
+  font-size: 0.86rem;
+}
+#page-admin-scoreboard .asb-list li:last-child { border-bottom: 0; }
+#page-admin-scoreboard .asb-list-main { flex: 1; min-width: 0; }
+#page-admin-scoreboard .asb-list-main b { font-weight: 800; }
+#page-admin-scoreboard .asb-list-main small { margin-left: 0.35rem; color: var(--asb-muted); font-weight: 700; }
+#page-admin-scoreboard .asb-list-acts { display: inline-flex; gap: 0.45rem; white-space: nowrap; }
+#page-admin-scoreboard .asb-tag {
+  display: inline-block;
+  margin-left: 0.3rem;
+  padding: 0.02rem 0.4rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  background: #f1f5f9;
+  color: #475569;
+}
+#page-admin-scoreboard .asb-tag--sync { background: #ecfdf5; color: #047857; }
+
+/* 行政專區入口卡：獨占一列（只作用於本功能新增的卡片 id） */
+#page-administration .adz-folds > #adz-admin-scoreboard-card { grid-column: 1 / -1; }

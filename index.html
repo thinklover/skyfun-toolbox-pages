@@ -4687,6 +4687,7 @@
 <link rel="stylesheet" href="./css/fin-report.css?v=20261214-mrg1-finbo1-ec1-bo1-adm0">
 <link rel="stylesheet" href="./css/fin-wizard.css?v=20261129-finauto7">
 <link rel="stylesheet" href="./css/meeting-scoreboard.css?v=20261123-bonus-rank-mfee1">
+<link rel="stylesheet" href="./css/admin-scoreboard.css?v=20261214-asb1">
 <link rel="stylesheet" href="./css/zone-hub.css?v=20261206-hub1">
 <link rel="stylesheet" href="./css/zone-wide.css?v=20261203-zonewide1">
 <link rel="stylesheet" href="./css/complaint-desk.css?v=20261214-mrg1">
@@ -5376,6 +5377,10 @@
 
             <button type="button" class="af-fold adz-go-card" id="adz-petition-card" onclick="showPage('petition')">
                 <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">✍️</i>簽呈簽核</span><span class="af-summary-hint">三方電子簽名 · 總經理決行</span><span class="pt-entry-badge" id="pt-entry-badge" hidden></span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
+            </button>
+
+            <button type="button" class="af-fold adz-go-card" id="adz-admin-scoreboard-card" onclick="showPage('admin-scoreboard')">
+                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">📈</i>行政計分表</span><span class="af-summary-hint">行政同仁每月分數、獎金與加減分</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
             </button>
             </div>
             <p class="ait-admin-link"><a href="./admin/ai-tingting-dashboard.html" target="_blank" rel="noopener">管理員：AI婷婷對話紀錄後台 →</a></p>
@@ -8097,6 +8102,206 @@
                         <div class="msb-modal-actions">
                             <button type="button" class="msb-btn msb-btn--ghost" data-msb-bind-close="1">取消</button>
                             <button type="submit" id="msb-bind-save" class="msb-btn msb-btn--primary">儲存</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- 行政專區：行政計分表（沿用會議計分中心，資料獨立 asb_*） -->
+        <div id="page-admin-scoreboard" class="hidden">
+            <div class="asb-app" id="asb-app">
+                <header class="asb-bar">
+                    <div class="asb-bar-brand">
+                        <strong>行政計分表</strong>
+                        <span>行政管理部</span>
+                    </div>
+                    <nav class="asb-bar-nav" aria-label="行政計分表導覽">
+                        <button type="button" class="asb-nav-btn is-on" data-asb-view="dash">總表</button>
+                        <button type="button" class="asb-nav-btn" data-asb-view="records">加減分紀錄</button>
+                        <button type="button" class="asb-nav-btn" data-asb-view="settings" hidden>設定</button>
+                    </nav>
+                    <button type="button" class="asb-btn asb-btn--ghost" onclick="showPage('administration')">← 返回行政專區</button>
+                </header>
+
+                <p id="asb-msg" class="asb-msg" role="status"></p>
+                <p id="asb-scope-note" class="asb-scope-note" hidden></p>
+                <div id="asb-unavailable" class="asb-unavailable" role="alert" hidden>
+                    <strong>行政計分表尚未啟用（資料庫尚未更新），請洽管理員</strong>
+                    <p>資料庫更新完成後，重新整理頁面即可使用。</p>
+                </div>
+
+                <section class="asb-panel" data-asb-panel="dash">
+                    <div class="asb-head-row">
+                        <h2 class="asb-page-title">總表</h2>
+                        <div class="asb-head-tools">
+                            <div class="asb-period" role="group" aria-label="統計區間">
+                                <button type="button" data-asb-span="month" class="is-on">月份</button>
+                                <button type="button" data-asb-span="year">年度</button>
+                            </div>
+                            <input id="asb-month" type="month" aria-label="統計月份">
+                            <input id="asb-year" type="number" inputmode="numeric" min="2000" max="2100" step="1" aria-label="統計年度" hidden>
+                            <input id="asb-staff-q" type="search" placeholder="搜尋姓名或職別" aria-label="搜尋姓名或職別">
+                        </div>
+                    </div>
+                    <section class="asb-rank-dash" id="asb-rank-dash" aria-label="行政分數排名儀表板"></section>
+                    <div class="asb-people-panel" id="asb-people"></div>
+                    <p id="asb-score-month-note" class="asb-filter-note"></p>
+                </section>
+
+                <section class="asb-panel" data-asb-panel="records" hidden>
+                    <div class="asb-head-row">
+                        <h2 class="asb-page-title">加減分紀錄</h2>
+                        <div class="asb-head-tools">
+                            <button type="button" id="asb-export-records" class="asb-btn asb-btn--ghost">匯出</button>
+                            <button type="button" id="asb-open-add" class="asb-btn asb-btn--primary asb-edit-only" hidden>＋ 加減分</button>
+                        </div>
+                    </div>
+                    <div class="asb-filters">
+                        <input id="asb-q" type="search" placeholder="搜尋人員／項目／備註" aria-label="搜尋">
+                        <select id="asb-filter-project" aria-label="專案篩選"></select>
+                        <input id="asb-date-from" type="date" aria-label="起始日期">
+                        <input id="asb-date-to" type="date" aria-label="結束日期">
+                        <button type="button" id="asb-filter-clear" class="asb-btn asb-btn--ghost">清除</button>
+                    </div>
+                    <p id="asb-records-count" class="asb-filter-note"></p>
+                    <div class="asb-table-wrap"><table id="asb-all-table" class="asb-table"></table></div>
+                </section>
+
+                <section class="asb-panel" data-asb-panel="settings" hidden>
+                    <div class="asb-head-row">
+                        <h2 class="asb-page-title">設定</h2>
+                    </div>
+                    <div class="asb-card" id="asb-editors" hidden>
+                        <h3>加減分權限</h3>
+                        <p class="asb-filter-note">預設沒有人可以加減分（管理員簡為倢、邱奕棋、黃怡婷、蘇崇瑋除外）。搜尋姓名後勾選，才會開啟權限。</p>
+                        <input id="asb-editor-q" type="search" placeholder="搜尋姓名、單位或職稱" aria-label="搜尋可加減分的人">
+                        <div id="asb-editors-list"></div>
+                    </div>
+                    <div class="asb-settings-grid asb-edit-only" hidden>
+                        <div class="asb-card" id="asb-people-card">
+                            <h3>人員</h3>
+                            <p class="asb-filter-note">名單自動同步行政管理部在職帳號（工讀生除外），姓名與職別跟著帳號。沒有帳號的人可在這裡手動新增。</p>
+                            <div class="asb-add-row">
+                                <input id="asb-new-person" type="text" maxlength="40" placeholder="新增人員姓名">
+                                <input id="asb-new-person-title" type="text" maxlength="40" placeholder="職別（選填）" list="asb-title-list">
+                                <datalist id="asb-title-list">
+                                    <option value="主管"></option>
+                                    <option value="行政專員組長"></option>
+                                    <option value="行政專員"></option>
+                                </datalist>
+                                <button type="button" id="asb-add-person" class="asb-btn asb-btn--primary">新增</button>
+                            </div>
+                            <ul class="asb-list" id="asb-people-list"></ul>
+                        </div>
+                        <div class="asb-card" id="asb-projects-card">
+                            <h3>加減分專案</h3>
+                            <p class="asb-filter-note">「一般加減分」為預設專案，不能移除。</p>
+                            <div class="asb-add-row">
+                                <input id="asb-new-project" type="text" maxlength="60" placeholder="新增專案名稱">
+                                <button type="button" id="asb-add-project" class="asb-btn asb-btn--primary">新增</button>
+                            </div>
+                            <ul class="asb-list" id="asb-projects-list"></ul>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <div class="asb-modal" id="asb-modal" hidden>
+                <div class="asb-modal-backdrop" data-asb-close="1"></div>
+                <div class="asb-modal-sheet" role="dialog" aria-modal="true" aria-labelledby="asb-form-title">
+                    <div class="asb-modal-head">
+                        <div>
+                            <h3 id="asb-form-title">加減分</h3>
+                        </div>
+                        <button type="button" class="asb-modal-x" data-asb-close="1" aria-label="關閉">×</button>
+                    </div>
+                    <form id="asb-entry-form" class="asb-form" autocomplete="off">
+                        <div class="asb-form-grid">
+                            <div class="asb-field">
+                                <label class="asb-req" for="asb-person">人員</label>
+                                <select id="asb-person" required></select>
+                            </div>
+                            <div class="asb-field">
+                                <label class="asb-req" for="asb-project">專案</label>
+                                <select id="asb-project"></select>
+                            </div>
+                            <div class="asb-field">
+                                <label class="asb-req" for="asb-date">日期</label>
+                                <input id="asb-date" type="date" required>
+                            </div>
+                            <div class="asb-field">
+                                <label for="asb-score">分數（減分用負數；只改獎金可填 0）</label>
+                                <input id="asb-score" type="number" step="0.01" placeholder="例 6、-2，或 0">
+                            </div>
+                            <div class="asb-field" id="asb-bonus-field">
+                                <label for="asb-bonus">獎金</label>
+                                <input id="asb-bonus" type="number" min="0" step="1" placeholder="選填，寫入當月獎金">
+                            </div>
+                            <div class="asb-field">
+                                <label for="asb-item">項目</label>
+                                <input id="asb-item" type="text" maxlength="80" value="加減分">
+                            </div>
+                            <div class="asb-field asb-field--full">
+                                <label for="asb-note">備註</label>
+                                <textarea id="asb-note" maxlength="500" rows="2" placeholder="選填"></textarea>
+                            </div>
+                        </div>
+                        <p id="asb-form-msg" class="asb-msg" role="status"></p>
+                        <div class="asb-modal-actions">
+                            <button type="button" class="asb-btn asb-btn--ghost" data-asb-close="1">取消</button>
+                            <button type="submit" id="asb-save" class="asb-btn asb-btn--primary">儲存</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <div class="asb-modal" id="asb-month-modal" hidden>
+                <div class="asb-modal-backdrop" data-asb-month-close="1"></div>
+                <div class="asb-modal-sheet" role="dialog" aria-modal="true" aria-labelledby="asb-month-title">
+                    <div class="asb-modal-head">
+                        <div>
+                            <h3 id="asb-month-title">分數／獎金</h3>
+                            <p class="asb-modal-board">當月手動分數與獎金（有加減分紀錄時，分數以紀錄合計為準）</p>
+                        </div>
+                        <button type="button" class="asb-modal-x" data-asb-month-close="1" aria-label="關閉">×</button>
+                    </div>
+                    <form id="asb-month-form" class="asb-form" autocomplete="off">
+                        <div class="asb-form-grid">
+                            <div class="asb-field">
+                                <label class="asb-req" for="asb-month-person">人員</label>
+                                <select id="asb-month-person" required></select>
+                            </div>
+                            <div class="asb-field">
+                                <label class="asb-req" for="asb-month-period">月份</label>
+                                <input id="asb-month-period" type="month" required>
+                            </div>
+                            <div class="asb-field">
+                                <label for="asb-month-score">分數</label>
+                                <input id="asb-month-score" type="number" step="0.01" placeholder="可留空">
+                            </div>
+                            <div class="asb-field">
+                                <label for="asb-month-bonus">獎金</label>
+                                <input id="asb-month-bonus" type="number" min="0" step="1" placeholder="可留空">
+                            </div>
+                            <div class="asb-field">
+                                <label for="asb-month-status">獎金狀態</label>
+                                <select id="asb-month-status">
+                                    <option value="">未指定</option>
+                                    <option value="未發放">未發放</option>
+                                    <option value="待發放">待發放</option>
+                                    <option value="已發放">已發放</option>
+                                </select>
+                            </div>
+                            <div class="asb-field asb-field--full">
+                                <label for="asb-month-note">備註</label>
+                                <textarea id="asb-month-note" maxlength="500" rows="2" placeholder="選填"></textarea>
+                            </div>
+                        </div>
+                        <p id="asb-month-msg" class="asb-msg" role="status"></p>
+                        <div class="asb-modal-actions">
+                            <button type="button" class="asb-btn asb-btn--ghost" data-asb-month-close="1">取消</button>
+                            <button type="submit" id="asb-month-save" class="asb-btn asb-btn--primary">儲存</button>
                         </div>
                     </form>
                 </div>
@@ -15233,6 +15438,7 @@
         <script src="./js/fin-wizard.js?v=20261129-finauto7"></script>
         <script src="./js/meeting-scoreboard.js?v=20261123-bonus-rank-mfee1"></script>
         <script src="./js/gm-match-fee.js?v=20261214-mfee1"></script>
+        <script src="./js/admin-scoreboard.js?v=20261214-asb1"></script>
         <script src="./js/course-exam-data.js?v=20261118-term-bonus"></script>
         <script src="./js/admin-meeting-exam-data.js?v=20261214-mrg1-admq1-finq1214-finq2-finq3-finq4-fin10"></script>
         <script src="./js/course-exam.js?v=20261116-contract"></script>
@@ -17132,6 +17338,7 @@
             { file: './admin/complaint-desk-dashboard.html?v=20261214-mrg1', title: '客訴處理後台', category: '管理工具', keywords: '客訴 客訴處理 後台 案件 查看 刪除 公會 處長 LINE' },
             { page: 'gm-office', title: '總經理室專區', category: '首頁專區', keywords: '總經理室 總經理 決策 經營 分數 獎金 記分板 媒合費 媒合費表 媒合 社宅 包租代管 弱勢戶 一般戶 換居戶 續約 再媒合 業務 電銷' },
             { page: 'meeting-scoreboard', title: '會議計分中心', category: '總經理室專區', keywords: '會議 計分 加減分 排行 系統會議 月會 主管 專案 分數 獎金 記分板' },
+            { page: 'admin-scoreboard', title: '行政計分表', category: '行政專區', keywords: '行政 計分 計分表 記分板 分數 獎金 加減分 排名 行政專員' },
 
             { page: 'admin-qa', title: '行政問答 QA', category: '行政專區', keywords: '行政 問答 QA 提問 回答 點數 關鍵字 搜尋 小組長 檢核' },
             { page: 'ai-tingting', title: 'AI婷婷 問答', category: '行政專區', keywords: 'AI婷婷 問答 行政 規定 進件 期數 獎金 補助 公會' },
@@ -17197,6 +17404,7 @@
             'fin-report': 'page-finance',
             'gm-office': 'page-meeting-scoreboard',
             'meeting-scoreboard': 'page-meeting-scoreboard',
+            'admin-scoreboard': 'page-admin-scoreboard',
             'biz-supervisor': 'page-biz-supervisor',
             'admin-qa': 'page-admin-qa',
             'ai-tingting': 'page-ai-tingting',
@@ -17255,7 +17463,7 @@
             'page-business-income-standards', 'page-business-notary-fee', 'page-business-591-listing', 'page-business-deposit-refund',
             'page-business-bao-deposit-refund', 'page-business-forms', 'page-business-receipt-print', 'page-business-guide-exam', 'page-business-bonus', 'page-business-coverage', 'page-business-toolbox', 'page-biz-mgr-report', 'page-biz-mgr-case-transfer', 'page-business-handover', 'page-business-service-star', 'page-business-system-change', 'page-termination',
             'page-rentmanager', 'page-rentmanager-links', 'page-rentmanager-guide-exam', 'page-rentmanager-crossarea-bonus', 'page-rentmanager-perf', 'page-rentmanager-line-endorse', 'page-rentmanager-followup', 'page-rentmanager-arrears',
-            'page-announcement', 'page-manager-bonus', 'page-administration', 'page-admin-object-cancel', 'page-hr', 'page-hr-report', 'page-hr-onboard', 'page-hr-resign', 'page-finance', 'page-gm-office', 'page-meeting-scoreboard', 'page-biz-supervisor', 'page-admin-qa', 'page-ai-tingting', 'page-admin-points', 'page-petition', 'page-complaint-desk', 'page-bizsup-guide-exam', 'page-newbie', 'page-calculator', 'page-rent',
+            'page-announcement', 'page-manager-bonus', 'page-administration', 'page-admin-object-cancel', 'page-hr', 'page-hr-report', 'page-hr-onboard', 'page-hr-resign', 'page-finance', 'page-gm-office', 'page-meeting-scoreboard', 'page-admin-scoreboard', 'page-biz-supervisor', 'page-admin-qa', 'page-ai-tingting', 'page-admin-points', 'page-petition', 'page-complaint-desk', 'page-bizsup-guide-exam', 'page-newbie', 'page-calculator', 'page-rent',
             'page-practice-timeline', 'page-collection-case', 'page-mediation-flow', 'page-equip-dep', 'page-practice-templates', 'page-practice-contacts', 'page-lal-generator', 'page-care-visit-notice'
         ];
 
@@ -17366,6 +17574,7 @@
             'admin-points': true,
             'admin-handover': true,
             'admin-object-cancel': true,
+            'admin-scoreboard': true,
             petition: true
         };
         const BIZ_SUPERVISOR_PAGES = {
@@ -17622,6 +17831,9 @@
             }
             if ((pageName === 'meeting-scoreboard' || pageName === 'gm-office') && window.MeetingScoreboard && typeof window.MeetingScoreboard.onShow === 'function') {
                 window.MeetingScoreboard.onShow();
+            }
+            if (pageName === 'admin-scoreboard' && window.AdminScoreboard && typeof window.AdminScoreboard.onShow === 'function') {
+                window.AdminScoreboard.onShow();
             }
             /* 管報 iframe 若曾被導到工具箱首頁，每次進入強制拉回儀表板 */
             if (pageName === 'biz-mgr-report') {
