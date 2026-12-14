@@ -1063,7 +1063,7 @@ body.msb-modal-open { overflow: hidden; }
   border: 1px solid var(--msb-line);
   border-radius: 0.75rem;
 }
-#page-meeting-scoreboard .gmf-table { min-width: 58rem; table-layout: auto; }
+#page-meeting-scoreboard .gmf-table { min-width: 50rem; table-layout: auto; }
 #page-meeting-scoreboard .gmf-table thead th {
   vertical-align: bottom;
   white-space: normal;
@@ -1098,9 +1098,11 @@ body.msb-modal-open { overflow: hidden; }
   border-right: 1px solid var(--msb-line);
   vertical-align: top;
 }
+#page-meeting-scoreboard .gmf-region-name { display: block; }
 #page-meeting-scoreboard .gmf-tag {
-  display: inline-block;
-  margin-left: 0.3rem;
+  display: block;
+  width: max-content;
+  margin: 0.25rem 0 0;
   padding: 0.05rem 0.45rem;
   border-radius: 999px;
   background: #0f766e;
@@ -1135,3 +1137,25 @@ body.msb-modal-open { overflow: hidden; }
 #page-meeting-scoreboard .gmf-rules h3 { margin: 0 0 0.3rem; font-size: 0.92rem; font-weight: 900; }
 #page-meeting-scoreboard .gmf-rules ul { margin: 0; padding-left: 1.2rem; list-style: disc; }
 #page-meeting-scoreboard .gmf-src { margin: 0.45rem 0 0; font-size: 0.76rem; color: var(--msb-muted); }
+
+/* 2026-12-14 修改：包租（開發費）／代管（媒合費）切換 */
+#page-meeting-scoreboard .gmf-tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0 0 0.6rem; }
+#page-meeting-scoreboard .gmf-tab {
+  border: 1px solid var(--msb-line);
+  background: #fff;
+  color: var(--msb-ink);
+  font-weight: 800;
+  font-size: 0.88rem;
+  padding: 0.4rem 0.85rem;
+  border-radius: 999px;
+  cursor: pointer;
+}
+#page-meeting-scoreboard .gmf-tab.is-on { background: #0f766e; border-color: #0f766e; color: #fff; }
+#page-meeting-scoreboard .gmf-group[hidden] { display: none; }
+#page-meeting-scoreboard .gmf-group-title { margin: 0 0 0.4rem; font-size: 1rem; font-weight: 900; color: var(--msb-ink); }
+#page-meeting-scoreboard .gmf-th-base { color: var(--msb-muted); font-weight: 700; }
+#page-meeting-scoreboard .gmf-idn { white-space: nowrap; }
+@media (max-width: 680px) {
+  #page-meeting-scoreboard .gmf-region { min-width: 6.5rem; max-width: 7.5rem; font-size: 0.8rem; }
+  #page-meeting-scoreboard .gmf-tag { font-size: 0.64rem; padding: 0.02rem 0.35rem; }
+}
