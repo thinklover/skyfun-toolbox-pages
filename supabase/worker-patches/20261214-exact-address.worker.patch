@@ -1,0 +1,132 @@
+--- a/shared/skyfun-core.js
++++ b/shared/skyfun-core.js
+@@ -2436,7 +2436,8 @@
+       try {
+         const result = await listTerminationCandidates(env, {
+           address: url.searchParams.get("address"),
+-          kind: url.searchParams.get("kind") || "zhuan"
++          kind: url.searchParams.get("kind") || "zhuan",
++          exact: ["1", "true"].includes(String(url.searchParams.get("exact") || "").trim().toLowerCase())
+         });
+         return json(result, request, env);
+       } catch (err) {
+@@ -10650,6 +10651,48 @@
+ __name(addressMatchScore, "addressMatchScore");
+ __name2(addressMatchScore, "addressMatchScore");
+ __name22(addressMatchScore, "addressMatchScore");
++var ADDR_EXACT_CN_DIGIT = { "\u3007": 0, "\u96F6": 0, "\u4E00": 1, "\u4E8C": 2, "\u5169": 2, "\u4E09": 3, "\u56DB": 4, "\u4E94": 5, "\u516D": 6, "\u4E03": 7, "\u516B": 8, "\u4E5D": 9 };
++function addrExactCnToNum(str) {
++  if (str.indexOf("\u5341") < 0) {
++    let n = "";
++    for (let i = 0; i < str.length; i++) n += ADDR_EXACT_CN_DIGIT[str[i]];
++    return n;
++  }
++  const parts = str.split("\u5341");
++  const tens = parts[0] ? ADDR_EXACT_CN_DIGIT[parts[0]] : 1;
++  const ones = parts[1] ? ADDR_EXACT_CN_DIGIT[parts[1]] : 0;
++  return String(tens * 10 + ones);
++}
++__name(addrExactCnToNum, "addrExactCnToNum");
++__name2(addrExactCnToNum, "addrExactCnToNum");
++__name22(addrExactCnToNum, "addrExactCnToNum");
++function normAddrExact(input) {
++  let s;
++  try {
++    s = String(input ?? "").normalize("NFKC");
++  } catch (_) {
++    s = String(input ?? "");
++  }
++  s = s.replace(/[\s\u200B-\u200D\uFEFF\u00A0\u3000]/g, "").replace(/\u53F0/g, "\u81FA").replace(/^\u81FA\u7063(\u7701)?/, "").replace(/^\d{3,6}(?=\D)/, "").replace(/[\uFF0D\u2014\u2013\uFE63\u2010\u2011\u2012\u2015\u2212~\uFF5E]/g, "-").replace(/[\uFF0C,\u3002.\u3001]/g, "");
++  s = s.replace(/[\u3007\u96F6\u4E00\u4E8C\u5169\u4E09\u56DB\u4E94\u516D\u4E03\u516B\u4E5D\u5341]+/g, (m) => addrExactCnToNum(m));
++  s = s.replace(/\d+\u9130/g, "").replace(/[Ff](?![A-Za-z])/g, "\u6A13");
++  s = s.replace(/(\d+)(?:\u6A13|\u5C64)-(\d+)/g, "$1\u6A13\u4E4B$2");
++  s = s.replace(/(\d+)-(\d+)(?:\u6A13|\u5C64)/g, "$1\u6A13\u4E4B$2");
++  s = s.replace(/\u865F-(\d+)/g, "\u865F\u4E4B$1");
++  s = s.replace(/(\d+)(?:\u6A13|\u5C64)/g, "$1\u6A13");
++  return s;
++}
++__name(normAddrExact, "normAddrExact");
++__name2(normAddrExact, "normAddrExact");
++__name22(normAddrExact, "normAddrExact");
++function addressExactMatch(a, b) {
++  const na = normAddrExact(a);
++  const nb = normAddrExact(b);
++  return !!na && !!nb && na === nb;
++}
++__name(addressExactMatch, "addressExactMatch");
++__name2(addressExactMatch, "addressExactMatch");
++__name22(addressExactMatch, "addressExactMatch");
+ function candidateLeaseRank(leaseStart) {
+   const s = String(leaseStart || "").trim();
+   if (!s) return 0;
+@@ -10785,9 +10828,10 @@
+ __name(keepLatestByName, "keepLatestByName");
+ __name2(keepLatestByName, "keepLatestByName");
+ __name22(keepLatestByName, "keepLatestByName");
+-async function listTerminationCandidates(env, { address, kind }) {
++async function listTerminationCandidates(env, { address, kind, exact }) {
+   const addr = String(address || "").trim();
+   if (!addr) throw new Error("\u8ACB\u63D0\u4F9B\u79DF\u8CC3\u5730\u5740");
++  const exactMode = exact === true;
+   const username = String(env.SKYFUN_USERNAME || "").trim();
+   const password = String(env.SKYFUN_PASSWORD || "").trim();
+   if (!username || !password) throw new Error("RPA \u5C1A\u672A\u8A2D\u5B9A SKYFUN_USERNAME / SKYFUN_PASSWORD");
+@@ -10800,7 +10844,9 @@
+   if (wantBao) {
+     const rows = await searchBaoContracts(jar, { address: addr });
+     for (const r of rows) {
+-      if (addressMatchScore(r.address, addr) < 8) continue;
++      if (exactMode) {
++        if (!String(r.address || "").trim() || !addressExactMatch(r.address, addr)) continue;
++      } else if (addressMatchScore(r.address, addr) < 8) continue;
+       if (isDisabledLeaseStatus(r.applyStatus, r.status)) continue;
+       const name = r.landlordName || r.tenantName;
+       if (!name) continue;
+@@ -10813,7 +10859,7 @@
+         leaseStart: r.leaseStart ? toRocDate(r.leaseStart) : "",
+         leaseEnd: r.leaseEnd ? toRocDate(r.leaseEnd) : "",
+         rent: Number(r.rent) || 0,
+-        address: r.address || addr,
++        address: exactMode ? r.address || "" : r.address || addr,
+         applyStatus: r.applyStatus || "",
+         idNo: r.landlordIdNo || ""
+       });
+@@ -10822,7 +10868,9 @@
+   if (wantZhuan) {
+     const arrearsRows = await searchArrearsForTermination(jar, { address: addr, tenantName: "" });
+     for (const r of arrearsRows) {
+-      if (addressMatchScore(r.address, addr) < 8) continue;
++      if (exactMode) {
++        if (!String(r.address || "").trim() || !addressExactMatch(r.address, addr)) continue;
++      } else if (addressMatchScore(r.address, addr) < 8) continue;
+       if (isDisabledLeaseStatus(r.applyStatus, r.status)) continue;
+       const name = r.tenantName || "";
+       if (!name) continue;
+@@ -10835,14 +10883,16 @@
+         leaseStart: r.leaseStart ? toRocDate(r.leaseStart) : "",
+         leaseEnd: r.leaseEnd ? toRocDate(r.leaseEnd) : "",
+         rent: Number(r.rent) || 0,
+-        address: r.address || addr,
++        address: exactMode ? r.address || "" : r.address || addr,
+         applyStatus: r.status || "",
+         idNo: r.tenantIdNo || ""
+       });
+     }
+     const contracts = await searchContractsForTermination(jar, { address: addr });
+     for (const r of contracts) {
+-      if (addressMatchScore(r.address, addr) < 8) continue;
++      if (exactMode) {
++        if (!String(r.address || "").trim() || !addressExactMatch(r.address, addr)) continue;
++      } else if (addressMatchScore(r.address, addr) < 8) continue;
+       if (isDisabledLeaseStatus(r.applyStatus, r.status)) continue;
+       const name = r.tenantName || "";
+       if (!name) continue;
+@@ -10855,7 +10905,7 @@
+         leaseStart: r.leaseStart ? toRocDate(r.leaseStart) : "",
+         leaseEnd: r.leaseEnd ? toRocDate(r.leaseEnd) : "",
+         rent: Number(r.rent) || 0,
+-        address: r.address || addr,
++        address: exactMode ? r.address || "" : r.address || addr,
+         applyStatus: r.applyStatus || "",
+         idNo: r.tenantIdNo || ""
+       });

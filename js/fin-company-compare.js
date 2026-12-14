@@ -12,6 +12,60 @@
     return nfkc(s).replace(/\s+/g, '').trim();
   }
 
+  /* ---------- 地址完整比對（處長 12/14「地址要完整比對」） ----------
+   * 規則複製自 js/complaint-address-match.js 的 normAddr（不依賴載入順序）。
+   * 只有「正規化後完整地址完全相同」才算同一物件；不可用前綴或 includes
+   * （例：環太東路466號三樓之2 ≠ 環太東路467之12號(1-3樓) ≠ 環太東路463號十四樓之13）。
+   */
+  const CN_DIGIT = { '〇': 0, '零': 0, '一': 1, '二': 2, '兩': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9 };
+
+  function cnToNum(str) {
+    if (str.indexOf('十') < 0) {
+      let n = '';
+      for (let i = 0; i < str.length; i++) n += CN_DIGIT[str[i]];
+      return n;
+    }
+    const parts = str.split('十');
+    const tens = parts[0] ? CN_DIGIT[parts[0]] : 1;
+    const ones = parts[1] ? CN_DIGIT[parts[1]] : 0;
+    return String(tens * 10 + ones);
+  }
+
+  /** 地址正規化：全形→半形、去空白／零寬、台→臺、去「臺灣」與郵遞區號、連字號統一、中文數字→阿拉伯、樓層寫法統一成「N樓」「N樓之M」「號之M」、去「N鄰」 */
+  function normAddrExact(input) {
+    let s = nfkc(input);
+    s = s.replace(/[\s\u200B-\u200D\uFEFF\u00A0\u3000]/g, '')
+      .replace(/台/g, '臺')
+      .replace(/^臺灣(省)?/, '')
+      .replace(/^\d{3,6}(?=\D)/, '')
+      .replace(/[－—–﹣‐‑‒―−~～]/g, '-')
+      .replace(/[，,。.、]/g, '');
+    s = s.replace(/[〇零一二兩三四五六七八九十]+/g, (m) => cnToNum(m));
+    s = s.replace(/\d+鄰/g, '').replace(/[Ff](?![A-Za-z])/g, '樓');
+    s = s.replace(/(\d+)(?:樓|層)-(\d+)/g, '$1樓之$2');
+    s = s.replace(/(\d+)-(\d+)(?:樓|層)/g, '$1樓之$2');
+    s = s.replace(/號-(\d+)/g, '號之$1');
+    s = s.replace(/(\d+)(?:樓|層)/g, '$1樓');
+    return s;
+  }
+
+  /** 兩個地址是否為同一物件：正規化後都非空且完全相等（不得用 includes／前綴） */
+  function sameAddress(a, b) {
+    const na = normAddrExact(a);
+    const nb = normAddrExact(b);
+    return !!na && !!nb && na === nb;
+  }
+
+  /** row 沒有 address 欄位（無法判定）→ 保留；有 address 欄但與 addr 不同 → 排除 */
+  function rowHasAddress(row) {
+    return !!row && Object.prototype.hasOwnProperty.call(row, 'address') && row.address != null && String(row.address).trim() !== '';
+  }
+
+  function keepSameAddressRow(row, addr) {
+    if (!rowHasAddress(row)) return true;
+    return sameAddress(row.address, addr);
+  }
+
   function toIsoDate(raw) {
     const s = nfkc(raw).trim().replace(/[./]/g, '-');
     if (!s) return '';
@@ -110,9 +164,30 @@
    * opts.prefer：'bao'＝使用者在「帶入合約」選了包租約（解約／退押），租金、管理費、押金、案件類型、入應收以包租約（房東）為準；
    * 未給或其他值＝維持原本（轉租約優先）。
    */
+  /**
+   * opts.address：目前表單的物件地址。有給時只拿「完整地址相同」的房東／房客比對（鄰址一律排除）；
+   * 過濾後都空 → 回傳 { addressNoMatch: true, excludedCount }，不比對任何欄位。
+   */
   function compareFields(user, company, keys, opts) {
-    const landlords = Array.isArray(company?.landlords) ? company.landlords : [];
-    const tenants = Array.isArray(company?.tenants) ? company.tenants : [];
+    let landlords = Array.isArray(company?.landlords) ? company.landlords : [];
+    let tenants = Array.isArray(company?.tenants) ? company.tenants : [];
+    const wantAddr = opts && opts.address != null ? String(opts.address).trim() : '';
+    if (wantAddr) {
+      const before = landlords.length + tenants.length;
+      landlords = landlords.filter((r) => keepSameAddressRow(r, wantAddr));
+      tenants = tenants.filter((r) => keepSameAddressRow(r, wantAddr));
+      const excludedCount = before - landlords.length - tenants.length;
+      if (!landlords.length && !tenants.length) {
+        return {
+          addressNoMatch: true,
+          excludedCount,
+          matchedLandlord: null,
+          matchedTenant: null,
+          companyMap: {},
+          fields: {}
+        };
+      }
+    }
     const llExact = pickBestByName(landlords, user.landlord, { start: user.baoLeaseStart, end: user.baoLeaseEnd });
     const tnExact = pickBestByName(tenants, user.tenant, { start: user.zhuanLeaseStart, end: user.zhuanLeaseEnd });
     const ll = llExact || landlords[0] || null;
@@ -222,6 +297,9 @@
     nameEqual,
     dateEqual,
     compareFields,
+    normAddrExact,
+    sameAddress,
+    keepSameAddressRow,
     summarize,
     pickBestByName,
     displayCompany
