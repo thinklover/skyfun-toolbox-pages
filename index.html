@@ -4681,7 +4681,7 @@
 <link rel="stylesheet" href="./css/biz-bonus.css?v=20261111-ackwm">
 <link rel="stylesheet" href="./css/biz-coverage.css?v=20261130-honest4">
 <link rel="stylesheet" href="./css/notice-ack.css?v=20261111-ackwm">
-<link rel="stylesheet" href="./css/biz-system-change.css?v=20261214-earlyterm2">
+<link rel="stylesheet" href="./css/biz-system-change.css?v=20261214-earlyterm3">
 <link rel="stylesheet" href="./css/service-star.css?v=20261209-star6">
 <link rel="stylesheet" href="./css/hr-report.css?v=20261123-sop68">
 <link rel="stylesheet" href="./css/fin-report.css?v=20261214-mrg1">
@@ -12384,6 +12384,11 @@
                             <select id="bsc-edit-modifier">
                                 <option value="">請選擇營業處經理</option>
                             </select>
+                            <div id="bsc-edit-super-box" class="bsc-edit-super-box" hidden>
+                                <div class="bsc-edit-super-head"><span class="bsc-super-badge">需管理員</span><span>本案修改項目需管理員處理（提前解約、物件租金、物件押金或非可自行修改的系統問題）</span></div>
+                                <label class="bsc-edit-super-check"><input id="bsc-edit-forward-super" type="checkbox"><span>直接轉給管理員（黃怡婷）</span></label>
+                                <p class="bsc-edit-super-note">勾選後不必選修改人，重新送出會直接交給管理員黃怡婷處理並 LINE 通知；不勾選則照原流程送回上方選的修改人。</p>
+                            </div>
                         </div>
                         <label class="bsc-xfer-label" for="bsc-edit-address">物件地址 <span class="bsc-req">*</span></label>
                         <input id="bsc-edit-address" type="text" maxlength="200" />
@@ -12415,7 +12420,7 @@
                         <p class="bsc-hint">只有「物件租金」與「提前解約」相關的修改需管理員才能改；勾選物件租金，或在要修改的欄位／內容寫到提前解約，之後處長或行政即可轉管理員。其他要改的欄位請寫在下方。</p>
                         <label class="bsc-xfer-label" for="bsc-edit-modify-fields">要修改的欄位 <span class="bsc-req">*</span></label>
                         <textarea id="bsc-edit-modify-fields" rows="2" maxlength="400" placeholder="請寫出要改的欄位名稱，例如：地址、層數、格局"></textarea>
-                        <p id="bsc-edit-earlyterm-notice" class="bsc-earlyterm-notice" role="alert" hidden>⚠️ 本案提到「提前解約」，只有管理員可以修改。送出後會先到營業處經理（租管案為租管行政），由處長或行政按「轉交管理員」交給管理員處理。</p>
+                        <p id="bsc-edit-earlyterm-notice" class="bsc-earlyterm-notice" role="alert" hidden>⚠️ 本案提到「提前解約」，只有管理員可以修改。<span id="bsc-edit-earlyterm-direct">重新送出時可在上方直接勾選「直接轉給管理員」交給管理員（黃怡婷）；若不勾選，</span>送出後會先到營業處經理（租管案為租管行政），由處長或行政按「轉交管理員」交給管理員處理。</p>
                         <div class="bsc-issue-more">
                             <button type="button" class="bsc-issue-more-toggle" id="bsc-edit-issue-more-toggle" aria-expanded="false" aria-controls="bsc-edit-issue-more-box">更多選項</button>
                             <div id="bsc-edit-issue-more-box" class="bsc-issue-more-box" hidden>
@@ -15181,7 +15186,7 @@
         <script src="./js/complaint-address-match.js?v=20261207-addr2"></script>
         <script src="./js/complaint-ai-review.js?v=20261214-mrg1"></script>
         <script src="./js/complaint-desk.js?v=20261214-mrg1-csent1"></script>
-        <script src="./js/biz-system-change.js?v=20261214-earlyterm2"></script>
+        <script src="./js/biz-system-change.js?v=20261214-earlyterm3"></script>
         <script src="./js/service-star-xlsx.js?v=20261202-star5"></script>
         <script src="./js/service-star.js?v=20261209-star6"></script>
         <script src="./js/biz-bonus-data.js?v=20261124-star2bb"></script>
