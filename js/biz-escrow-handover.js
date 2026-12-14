@@ -1,7 +1,9 @@
 /* 業務主管專區：處長代管案件移轉（交接清單）
  * 案件清單：公司系統「媒合管理」（代管姓名＝處長、已生效；同地址的包租＋轉租算一件），由 Worker /api/biz/escrow-cases 唯讀取得。
  * 預設顯示「自己的案件」；簡為倢／邱奕棋／黃怡婷可切換看全部處長（權限由 Worker 與資料庫判斷，前端只負責顯示）。
- * 交接勾選（客服已在小群／修繕保險公證費已申請完畢／房客無呆帳／客服已確認完成）：存資料庫函式 escrow_handover_*（supabase/pending-escrow-handover/）；
+ * 交接勾選（客服已在小群／修繕保險公證費已申請完畢／房客無呆帳／房客有領取300億／客服已確認完成）：存資料庫函式 escrow_handover_*（supabase/pending-escrow-handover/）；
+ * 「房客有領取300億」（2026-12-14 新增）需資料庫新欄位 c_subsidy300（supabase/pending-escrow-handover-300yi-20261214/）；
+ * 尚未套用時 list 不回 subsidy300（視為未勾）、set 回「欄位不正確」→ 還原勾選並提示，其他四欄照常可存。
  * 函式還沒套用時，勾選只暫存在這台電腦並明確標示。抓不到案件就顯示「無資料」，不補數字。 */
 (function (global) {
     'use strict';
@@ -12,6 +14,7 @@
         { key: 'group', label: '客服已在小群', thHtml: '客服已在<br>小群' },
         { key: 'apply', label: '修繕／保險／公證費已申請完畢', thHtml: '修繕／保險／<br>公證費已申請完畢' },
         { key: 'arrears', label: '房客無呆帳', thHtml: '房客無<br>呆帳' },
+        { key: 'subsidy300', label: '房客有領取300億', thHtml: '房客有領取<br>300億' },
         { key: 'confirm', label: '客服已確認完成', thHtml: '客服已<br>確認完成' }
     ];
     var TOTAL = FIELDS.length;
@@ -30,6 +33,7 @@
         checks: {},
         dbOn: false,
         dbError: '',
+        subsidyMissing: false,
         who: '',
         q: '',
         onlyOpen: false,
@@ -124,6 +128,7 @@
         var a = auth();
         var local = readLocal();
         state.checks = {};
+        state.subsidyMissing = false;
         if (a && typeof a.rpc === 'function' && token()) {
             try {
                 var r = await a.rpc('escrow_handover_list', { p_token: token() });
@@ -131,6 +136,10 @@
                     state.dbOn = true;
                     state.dbError = '';
                     r.items.forEach(function (it) { state.checks[it.caseKey] = it; });
+                    /* 資料庫還沒加 c_subsidy300 時，每筆都不會有 subsidy300 屬性 */
+                    state.subsidyMissing = r.items.length > 0 && r.items.every(function (it) {
+                        return !it || !Object.prototype.hasOwnProperty.call(it, 'subsidy300');
+                    });
                     return;
                 }
                 state.dbError = (r && r.error) || '資料庫沒有回應';
@@ -242,7 +251,7 @@
 
         html += '<div class="bze-stats">' +
             stat('案件數', base.length, '') +
-            stat('四項都勾完，可移交', full, 'ok') +
+            stat('五項都勾完，可移交', full, 'ok') +
             stat('還有未勾', base.length - full, base.length - full ? 'warn' : '') +
             stat('契約已到期', expired, expired ? 'warn' : '') +
             '</div>';
@@ -252,6 +261,9 @@
         if (!state.dbOn) {
             html += '<p class="bze-warn">勾選存檔功能還沒啟用' + (state.dbError ? '（' + esc(state.dbError) + '）' : '') +
                 '：目前勾選只暫存在這台電腦，不會同步給其他人，也看不到別人勾的。</p>';
+        }
+        if (state.dbOn && state.subsidyMissing) {
+            html += '<p class="bze-warn">「房客有領取300億」欄位尚未啟用（資料庫待更新），這一欄暫時存不了</p>';
         }
 
         var opts = whoOptions();
@@ -342,6 +354,10 @@
             if (r && r.ok && r.item) {
                 state.checks[caseKey] = r.item;
                 render();
+            } else if (field === 'subsidy300' && r && !r.ok && String(r.error || '').indexOf('欄位不正確') >= 0) {
+                /* 資料庫還沒加 c_subsidy300：舊版 escrow_handover_set 不認得這個欄位 */
+                state.checks[caseKey] = prev;
+                flash('「房客有領取300億」還沒啟用（資料庫待更新），這次沒有存');
             } else {
                 state.checks[caseKey] = prev;
                 flash('沒有存成功：' + ((r && r.error) || '未知錯誤'));
