@@ -30,6 +30,9 @@
     canEdit: false,
     canManage: false,
     viewerId: '',
+    region: '',
+    regionMap: null,
+    regionState: 'idle',
     q: '',
     expandedPersonId: '',
     entryBonusBaseline: '',
@@ -195,9 +198,64 @@
       : '<p class="asb-detail-empty">' + (state.span === 'year' ? '本年度尚無加減分明細' : '本月尚無加減分明細') + '</p>';
     return '<tr class="asb-detail-row" data-asb-detail-for="' + esc(p.id) + '"><td colspan="5"><div class="asb-detail-sheet">' + body + '</div></td></tr>';
   }
+  /* 地區：取自行政點數的人事名單 admin_points_staff.region（經既有 admin_points_view，唯讀），以姓名比對 */
+  const UNZONED = '未分區';
+  const REGION_ORDER = ['大台北', '台北', '新北', '基隆', '宜蘭', '桃園', '新竹', '台中', '彰化', '嘉義', '台南', '高雄'];
+  function regionRankOf(r) {
+    if (r === UNZONED) return 1000;
+    const i = REGION_ORDER.indexOf(r);
+    return i < 0 ? 500 : i;
+  }
+  function personRegion(p) {
+    const m = state.regionMap;
+    if (!m) return UNZONED;
+    return m.get(normName(p && p.name)) || UNZONED;
+  }
+  function regionActive() {
+    return state.span !== 'year' && state.regionState === 'ok' && state.canViewAll;
+  }
+  async function loadRegions() {
+    if (state.regionState === 'ok' || state.regionState === 'loading') return;
+    state.regionState = 'loading';
+    try {
+      const today = todayStr();
+      const res = await rpc('admin_points_view', { p_token: token(), p_start: today.slice(0, 8) + '01', p_end: today });
+      if (!res || !Array.isArray(res.staff)) throw new Error('地區資料讀不到');
+      const map = new Map();
+      res.staff.forEach((s) => {
+        const key = normName(s && s.name);
+        const region = String((s && s.region) || '').trim();
+        if (!key || !region) return;
+        const active = String(s.status || '') === '在職';
+        const prev = map.get(key);
+        if (!prev || (active && !prev.active)) map.set(key, { region, active });
+      });
+      const out = new Map();
+      map.forEach((v, k) => out.set(k, v.region));
+      state.regionMap = out;
+      state.regionState = 'ok';
+    } catch (_) {
+      state.regionMap = null;
+      state.regionState = 'fail';
+    }
+  }
+  function syncRegionSelect() {
+    const sel = $('asb-region');
+    if (!sel) return;
+    const show = regionActive();
+    sel.hidden = !show;
+    if (!show) return;
+    const set = new Set();
+    (state.people || []).forEach((p) => set.add(personRegion(p)));
+    const regions = [...set].sort((a, b) => regionRankOf(a) - regionRankOf(b) || a.localeCompare(b, 'zh-Hant'));
+    if (state.region && !set.has(state.region)) state.region = '';
+    sel.innerHTML = '<option value="">全部地區</option>' + regions.map((r) => '<option value="' + esc(r) + '">' + esc(r) + '</option>').join('');
+    sel.value = state.region || '';
+  }
   function filteredPeople() {
     const q = String(state.q || '').trim().toLowerCase();
     let list = sortPeople(state.people || []);
+    if (regionActive() && state.region) list = list.filter((p) => personRegion(p) === state.region);
     if (q) {
       list = list.filter((p) =>
         String(p.name || '').toLowerCase().includes(q) || personTitle(p).toLowerCase().includes(q));
@@ -237,7 +295,7 @@
       ? ((state.year || currentMonth().slice(0, 4)) + ' 年')
       : ((state.scoreMonth || state.month || currentMonth()) + ' 月');
     box.innerHTML = '<div class="asb-rank-head"><h3 class="asb-rank-title">行政排名儀表板</h3>'
-      + '<p class="asb-rank-sub">' + esc(period) + '｜分數與獎金皆由高到低（僅正數）</p></div>'
+      + '<p class="asb-rank-sub">' + esc(period) + (regionActive() && state.region ? '｜' + esc(state.region) : '') + '｜分數與獎金皆由高到低（僅正數）</p></div>'
       + '<div class="asb-rank-grid asb-rank-grid--admin">'
       + '<article class="asb-rank-col"><h4>行政分數前五</h4>' + rankCardsHtml(rankList(list, 5)) + '</article>'
       + '<article class="asb-rank-col"><h4>行政獎金前五</h4>' + rankCardsHtml(rankList(list, 5, (p) => bonusAmount(p.bonus)), '元') + '</article>'
@@ -280,13 +338,29 @@
         ? ('分數為 ' + (state.year || month.slice(0, 4)) + ' 年加減分合計；獎金為各月加總。')
         : ('分數為 ' + month + ' 加減分合計（無紀錄時顯示手動分數）；獎金為手動輸入。');
     }
+    syncRegionSelect();
     renderRankDash();
     const list = filteredPeople();
-    host.innerHTML = '<div class="asb-table-wrap"><table class="asb-table">'
+    const table = (rows) => '<div class="asb-table-wrap"><table class="asb-table">'
       + '<colgroup><col class="asb-col-title"><col class="asb-col-name"><col class="asb-col-score"><col class="asb-col-bonus"><col class="asb-col-act"></colgroup>'
       + '<thead><tr><th>職別</th><th>姓名</th><th class="num">分數</th><th class="num">獎金</th><th class="act"></th></tr></thead>'
-      + '<tbody>' + (list.length ? list.map(peopleRowHtml).join('') : '<tr><td colspan="5" class="asb-empty">尚無人員</td></tr>') + '</tbody>'
+      + '<tbody>' + (rows.length ? rows.map(peopleRowHtml).join('') : '<tr><td colspan="5" class="asb-empty">尚無人員</td></tr>') + '</tbody>'
       + '</table></div>';
+    if (regionActive() && list.length) {
+      const groups = new Map();
+      list.forEach((p) => {
+        const r = personRegion(p);
+        if (!groups.has(r)) groups.set(r, []);
+        groups.get(r).push(p);
+      });
+      const regions = [...groups.keys()].sort((a, b) => regionRankOf(a) - regionRankOf(b) || a.localeCompare(b, 'zh-Hant'));
+      host.innerHTML = '<div class="asb-zones">' + regions.map((r) =>
+        '<section class="asb-zone' + (r === UNZONED ? ' asb-zone--none' : '') + '" data-asb-region="' + esc(r) + '">'
+        + '<div class="asb-zone-head"><h3 class="asb-zone-title">' + esc(r) + '</h3><span class="asb-zone-meta">' + groups.get(r).length + ' 人</span></div>'
+        + table(groups.get(r)) + '</section>').join('') + '</div>';
+      return;
+    }
+    host.innerHTML = table(list);
   }
 
   /* ---------- 紀錄頁 ---------- */
@@ -673,6 +747,7 @@
         state.recordsEntries = state.entries.slice();
       }
       state.bonusRecords = dash.bonusRecords || [];
+      if (state.canViewAll && state.span !== 'year') await loadRegions();
       if (seq !== state.reloadSeq) return;
       setMsg('');
       renderAll();
@@ -943,6 +1018,10 @@
       if (!/^\d{4}$/.test(y)) return;
       state.year = y;
       await reload();
+    });
+    $('asb-region')?.addEventListener('change', () => {
+      state.region = $('asb-region')?.value || '';
+      renderPeopleTable();
     });
     let staffTimer = null;
     $('asb-staff-q')?.addEventListener('input', () => {

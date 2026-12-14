@@ -4687,7 +4687,7 @@
 <link rel="stylesheet" href="./css/fin-report.css?v=20261214-mrg1-finbo1-ec1-bo1-adm0">
 <link rel="stylesheet" href="./css/fin-wizard.css?v=20261129-finauto7">
 <link rel="stylesheet" href="./css/meeting-scoreboard.css?v=20261123-bonus-rank-mfee1-mfee2">
-<link rel="stylesheet" href="./css/admin-scoreboard.css?v=20261214-asb1">
+<link rel="stylesheet" href="./css/admin-scoreboard.css?v=20261214-asb2">
 <link rel="stylesheet" href="./css/zone-hub.css?v=20261206-hub1">
 <link rel="stylesheet" href="./css/zone-wide.css?v=20261203-zonewide1">
 <link rel="stylesheet" href="./css/complaint-desk.css?v=20261214-mrg1">
@@ -5370,7 +5370,7 @@
             </details>
             </div>
 
-            <div class="adz-folds adz-folds--two">
+            <div class="adz-folds adz-folds--two asb-cards-row">
             <button type="button" class="af-fold adz-go-card" id="adz-admin-handover-card" onclick="showPage('admin-handover')">
                 <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">🤝</i>離職交接</span><span class="af-summary-hint">經手案件 · 進度勾選 · 匯出 CSV</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
             </button>
@@ -8141,6 +8141,7 @@
                             </div>
                             <input id="asb-month" type="month" aria-label="統計月份">
                             <input id="asb-year" type="number" inputmode="numeric" min="2000" max="2100" step="1" aria-label="統計年度" hidden>
+                            <select id="asb-region" aria-label="地區篩選"><option value="">全部地區</option></select>
                             <input id="asb-staff-q" type="search" placeholder="搜尋姓名或職別" aria-label="搜尋姓名或職別">
                         </div>
                     </div>
@@ -15438,7 +15439,7 @@
         <script src="./js/fin-wizard.js?v=20261129-finauto7"></script>
         <script src="./js/meeting-scoreboard.js?v=20261123-bonus-rank-mfee1-mfee2"></script>
         <script src="./js/gm-match-fee.js?v=20261214-mfee3"></script>
-        <script src="./js/admin-scoreboard.js?v=20261214-asb1"></script>
+        <script src="./js/admin-scoreboard.js?v=20261214-asb2"></script>
         <script src="./js/course-exam-data.js?v=20261118-term-bonus"></script>
         <script src="./js/admin-meeting-exam-data.js?v=20261214-mrg1-admq1-finq1214-finq2-finq3-finq4-fin10"></script>
         <script src="./js/course-exam.js?v=20261116-contract"></script>
