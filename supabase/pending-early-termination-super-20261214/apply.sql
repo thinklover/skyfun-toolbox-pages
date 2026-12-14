@@ -2,7 +2,7 @@
 -- 處長 2026-12-14：「得提前解約」改成「不得」只有管理員可以改。
 -- 基準：live_self_editable.sql（共用資料庫唯讀讀出，md5 7b536e06ac0c84622b048372ff95aba3）
 -- 只新增「提前解約」一段，放在物件押金之後、房客存摺之前；其餘與基準逐位元組相同。
--- 狀態：未套用，待處長說「套用」。
+-- 狀態：已套用 2026-12-14（處長「套用 上正式版」）。
 CREATE OR REPLACE FUNCTION public.biz_system_change_is_self_editable(p_extra jsonb, p_content text, p_nodes jsonb)
  RETURNS boolean
  LANGUAGE plpgsql
