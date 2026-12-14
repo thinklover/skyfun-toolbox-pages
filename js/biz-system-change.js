@@ -345,11 +345,16 @@
    * - 房客存摺：需修改節點含「房客相關資料」，且文字有「存摺」（含舊寫法「存折」）、沒寫「房東」
    *   → 可自行修改。舊單（沒有系統問題前綴）與複審通過以後的狀態也算。
    * - 同一張單兩者都符合時，押金優先（需管理員）。
-   * 後端 biz_system_change_transfer 轉管理員時也會用同一個判斷擋下，見 supabase/pending-bsc-deposit-passbook/。
+   * 處長 2026-12-14：「得提前解約」改成「不得」只有管理員可以改。
+   * - 提前解約：「要修改的欄位」或內容有「提前解約」（字間可有空白）→ 不可自行修改（處長與行政可按轉交管理員）。
+   *   不看節點、不論契約狀態與新舊單。順序：押金 → 提前解約 → 房客存摺（提前解約優先於存摺）。
+   * 後端 biz_system_change_transfer 轉管理員時也會用同一個判斷擋下，見 supabase/pending-bsc-deposit-passbook/
+   * 與 supabase/pending-early-termination-super-20261214/。
    */
   const DEPOSIT_RE = /押金/;
   const PASSBOOK_RE = /存[摺折]/;
   const LANDLORD_RE = /房東/;
+  const EARLY_TERMINATION_RE = /提\s*前\s*解\s*約/;
 
   function caseFieldText(r) {
     return `${parseModifyFields(r)}\n${String(r && r.content || '')}`;
@@ -372,6 +377,7 @@
 
   function isSelfEditableCase(r) {
     if (isPropertyDepositCase(r)) return false;
+    if (EARLY_TERMINATION_RE.test(caseFieldText(r))) return false;
     if (isTenantPassbookCase(r)) return true;
     return isSelfEditableIssue(parseSystemIssue(r), r && r.nodes);
   }
