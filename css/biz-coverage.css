@@ -1232,3 +1232,17 @@
 :is(#page-business-coverage, #page-business-toolbox) .cv-plan-inline .cv-chip input[type="date"]:disabled {
   opacity: 0.85;
 }
+
+/* 到職滿兩個月仍未投保誠實險 */
+#page-business-coverage .cv-senior { margin-top: 14px; padding: 12px 14px; border: 1px solid #e5e7eb; border-radius: 12px; background: #fff; }
+#page-business-coverage .cv-senior h3 { margin: 0 0 6px; font-size: 16px; }
+#page-business-coverage .cv-senior h3 small { margin-left: 6px; color: #b91c1c; }
+#page-business-coverage .cv-senior-wrap { overflow-x: auto; }
+#page-business-coverage .cv-senior-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+#page-business-coverage .cv-senior-table th, #page-business-coverage .cv-senior-table td { padding: 6px 8px; border-bottom: 1px solid #eef0f3; text-align: left; white-space: nowrap; }
+#page-business-coverage .cv-senior-table th { color: #475569; font-weight: 600; background: #f8fafc; }
+
+/* 舊兩張卡片預設收合，點標題展開 */
+#page-business-coverage .cv-flag--folded > :not(h3) { display: none !important; }
+#page-business-coverage .cv-flag-toggle { cursor: pointer; user-select: none; }
+#page-business-coverage .cv-fold-hint { margin-left: 8px; font-size: 12px; font-weight: 500; color: #64748b; }

@@ -60,6 +60,8 @@
     licenseError: '',
     hireByName: new Map(),
     hireError: '',
+    /** 兩張舊卡片預設收合；點標題展開 */
+    flagOpen: { idle: false, busy: false },
     sheetInsured: [],
     sheetInsuredError: '',
     plans: new Map(),
@@ -904,6 +906,7 @@
       </section>
       ${offices}
       ${mode === 'ins' ? flagHtml() : ''}
+      ${mode === 'ins' ? seniorUninsuredHtml() : ''}
     </section>`;
   }
 
@@ -979,6 +982,91 @@
         排序：營業處（北→南） → ${esc(secondaryLabel)} · <b>${arrow}</b><small>點一下切換多／少</small>
       </button>
     </div>`;
+  }
+
+  function regionLabelOf(office) {
+    const o = String(office || '').trim();
+    const hit = REGIONS.find((r) => r.teams.includes(o) || (r.id === 'south' && /南區/.test(o)));
+    return hit ? hit.label : '未分區';
+  }
+
+  function tenureDays(iso) {
+    const hire = new Date(iso + 'T00:00:00+08:00');
+    const today = todayTaipei();
+    const t0 = new Date(today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0') + 'T00:00:00+08:00');
+    return Math.floor((t0.getTime() - hire.getTime()) / 864e5);
+  }
+
+  function tenureText(iso) {
+    const days = tenureDays(iso);
+    const hire = new Date(iso + 'T00:00:00+08:00');
+    const today = todayTaipei();
+    let months = (today.getFullYear() - hire.getFullYear()) * 12 + (today.getMonth() - hire.getMonth());
+    if (today.getDate() < hire.getDate()) months -= 1;
+    return Math.max(0, months) + ' 個月（' + Math.max(0, days) + ' 天）';
+  }
+
+  /**
+   * 到職兩個月內未保：
+   * - 人員範圍＝scopedPeople()（已套用 全部／正職／兼職、排除租管線與非營業處），再套用頁面選中的地區卡片／營業處。
+   * - 到職日＝頁面已讀的 admin_points_view staff.hireDate；兩個月內＝到職日加 2 個月 > 今天（到職日距今天未滿 2 個月；剛好滿 2 個月不列入，與「滿兩個月」規則互補），且到職日不晚於今天。
+   * - 未投保＝頁面已合併的 person.insured 為 false（名冊＋投保試算表＋名單後台覆寫）。
+   * 到職日不明的人不列入，另外列出；投保名冊讀不到的營業處不判斷，避免把已投保的人誤列。
+   */
+  function seniorUninsuredHtml() {
+    const head = '<h3>到職兩個月內未保';
+    const sheetErr = [state.sheetError, state.sheetInsuredError].filter(Boolean).join('、');
+    const insuredCount = (state.insured || []).length + (state.sheetInsured || []).length;
+    if (sheetErr && !insuredCount) {
+      return '<section class="cv-senior">' + head + '<small>—</small></h3><p class="cv-note">投保名冊這次讀不到，無法判斷誰沒有投保，名單先不列出。</p></section>';
+    }
+    if (!state.hireByName.size) {
+      return '<section class="cv-senior">' + head + '<small>—</small></h3><p class="cv-note">到職日還沒讀到' + (state.hireError ? '（' + esc(state.hireError) + '）' : '') + '，名單先不列出。</p></section>';
+    }
+    const failedOffices = new Set();
+    String(sheetErr || '').split('、').forEach((piece) => {
+      const m = piece.trim().match(/^(.+?)(?:名單|名冊)讀不到/);
+      if (m) failedOffices.add(m[1].trim());
+    });
+    const region = REGIONS.find((item) => item.id === state.openRegion.ins) || null;
+    const office = state.openOffice.ins || '';
+    let pool = scopedPeople();
+    if (office) pool = pool.filter((p) => p.office === office);
+    else if (region) {
+      const teams = new Set(regionOffices(region, 'ins'));
+      pool = pool.filter((p) => teams.has(p.office));
+    }
+    const rows = [];
+    const unknown = [];
+    const skippedOffice = new Set();
+    pool.forEach((person) => {
+      if (person.insured) return;
+      if (failedOffices.has(person.office)) { skippedOffice.add(person.office); return; }
+      const hire = hiredAtLeastTwoMonths(person.name);
+      if (!hire.known) { unknown.push(person.name); return; }
+      if (hire.ok) return;
+      if (tenureDays(hire.hireDate) < 0) return;
+      rows.push({ person, hireDate: hire.hireDate });
+    });
+    rows.sort((a, b) => (a.hireDate < b.hireDate ? -1 : a.hireDate > b.hireDate ? 1 : String(a.person.name).localeCompare(String(b.person.name), 'zh-Hant')));
+    const scopeText = office ? office : region ? region.label : '全區';
+    const kindText = state.kind === '正職' || state.kind === '兼職' ? state.kind : '全部';
+    const body = rows.length
+      ? '<div class="cv-senior-wrap"><table class="cv-senior-table"><thead><tr><th>姓名</th><th>地區／營業處</th><th>到職日</th><th>已到職</th></tr></thead><tbody>' + rows.map((row) => '<tr>'
+          + '<td>' + esc(row.person.name) + '</td>'
+          + '<td>' + esc(regionLabelOf(row.person.office)) + '／' + esc(row.person.office) + '</td>'
+          + '<td>' + esc(row.hireDate) + '</td>'
+          + '<td>' + esc(tenureText(row.hireDate)) + '</td>'
+        + '</tr>').join('') + '</tbody></table></div>'
+      : '<p class="cv-empty">沒有符合的人。</p>';
+    return '<section class="cv-senior">'
+      + head + '<small>' + rows.length + '</small></h3>'
+      + '<p class="cv-note">到職日距今天未滿 2 個月，而且沒有誠實險投保紀錄。依到職日由早到晚排序。範圍：' + esc(scopeText) + '・' + esc(kindText) + '（跟著上方地區／營業處與正職／兼職切換）。</p>'
+      + body
+      + (unknown.length ? '<p class="cv-note">查不到到職日，未列入：' + esc(unknown.join('、')) + '</p>' : '')
+      + (skippedOffice.size ? '<p class="cv-note">' + esc([...skippedOffice].join('、')) + ' 的投保名冊讀不到，這些處先不判斷。</p>' : '')
+      + (state.hireError ? '<p class="cv-note">到職日：' + esc(state.hireError) + '</p>' : '')
+      + '</section>';
   }
 
   function flagHtml() {
@@ -1058,11 +1146,13 @@
     const openIdle = !!(openName && idle.some((row) => norm(row.person.name) === openName));
     const openBusy = !!(openName && busy.some((row) => norm(row.person.name) === openName));
     /* 兩邊都有同一人時優先加寬代管欄（電訪欄較多） */
+    const idleOpen = !!state.flagOpen.idle || openIdle;
+    const busyOpen = !!state.flagOpen.busy || openBusy;
     const flagsMod = openBusy ? ' cv-flags--call-open cv-flags--open-busy'
       : openIdle ? ' cv-flags--call-open cv-flags--open-idle' : '';
     return `${prodNote}<div class="cv-flags${flagsMod}">
-      <section class="cv-flag${openIdle && !openBusy ? ' cv-flag--call-open' : ''}">
-        <h3>連續兩個月未產件又未保<small>${idle.length}</small></h3>
+      <section class="cv-flag${idleOpen ? '' : ' cv-flag--folded'}${openIdle && !openBusy ? ' cv-flag--call-open' : ''}">
+        <h3 class="cv-flag-toggle" data-cv-fold="idle" role="button" tabindex="0" aria-expanded="${idleOpen ? 'true' : 'false'}">連續兩個月未產件又未保<small>${idle.length}</small><span class="cv-fold-hint">${idleOpen ? '收合 ▲' : '展開 ▼'}</span></h3>
         <p>${esc(label)}認列產件都是 0，而且 115/11/1 起沒有新媒合（新案），而且沒有投保。只列到職已滿兩個月的業務、租管師（新人不列入）。預計離職／加保日期在名字列最右邊，處長及邱奕棋可以改。</p>
         <p class="cv-note"><a href="./admin/coverage-list-dashboard.html">名單後台</a>：加入或拿掉某人，並留下原因；之後可復原。處長及邱奕棋可以改。</p>
         ${idleSkippedNew.length || idleSkippedNamed.length || idleSkippedMatch.length ? `<p class="cv-note">已排除：${esc([idleSkippedNamed.length ? `指定拿掉 ${idleSkippedNamed.join('、')}` : '', idleSkippedMatch.length ? `有新案 ${idleSkippedMatch.join('、')}` : '', idleSkippedNew.length ? `未滿兩個月 ${idleSkippedNew.join('、')}` : ''].filter(Boolean).join('；'))}</p>` : ''}
@@ -1071,8 +1161,8 @@
         ${idle.length ? sortToggleHtml('idle', state.idleSortDir, '代管件數') : ''}
         ${idle.length ? `<div class="cv-flag-list">${idle.map((row) => line(row, [`近兩月產件 0`])).join('')}</div>` : '<p class="cv-empty">沒有符合的人。</p>'}
       </section>
-      <section class="cv-flag${openBusy ? ' cv-flag--call-open' : ''}">
-        <h3>代管 10 件以上未保<small>${busy.length}</small></h3>
+      <section class="cv-flag${busyOpen ? '' : ' cv-flag--folded'}${openBusy ? ' cv-flag--call-open' : ''}">
+        <h3 class="cv-flag-toggle" data-cv-fold="busy" role="button" tabindex="0" aria-expanded="${busyOpen ? 'true' : 'false'}">代管 10 件以上未保<small>${busy.length}</small><span class="cv-fold-hint">${busyOpen ? '收合 ▲' : '展開 ▼'}</span></h3>
         <p>未投保，而且代管姓名是這個人的已生效案件達 10 件。同地址的包租與轉租算一件。人名下的「新案」另算 115/11/1 起新媒合，與代管件數分開。</p>
         ${escrowNote}
         ${busy.length ? sortToggleHtml('busy', state.busySortDir, '代管件數') : ''}
@@ -1611,6 +1701,13 @@
     render();
   }
 
+  /**
+   * 證照：一次把全部未投保姓名丟給 Worker，Worker 會逐人向公司系統查明細，人數多時超過單次子請求上限。
+   * 改成每批 LICENSE_BATCH 人、一批接一批（間隔 LICENSE_BATCH_GAP_MS）呼叫；任一批失敗就停止，不重試。
+   */
+  const LICENSE_BATCH = 6;
+  const LICENSE_BATCH_GAP_MS = 600;
+
   async function loadLicenses(t) {
     const tokenNow = t || token();
     if (!tokenNow || !state.loaded) return;
@@ -1622,27 +1719,44 @@
       render();
       return;
     }
-    try {
-      const res = await fetch(`${rpaBase()}/api/hr/coverage-licenses`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Skyfun-Session': tokenNow
-        },
-        body: JSON.stringify({ names })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok) throw new Error(data.error || '證照讀不到');
-      const next = {};
-      (data.people || []).forEach((row) => {
-        const key = norm(row.name);
-        if (key) next[key] = { status: row.status || '無資料' };
-      });
+    const next = {};
+    let failure = '';
+    for (let i = 0; i < names.length; i += LICENSE_BATCH) {
+      const batch = names.slice(i, i + LICENSE_BATCH);
+      if (i > 0) await sleep(LICENSE_BATCH_GAP_MS);
+      try {
+        const res = await fetch(rpaBase() + '/api/hr/coverage-licenses', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Skyfun-Session': tokenNow
+          },
+          body: JSON.stringify({ names: batch })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          const raw = String(data.error || '');
+          failure = /too many subrequests/i.test(raw) ? '公司系統同步一次要求太多'
+            : raw ? raw.slice(0, 80)
+            : 'HTTP ' + res.status;
+          break;
+        }
+        (data.people || []).forEach((row) => {
+          const key = norm(row.name);
+          if (key) next[key] = { status: row.status || '無資料' };
+        });
+      } catch (err) {
+        failure = (err && err.message) ? String(err.message).slice(0, 80) : '連線失敗';
+        break;
+      }
+    }
+    if (failure) {
+      state.licenses = Object.assign({}, state.licenses, next);
+      state.licenseError = '公司系統證照這次讀不到（' + failure + '）';
+    } else {
       state.licenses = next;
       state.licensesLoaded = true;
       state.licenseError = '';
-    } catch (err) {
-      state.licenseError = '公司系統證照這次讀不到';
     }
     render();
   }
@@ -1731,6 +1845,15 @@
       }
       state.loaded = false;
       load(true);
+      return;
+    }
+    const foldBtn = event.target.closest('[data-cv-fold]');
+    if (foldBtn) {
+      const which = foldBtn.getAttribute('data-cv-fold');
+      if (which === 'idle' || which === 'busy') {
+        state.flagOpen[which] = !state.flagOpen[which];
+        render();
+      }
       return;
     }
     const sortBtn = event.target.closest('[data-cv-sort]');
@@ -1875,6 +1998,14 @@
     }
     render();
   }
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    const foldBtn = event.target && event.target.closest ? event.target.closest('[data-cv-fold]') : null;
+    if (!foldBtn) return;
+    event.preventDefault();
+    foldBtn.click();
+  });
 
   function bind() {
     pages().forEach(({ el }) => {
