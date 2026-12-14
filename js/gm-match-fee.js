@@ -18,7 +18,7 @@
     /* 公司可領情況：fraction＝公司可領占全額比例 [分子, 分母]；agentPct＝發給業務的百分比 */
     scenarios: [
       { key: 'new', label: '新媒合（全額）', fraction: [1, 1], agentPct: 50 },
-      { key: 'existing', label: '原本在租首次加入（1/2）', fraction: [1, 2], agentPct: 50 },
+      { key: 'existing', label: '既存租約（1/2）', fraction: [1, 2], agentPct: 50 },
       { key: 'rematch', label: '再媒合／續約／換業者重簽（1/4）', fraction: [1, 4], agentPct: 30 }
     ],
     /* 兩組：包租＝開發費；代管＝媒合費。電銷欄的基數＝同地區同身分的全額 */
@@ -193,7 +193,7 @@
           '<li>之後的再媒合、續約、換業者重簽都領 <b>1/4</b>。</li>' +
           '<li><b>4 期以後計畫內媒合費合計最多 3 次（第一次之後最多再領 2 次）</b>。</li>' +
           '<li><b>開發費比照媒合費規則（處長 12/14）</b>：包租的開發費同樣只有第一次加入可領全額或 1/2，之後每次 1/4，合計最多 3 次。</li>' +
-          '<li>業務比例：新媒合 ' + pct('new') + '%、原本在租首次加入 ' + pct('existing') + '%、再媒合／續約／換業者重簽 ' + pct('rematch') + '%；' + tsText + '。</li>' +
+          '<li>業務比例：新媒合 ' + pct('new') + '%、既存租約 ' + pct('existing') + '%、再媒合／續約／換業者重簽 ' + pct('rematch') + '%；' + tsText + '。</li>' +
           '<li>金額依原始數字以 ×1、×1/2、×1/4 及業務比例計算，不四捨五入。</li>' +
         '</ul>' +
         '<p class="gmf-src">來源：' + esc(cfg.source) + '</p>' +
