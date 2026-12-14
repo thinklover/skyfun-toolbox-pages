@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <script src="../js/admin-edit-secret.js?v=20261210-finedit2-noprobe1-mrg1"></script>
+  <!-- 處長 12/14 18:17「後台不用密碼」：改用工具箱登入身分（fin_report_bo_*），不再載入 admin-edit-secret.js、不送 p_secret -->
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>財務部問題回報後台 — 星鴻工具箱</title>
   <!-- v=20261203-ofform2 辦公室租金入帳／繳款預設國泰、月繳；影印費／傳真費拆開並加月份欄；表頭年度用當年民國年；商辦項目子分類可一鍵下載並依月份分資料夾。沿用 ofform1 押金位置與三種匯出 -->
@@ -189,15 +189,17 @@
       <a class="back" href="../index.html">← 回工具箱</a>
     </div>
     <p class="lead">查看財務回報單、處理中／結案（通過）、退件、退回待處理、止付取消、刪除案件與下載附件。財會處理已統一改到此後台。下方可勾選誰要收新單 LINE 推播（須先綁定工具箱 LINE）。</p>
+    <p class="text-sm text-slate-600 font-bold" id="actor-line" hidden></p>
   </header>
 
-  <section class="card p-4 space-y-3 max-w-xl" id="login-panel">
-    <label class="block text-sm text-slate-600 font-bold">總管密碼</label>
+  <!-- 處長 12/14 18:17：不用密碼，沿用工具箱登入身分；僅財務部與簡為倢、邱奕棋、黃怡婷可進入（伺服器 fin_report_bo_gate 判斷） -->
+  <section class="card p-4 space-y-3 max-w-xl" id="gate-panel" role="status" aria-live="polite">
+    <p id="gate-title" class="text-base font-extrabold text-slate-800 m-0">驗證登入身分中…</p>
+    <p id="gate-msg" class="text-sm text-slate-600 m-0"></p>
     <div class="flex flex-wrap gap-2">
-      <input type="password" id="admin-secret" placeholder="總管密碼" class="flex-1 min-w-[12rem]" />
-      <button type="button" id="btn-login" class="btn btn-main">連線</button>
+      <a id="gate-home" class="btn btn-main hidden" href="../index.html">立即回工具箱</a>
+      <button type="button" id="gate-reload" class="btn btn-ghost hidden">重新整理</button>
     </div>
-    <p id="login-msg" class="text-sm err hidden"></p>
   </section>
 
   <section class="hidden space-y-4" id="main-panel">
@@ -314,9 +316,40 @@
 
   <script>
     (function () {
-      const SECRET_KEY = 'skyfun-fin-report-admin';
+      /* 處長 12/14 18:17「後台不用密碼」：沿用工具箱登入 token（同 admin/rentmgr-report-dashboard.html resolveToken），
+       * 伺服器端 fin_report_bo_gate 驗身分：僅財務部與簡為倢、邱奕棋、黃怡婷可用。 */
+      const AUTH_KEY = 'skyfun-toolbox-auth-supabase-v1';
+      const LEGACY_SECRET_KEY = 'skyfun-fin-report-admin';
+      const GATE_REDIRECT_MS = 3000;
+      const GATE_HOME = '../index.html';
+      /* 沿用工具箱登入 token：本頁 localStorage → opener → 既有 skyfunAuth */
+      function resolveToken() {
+        try {
+          const s = JSON.parse(localStorage.getItem(AUTH_KEY) || 'null');
+          const t = (s && (s.supabaseToken || s.token || (s.session && s.session.access_token))) || '';
+          if (t) return String(t);
+        } catch (e) {}
+        try {
+          if (window.opener && window.opener.skyfunAuth && window.opener.skyfunAuth.getToken) {
+            const t = window.opener.skyfunAuth.getToken();
+            if (t) return String(t);
+          }
+        } catch (e) {}
+        try {
+          if (window.skyfunAuth && window.skyfunAuth.getToken) {
+            const t = window.skyfunAuth.getToken();
+            if (t) return String(t);
+          }
+        } catch (e) {}
+        return '';
+      }
+      /* 每次呼叫 RPC 時重新取 token（工具箱分頁重新登入後不必重整本頁） */
+      const token = () => resolveToken();
+      /* 舊的共用密碼登入已移除：順手清掉以前存在本分頁的總管密碼 */
+      try { sessionStorage.removeItem(LEGACY_SECRET_KEY); } catch (_) {}
       let client = null;
-      let secret = '';
+      let actorName = '';
+      let gateRedirectTimer = null;
       let allRows = [];
       let allLineItems = [];
       let statusFilter = 'all';
@@ -494,13 +527,95 @@
         }
         return data;
       }
-      /* 新 RPC（12/14 SQL）尚未套用時的判斷與提示：不影響其他功能 */
+      /* 新 RPC（12/14 SQL）尚未套用時的判斷與提示 */
       const NOT_READY_MSG = '此功能尚未啟用（資料庫待更新）';
+      const BO_NOT_READY_MSG = '後台身分驗證尚未啟用（資料庫待更新）';
       function isMissingRpc(err) {
         if (!err) return false;
         if (String(err.code || '') === 'PGRST202') return true;
         const s = String((err && (err.message || err.error)) || err || '');
         return /PGRST202|Could not find the function|does not exist/i.test(s);
+      }
+      /* ===== 身分驗證狀態卡（取代舊的總管密碼面板） ===== */
+      function showGate(kind, text) {
+        const panel = document.getElementById('gate-panel');
+        const title = document.getElementById('gate-title');
+        const msg = document.getElementById('gate-msg');
+        const home = document.getElementById('gate-home');
+        const reload = document.getElementById('gate-reload');
+        document.getElementById('main-panel').classList.add('hidden');
+        panel.classList.remove('hidden');
+        panel.setAttribute('data-gate', kind);
+        home.classList.add('hidden');
+        reload.classList.add('hidden');
+        msg.textContent = '';
+        if (kind === 'login' || kind === 'forbidden') {
+          title.textContent = kind === 'login'
+            ? '請先登入工具箱'
+            : '無權限：此後台僅財務部與簡為倢、邱奕棋、黃怡婷可使用';
+          msg.textContent = '約 3 秒後自動回到工具箱…';
+          home.classList.remove('hidden');
+          if (!gateRedirectTimer) {
+            gateRedirectTimer = setTimeout(() => {
+              try { window.location.replace(GATE_HOME); } catch (_) {}
+            }, GATE_REDIRECT_MS);
+          }
+          return;
+        }
+        if (kind === 'not-ready') {
+          /* 資料庫尚未套用 fin_report_bo_*：不導回、不提供密碼登入（處長要求取消密碼） */
+          title.textContent = BO_NOT_READY_MSG;
+          msg.textContent = '請等資料庫更新後再重新整理本頁。';
+          reload.classList.remove('hidden');
+          return;
+        }
+        title.textContent = '後台載入失敗';
+        msg.textContent = text || '請稍後再試';
+        reload.classList.remove('hidden');
+        home.classList.remove('hidden');
+      }
+      function showMain() {
+        document.getElementById('gate-panel').classList.add('hidden');
+        document.getElementById('main-panel').classList.remove('hidden');
+      }
+      function setActor(name) {
+        actorName = String(name || '').trim();
+        const el = document.getElementById('actor-line');
+        if (!el) return;
+        el.textContent = actorName ? '登入身分：' + actorName : '';
+        el.hidden = !actorName;
+      }
+      /**
+       * 後台 RPC：一律帶 p_token（每次重新取），不帶 p_secret。
+       * 伺服器回 code 'login'／'forbidden'（沒登入、不在名單、帳號停用）→ 顯示無權限卡並導回工具箱。
+       * 函式不存在 → 錯誤訊息改為「此功能尚未啟用（資料庫待更新）」並保留 code（isMissingRpc 仍為真）。
+       */
+      async function boRpc(name, args) {
+        const t = token();
+        if (!t) {
+          showGate('login');
+          const e0 = new Error('請先登入工具箱');
+          e0.code = 'login';
+          throw e0;
+        }
+        let data;
+        try {
+          data = await rpc(name, Object.assign({}, args || {}, { p_token: t }));
+        } catch (err) {
+          if (isMissingRpc(err)) {
+            const e1 = new Error(NOT_READY_MSG);
+            e1.code = 'PGRST202';
+            throw e1;
+          }
+          throw err;
+        }
+        if (data && data.ok === false && (data.code === 'login' || data.code === 'forbidden')) {
+          showGate(data.code);
+          const e2 = new Error(data.error || (data.code === 'login' ? '請先登入工具箱' : '無權限'));
+          e2.code = data.code;
+          throw e2;
+        }
+        return data;
       }
       function esc(s) {
         return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -792,7 +907,7 @@
         const list = statusResetList(p);
         if (!list.length) return '';
         return '<div class="stc-box">' + list.map((x) =>
-          '<div><span class="stc-meta">曾退回待處理：' + esc(x.at ? fmt(x.at) : '—') + '（從' + esc(statusText(x.from)) + '）</span>' +
+          '<div><span class="stc-meta">曾退回待處理：' + esc(x.at ? fmt(x.at) : '—') + '（從' + esc(statusText(x.from)) + '）' + (x.by ? ' ' + esc(x.by) : '') + '</span>' +
           (x.note ? '<div class="stc-reason">說明：' + esc(x.note) + '</div>' : '') + '</div>'
         ).join('') + '</div>';
       }
@@ -1302,7 +1417,7 @@
         return '';
       }
       /* 前台財會介面的列來自 fin_report_list_for_finance，帶伺服器算好的 caseArea（public.fin_report_case_area）；
-       * 後台 fin_report_admin_list 沒有這欄，這裡照搬該 SQL 函式（fin_report_case_area／area_of_address／area_of_region）算出同一個值 */
+       * 後台 fin_report_bo_list（同 fin_report_admin_list）沒有這欄，這裡照搬該 SQL 函式（fin_report_case_area／area_of_address／area_of_region）算出同一個值 */
       function serverCaseArea(r) {
         const p = plainPayload(r && r.payload);
         const pickStr = (k) => {
@@ -1578,7 +1693,7 @@
         return errs.join('；');
       }
       /**
-       * 依序上傳已選財務檔案：每個檔先 fin_report_admin_prepare_upload 取路徑（函式不存在就不上傳任何檔案），
+       * 依序上傳已選財務檔案：每個檔先 fin_report_bo_prepare_upload 取路徑（函式不存在就不上傳任何檔案），
        * 再上傳到 fin-report bucket；已上傳過的不重傳（重試時沿用）。
        */
       async function uploadAdminFinanceFiles(items, onProgress) {
@@ -1593,9 +1708,10 @@
             if ((Number(file.size) || 0) > FIN_FILE_MAX_BYTES) throw new Error('「' + it.name + '」超過 10MB，請壓縮或分割後再上傳');
             let prep;
             try {
-              prep = await rpc('fin_report_admin_prepare_upload', { p_secret: secret, p_ext: ext });
+              prep = await boRpc('fin_report_bo_prepare_upload', { p_ext: ext });
             } catch (err) {
               if (isMissingRpc(err)) throw new Error(NOT_READY_MSG + '（財務提供檔案上傳）');
+              if (err && (err.code === 'login' || err.code === 'forbidden')) throw err;
               throw new Error('「' + it.name + '」上傳失敗：' + ((err && err.message) || '無法準備上傳'));
             }
             if (!prep || !prep.ok || !prep.path) {
@@ -1625,15 +1741,14 @@
         return out;
       }
       /**
-       * 改狀態：先呼叫 fin_report_admin_set_status_v2；資料庫尚未更新（函式不存在）時，
-       * 處理中／結案且沒有備註、沒有財務檔案 → 退回舊的 fin_report_admin_set_status；其餘提示尚未啟用、不送出。
+       * 改狀態：fin_report_bo_set_status（處理中／結案／回到待處理）。
+       * 舊的 fin_report_admin_set_status 是密碼版，已不再退回呼叫；函式不存在就提示尚未啟用、不送出。
        */
-      async function setStatusWithFallback(id, status, note, files) {
+      async function setStatus(id, status, note, files) {
         const hasFiles = Array.isArray(files) && files.length > 0;
         let res;
         try {
-          res = await rpc('fin_report_admin_set_status_v2', {
-            p_secret: secret,
+          res = await boRpc('fin_report_bo_set_status', {
             p_id: Number(id),
             p_status: status,
             p_note: note || '',
@@ -1641,11 +1756,8 @@
           });
         } catch (err) {
           if (!isMissingRpc(err)) throw err;
-          if (status === 'submitted') throw new Error('退回待處理：' + NOT_READY_MSG);
-          if (note || hasFiles) {
-            throw new Error((note ? '通過備註' : '財務提供檔案') + '：' + NOT_READY_MSG + '，請清空後再結案');
-          }
-          res = await rpc('fin_report_admin_set_status', { p_secret: secret, p_id: Number(id), p_status: status });
+          const label = status === 'submitted' ? '退回待處理' : (status === 'closed' ? '結案' : '開始處理');
+          throw new Error(label + '：' + NOT_READY_MSG);
         }
         if (!res || res.ok === false) throw new Error((res && res.error) || '更新狀態失敗');
         return res;
@@ -2101,8 +2213,9 @@
       });
       async function load() {
         document.getElementById('msg').textContent = '載入中…';
-        const data = await rpc('fin_report_admin_list', { p_secret: secret, p_limit: 300 });
+        const data = await boRpc('fin_report_bo_list', { p_limit: 300 });
         if (!data || data.ok === false) throw new Error((data && data.error) || '載入失敗');
+        if (data.actor) setActor(data.actor);
         allRows = Array.isArray(data.rows) ? data.rows : [];
         render();
       }
@@ -2154,7 +2267,7 @@
         const msg = document.getElementById('line-msg');
         msg.textContent = '載入中…';
         try {
-          const data = await rpc('fin_report_admin_line_list', { p_secret: secret });
+          const data = await boRpc('fin_report_bo_line_list', {});
           if (!data || data.ok === false) throw new Error((data && data.error) || '載入失敗');
           allLineItems = Array.isArray(data.items) ? data.items : [];
           renderLine();
@@ -2162,29 +2275,27 @@
           msg.textContent = e.message || String(e);
         }
       }
-      async function login() {
-        const msg = document.getElementById('login-msg');
-        msg.classList.add('hidden');
-        secret = document.getElementById('admin-secret').value.trim();
-        if (!secret) {
-          msg.textContent = '請輸入總管密碼';
-          msg.classList.remove('hidden');
+      /* 進頁面：用工具箱登入身分自動載入（沒有密碼輸入） */
+      async function boot() {
+        if (!token()) {
+          showGate('login');
           return;
         }
         try {
           await load();
-          try { sessionStorage.setItem(SECRET_KEY, secret); } catch (_) {}
-          document.getElementById('login-panel').classList.add('hidden');
-          document.getElementById('main-panel').classList.remove('hidden');
+          showMain();
           loadLine();
         } catch (e) {
-          msg.textContent = e.message || String(e);
-          msg.classList.remove('hidden');
+          if (e && (e.code === 'login' || e.code === 'forbidden')) return; /* boRpc 已顯示無權限卡並排程導回 */
+          if (isMissingRpc(e)) {
+            showGate('not-ready');
+            return;
+          }
+          showGate('error', e && e.message ? e.message : String(e));
         }
       }
-      document.getElementById('btn-login').addEventListener('click', login);
-      document.getElementById('admin-secret').addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') login();
+      document.getElementById('gate-reload').addEventListener('click', () => {
+        try { window.location.reload(); } catch (_) {}
       });
       document.getElementById('btn-refresh').addEventListener('click', () => load().catch((e) => {
         document.getElementById('msg').textContent = e.message || String(e);
@@ -2204,8 +2315,7 @@
         const on = box.checked;
         box.disabled = true;
         try {
-          const res = await rpc('fin_report_admin_set_line_notify', {
-            p_secret: secret,
+          const res = await boRpc('fin_report_bo_set_line_notify', {
             p_user_id: uid,
             p_on: on
           });
@@ -2355,8 +2465,7 @@
           if (!confirm('確定刪除案件 #' + id + '？\n案件資料刪除後無法復原（附件檔留存於雲端，之後由管理者統一清理）。')) return;
           delBtn.disabled = true;
           try {
-            const res = await rpc('fin_report_admin_delete', {
-              p_secret: secret,
+            const res = await boRpc('fin_report_bo_delete', {
               p_id: Number(id)
             });
             if (!res || res.ok === false) throw new Error((res && res.error) || '刪除失敗');
@@ -2435,7 +2544,7 @@
           try {
             let res;
             try {
-              res = await rpc('fin_report_admin_set_emergency_contacts', { p_secret: secret, p_id: Number(id), p_contacts: contacts });
+              res = await boRpc('fin_report_bo_set_emergency_contacts', { p_id: Number(id), p_contacts: contacts });
             } catch (err2) {
               if (isMissingRpc(err2)) throw new Error('緊急聯絡人：' + NOT_READY_MSG);
               throw err2;
@@ -2461,7 +2570,7 @@
           if (!confirm('確定把 #' + id + ' 退回待處理？')) return;
           resetBtn.disabled = true;
           try {
-            const res = await setStatusWithFallback(id, 'submitted', '', null);
+            const res = await setStatus(id, 'submitted', '', null);
             if (!replaceRow(res.row)) await load();
             render();
             msgEl.textContent = '已退回待處理 #' + id;
@@ -2495,7 +2604,7 @@
           try {
             let res;
             try {
-              res = await rpc('fin_report_admin_cancel_stop', { p_secret: secret, p_id: Number(id), p_reason: reason, p_undo: undo });
+              res = await boRpc('fin_report_bo_cancel_stop', { p_id: Number(id), p_reason: reason, p_undo: undo });
             } catch (err) {
               if (isMissingRpc(err)) throw new Error((undo ? '恢復止付' : '取消止付') + '：' + NOT_READY_MSG);
               throw err;
@@ -2542,8 +2651,7 @@
             const add = ffAdd ? await uploadAdminFinanceFiles(items, (i, n) => { btn.textContent = '上傳中 ' + i + '／' + n + '…'; }) : [];
             let res;
             try {
-              res = await rpc('fin_report_admin_set_files', {
-                p_secret: secret,
+              res = await boRpc('fin_report_bo_set_files', {
                 p_id: Number(id),
                 p_add: add,
                 p_remove_ids: ffDel ? [Number(ffDel.getAttribute('data-fin-ff-file'))] : []
@@ -2585,7 +2693,7 @@
               ? await uploadAdminFinanceFiles(items, (i, n) => { statusBtn.textContent = '上傳中 ' + i + '／' + n + '…'; })
               : [];
             if (items.length) statusBtn.textContent = '結案中…';
-            const res = await setStatusWithFallback(id, next, note, uploaded);
+            const res = await setStatus(id, next, note, uploaded);
             delete closeNotes[String(id)];
             delete ffPicked[ffKey];
             ffBusy[String(id)] = false;
@@ -2614,8 +2722,7 @@
         }
         btn.disabled = true;
         try {
-          const res = await rpc('fin_report_admin_reject', {
-            p_secret: secret,
+          const res = await boRpc('fin_report_bo_reject', {
             p_id: Number(id),
             p_reason: reason
           });
@@ -2635,13 +2742,7 @@
           document.getElementById('msg').textContent = err.message || String(err);
         }
       });
-      try {
-        const saved = sessionStorage.getItem(SECRET_KEY) || '';
-        if (saved) {
-          document.getElementById('admin-secret').value = saved;
-          login();
-        }
-      } catch (_) {}
+      boot();
     })();
   </script>
 </body>
