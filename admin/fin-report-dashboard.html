@@ -80,6 +80,19 @@
     .reject-box button:hover { background: #fef2f2; }
     .reject-box button:disabled { opacity: 0.6; cursor: wait; }
     .reject-reason { margin: 0.25rem 0 0; color: #7f1d1d; font-size: 0.8rem; white-space: pre-wrap; word-break: break-word; }
+    /* 12/14 緊急聯絡人列內編輯 */
+    .emg-act { margin-top: 0.35rem; }
+    .emg-btn, .emg-add { border: 1px dashed #059669 !important; color: #047857 !important; background: #fff; border-radius: 0.45rem; padding: 0.22rem 0.6rem; font-weight: 800; font-size: 0.76rem; cursor: pointer; }
+    .emg-btn:hover, .emg-add:hover { background: #ecfdf5; }
+    .emg-add:disabled { opacity: 0.5; cursor: not-allowed; }
+    .emg-box { margin-top: 0.45rem; padding: 0.45rem 0.55rem; border: 1px solid #a7f3d0; border-radius: 0.55rem; background: #f0fdf4; display: grid; gap: 0.4rem; }
+    .emg-title { font-size: 0.78rem; font-weight: 900; color: #065f46; }
+    .emg-row { display: grid; gap: 0.25rem; padding: 0.35rem 0.4rem; border: 1px solid #e2e8f0; border-radius: 0.45rem; background: #fff; }
+    .emg-row-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.74rem; font-weight: 800; color: #334155; }
+    .emg-row input { width: 100%; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: 0.4rem; padding: 0.25rem 0.4rem; font: inherit; font-size: 0.8rem; }
+    .emg-rm { border: 0; background: transparent; color: #b91c1c; font-weight: 800; font-size: 0.74rem; cursor: pointer; }
+    .act-row button.emg-save { border-color: #059669; color: #fff; background: #059669; }
+    .act-row button.emg-save:hover { background: #047857; }
     .act-row button[data-fin-delete] { border-color: #b91c1c; color: #991b1b; background: #fff; }
     .act-row button[data-fin-delete]:hover { background: #fef2f2; }
     .bulk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem 0.7rem; padding: 0.55rem 0.75rem; border: 1px solid #bae6fd; background: #f0f9ff; border-radius: 0.6rem; }
@@ -136,6 +149,37 @@
     }
     .office-item-chip button[data-fin-office-zip]:hover { background: #e0f2fe; }
     .office-item-chip button[data-fin-office-zip]:disabled { opacity: 0.6; cursor: wait; }
+    /* 12/14 財會統一用後台：時間區間、止付類別、取消止付、退回待處理、結案備註、財務提供檔案 */
+    .time-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.5rem; }
+    .time-filter input[type="datetime-local"] { border: 1px solid #cbd5e1; border-radius: 0.45rem; padding: 0.22rem 0.4rem; font-size: 0.8rem; }
+    .time-filter button { border: 1px solid #cbd5e1; background: #fff; color: #334155; border-radius: 999px; padding: 0.22rem 0.7rem; font-weight: 800; font-size: 0.76rem; cursor: pointer; }
+    .time-filter button:hover { background: #f8fafc; }
+    .time-filter .time-msg { margin: 0; color: #b91c1c; font-size: 0.78rem; font-weight: 800; }
+    .stop-cat { margin-top: 0.2rem; color: #9a3412; font-size: 0.75rem; font-weight: 800; white-space: normal; }
+    .st-cancelled { display: inline-block; margin-top: 0.25rem; padding: 0.12rem 0.45rem; border-radius: 999px; background: #64748b; color: #fff; font-size: 0.72rem; font-weight: 800; white-space: nowrap; }
+    .stc-box { margin: 0 0 0.45rem; padding: 0.4rem 0.55rem; border: 1px solid #cbd5e1; border-left: 5px solid #64748b; border-radius: 0.5rem; background: #f8fafc; color: #334155; font-size: 0.78rem; line-height: 1.45; }
+    .stc-box .stc-badge { display: inline-block; margin-right: 0.35rem; padding: 0.1rem 0.45rem; border-radius: 999px; background: #64748b; color: #fff; font-size: 0.72rem; font-weight: 800; }
+    .stc-box .stc-badge.is-undo { background: #0f766e; }
+    .stc-box .stc-meta { font-weight: 700; color: #475569; }
+    .stc-box .stc-reason { margin-top: 0.2rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .act-row button[data-fin-reset] { border-color: #a16207; color: #854d0e; background: #fefce8; }
+    .act-row button[data-fin-reset]:hover { background: #fef9c3; }
+    .act-row button[data-fin-stop-toggle], .act-row button[data-fin-stop-undo] { border-color: #ea580c; color: #9a3412; background: #fff7ed; }
+    .act-row button[data-fin-stop-toggle]:hover, .act-row button[data-fin-stop-undo]:hover { background: #ffedd5; }
+    .reject-box button[data-fin-stop-confirm] { border-color: #ea580c; color: #9a3412; }
+    .close-box { margin-top: 0.15rem; display: grid; gap: 0.3rem; max-width: 14rem; }
+    .close-box label { color: #64748b; font-size: 0.72rem; font-weight: 800; }
+    .close-box textarea { width: 100%; min-height: 2.6rem; border: 1px solid #cbd5e1; border-radius: 0.45rem; padding: 0.35rem 0.45rem; font: inherit; font-size: 0.8rem; }
+    .ff-box { display: grid; gap: 0.3rem; margin-top: 0.3rem; padding: 0.35rem 0.45rem; border: 1px dashed #93c5fd; border-radius: 0.5rem; background: #f8fbff; max-width: 14rem; }
+    .ff-title { color: #1d4ed8; font-size: 0.74rem; font-weight: 900; }
+    .ff-box input[type="file"] { font-size: 0.72rem; max-width: 100%; }
+    .ff-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.2rem; }
+    .ff-list li { display: flex; align-items: center; gap: 0.3rem; font-size: 0.75rem; }
+    .ff-list li a, .ff-list li .ff-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; color: #0369a1; font-weight: 700; }
+    .ff-list li button { border: 1px solid #fca5a5; background: #fff; color: #b91c1c; border-radius: 0.4rem; padding: 0.05rem 0.4rem; font-size: 0.7rem; font-weight: 800; cursor: pointer; }
+    .ff-list li button:disabled, .ff-box button:disabled { opacity: 0.6; cursor: wait; }
+    .ff-box .ff-up { justify-self: start; border: 1px solid #2563eb; background: #fff; color: #1d4ed8; border-radius: 0.45rem; padding: 0.2rem 0.6rem; font-size: 0.75rem; font-weight: 800; cursor: pointer; }
+    .review-note { margin: 0.25rem 0 0; color: #334155; font-size: 0.8rem; white-space: pre-wrap; word-break: break-word; }
   </style>
 </head>
 <body class="p-4 md:p-6 max-w-[96rem] mx-auto space-y-4">
@@ -144,7 +188,7 @@
       <h1>財務部問題回報後台</h1>
       <a class="back" href="../index.html">← 回工具箱</a>
     </div>
-    <p class="lead">查看財務回報單、退件、刪除案件與下載附件。下方可勾選誰要收新單 LINE 推播（須先綁定工具箱 LINE）。</p>
+    <p class="lead">查看財務回報單、處理中／結案（通過）、退件、退回待處理、止付取消、刪除案件與下載附件。財會處理已統一改到此後台。下方可勾選誰要收新單 LINE 推播（須先綁定工具箱 LINE）。</p>
   </header>
 
   <section class="card p-4 space-y-3 max-w-xl" id="login-panel">
@@ -189,6 +233,17 @@
         <input type="search" id="search" placeholder="搜尋類型／姓名／處所／填表人／內容" class="max-w-md" autocomplete="off" />
         <button type="button" id="btn-refresh" class="btn btn-ghost">重新整理</button>
       </div>
+      <div class="time-filter" id="time-filter" role="group" aria-label="案件時間區間">
+        <span class="filter-label">案件時間</span>
+        <label class="sr-only" for="time-from">開始</label>
+        <span class="muted">開始</span>
+        <input type="datetime-local" id="time-from" title="案件建立時間（台北時間）開始，含此分鐘" />
+        <span class="muted">至 結束</span>
+        <label class="sr-only" for="time-to">結束</label>
+        <input type="datetime-local" id="time-to" title="案件建立時間（台北時間）結束，含到此分鐘 59 秒" />
+        <button type="button" id="btn-time-clear">清除時間</button>
+        <p class="time-msg" id="time-msg" hidden></p>
+      </div>
       <p class="filter-label">狀態</p>
       <div class="status-filters" id="status-filters" role="tablist" aria-label="案件狀態篩選">
         <button type="button" data-fin-filter="all" class="is-on">全部</button>
@@ -213,6 +268,16 @@
         <p class="filter-label">商辦項目（點分類可篩選；「一鍵下載此類全部」會打包附件與對應表單，並依民國月份分子資料夾）</p>
         <div class="office-item-tabs" id="office-item-tabs" role="tablist" aria-label="商辦項目分類"></div>
       </div>
+      <div class="office-item-wrap" id="stop-cat-filters" hidden>
+        <p class="filter-label">止付類別</p>
+        <div class="type-filters" id="stop-cat-tabs" role="tablist" aria-label="止付類別"></div>
+      </div>
+      <p class="filter-label">地區（與前台財會介面相同）</p>
+      <div class="type-filters" id="area-filters" role="tablist" aria-label="案件地區"></div>
+      <p class="filter-label">縣市</p>
+      <div class="type-filters" id="city-filters" role="tablist" aria-label="案件縣市"></div>
+      <p class="filter-label">月份（案件建立時間，台北時間）</p>
+      <div class="type-filters" id="month-filters" role="tablist" aria-label="案件月份"></div>
       <div class="body-toolbar">
         <p id="msg" class="text-sm text-slate-500 min-h-[1.25rem]"></p>
         <button type="button" id="btn-expand-all" class="body-toggle-all">全部展開明細</button>
@@ -238,7 +303,7 @@
               <th class="col-nowr">姓名／處所</th>
               <th>內容</th>
               <th class="col-files">附件</th>
-              <th class="col-act">LINE／退件／刪除</th>
+              <th class="col-act">LINE／處理／退件／刪除</th>
             </tr>
           </thead>
           <tbody id="rows"></tbody>
@@ -257,6 +322,22 @@
       let statusFilter = 'all';
       let typeFilter = 'all';
       let officeItemFilter = 'all';
+      /* 12/14 新增篩選：止付類別（分類選止付通知時）、地區／縣市／月份（與前台財會介面同規則）、案件時間區間 */
+      let stopCatFilter = 'all';
+      let areaFilter = '';
+      let cityFilter = '';
+      let monthFilter = 'all';
+      let timeFrom = null; // 毫秒（含）
+      let timeTo = null;   // 毫秒（含，已加到該分鐘 59.999 秒）
+      /* 金流明細表「財務提供檔案」已選檔案：key＝'close-'+id（結案時附）或 'add-'+id（已結案補傳） */
+      const ffPicked = {};
+      const ffBusy = {};
+      /* 結案「通過備註」輸入暫存（重繪表格時不會不見） */
+      const closeNotes = {};
+      /* 12/14 緊急聯絡人列內編輯：展開中的案件與輸入暫存（重繪表格時不會不見） */
+      const emgOpen = new Set();
+      const emgDrafts = {};
+      const emgBusy = {};
       const OFFICE_ITEM_EMPTY = '__empty__';
       const FILE_FETCH_CONCURRENCY = 4;
       const selected = new Set();
@@ -406,11 +487,23 @@
       }
       async function rpc(name, args) {
         const { data, error } = await sb().rpc(name, args);
-        if (error) throw new Error(error.message || 'Supabase 錯誤');
+        if (error) {
+          const err = new Error(error.message || 'Supabase 錯誤');
+          err.code = error.code || '';
+          throw err;
+        }
         return data;
       }
+      /* 新 RPC（12/14 SQL）尚未套用時的判斷與提示：不影響其他功能 */
+      const NOT_READY_MSG = '此功能尚未啟用（資料庫待更新）';
+      function isMissingRpc(err) {
+        if (!err) return false;
+        if (String(err.code || '') === 'PGRST202') return true;
+        const s = String((err && (err.message || err.error)) || err || '');
+        return /PGRST202|Could not find the function|does not exist/i.test(s);
+      }
       function esc(s) {
-        return String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+        return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
       }
       function fmt(iso) {
         if (!iso) return '—';
@@ -448,6 +541,7 @@
         hasRoommate: '有無同住',
         roommates: '同住人',
         roommate: '同住人',
+        emergencyContacts: '緊急聯絡人',
         refundType: '退押類型',
         hasGap: '是否有空窗',
         subleaseStart: '轉租起租日',
@@ -501,6 +595,10 @@
         originRejectReason: '原退件原因',
         originIssueType: '原案件類型',
         stopPayStart: '止付起始日',
+        stopCategory: '止付類別',
+        stopCategoryOther: '其他說明',
+        receivableOtherAmount: '其他費用金額',
+        resubmittedAt: '補件送出時間',
         genItem: '一般宅項目',
         genLeaseStart: '一般宅租期起',
         genLeaseEnd: '一般宅租期迄',
@@ -563,10 +661,10 @@
       const PAYLOAD_ORDER = [
         'address', 'landlord', 'tenant', 'rent', 'managementFee', 'mgmtInCompany', 'deposit', 'caseType', 'systemDataPendingFix',
         'pkgItem', 'payItem', 'collectItem', 'suppItem', 'genItem',
-        'officeItem', 'venue', 'depositType', 'pkgDocs', 'receivable', 'receivableOther',
+        'officeItem', 'venue', 'depositType', 'pkgDocs', 'receivable', 'receivableOther', 'receivableOtherAmount',
         'baoLeaseStart', 'baoLeaseEnd', 'zhuanLeaseStart', 'zhuanLeaseEnd', 'leaseStart', 'leaseEnd',
         'leaseContractKind', 'leasePick', 'renewTopup', 'topupAmount', 'rematchType', 'oldTenant', 'newTenant', 'hasRoommate',
-        'roommates', 'roommate', 'refundType', 'refundDate', 'refundMethod', 'refundSettle', 'refundGap',
+        'roommates', 'roommate', 'emergencyContacts', 'refundType', 'refundDate', 'refundMethod', 'refundSettle', 'refundGap',
         'refundSubleaseStart', 'hasGap', 'subleaseStart', 'changeTarget', 'landlordReason', 'tenantReason',
         'passbookWhy', 'tenantPassbookWhy', 'oldParty', 'newParty', 'changeNote',
         'oldAccountName', 'oldBank', 'oldBankCode', 'oldBranch', 'oldBranchCode', 'oldAccount',
@@ -574,7 +672,7 @@
         'virtualAccount', 'payerName', 'txDate', 'wrongAccount', 'correctAccount', 'amount', 'reason',
         'adjustItem', 'feeChange', 'changedAmount', 'subChangeStart', 'pkgChangeStart', 'abnormalNote',
         'originSerial', 'originAddress', 'originIssueType', 'originRejectReason', 'missingItems',
-        'expectCancelDate', 'cancelTogether', 'stopPayStart',
+        'expectCancelDate', 'cancelTogether', 'stopCategory', 'stopCategoryOther', 'stopPayStart',
         'genLeaseStart', 'genLeaseEnd', 'genKind', 'feeLandlord', 'feeTenant', 'managePct', 'genCancelDate', 'genSettle',
         'bizCase', 'contractType', 'contractSerial', 'bizAction', 'bizIncome', 'bizRoomAction', 'bizRefundAction', 'bizPostKind',
         'signedDone', 'clientInfo', 'officeRoom', 'meetDate', 'meetSlot',
@@ -609,10 +707,210 @@
           (sp.reason ? '<div class="stp-reason">暫停原因：' + esc(sp.reason) + '</div>' : '') +
           '</div>';
       }
+      /* ===== 12/14 止付類別／取消止付／退回待處理紀錄（後台寫入 payload；不進一般欄位，改中文專屬一行） ===== */
+      const STOP_CATS = ['房東過世止付通知', '呆帳止付通知', '案件暫停止付通知', '其他'];
+      const STOP_CAT_EMPTY = '__none__';
+      const STOP_CANCEL_KEYS = ['stopCancelled', 'stopCancelledAt', 'stopCancelledBy', 'stopCancelReason', 'stopUncancelledAt', 'stopUncancelledBy'];
+      const STATUS_RESET_KEY = 'statusResetLog';
+      function plainPayload(p) {
+        return (p && typeof p === 'object' && !Array.isArray(p)) ? p : {};
+      }
+      function isStopCase(r) {
+        return String((r && r.issueType) || '').trim() === '止付通知';
+      }
+      function stopCatKey(r) {
+        const v = String(plainPayload(r && r.payload).stopCategory == null ? '' : plainPayload(r && r.payload).stopCategory).trim();
+        return v || STOP_CAT_EMPTY;
+      }
+      function stopCatLabel(key) {
+        if (key === 'all') return '全部';
+        if (key === STOP_CAT_EMPTY) return '未分類';
+        return key;
+      }
+      /** 止付類別顯示文字：「其他」時加上其他說明 */
+      function stopCategoryText(p) {
+        p = plainPayload(p);
+        const cat = String(p.stopCategory == null ? '' : p.stopCategory).trim();
+        if (!cat) return '';
+        const other = String(p.stopCategoryOther == null ? '' : p.stopCategoryOther).trim();
+        return cat === '其他' && other ? cat + '：' + other : cat;
+      }
+      function stopCancelOf(p) {
+        p = plainPayload(p);
+        const pick = (k) => String(p[k] == null ? '' : p[k]).trim();
+        const cancelled = p.stopCancelled === true || String(p.stopCancelled) === 'true';
+        if (!cancelled && !pick('stopCancelledAt') && !pick('stopUncancelledAt')) return null;
+        return {
+          cancelled: cancelled,
+          at: pick('stopCancelledAt'),
+          by: pick('stopCancelledBy'),
+          reason: pick('stopCancelReason'),
+          unAt: pick('stopUncancelledAt'),
+          unBy: pick('stopUncancelledBy')
+        };
+      }
+      function stopCancelEntries(p) {
+        const sc = stopCancelOf(p);
+        if (!sc) return [];
+        if (sc.cancelled) {
+          return [{ label: '已取消止付', value: (sc.at ? fmt(sc.at) : '—') + (sc.by ? '（' + sc.by + '）' : '') + (sc.reason ? ' ' + sc.reason : '') }];
+        }
+        return [{ label: '已恢復止付', value: (sc.unAt ? fmt(sc.unAt) : '—') + (sc.unBy ? '（' + sc.unBy + '）' : '') +
+          (sc.at ? '；原取消：' + fmt(sc.at) + (sc.reason ? ' ' + sc.reason : '') : '') }];
+      }
+      function stopCancelHtml(p) {
+        const sc = stopCancelOf(p);
+        if (!sc) return '';
+        if (sc.cancelled) {
+          return '<div class="stc-box"><span class="stc-badge">已取消止付</span>' +
+            '<span class="stc-meta">' + esc(sc.at ? fmt(sc.at) : '—') + (sc.by ? '（' + esc(sc.by) + '）' : '') + '</span>' +
+            (sc.reason ? '<div class="stc-reason">原因：' + esc(sc.reason) + '</div>' : '') +
+            '</div>';
+        }
+        return '<div class="stc-box"><span class="stc-badge is-undo">已恢復止付</span>' +
+          '<span class="stc-meta">' + esc(sc.unAt ? fmt(sc.unAt) : '—') + (sc.unBy ? '（' + esc(sc.unBy) + '）' : '') + '</span>' +
+          (sc.at ? '<div class="stc-reason">原取消：' + esc(fmt(sc.at)) + (sc.reason ? ' ' + esc(sc.reason) : '') + '</div>' : '') +
+          '</div>';
+      }
+      function statusResetList(p) {
+        const log = plainPayload(p)[STATUS_RESET_KEY];
+        if (!Array.isArray(log)) return [];
+        return log.filter((x) => x && typeof x === 'object' && !Array.isArray(x)).map((x) => ({
+          at: String(x.at == null ? '' : x.at),
+          from: String(x.from == null ? '' : x.from),
+          by: String(x.by == null ? '' : x.by),
+          note: String(x.note == null ? '' : x.note).trim()
+        }));
+      }
+      function statusResetEntries(p) {
+        return statusResetList(p).map((x) => ({
+          label: '曾退回待處理',
+          value: (x.at ? fmt(x.at) : '—') + '（從' + statusText(x.from) + '）' + (x.by ? ' ' + x.by : '') + (x.note ? '：' + x.note : '')
+        }));
+      }
+      function statusResetHtml(p) {
+        const list = statusResetList(p);
+        if (!list.length) return '';
+        return '<div class="stc-box">' + list.map((x) =>
+          '<div><span class="stc-meta">曾退回待處理：' + esc(x.at ? fmt(x.at) : '—') + '（從' + esc(statusText(x.from)) + '）</span>' +
+          (x.note ? '<div class="stc-reason">說明：' + esc(x.note) + '</div>' : '') + '</div>'
+        ).join('') + '</div>';
+      }
+      /* ===== 12/14 16:48 緊急聯絡人（包租要跑金流的案件）：payload 扁平欄位 emergencyCount、emergencyName1、emergencyRelation1、emergencyPhone1…（最多 5 組） ===== */
+      const ISSUE_PKG = '社宅包租金流相關(進件、解約或資料異動)';
+      const PKG_REFUND = '到期或解約退押申請';
+      const MAX_EMERGENCY = 5;
+      const EMERGENCY_DEFAULT_ROWS = 2;
+      const EMERGENCY_TEXT_MAX = 40;
+      const EMERGENCY_PHONE_MIN = 6;
+      const EMERGENCY_PHONE_MAX = 30;
+      const EMERGENCY_PHONE_RE = /^(?:[0-9 +()#-]|分機|轉|ext\.?|x)+$/i;
+      const EMERGENCY_KEY_RE = /^emergency/;
+      function emergencyClean(s, max) {
+        return String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, max || 200);
+      }
+      function emergencyFromPayload(p) {
+        p = plainPayload(p);
+        const cnt = Number(p.emergencyCount);
+        const n = Number.isFinite(cnt) && cnt >= 0 ? Math.min(MAX_EMERGENCY, Math.floor(cnt)) : MAX_EMERGENCY;
+        const out = [];
+        for (let i = 1; i <= n; i += 1) {
+          const g = {
+            name: emergencyClean(p['emergencyName' + i]),
+            relation: emergencyClean(p['emergencyRelation' + i]),
+            phone: emergencyClean(p['emergencyPhone' + i])
+          };
+          if (g.name || g.relation || g.phone) out.push(g);
+        }
+        return out;
+      }
+      function emergencySummary(p) {
+        return emergencyFromPayload(p).map((g, i) =>
+          (i + 1) + '. ' + (g.name || '—') + (g.relation ? '（' + g.relation + '）' : '') + (g.phone ? (g.relation ? '' : ' ') + g.phone : '')
+        ).join('；');
+      }
+      function emergencyPhoneOk(phone) {
+        const s = String(phone || '');
+        return s.length >= EMERGENCY_PHONE_MIN && s.length <= EMERGENCY_PHONE_MAX && EMERGENCY_PHONE_RE.test(s) && /[0-9]/.test(s);
+      }
+      function emergencyValidate(rows) {
+        const list = Array.isArray(rows) ? rows : [];
+        let filled = 0;
+        for (let i = 0; i < list.length; i += 1) {
+          const g = list[i] || {};
+          const name = emergencyClean(g.name, 1000);
+          const rel = emergencyClean(g.relation, 1000);
+          const phone = emergencyClean(g.phone, 1000);
+          if (!name && !rel && !phone) continue;
+          filled += 1;
+          const n = i + 1;
+          if (!name || !rel || !phone) return '請完整填寫緊急聯絡人 ' + n + ' 的姓名、關係、電話';
+          if (name.length > EMERGENCY_TEXT_MAX) return '緊急聯絡人 ' + n + ' 的姓名最多 ' + EMERGENCY_TEXT_MAX + ' 字';
+          if (rel.length > EMERGENCY_TEXT_MAX) return '緊急聯絡人 ' + n + ' 的關係最多 ' + EMERGENCY_TEXT_MAX + ' 字';
+          if (!emergencyPhoneOk(phone)) {
+            return '緊急聯絡人 ' + n + ' 的電話格式不正確（' + EMERGENCY_PHONE_MIN + '–' + EMERGENCY_PHONE_MAX + ' 字，只能有數字、空白、-、+、( )、#、分機）';
+          }
+        }
+        if (filled > MAX_EMERGENCY) return '緊急聯絡人最多 ' + MAX_EMERGENCY + ' 組';
+        return '';
+      }
+      /** 搜尋用：姓名、關係、電話＋只留數字的電話（搜 0912345678 也找得到 0912-345-678） */
+      function emergencySearchText(p) {
+        return emergencyFromPayload(p).map((g) => [g.name, g.relation, g.phone, g.phone.replace(/\D/g, '')].join(' ')).join(' ');
+      }
+      /** 後台可編輯緊急聯絡人：包租金流案件（退押項目若原本沒有資料就不顯示按鈕） */
+      function canEditEmergency(r) {
+        if (String((r && r.issueType) || '').trim() !== ISSUE_PKG) return false;
+        const p = plainPayload(r && r.payload);
+        if (String(p.pkgItem || '').trim() === PKG_REFUND) return emergencyFromPayload(p).length > 0;
+        return true;
+      }
+      function emgEditHtml(r) {
+        if (!canEditEmergency(r)) return '';
+        const id = String(r.id);
+        const idA = esc(id);
+        if (!emgOpen.has(id)) {
+          return '<div class="emg-act"><button type="button" class="emg-btn" data-fin-emg-toggle="' + idA + '">編輯緊急聯絡人</button></div>';
+        }
+        const vals = emgDrafts[id] || [];
+        const n = Math.min(MAX_EMERGENCY, vals.length);
+        const busy = !!emgBusy[id];
+        const dis = busy ? ' disabled' : '';
+        let html = '<div class="emg-box" data-fin-emg-box="' + idA + '">' +
+          '<div class="emg-title">編輯緊急聯絡人 #' + idA + '</div>';
+        html += n ? '' : '<p class="muted" style="margin:0">目前沒有緊急聯絡人（儲存後會清空）。</p>';
+        for (let i = 0; i < n; i += 1) {
+          const g = vals[i] || {};
+          html += '<div class="emg-row" data-fin-emg-row="' + i + '">' +
+            '<div class="emg-row-head"><span>緊急聯絡人 ' + (i + 1) + '</span>' +
+            '<button type="button" class="emg-rm" data-fin-emg-rm="' + idA + '" data-fin-emg-idx="' + i + '"' + dis + '>移除</button></div>' +
+            '<input type="text" data-emg-f="name" maxlength="' + EMERGENCY_TEXT_MAX + '" placeholder="姓名" aria-label="緊急聯絡人 ' + (i + 1) + ' 姓名" value="' + esc(g.name || '') + '"' + dis + '>' +
+            '<input type="text" data-emg-f="relation" maxlength="' + EMERGENCY_TEXT_MAX + '" placeholder="關係（例如：父母／配偶／子女／朋友）" aria-label="緊急聯絡人 ' + (i + 1) + ' 關係" value="' + esc(g.relation || '') + '"' + dis + '>' +
+            '<input type="tel" data-emg-f="phone" maxlength="' + EMERGENCY_PHONE_MAX + '" placeholder="電話" aria-label="緊急聯絡人 ' + (i + 1) + ' 電話" value="' + esc(g.phone || '') + '"' + dis + '>' +
+            '</div>';
+        }
+        html += '<div class="act-row">' +
+          '<button type="button" class="emg-add" data-fin-emg-add="' + idA + '"' + (busy || n >= MAX_EMERGENCY ? ' disabled' : '') + '>＋新增緊急聯絡人</button>' +
+          '</div><div class="act-row">' +
+          '<button type="button" class="emg-save" data-fin-emg-save="' + idA + '"' + dis + '>' + (busy ? '儲存中…' : '儲存') + '</button>' +
+          '<button type="button" data-fin-emg-cancel="' + idA + '"' + dis + '>取消</button>' +
+          '</div></div>';
+        return html;
+      }
+      /** 從畫面讀回某案件編輯區的輸入值 */
+      function emgReadBox(id) {
+        const box = document.querySelector('[data-fin-emg-box="' + String(id).replace(/["\\]/g, '') + '"]');
+        if (!box) return emgDrafts[String(id)] || [];
+        return Array.from(box.querySelectorAll('[data-fin-emg-row]')).map((row) => ({
+          name: String(row.querySelector('[data-emg-f="name"]')?.value || ''),
+          relation: String(row.querySelector('[data-emg-f="relation"]')?.value || ''),
+          phone: String(row.querySelector('[data-emg-f="phone"]')?.value || '')
+        }));
+      }
       function payloadEntries(p, issueType) {
-        p = p || {};
+        p = plainPayload(p);
         const seen = new Set();
-        const hide = new Set(['companyCompare'].concat(STOP_PAUSE_KEYS));
+        const hide = new Set(['companyCompare', 'editHistory', STATUS_RESET_KEY].concat(STOP_PAUSE_KEYS, STOP_CANCEL_KEYS));
         const out = [];
         let order = PAYLOAD_ORDER;
         if (typeKeyOf(issueType) === 'office' || String(issueType || '') === '商辦部') {
@@ -621,20 +919,32 @@
           order = at >= 0 ? order.slice(0, at + 1).concat('deposit', order.slice(at + 1)) : order.concat('deposit');
         }
         function push(k) {
+          /* 緊急聯絡人：emergency* 扁平欄位（含 emergencyEditLog）不逐欄露英文 key，合成一行 */
+          if (k === 'emergencyContacts') {
+            if (seen.has(k)) return;
+            seen.add(k);
+            const s = emergencySummary(p);
+            if (s) out.push({ key: k, label: PAYLOAD_LABELS[k], value: s });
+            return;
+          }
+          if (EMERGENCY_KEY_RE.test(k)) return;
           if (hide.has(k) || seen.has(k) || !Object.prototype.hasOwnProperty.call(p, k)) return;
           seen.add(k);
           let v = p[k];
           if (v == null || v === '') return;
           if (typeof v === 'boolean') v = v ? '是' : '否';
           if (Array.isArray(v)) {
-            if (!v.length) return;
-            v = v.join('、');
+            /* 只顯示字串／數字項目，避免出現 [object Object] */
+            const items = v.filter((x) => typeof x === 'string' || typeof x === 'number');
+            if (!items.length) return;
+            v = items.join('、');
           } else if (typeof v === 'object') {
             return;
           } else {
             v = String(v);
           }
           if (k === 'officeItem') v = officeItemLabel(v.trim()) || v;
+          if (k === 'resubmittedAt') v = fmt(v);
           out.push({ key: k, label: PAYLOAD_LABELS[k] || k, value: v });
         }
         order.forEach(push);
@@ -677,7 +987,7 @@
           rows + '</div></details>';
       }
       function payloadText(p, issueType) {
-        const rows = stopPauseEntries(p).concat(payloadEntries(p, issueType));
+        const rows = stopPauseEntries(p).concat(stopCancelEntries(p), statusResetEntries(p), payloadEntries(p, issueType));
         return rows.length ? rows.map((r) => r.label + '：' + r.value).join('\n') : '—';
       }
       const IMPORTANT_SHARED = ['address', 'landlord', 'tenant', 'note'];
@@ -686,7 +996,7 @@
         pkg: IMPORTANT_HOUSING.concat([
           'pkgItem', 'baoLeaseStart', 'baoLeaseEnd', 'zhuanLeaseStart', 'zhuanLeaseEnd',
           'leaseStart', 'leaseEnd', 'refundDate', 'refundType', 'refundMethod',
-          'rematchType', 'oldTenant', 'newTenant', 'changeTarget', 'receivable'
+          'rematchType', 'oldTenant', 'newTenant', 'changeTarget', 'receivable', 'emergencyContacts'
         ]),
         pay: IMPORTANT_HOUSING.concat([
           'payItem', 'amount', 'virtualAccount', 'payerName', 'txDate', 'reason',
@@ -700,7 +1010,7 @@
           'suppItem', 'originSerial', 'originAddress', 'originIssueType',
           'missingItems', 'expectCancelDate'
         ]),
-        stop: IMPORTANT_HOUSING.concat(['stopPayStart']),
+        stop: IMPORTANT_HOUSING.concat(['stopCategory', 'stopCategoryOther', 'stopPayStart']),
         gen: IMPORTANT_HOUSING.concat([
           'genItem', 'genKind', 'genLeaseStart', 'genLeaseEnd',
           'genCancelDate', 'genSettle', 'feeLandlord', 'feeTenant', 'managePct'
@@ -744,8 +1054,11 @@
         const badge = pending
           ? '<div style="margin:0 0 0.4rem;display:inline-block;padding:0.1rem 0.45rem;border-radius:999px;background:#ffedd5;color:#9a3412;font-size:0.72rem;font-weight:800">系統資料待更正</div>'
           : '';
-        const stopHtml = stopPauseHtml(p);
-        if (!rows.length && !p.companyCompare && !stopHtml) return '<span class="body-empty">—</span>';
+        const stopHtml = stopPauseHtml(p) + stopCancelHtml(p) + statusResetHtml(p);
+        const emgHtml = emgEditHtml(r);
+        if (!rows.length && !p.companyCompare && !stopHtml) {
+          return emgHtml ? '<span class="body-empty">—</span>' + emgHtml : '<span class="body-empty">—</span>';
+        }
         const important = importantKeysOf(r && r.issueType);
         const clientKey = officeClientFallbackKey(p, r && r.issueType);
         if (clientKey) important.add(clientKey);
@@ -763,6 +1076,7 @@
           html += open ? '收起' : ('展開全部（另 ' + more.length + ' 項）');
           html += '</button>';
         }
+        html += emgHtml;
         html += companyCompareHtml(p.companyCompare);
         html += '</div>';
         return html;
@@ -824,7 +1138,10 @@
         rows.push(['申請時間', fmt(r.createdAt)]);
         rows.push(['狀態', statusText(r.status)]);
         if (r.rejectReason) rows.push(['退件原因', r.rejectReason]);
+        if (r.reviewNote) rows.push(['通過備註', r.reviewNote]);
         stopPauseEntries(r.payload).forEach((e) => rows.push([e.label, e.value]));
+        stopCancelEntries(r.payload).forEach((e) => rows.push([e.label, e.value]));
+        statusResetEntries(r.payload).forEach((e) => rows.push([e.label, e.value]));
         payloadEntries(r.payload, r.issueType).forEach((e) => rows.push([e.label, e.value]));
         const files = Array.isArray(r.files) ? r.files : [];
         if (!files.length) rows.push(['附件', '（無）']);
@@ -948,20 +1265,415 @@
         if (s === 'closed') return '<span class="st st-closed">已結案</span>';
         return '<span class="st st-submitted">待處理</span>';
       }
-      function filtered() {
-        const q = document.getElementById('search').value.trim().toLowerCase();
-        return allRows.filter((r) => {
-          const st = String(r.status || 'submitted');
-          if (statusFilter !== 'all' && st !== statusFilter) return false;
+      /* ===== 地區／縣市／月份：直接搬自 js/fin-report.js（cityOfAddress、areaOfOffice、rowCaseArea、rowCaseCity、
+       * citiesOfArea、finMonthOfIso、finRowMonth），判斷規則與前台財會介面相同；請兩邊一起改 ===== */
+      const CITY_ORDER = [
+        '基隆市', '台北市', '新北市', '宜蘭縣', '桃園市', '新竹市', '新竹縣', '苗栗縣',
+        '台中市', '彰化縣', '南投縣', '雲林縣', '嘉義市', '嘉義縣', '台南市', '高雄市',
+        '屏東縣', '台東縣', '花蓮縣', '澎湖縣', '金門縣', '連江縣'
+      ];
+      function cityOfAddress(address) {
+        const s = String(address || '').normalize('NFKC').replace(/臺/g, '台').replace(/\s+/g, '');
+        const m = s.match(/^(.{2,3}[縣市])/);
+        return m ? m[1] : '其他';
+      }
+      const FIN_AREA_ORDER = ['北區', '中區', '南區'];
+      const FIN_AREA_CITY = {
+        台北市: '北區', 新北市: '北區', 基隆市: '北區', 宜蘭縣: '北區', 桃園市: '北區',
+        新竹市: '北區', 新竹縣: '北區', 苗栗縣: '北區',
+        台中市: '中區', 彰化縣: '中區', 南投縣: '中區', 雲林縣: '中區',
+        嘉義市: '南區', 嘉義縣: '南區', 台南市: '南區', 高雄市: '南區', 屏東縣: '南區'
+      };
+      function areaOfOffice(office) {
+        const x = String(office || '').normalize('NFKC').replace(/臺/g, '台').replace(/\s+/g, '');
+        if (!x) return '';
+        if (x.endsWith('館')) {
+          if (x.indexOf('台中') === 0) return '中區';
+          if (['中華館', '信義館', '新莊館', '大安館'].indexOf(x) >= 0) return '北區';
+          return '';
+        }
+        if (x.endsWith('處') || /處$/.test(x)) {
+          if (x.indexOf('南投') === 0) return '中區';
+          const h = x.charAt(0);
+          if ('北基宜桃竹苗'.indexOf(h) >= 0) return '北區';
+          if ('中彰雲'.indexOf(h) >= 0) return '中區';
+          if ('嘉南高屏'.indexOf(h) >= 0) return '南區';
+        }
+        return '';
+      }
+      /* 前台財會介面的列來自 fin_report_list_for_finance，帶伺服器算好的 caseArea（public.fin_report_case_area）；
+       * 後台 fin_report_admin_list 沒有這欄，這裡照搬該 SQL 函式（fin_report_case_area／area_of_address／area_of_region）算出同一個值 */
+      function serverCaseArea(r) {
+        const p = plainPayload(r && r.payload);
+        const pickStr = (k) => {
+          const v = p[k];
+          return v == null ? '' : (typeof v === 'object' ? JSON.stringify(v) : String(v));
+        };
+        const addr = (pickStr('address') || pickStr('clientInfo') || '').replace(/臺/g, '台');
+        const m = addr.match(/^[\s0-9]*([^\s0-9]{2}[縣市])/);
+        if (!m) {
+          /* fin_report_area_of_office：只去空白與臺→台（不做 NFKC），其餘同前台 areaOfOffice */
+          const x = String((r && r.office) || '').replace(/臺/g, '台').replace(/\s/g, '');
+          if (!x) return '';
+          if (/館$/.test(x)) {
+            if (x.indexOf('台中') === 0) return '中區';
+            return ['中華館', '信義館', '新莊館', '大安館'].indexOf(x) >= 0 ? '北區' : '';
+          }
+          if (/處$/.test(x)) {
+            if (x.indexOf('南投') === 0) return '中區';
+            const h = x.charAt(0);
+            if ('北基宜桃竹苗'.indexOf(h) >= 0) return '北區';
+            if ('中彰雲'.indexOf(h) >= 0) return '中區';
+            if ('嘉南高屏'.indexOf(h) >= 0) return '南區';
+          }
+          return '';
+        }
+        const region = m[1].trim().replace(/[市縣]$/, '');
+        if (['台北', '新北', '基隆', '桃園', '宜蘭', '新竹', '苗栗', '大台北'].indexOf(region) >= 0) return '北區';
+        if (['台中', '彰化', '南投', '雲林'].indexOf(region) >= 0) return '中區';
+        if (['嘉義', '台南', '高雄', '屏東'].indexOf(region) >= 0) return '南區';
+        return '';
+      }
+      /** 後台列 → 前台 mapFinanceInboxRow 用到的 address／caseArea（同前台：address＝payload.address 或 clientInfo） */
+      function caseLoc(r) {
+        if (!r) return { address: '', caseArea: '', office: '', payload: {} };
+        if (r.__loc && r.__loc.src === r) return r.__loc;
+        const p = plainPayload(r.payload);
+        const loc = {
+          src: r,
+          address: String(p.address || p.clientInfo || '').trim(),
+          caseArea: serverCaseArea(r),
+          office: String(r.office || '').trim(),
+          payload: p
+        };
+        try { Object.defineProperty(r, '__loc', { value: loc, configurable: true, enumerable: false, writable: true }); } catch (_) {}
+        return loc;
+      }
+      function rowCaseArea(r) {
+        const server = String((r && r.caseArea) || '').trim();
+        if (server) return server;
+        const addr = String((r && r.address) || (r && r.payload && (r.payload.address || r.payload.clientInfo)) || '').trim();
+        const city = cityOfAddress(addr);
+        if (city && FIN_AREA_CITY[city]) return FIN_AREA_CITY[city];
+        return areaOfOffice(r && r.office) || '';
+      }
+      function rowCaseCity(r) {
+        const addr = String((r && r.address) || (r && r.payload && r.payload.address) || '').trim();
+        const city = cityOfAddress(addr);
+        if (city && city !== '其他' && FIN_AREA_CITY[city]) return city;
+        return '其他';
+      }
+      function citiesOfArea(area) {
+        if (!area || area === '其他') return [];
+        return CITY_ORDER.filter((c) => FIN_AREA_CITY[c] === area);
+      }
+      const FIN_MONTH_OTHER = '其他';
+      let finMonthFmt = null;
+      function finMonthOfIso(iso) {
+        if (iso == null || iso === '') return FIN_MONTH_OTHER;
+        try {
+          const d = iso instanceof Date ? iso : new Date(iso);
+          if (Number.isNaN(d.getTime())) return FIN_MONTH_OTHER;
+          if (!finMonthFmt) {
+            finMonthFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit' });
+          }
+          const parts = finMonthFmt.formatToParts(d);
+          const y = (parts.find((x) => x.type === 'year') || {}).value;
+          const m = (parts.find((x) => x.type === 'month') || {}).value;
+          if (!/^\d{4}$/.test(String(y || '')) || !/^\d{2}$/.test(String(m || ''))) return FIN_MONTH_OTHER;
+          return y + '/' + m;
+        } catch (_) {
+          return FIN_MONTH_OTHER;
+        }
+      }
+      function finRowMonth(r) {
+        if (!r) return FIN_MONTH_OTHER;
+        const iso = (r.createdAt != null && r.createdAt !== '') ? r.createdAt : r.created_at;
+        return finMonthOfIso(iso);
+      }
+      function areaOfRow(r) { return rowCaseArea(caseLoc(r)); }
+      function cityOfRow(r) { return rowCaseCity(caseLoc(r)); }
+      /** 同前台 applyFinAreaFilter：「其他」＝無地區或不在北中南 */
+      function areaMatch(r, area) {
+        if (!area) return true;
+        const a = areaOfRow(r);
+        if (area === '其他') return !a || FIN_AREA_ORDER.indexOf(a) < 0;
+        return a === area;
+      }
+
+      /* ===== 案件時間區間（datetime-local 視為瀏覽器當地時間＝台北；開始含、結束含到該分鐘 59 秒） ===== */
+      function parseLocalDateTime(v) {
+        const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(v || ''));
+        if (!m) return null;
+        const d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], 0, 0);
+        return Number.isNaN(d.getTime()) ? null : d.getTime();
+      }
+      function readTimeRange() {
+        const fromEl = document.getElementById('time-from');
+        const toEl = document.getElementById('time-to');
+        const msgEl = document.getElementById('time-msg');
+        const f = parseLocalDateTime(fromEl && fromEl.value);
+        const t = parseLocalDateTime(toEl && toEl.value);
+        let msg = '';
+        if (f != null && t != null && f > t) {
+          msg = '開始時間晚於結束時間，未套用時間篩選';
+          timeFrom = null;
+          timeTo = null;
+        } else {
+          timeFrom = f;
+          timeTo = t == null ? null : t + 59999;
+        }
+        if (msgEl) { msgEl.textContent = msg; msgEl.hidden = !msg; }
+      }
+      function inTimeRange(r) {
+        if (timeFrom == null && timeTo == null) return true;
+        const ms = new Date(r && r.createdAt).getTime();
+        if (Number.isNaN(ms)) return false;
+        if (timeFrom != null && ms < timeFrom) return false;
+        if (timeTo != null && ms > timeTo) return false;
+        return true;
+      }
+      function searchBlob(r) {
+        const loc = caseLoc(r);
+        return [
+          r.id, r.status, statusText(r.status), r.rejectReason, r.reviewNote, r.issueType, typeLabelOf(r.issueType),
+          r.userName, r.fullName, r.office, r.lineError, areaOfRow(r), loc.address,
+          isStopCase(r) ? stopCategoryText(r.payload) : '',
+          stopCancelOf(r.payload) && stopCancelOf(r.payload).cancelled ? '已取消止付 取消止付' : '',
+          stopPauseOf(r.payload) ? '已暫停止付 暫停止付' : '',
+          payloadText(r.payload, r.issueType),
+          emergencySearchText(r.payload)
+        ].join(' ').toLowerCase();
+      }
+      /**
+       * 共用篩選；skip 內的條件不套用（算各列膠囊件數用）。
+       * 條件：status、type（含商辦項目 officeItem、止付類別 stopCat）、area、city、month、time、search
+       */
+      function rowMatches(r, skip) {
+        const sk = skip || {};
+        const st = String(r.status || 'submitted');
+        if (!sk.status && statusFilter !== 'all' && st !== statusFilter) return false;
+        if (!sk.type) {
           if (typeFilter !== 'all' && typeKeyOf(r.issueType) !== typeFilter) return false;
-          if (typeFilter === 'office' && officeItemFilter !== 'all' && officeItemKey(r) !== officeItemFilter) return false;
-          if (!q) return true;
-          const blob = [
-            r.id, r.status, r.rejectReason, r.issueType, typeLabelOf(r.issueType),
-            r.userName, r.fullName, r.office, r.lineError, payloadText(r.payload, r.issueType)
-          ].join(' ').toLowerCase();
-          return blob.includes(q);
-        });
+          if (!sk.officeItem && typeFilter === 'office' && officeItemFilter !== 'all' && officeItemKey(r) !== officeItemFilter) return false;
+          if (!sk.stopCat && typeFilter === 'stop' && stopCatFilter !== 'all' && stopCatKey(r) !== stopCatFilter) return false;
+        }
+        if (!sk.area && !areaMatch(r, areaFilter)) return false;
+        if (!sk.city && cityFilter && cityOfRow(r) !== cityFilter) return false;
+        if (!sk.month && monthFilter !== 'all' && finRowMonth(r) !== monthFilter) return false;
+        if (!sk.time && !inTimeRange(r)) return false;
+        if (!sk.search) {
+          const q = document.getElementById('search').value.trim().toLowerCase();
+          if (q && !searchBlob(r).includes(q)) return false;
+        }
+        return true;
+      }
+      function filtered() {
+        return allRows.filter((r) => rowMatches(r));
+      }
+      /* ===== 金流明細表調閱申請「財務提供檔案」（比照前台 js/fin-report.js 的 FIN_FILE_*／finfile-* 檢查） ===== */
+      const FIN_FILE_ISSUE = '金流明細表調閱申請';
+      const FIN_FILE_MAX = 10;
+      const FIN_FILE_EXT = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'csv'];
+      const FIN_IMAGE_EXT = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+      const FIN_FILE_MAX_BYTES = 10 * 1024 * 1024;
+      const FIN_FILE_MIME = {
+        pdf: 'application/pdf',
+        jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp',
+        doc: 'application/msword',
+        docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        xls: 'application/vnd.ms-excel',
+        xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        csv: 'text/csv'
+      };
+      function isFinanceFileCase(r) {
+        return String((r && r.issueType) || '') === FIN_FILE_ISSUE;
+      }
+      function finFileExt(name, type) {
+        const m = String(name || '').toLowerCase().match(/\.([a-z0-9]+)$/);
+        if (m && FIN_FILE_EXT.includes(m[1])) return m[1];
+        if (m) return '';
+        const t = String(type || '');
+        if (/csv/.test(t)) return 'csv';
+        if (/pdf/.test(t)) return 'pdf';
+        if (/jpeg/.test(t)) return 'jpg';
+        if (/png/.test(t)) return 'png';
+        if (/gif/.test(t)) return 'gif';
+        if (/webp/.test(t)) return 'webp';
+        return '';
+      }
+      /** 伺服器回來的財務檔案：連結只接受 https */
+      function financeFilesOf(r) {
+        const arr = r && Array.isArray(r.financeFiles) ? r.financeFiles : [];
+        return arr
+          .filter((f) => f && typeof f.url === 'string' && /^https:\/\//i.test(f.url.trim()))
+          .map((f) => ({ id: f.id, url: f.url.trim(), name: String(f.name || '').trim() || '財務提供檔案', kind: f.kind === 'image' ? 'image' : 'file' }));
+      }
+      function fmtFileSize(n) {
+        const b = Number(n) || 0;
+        if (b >= 1024 * 1024) return (b / 1024 / 1024).toFixed(1) + ' MB';
+        if (b >= 1024) return Math.max(1, Math.round(b / 1024)) + ' KB';
+        return b + ' B';
+      }
+      function ffPickerHtml(key, caseId, label) {
+        const arr = ffPicked[key] || [];
+        const busy = !!ffBusy[String(caseId)];
+        return '<input type="file" multiple accept="' + FIN_FILE_EXT.map((x) => '.' + x).join(',') + '" data-fin-ff-input="' + esc(key) + '" data-fin-id="' + esc(caseId) + '" title="' + esc(label) + '"' + (busy ? ' disabled' : '') + '>' +
+          '<span class="muted">已選 ' + arr.length + '／' + FIN_FILE_MAX + '（每個 10MB 內；PDF、Excel、CSV、Word、圖片）</span>' +
+          (arr.length ? '<ul class="ff-list">' + arr.map((x, i) =>
+            '<li><span class="ff-name" title="' + esc(x.name) + '">' + esc(x.name) + '</span><span class="muted">' + esc(fmtFileSize(x.size)) + '</span>' +
+            '<button type="button" data-fin-ff-rm="' + esc(key) + '" data-fin-ff-idx="' + i + '"' + (busy ? ' disabled' : '') + '>移除</button></li>'
+          ).join('') + '</ul>' : '');
+      }
+      /** 已結案金流明細表：財務提供檔案清單＋補傳／刪除 */
+      function financeFilesBlockHtml(r) {
+        if (!isFinanceFileCase(r) || String(r.status || '') !== 'closed') return '';
+        const id = String(r.id);
+        const busy = !!ffBusy[id];
+        const files = financeFilesOf(r);
+        const items = files.map((f) =>
+          '<li><a href="' + esc(f.url) + '" target="_blank" rel="noopener">' + esc(f.name) + '</a>' +
+          (f.id != null ? '<button type="button" data-fin-ff-del="' + esc(id) + '" data-fin-ff-file="' + esc(f.id) + '" data-fin-ff-name="' + esc(f.name) + '"' + (busy ? ' disabled' : '') + '>刪除</button>' : '') +
+          '</li>'
+        ).join('');
+        return '<div class="ff-box" data-fin-ff-box="' + esc(id) + '">' +
+          '<div class="ff-title">📎 財務提供檔案（金流明細表）</div>' +
+          (items ? '<ul class="ff-list">' + items + '</ul>' : '<span class="muted">尚未附檔案</span>') +
+          '<span class="muted">補傳檔案</span>' + ffPickerHtml('add-' + id, id, '補傳檔案') +
+          '<button type="button" class="ff-up" data-fin-ff-add="' + esc(id) + '"' + (busy ? ' disabled' : '') + '>上傳補傳檔案</button>' +
+          '</div>';
+      }
+      /** 未結案金流明細表：結案時要附的財務提供檔案選檔區 */
+      function ffCloseBoxHtml(r) {
+        if (!isFinanceFileCase(r)) return '';
+        return '<div class="ff-box" data-fin-ff-box="' + esc(r.id) + '">' +
+          '<div class="ff-title">📎 財務提供檔案（按「結案」時上傳）</div>' +
+          ffPickerHtml('close-' + r.id, r.id, '選擇檔案') +
+          '</div>';
+      }
+      /** 只重繪某案件的財務檔案區（選檔／移除時不重繪整張表，避免其他輸入框內容不見） */
+      function refreshFfBox(id) {
+        const key = String(id);
+        const row = allRows.find((x) => String(x.id) === key);
+        const box = document.querySelector('[data-fin-ff-box="' + key.replace(/["\\]/g, '') + '"]');
+        if (!row || !box) { render(); return; }
+        const html = String(row.status || '') === 'closed' ? financeFilesBlockHtml(row) : ffCloseBoxHtml(row);
+        const tmp = document.createElement('div');
+        tmp.innerHTML = html;
+        if (tmp.firstElementChild) box.replaceWith(tmp.firstElementChild);
+        else box.remove();
+      }
+      /** 選檔：檢查格式、單檔 10MB、總數上限（含已存在的財務檔案）；回傳錯誤訊息 */
+      function addFfPicked(key, fileList, existingCount) {
+        const arr = (ffPicked[key] = (ffPicked[key] || []).slice());
+        const errs = [];
+        const max = FIN_FILE_MAX - (Number(existingCount) || 0);
+        for (const file of Array.from(fileList || [])) {
+          const name = String((file && file.name) || '');
+          if (!finFileExt(name, file && file.type)) { errs.push('「' + name + '」格式不支援（可傳 PDF、Excel、CSV、Word 或圖片）'); continue; }
+          if ((Number(file.size) || 0) > FIN_FILE_MAX_BYTES) { errs.push('「' + name + '」超過 10MB，請壓縮或分割後再上傳'); continue; }
+          if (arr.length >= max) { errs.push('財務提供檔案最多 ' + FIN_FILE_MAX + ' 個'); break; }
+          arr.push({ file, name, size: Number(file.size) || 0, up: null });
+        }
+        return errs.join('；');
+      }
+      /**
+       * 依序上傳已選財務檔案：每個檔先 fin_report_admin_prepare_upload 取路徑（函式不存在就不上傳任何檔案），
+       * 再上傳到 fin-report bucket；已上傳過的不重傳（重試時沿用）。
+       */
+      async function uploadAdminFinanceFiles(items, onProgress) {
+        const out = [];
+        for (let i = 0; i < items.length; i += 1) {
+          const it = items[i];
+          if (onProgress) onProgress(i + 1, items.length);
+          if (!it.up) {
+            const file = it.file;
+            const ext = finFileExt(file && file.name, file && file.type);
+            if (!ext) throw new Error('不支援的檔案：' + (it.name || ''));
+            if ((Number(file.size) || 0) > FIN_FILE_MAX_BYTES) throw new Error('「' + it.name + '」超過 10MB，請壓縮或分割後再上傳');
+            let prep;
+            try {
+              prep = await rpc('fin_report_admin_prepare_upload', { p_secret: secret, p_ext: ext });
+            } catch (err) {
+              if (isMissingRpc(err)) throw new Error(NOT_READY_MSG + '（財務提供檔案上傳）');
+              throw new Error('「' + it.name + '」上傳失敗：' + ((err && err.message) || '無法準備上傳'));
+            }
+            if (!prep || !prep.ok || !prep.path) {
+              throw new Error('「' + it.name + '」上傳失敗：' + ((prep && prep.error) || '無法準備上傳'));
+            }
+            let res;
+            try {
+              res = await sb().storage.from('fin-report').upload(prep.path, file, {
+                contentType: FIN_FILE_MIME[ext] || 'application/octet-stream',
+                upsert: false
+              });
+            } catch (err) {
+              throw new Error('「' + it.name + '」上傳失敗：' + ((err && err.message) || '上傳失敗') + '（可再按一次重試）');
+            }
+            if (res && res.error) {
+              throw new Error('「' + it.name + '」上傳失敗：' + (res.error.message || res.error.error || res.error.statusCode || '上傳失敗') + '（可再按一次重試）');
+            }
+            it.up = {
+              path: prep.path,
+              url: prep.publicUrl,
+              name: String((file && file.name) || prep.path).slice(0, 120),
+              kind: FIN_IMAGE_EXT.includes(ext) ? 'image' : 'file'
+            };
+          }
+          out.push(it.up);
+        }
+        return out;
+      }
+      /**
+       * 改狀態：先呼叫 fin_report_admin_set_status_v2；資料庫尚未更新（函式不存在）時，
+       * 處理中／結案且沒有備註、沒有財務檔案 → 退回舊的 fin_report_admin_set_status；其餘提示尚未啟用、不送出。
+       */
+      async function setStatusWithFallback(id, status, note, files) {
+        const hasFiles = Array.isArray(files) && files.length > 0;
+        let res;
+        try {
+          res = await rpc('fin_report_admin_set_status_v2', {
+            p_secret: secret,
+            p_id: Number(id),
+            p_status: status,
+            p_note: note || '',
+            p_finance_files: hasFiles ? files : null
+          });
+        } catch (err) {
+          if (!isMissingRpc(err)) throw err;
+          if (status === 'submitted') throw new Error('退回待處理：' + NOT_READY_MSG);
+          if (note || hasFiles) {
+            throw new Error((note ? '通過備註' : '財務提供檔案') + '：' + NOT_READY_MSG + '，請清空後再結案');
+          }
+          res = await rpc('fin_report_admin_set_status', { p_secret: secret, p_id: Number(id), p_status: status });
+        }
+        if (!res || res.ok === false) throw new Error((res && res.error) || '更新狀態失敗');
+        return res;
+      }
+      function replaceRow(row) {
+        if (!row || row.id == null) return false;
+        const idx = allRows.findIndex((r) => String(r.id) === String(row.id));
+        if (idx < 0) return false;
+        allRows[idx] = row;
+        return true;
+      }
+      function stopActionHtml(r) {
+        if (!isStopCase(r)) return '';
+        const id = esc(r.id);
+        const sc = stopCancelOf(r.payload);
+        if (sc && sc.cancelled) {
+          return '<div class="act-row" style="margin-top:0.35rem"><button type="button" data-fin-stop-undo="' + id + '" title="恢復此止付通知（保留原取消紀錄）">恢復止付</button></div>';
+        }
+        return '<div class="act-row" style="margin-top:0.35rem"><button type="button" data-fin-stop-toggle="' + id + '">取消止付</button></div>' +
+          '<div class="reject-box" data-fin-stop-box="' + id + '" hidden>' +
+          '<textarea data-fin-stop-reason="' + id + '" maxlength="500" placeholder="取消止付原因（選填）"></textarea>' +
+          '<button type="button" data-fin-stop-confirm="' + id + '">確認取消止付</button>' +
+          '</div>';
+      }
+      function resetBtnHtml(r) {
+        const st = String(r.status || 'submitted');
+        if (st === 'submitted') return '';
+        return '<button type="button" data-fin-reset="' + esc(r.id) + '" title="退回待處理（status 改為待處理；退件原因、備註、財務檔案保留）">退回待處理</button>';
       }
       function actionHtml(r) {
         const st = String(r.status || 'submitted');
@@ -969,16 +1681,23 @@
           ? ('已推 ' + r.lineRecipients + ' 人')
           : (r.lineError ? esc(r.lineError) : '未推播');
         let html = '<div class="muted">' + line + '</div>';
-        const delBtn = '<div class="act-row" style="margin-top:0.35rem"><button type="button" data-fin-delete="' + esc(r.id) + '">刪除案件</button></div>';
+        const delBtn = '<div class="act-row" style="margin-top:0.35rem">' + resetBtnHtml(r) + '<button type="button" data-fin-delete="' + esc(r.id) + '">刪除案件</button></div>';
         if (st === 'rejected') {
           html += '<p class="reject-reason"><b>退件原因</b><br>' + esc(r.rejectReason || '—') + '</p>';
+          if (r.rejectedAt || r.rejectedBy) {
+            html += '<p class="muted" style="margin:0.15rem 0 0">退件時間：' + esc(r.rejectedAt ? fmt(r.rejectedAt) : '—') + (r.rejectedBy ? '（' + esc(r.rejectedBy) + '）' : '') + '</p>';
+          }
           html += zipBtnHtml(r);
+          html += stopActionHtml(r);
           html += delBtn;
           return html;
         }
         if (st === 'closed') {
-          html += '<p class="muted" style="margin:0.25rem 0 0">結案時間：' + esc(fmt(r.handledAt)) + '</p>';
+          html += '<p class="muted" style="margin:0.25rem 0 0">結案時間：' + esc(fmt(r.handledAt)) + (r.handledBy ? '（' + esc(r.handledBy) + '）' : '') + '</p>';
+          if (r.reviewNote) html += '<p class="review-note"><b>通過備註：</b>' + esc(r.reviewNote) + '</p>';
+          html += financeFilesBlockHtml(r);
           html += zipBtnHtml(r);
+          html += stopActionHtml(r);
           html += delBtn;
           return html;
         }
@@ -988,13 +1707,20 @@
           html += '<button type="button" data-fin-status="processing" data-fin-id="' + esc(r.id) + '">開始處理</button>';
         }
         if (st === 'submitted' || st === 'resubmitted' || st === 'processing') {
-          html += '<button type="button" data-fin-status="closed" data-fin-id="' + esc(r.id) + '">結案</button>';
+          html += '<button type="button" data-fin-status="closed" data-fin-id="' + esc(r.id) + '" title="結案＝前台的「通過」；可在下方填通過備註（選填）">結案</button>';
         }
+        html += resetBtnHtml(r);
         html += '<button type="button" data-fin-delete="' + esc(r.id) + '">刪除案件</button>';
         html += '</div>';
         if (st === 'resubmitted') {
           html += '<p class="reject-reason muted">原退件：' + esc(r.rejectReason || '—') + '</p>';
         }
+        html += '<div class="close-box">' +
+          '<label for="fin-close-note-' + esc(r.id) + '">通過備註（選填，結案時一併送出）</label>' +
+          '<textarea id="fin-close-note-' + esc(r.id) + '" data-fin-close-note="' + esc(r.id) + '" maxlength="1000" placeholder="可空白直接結案">' + esc(closeNotes[String(r.id)] || '') + '</textarea>' +
+          '</div>';
+        html += ffCloseBoxHtml(r);
+        html += stopActionHtml(r);
         html +=
           '<div class="reject-box">' +
           '<textarea data-fin-reject-reason="' + esc(r.id) + '" placeholder="財務退件原因（必填）"></textarea>' +
@@ -1006,17 +1732,15 @@
         const list = filtered();
         const statusCounts = { all: 0, submitted: 0, processing: 0, closed: 0, rejected: 0, resubmitted: 0 };
         const typeCounts = { all: 0, pkg: 0, pay: 0, collect: 0, cashflow: 0, stop: 0, gen: 0, office: 0 };
+        /* 狀態件數：套狀態以外的條件；分類件數：套分類以外的條件（12/14 起含案件時間、地區、縣市、月份；搜尋維持原本不算進件數） */
         allRows.forEach((r) => {
           const st = String(r.status || 'submitted');
           const tk = typeKeyOf(r.issueType);
-          const inType = typeFilter === 'all' || tk === typeFilter;
-          const inItem = typeFilter !== 'office' || officeItemFilter === 'all' || officeItemKey(r) === officeItemFilter;
-          const inStatus = statusFilter === 'all' || st === statusFilter;
-          if (inType && inItem) {
+          if (rowMatches(r, { status: true, search: true })) {
             statusCounts.all += 1;
             if (statusCounts[st] != null) statusCounts[st] += 1;
           }
-          if (inStatus) {
+          if (rowMatches(r, { type: true, search: true })) {
             typeCounts.all += 1;
             if (tk && typeCounts[tk] != null) typeCounts[tk] += 1;
           }
@@ -1039,6 +1763,8 @@
           btn.classList.toggle('is-on', typeFilter === key);
         });
         renderOfficeItemTabs();
+        renderStopCatTabs();
+        renderAreaCityMonth();
         document.getElementById('msg').textContent = list.length ? '共 ' + list.length + ' 筆' : '沒有符合的回報';
         const exportable = list.filter(canExport);
         document.getElementById('rows').innerHTML = list.map((r) => {
@@ -1051,10 +1777,15 @@
             '<td class="sel-cell col-nowr">' + selCell + '</td>' +
             '<td class="col-nowr">' + esc(fmt(r.createdAt)) + '</td>' +
             '<td class="col-nowr"><b>#' + esc(r.id) + '</b></td>' +
-            '<td class="col-nowr">' + statusLabel(st) + (stopPauseOf(r.payload) ? '<div><span class="st-paused">已暫停止付</span></div>' : '') + '</td>' +
+            '<td class="col-nowr">' + statusLabel(st) + (stopPauseOf(r.payload) ? '<div><span class="st-paused">已暫停止付</span></div>' : '') +
+              (isStopCase(r) && stopCancelOf(r.payload) && stopCancelOf(r.payload).cancelled ? '<div><span class="st-cancelled">已取消止付</span></div>' : '') +
+            '</td>' +
             '<td class="type col-nowr">' + esc(typeLabelOf(r.issueType)) +
               (String(r.issueType || '') !== typeLabelOf(r.issueType)
                 ? '<div class="muted">' + esc(r.issueType) + '</div>'
+                : '') +
+              (isStopCase(r)
+                ? '<div class="stop-cat">' + esc(stopCategoryText(r.payload) ? '止付類別：' + stopCategoryText(r.payload) : '止付類別：未分類') + '</div>'
                 : '') +
             '</td>' +
             '<td class="col-nowr">' + esc(r.userName || '—') + '</td>' +
@@ -1066,20 +1797,89 @@
         }).join('');
         updateBulkBar(exportable);
       }
+      /** 商辦項目膠囊與「一鍵下載此類全部」的範圍：狀態＋搜尋＋（12/14 起）地區／縣市／月份／案件時間；未設這些新篩選時與原本相同 */
       function officeRowsForItem(itemKey) {
-        const q = document.getElementById('search').value.trim().toLowerCase();
         return allRows.filter((r) => {
           if (typeKeyOf(r.issueType) !== 'office') return false;
-          const st = String(r.status || 'submitted');
-          if (statusFilter !== 'all' && st !== statusFilter) return false;
           if (itemKey && itemKey !== 'all' && officeItemKey(r) !== itemKey) return false;
-          if (!q) return true;
-          const blob = [
-            r.id, r.status, r.rejectReason, r.issueType, typeLabelOf(r.issueType),
-            r.userName, r.fullName, r.office, r.lineError, payloadText(r.payload, r.issueType)
-          ].join(' ').toLowerCase();
-          return blob.includes(q);
+          return rowMatches(r, { type: true });
         });
+      }
+      /** 止付類別子膠囊（比照商辦項目）：分類選「止付通知」時出現 */
+      function renderStopCatTabs() {
+        const wrap = document.getElementById('stop-cat-filters');
+        const box = document.getElementById('stop-cat-tabs');
+        if (typeFilter !== 'stop') {
+          wrap.hidden = true;
+          stopCatFilter = 'all';
+          box.innerHTML = '';
+          return;
+        }
+        wrap.hidden = false;
+        const base = allRows.filter((r) => typeKeyOf(r.issueType) === 'stop' && rowMatches(r, { type: true }));
+        const counts = {};
+        base.forEach((r) => {
+          const k = stopCatKey(r);
+          counts[k] = (counts[k] || 0) + 1;
+        });
+        const extra = Object.keys(counts).filter((k) => k !== STOP_CAT_EMPTY && STOP_CATS.indexOf(k) < 0).sort();
+        const keys = ['all'].concat(STOP_CATS, extra, [STOP_CAT_EMPTY]);
+        box.innerHTML = keys.map((k) => {
+          const n = k === 'all' ? base.length : (counts[k] || 0);
+          return '<button type="button" data-fin-stop-cat="' + esc(k) + '" class="' + (stopCatFilter === k ? 'is-on' : '') + '">' +
+            esc(stopCatLabel(k)) + ' ' + n + '</button>';
+        }).join('');
+      }
+      /** 地區／縣市／月份膠囊（樣式用後台 type-filters；件數規則：各自不套自己那一列，其餘條件都套） */
+      function renderAreaCityMonth() {
+        const areaBase = allRows.filter((r) => rowMatches(r, { area: true, city: true }));
+        const otherN = areaBase.filter((r) => areaMatch(r, '其他')).length;
+        let html = '<button type="button" data-fin-area="" class="' + (!areaFilter ? 'is-on' : '') + '">全部 ' + areaBase.length + '</button>';
+        FIN_AREA_ORDER.forEach((a) => {
+          const n = areaBase.filter((r) => areaOfRow(r) === a).length;
+          html += '<button type="button" data-fin-area="' + esc(a) + '" class="' + (areaFilter === a ? 'is-on' : '') + '">' + esc(a) + ' ' + n + '</button>';
+        });
+        if (otherN || areaFilter === '其他') {
+          html += '<button type="button" data-fin-area="其他" class="' + (areaFilter === '其他' ? 'is-on' : '') + '">其他 ' + otherN + '</button>';
+        }
+        document.getElementById('area-filters').innerHTML = html;
+
+        const cityBase = allRows.filter((r) => rowMatches(r, { city: true }));
+        const cityList = areaFilter && areaFilter !== '其他' ? citiesOfArea(areaFilter) : CITY_ORDER.filter((c) => FIN_AREA_CITY[c]);
+        const counts = {};
+        let otherCity = 0;
+        cityBase.forEach((r) => {
+          const c = cityOfRow(r);
+          if (!c || c === '其他' || !FIN_AREA_CITY[c]) otherCity += 1;
+          else counts[c] = (counts[c] || 0) + 1;
+        });
+        const showCities = cityList.filter((c) => (counts[c] || 0) > 0 || cityFilter === c);
+        let cityHtml = '<button type="button" data-fin-city="" class="' + (!cityFilter ? 'is-on' : '') + '">全部縣市 ' + cityBase.length + '</button>';
+        showCities.forEach((c) => {
+          cityHtml += '<button type="button" data-fin-city="' + esc(c) + '" class="' + (cityFilter === c ? 'is-on' : '') + '">' + esc(c) + ' ' + (counts[c] || 0) + '</button>';
+        });
+        if (otherCity || cityFilter === '其他') {
+          cityHtml += '<button type="button" data-fin-city="其他" class="' + (cityFilter === '其他' ? 'is-on' : '') + '">其他 ' + otherCity + '</button>';
+        }
+        document.getElementById('city-filters').innerHTML = cityHtml;
+
+        /* 月份：列出全部案件出現過的月份（新到舊，「其他」最後），件數套其餘條件 */
+        const present = {};
+        allRows.forEach((r) => { present[finRowMonth(r)] = true; });
+        const months = Object.keys(present).filter((k) => k !== FIN_MONTH_OTHER).sort().reverse();
+        if (present[FIN_MONTH_OTHER]) months.push(FIN_MONTH_OTHER);
+        if (monthFilter !== 'all' && months.indexOf(monthFilter) < 0) monthFilter = 'all';
+        const monthBase = allRows.filter((r) => rowMatches(r, { month: true }));
+        const mCounts = {};
+        monthBase.forEach((r) => {
+          const k = finRowMonth(r);
+          mCounts[k] = (mCounts[k] || 0) + 1;
+        });
+        let monthHtml = '<button type="button" data-fin-month="all" class="' + (monthFilter === 'all' ? 'is-on' : '') + '">全部 ' + monthBase.length + '</button>';
+        months.forEach((k) => {
+          monthHtml += '<button type="button" data-fin-month="' + esc(k) + '" class="' + (monthFilter === k ? 'is-on' : '') + '">' + esc(k) + ' ' + (mCounts[k] || 0) + '</button>';
+        });
+        document.getElementById('month-filters').innerHTML = monthHtml;
       }
       function renderOfficeItemTabs() {
         const wrap = document.getElementById('office-item-filters');
@@ -1420,6 +2220,73 @@
         }
       });
       document.getElementById('search').addEventListener('input', render);
+      /* ===== 12/14 案件時間區間 ===== */
+      ['time-from', 'time-to'].forEach((elId) => {
+        document.getElementById(elId).addEventListener('change', () => { readTimeRange(); render(); });
+      });
+      document.getElementById('btn-time-clear').addEventListener('click', () => {
+        document.getElementById('time-from').value = '';
+        document.getElementById('time-to').value = '';
+        readTimeRange();
+        render();
+      });
+      /* ===== 12/14 止付類別、地區、縣市、月份膠囊 ===== */
+      document.getElementById('stop-cat-tabs').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-fin-stop-cat]');
+        if (!btn) return;
+        stopCatFilter = btn.getAttribute('data-fin-stop-cat') || 'all';
+        render();
+      });
+      document.getElementById('area-filters').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-fin-area]');
+        if (!btn) return;
+        const next = btn.getAttribute('data-fin-area') || '';
+        areaFilter = next;
+        /* 同前台：換地區時，若已選縣市不屬於該地區就清掉 */
+        if (cityFilter && cityFilter !== '其他') {
+          if (next && FIN_AREA_CITY[cityFilter] !== next) cityFilter = '';
+        } else if (next === '其他') {
+          cityFilter = '';
+        }
+        render();
+      });
+      document.getElementById('city-filters').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-fin-city]');
+        if (!btn) return;
+        const city = btn.getAttribute('data-fin-city') || '';
+        cityFilter = city;
+        if (city && city !== '其他' && FIN_AREA_CITY[city]) areaFilter = FIN_AREA_CITY[city];
+        render();
+      });
+      document.getElementById('month-filters').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-fin-month]');
+        if (!btn) return;
+        monthFilter = btn.getAttribute('data-fin-month') || 'all';
+        render();
+      });
+      /* ===== 12/14 結案備註暫存、財務提供檔案選檔 ===== */
+      document.getElementById('rows').addEventListener('input', (e) => {
+        const ta = e.target.closest && e.target.closest('[data-fin-close-note]');
+        if (ta) closeNotes[ta.getAttribute('data-fin-close-note') || ''] = ta.value;
+        const emgBox = e.target.closest && e.target.closest('[data-fin-emg-box]');
+        if (emgBox) {
+          const id = emgBox.getAttribute('data-fin-emg-box') || '';
+          emgDrafts[id] = emgReadBox(id);
+        }
+      });
+      document.getElementById('rows').addEventListener('change', (e) => {
+        const inp = e.target.closest && e.target.closest('input[data-fin-ff-input]');
+        if (!inp) return;
+        const key = inp.getAttribute('data-fin-ff-input') || '';
+        const caseId = inp.getAttribute('data-fin-id') || '';
+        const row = allRows.find((x) => String(x.id) === String(caseId));
+        const files = Array.from(inp.files || []);
+        try { inp.value = ''; } catch (_) { /* ignore */ }
+        if (!row || !isFinanceFileCase(row) || ffBusy[String(caseId)]) return;
+        const err = addFfPicked(key, files, key.indexOf('add-') === 0 ? financeFilesOf(row).length : 0);
+        refreshFfBox(caseId);
+        if (err) document.getElementById('msg').textContent = err;
+      });
       document.getElementById('status-filters').addEventListener('click', (e) => {
         const btn = e.target.closest('[data-fin-filter]');
         if (!btn) return;
@@ -1431,6 +2298,7 @@
         if (!btn) return;
         typeFilter = btn.getAttribute('data-fin-type') || 'all';
         if (typeFilter !== 'office') officeItemFilter = 'all';
+        if (typeFilter !== 'stop') stopCatFilter = 'all';
         render();
       });
       document.getElementById('office-item-tabs').addEventListener('click', async (e) => {
@@ -1506,27 +2374,231 @@
           }
           return;
         }
+        const msgEl = document.getElementById('msg');
+        /* ===== 12/14 16:48 緊急聯絡人列內編輯 ===== */
+        const emgToggle = e.target.closest('[data-fin-emg-toggle]');
+        if (emgToggle) {
+          const id = emgToggle.getAttribute('data-fin-emg-toggle') || '';
+          const row = allRows.find((x) => String(x.id) === String(id));
+          if (!row) return;
+          const cur = emergencyFromPayload(row.payload);
+          /* 原本沒有 → 預設兩組空列 */
+          emgDrafts[id] = cur.length ? cur : Array.from({ length: EMERGENCY_DEFAULT_ROWS }, () => ({ name: '', relation: '', phone: '' }));
+          emgOpen.add(id);
+          render();
+          document.querySelector('[data-fin-emg-box="' + id.replace(/["\\]/g, '') + '"] input')?.focus();
+          return;
+        }
+        const emgAdd = e.target.closest('[data-fin-emg-add]');
+        if (emgAdd) {
+          const id = emgAdd.getAttribute('data-fin-emg-add') || '';
+          if (emgBusy[id]) return;
+          const vals = emgReadBox(id);
+          if (vals.length < MAX_EMERGENCY) vals.push({ name: '', relation: '', phone: '' });
+          emgDrafts[id] = vals;
+          render();
+          return;
+        }
+        const emgRm = e.target.closest('[data-fin-emg-rm]');
+        if (emgRm) {
+          const id = emgRm.getAttribute('data-fin-emg-rm') || '';
+          if (emgBusy[id]) return;
+          const idx = Number(emgRm.getAttribute('data-fin-emg-idx'));
+          const vals = emgReadBox(id);
+          if (Number.isInteger(idx) && idx >= 0 && idx < vals.length) vals.splice(idx, 1);
+          emgDrafts[id] = vals;
+          render();
+          return;
+        }
+        const emgCancel = e.target.closest('[data-fin-emg-cancel]');
+        if (emgCancel) {
+          const id = emgCancel.getAttribute('data-fin-emg-cancel') || '';
+          if (emgBusy[id]) return;
+          emgOpen.delete(id);
+          delete emgDrafts[id];
+          render();
+          return;
+        }
+        const emgSave = e.target.closest('[data-fin-emg-save]');
+        if (emgSave) {
+          const id = emgSave.getAttribute('data-fin-emg-save') || '';
+          if (emgBusy[id]) return;
+          const vals = emgReadBox(id);
+          emgDrafts[id] = vals;
+          const err = emergencyValidate(vals);
+          if (err) { msgEl.textContent = '#' + id + ' ' + err; return; }
+          const contacts = vals
+            .map((g) => ({ name: emergencyClean(g.name), relation: emergencyClean(g.relation), phone: emergencyClean(g.phone) }))
+            .filter((g) => g.name || g.relation || g.phone);
+          emgBusy[id] = true;
+          render();
+          try {
+            let res;
+            try {
+              res = await rpc('fin_report_admin_set_emergency_contacts', { p_secret: secret, p_id: Number(id), p_contacts: contacts });
+            } catch (err2) {
+              if (isMissingRpc(err2)) throw new Error('緊急聯絡人：' + NOT_READY_MSG);
+              throw err2;
+            }
+            if (!res || res.ok === false) throw new Error((res && res.error) || '儲存緊急聯絡人失敗');
+            delete emgBusy[id];
+            emgOpen.delete(id);
+            delete emgDrafts[id];
+            if (!replaceRow(res.row)) await load();
+            render();
+            msgEl.textContent = '已更新 #' + id + ' 的緊急聯絡人';
+          } catch (err2) {
+            delete emgBusy[id];
+            render();
+            msgEl.textContent = err2.message || String(err2);
+          }
+          return;
+        }
+        /* ===== 12/14 退回待處理 ===== */
+        const resetBtn = e.target.closest('[data-fin-reset]');
+        if (resetBtn) {
+          const id = resetBtn.getAttribute('data-fin-reset');
+          if (!confirm('確定把 #' + id + ' 退回待處理？')) return;
+          resetBtn.disabled = true;
+          try {
+            const res = await setStatusWithFallback(id, 'submitted', '', null);
+            if (!replaceRow(res.row)) await load();
+            render();
+            msgEl.textContent = '已退回待處理 #' + id;
+          } catch (err) {
+            resetBtn.disabled = false;
+            msgEl.textContent = err.message || String(err);
+          }
+          return;
+        }
+        /* ===== 12/14 取消止付／恢復止付 ===== */
+        const stopToggle = e.target.closest('[data-fin-stop-toggle]');
+        if (stopToggle) {
+          const id = stopToggle.getAttribute('data-fin-stop-toggle');
+          const box = document.querySelector('[data-fin-stop-box="' + String(id).replace(/["\\]/g, '') + '"]');
+          if (box) {
+            box.hidden = !box.hidden;
+            if (!box.hidden) box.querySelector('textarea')?.focus();
+          }
+          return;
+        }
+        const stopConfirm = e.target.closest('[data-fin-stop-confirm]');
+        const stopUndo = e.target.closest('[data-fin-stop-undo]');
+        if (stopConfirm || stopUndo) {
+          const btn = stopConfirm || stopUndo;
+          const undo = !!stopUndo;
+          const id = btn.getAttribute(undo ? 'data-fin-stop-undo' : 'data-fin-stop-confirm');
+          if (undo && !confirm('確定恢復 #' + id + ' 的止付通知？（原取消紀錄會保留）')) return;
+          const ta = undo ? null : document.querySelector('[data-fin-stop-reason="' + String(id).replace(/["\\]/g, '') + '"]');
+          const reason = String((ta && ta.value) || '').trim().slice(0, 500);
+          btn.disabled = true;
+          try {
+            let res;
+            try {
+              res = await rpc('fin_report_admin_cancel_stop', { p_secret: secret, p_id: Number(id), p_reason: reason, p_undo: undo });
+            } catch (err) {
+              if (isMissingRpc(err)) throw new Error((undo ? '恢復止付' : '取消止付') + '：' + NOT_READY_MSG);
+              throw err;
+            }
+            if (!res || res.ok === false) throw new Error((res && res.error) || '操作失敗');
+            if (!replaceRow(res.row)) await load();
+            render();
+            msgEl.textContent = (undo ? '已恢復止付 #' : '已取消止付 #') + id;
+          } catch (err) {
+            btn.disabled = false;
+            msgEl.textContent = err.message || String(err);
+          }
+          return;
+        }
+        /* ===== 12/14 財務提供檔案：移除已選、刪除已上傳、補傳 ===== */
+        const ffRm = e.target.closest('[data-fin-ff-rm]');
+        if (ffRm) {
+          const key = ffRm.getAttribute('data-fin-ff-rm') || '';
+          const idx = Number(ffRm.getAttribute('data-fin-ff-idx'));
+          const caseId = key.replace(/^(close|add)-/, '');
+          if (ffBusy[caseId]) return;
+          const arr = (ffPicked[key] || []).slice();
+          if (idx >= 0 && idx < arr.length) arr.splice(idx, 1);
+          ffPicked[key] = arr;
+          refreshFfBox(caseId);
+          return;
+        }
+        const ffDel = e.target.closest('[data-fin-ff-del]');
+        const ffAdd = e.target.closest('[data-fin-ff-add]');
+        if (ffDel || ffAdd) {
+          const id = ffDel ? ffDel.getAttribute('data-fin-ff-del') : ffAdd.getAttribute('data-fin-ff-add');
+          if (ffBusy[id]) return;
+          const row = allRows.find((x) => String(x.id) === String(id));
+          if (!row || !isFinanceFileCase(row) || String(row.status) !== 'closed') return;
+          const addKey = 'add-' + id;
+          const items = ffPicked[addKey] || [];
+          if (ffAdd && !items.length) { msgEl.textContent = '請先選擇要補傳的檔案'; return; }
+          if (ffAdd && items.length + financeFilesOf(row).length > FIN_FILE_MAX) { msgEl.textContent = '財務提供檔案最多 ' + FIN_FILE_MAX + ' 個'; return; }
+          if (ffDel && !confirm('確定刪除財務檔案「' + (ffDel.getAttribute('data-fin-ff-name') || '') + '」嗎？申請人與行政將看不到此檔案。')) return;
+          ffBusy[id] = true;
+          const btn = ffDel || ffAdd;
+          btn.disabled = true;
+          try {
+            const add = ffAdd ? await uploadAdminFinanceFiles(items, (i, n) => { btn.textContent = '上傳中 ' + i + '／' + n + '…'; }) : [];
+            let res;
+            try {
+              res = await rpc('fin_report_admin_set_files', {
+                p_secret: secret,
+                p_id: Number(id),
+                p_add: add,
+                p_remove_ids: ffDel ? [Number(ffDel.getAttribute('data-fin-ff-file'))] : []
+              });
+            } catch (err) {
+              if (isMissingRpc(err)) throw new Error('財務檔案補傳／刪除：' + NOT_READY_MSG);
+              throw err;
+            }
+            if (!res || res.ok === false) throw new Error((res && res.error) || '更新失敗');
+            if (ffAdd) delete ffPicked[addKey];
+            ffBusy[id] = false;
+            if (!replaceRow(res.row)) await load();
+            render();
+            msgEl.textContent = ffAdd ? ('已補傳 ' + add.length + ' 個財務檔案 #' + id) : ('已刪除財務檔案 #' + id);
+          } catch (err) {
+            ffBusy[id] = false;
+            btn.disabled = false;
+            if (ffAdd) btn.textContent = '上傳補傳檔案';
+            msgEl.textContent = err.message || String(err);
+          }
+          return;
+        }
         const statusBtn = e.target.closest('[data-fin-status]');
         if (statusBtn) {
           const id = statusBtn.getAttribute('data-fin-id');
           const next = statusBtn.getAttribute('data-fin-status');
+          const row = allRows.find((x) => String(x.id) === String(id));
+          const noteEl = next === 'closed' ? document.querySelector('[data-fin-close-note="' + String(id).replace(/["\\]/g, '') + '"]') : null;
+          const note = next === 'closed' ? String((noteEl ? noteEl.value : closeNotes[String(id)]) || '').trim().slice(0, 1000) : '';
+          const ffKey = 'close-' + id;
+          const items = next === 'closed' && row && isFinanceFileCase(row) ? (ffPicked[ffKey] || []) : [];
+          if (next === 'closed' && row && isFinanceFileCase(row) && !items.length &&
+              !confirm('尚未選擇要上傳的金流明細檔案，確定直接結案嗎？')) return;
+          const prevText = statusBtn.textContent;
           statusBtn.disabled = true;
+          if (items.length) ffBusy[String(id)] = true;
           try {
-            const res = await rpc('fin_report_admin_set_status', {
-              p_secret: secret,
-              p_id: Number(id),
-              p_status: next
-            });
-            if (!res || res.ok === false) throw new Error((res && res.error) || '更新狀態失敗');
-            const idx = allRows.findIndex((r) => String(r.id) === String(id));
-            if (idx >= 0 && res.row) allRows[idx] = res.row;
-            else await load();
+            const uploaded = items.length
+              ? await uploadAdminFinanceFiles(items, (i, n) => { statusBtn.textContent = '上傳中 ' + i + '／' + n + '…'; })
+              : [];
+            if (items.length) statusBtn.textContent = '結案中…';
+            const res = await setStatusWithFallback(id, next, note, uploaded);
+            delete closeNotes[String(id)];
+            delete ffPicked[ffKey];
+            ffBusy[String(id)] = false;
+            if (!replaceRow(res.row)) await load();
             render();
-            document.getElementById('msg').textContent =
-              (next === 'closed' ? '已結案 #' : '已改為處理中 #') + id;
+            msgEl.textContent = next === 'closed'
+              ? ('已結案 #' + id + (note ? '（含通過備註）' : '') + (uploaded.length ? '，已附 ' + uploaded.length + ' 個財務檔案' : ''))
+              : ('已改為處理中 #' + id);
           } catch (err) {
+            ffBusy[String(id)] = false;
             statusBtn.disabled = false;
-            document.getElementById('msg').textContent = err.message || String(err);
+            statusBtn.textContent = prevText;
+            msgEl.textContent = err.message || String(err);
           }
           return;
         }
