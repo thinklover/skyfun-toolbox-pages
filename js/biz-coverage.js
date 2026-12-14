@@ -59,6 +59,8 @@
     licensesLoaded: false,
     licenseError: '',
     hireByName: new Map(),
+    /** 公司系統人事清單的到職日（Worker 名冊 people[].hireDate）；人力明細沒有的人才用 */
+    companyHireByName: new Map(),
     hireError: '',
     /** 兩張舊卡片預設收合；點標題展開 */
     flagOpen: { idle: false, busy: false },
@@ -199,9 +201,21 @@
     return d;
   }
 
+  /** 到職日：人力明細（admin_points_view）優先，沒有的才用公司系統人事清單（Worker 名冊帶回的 hireDate）。 */
   function hireDateOf(name) {
-    const hit = state.hireByName.get(norm(name));
-    return hit || '';
+    const key = norm(name);
+    return state.hireByName.get(key) || state.companyHireByName.get(key) || '';
+  }
+
+  /** 收下名冊裡的公司系統到職日（YYYY-MM-DD）；每次重讀名冊就整份換掉，不留舊的。 */
+  function collectCompanyHire(list) {
+    const map = new Map();
+    (list || []).forEach((p) => {
+      const key = norm(p && p.name);
+      const d = String((p && p.hireDate) || '').slice(0, 10);
+      if (key && /^\d{4}-\d{2}-\d{2}$/.test(d) && !map.has(key)) map.set(key, d);
+    });
+    if (map.size || !state.companyHireByName.size) state.companyHireByName = map;
   }
 
   /** 到職滿兩個月才列入「連續兩個月未產件又未保」。未知到職日先保留，另外列出。 */
@@ -1009,7 +1023,7 @@
   /**
    * 到職兩個月內未保：
    * - 人員範圍＝scopedPeople()（已套用 全部／正職／兼職、排除租管線與非營業處），再套用頁面選中的地區卡片／營業處。
-   * - 到職日＝頁面已讀的 admin_points_view staff.hireDate；兩個月內＝到職日加 2 個月 > 今天（到職日距今天未滿 2 個月；剛好滿 2 個月不列入，與「滿兩個月」規則互補），且到職日不晚於今天。
+   * - 到職日＝人力明細 admin_points_view staff.hireDate 優先；沒有的才用公司系統人事清單（Worker 名冊 people[].hireDate，來源欄位 reportDate）；兩個月內＝到職日加 2 個月 > 今天（到職日距今天未滿 2 個月；剛好滿 2 個月不列入，與「滿兩個月」規則互補），且到職日不晚於今天。
    * - 未投保＝頁面已合併的 person.insured 為 false（名冊＋投保試算表＋名單後台覆寫）。
    * 到職日不明的人不列入，另外列出；投保名冊讀不到的營業處不判斷，避免把已投保的人誤列。
    */
@@ -1020,7 +1034,7 @@
     if (sheetErr && !insuredCount) {
       return '<section class="cv-senior">' + head + '<small>—</small></h3><p class="cv-note">投保名冊這次讀不到，無法判斷誰沒有投保，名單先不列出。</p></section>';
     }
-    if (!state.hireByName.size) {
+    if (!state.hireByName.size && !state.companyHireByName.size) {
       return '<section class="cv-senior">' + head + '<small>—</small></h3><p class="cv-note">到職日還沒讀到' + (state.hireError ? '（' + esc(state.hireError) + '）' : '') + '，名單先不列出。</p></section>';
     }
     const failedOffices = new Set();
@@ -1061,7 +1075,7 @@
       : '<p class="cv-empty">沒有符合的人。</p>';
     return '<section class="cv-senior">'
       + head + '<small>' + rows.length + '</small></h3>'
-      + '<p class="cv-note">到職日距今天未滿 2 個月，而且沒有誠實險投保紀錄。依到職日由早到晚排序。範圍：' + esc(scopeText) + '・' + esc(kindText) + '（跟著上方地區／營業處與正職／兼職切換）。</p>'
+      + '<p class="cv-note">到職日距今天未滿 2 個月，而且沒有誠實險投保紀錄。到職日以人力明細為主，沒有的用公司系統人事資料補。依到職日由早到晚排序。範圍：' + esc(scopeText) + '・' + esc(kindText) + '（跟著上方地區／營業處與正職／兼職切換）。</p>'
       + body
       + (unknown.length ? '<p class="cv-note">查不到到職日，未列入：' + esc(unknown.join('、')) + '</p>' : '')
       + (skippedOffice.size ? '<p class="cv-note">' + esc([...skippedOffice].join('、')) + ' 的投保名冊讀不到，這些處先不判斷。</p>' : '')
@@ -1342,7 +1356,7 @@
     return {
       ok: true,
       fetchedAt: new Date().toISOString(),
-      people: (state.people || []).map((p) => ({ name: p.name, office: p.office, title: p.title, kind: p.kind, lane: p.lane })),
+      people: (state.people || []).map((p) => ({ name: p.name, office: p.office, title: p.title, kind: p.kind, lane: p.lane, hireDate: state.companyHireByName.get(norm(p.name)) || '' })),
       hrAllNames: state.hrAllNames || [],
       insured: state.insured || [],
       hrError: '',
@@ -1369,6 +1383,7 @@
     state.hrAllNames = body.hrAllNames || [];
     state.production = body.production || { months: [], counts: [], error: '產件無資料' };
     if (!state.usedLocalRoster) writeLocalRoster(roster);
+    collectCompanyHire(body.people || []);
     return body.people || [];
   }
 
@@ -1387,7 +1402,9 @@
     state.insured = sheet.anyOk ? sheet.insured : ((cached && cached.insured) || []);
     state.hrAllNames = cached ? (cached.hrAllNames || []) : (roster.hrAllNames || []);
     state.production = cached && cached.production ? cached.production : { months: [], counts: [], loading: true };
-    return cached ? (cached.people || []) : (roster.people || []);
+    const hrPeople = cached ? (cached.people || []) : (roster.people || []);
+    collectCompanyHire(hrPeople);
+    return hrPeople;
   }
 
   /**
