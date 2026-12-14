@@ -276,6 +276,7 @@
     addrLooking: false,
     companySnapshot: null,
     companyCompare: null,
+    cmpAddrNoMatch: null,
     cmpBusy: false,
     pendingSubmit: null,
     suppOrigin: null,
@@ -564,9 +565,84 @@
     return Number.isFinite(n) ? n : 0;
   }
 
+  /* ---------- 地址完整比對（處長 12/14「地址要完整比對」） ----------
+   * 正式路徑用 FinCompanyCompare.sameAddress（正規化後完全相同）；模組不存在時退回簡單版（仍是完全相等，不用前綴／includes）。
+   */
+  function finSameAddress(a, b) {
+    const cmp = window.FinCompanyCompare;
+    if (cmp && typeof cmp.sameAddress === 'function') return cmp.sameAddress(a, b);
+    const n = (s) => {
+      let t = String(s == null ? '' : s);
+      try { t = t.normalize('NFKC'); } catch (_) {}
+      return t.replace(/[\s\u200B-\u200D\uFEFF]/g, '').replace(/台/g, '臺');
+    };
+    const na = n(a);
+    const nb = n(b);
+    return !!na && !!nb && na === nb;
+  }
+
+  function rowAddressKnown(row) {
+    return !!row && row.address != null && String(row.address).trim() !== '';
+  }
+
+  /** row 沒有地址（無法判定）→ 保留；有地址但與 addr 不同 → 排除 */
+  function rowAtAddress(row, addr) {
+    if (!rowAddressKnown(row)) return true;
+    return finSameAddress(row.address, addr);
+  }
+
+  /** 把 { landlords, tenants } 過濾成同址；回傳新物件並附 excludedNeighbours／excludedAddresses */
+  function filterSnapshotToAddress(snap, addr) {
+    const landlordsIn = Array.isArray(snap?.landlords) ? snap.landlords : [];
+    const tenantsIn = Array.isArray(snap?.tenants) ? snap.tenants : [];
+    const want = String(addr || '').trim();
+    if (!want) return Object.assign({}, snap, { landlords: landlordsIn, tenants: tenantsIn, excludedNeighbours: 0, excludedAddresses: [] });
+    const excluded = [];
+    const keep = (r) => {
+      if (rowAtAddress(r, want)) return true;
+      excluded.push(String(r.address || '').trim());
+      return false;
+    };
+    const landlords = landlordsIn.filter(keep);
+    const tenants = tenantsIn.filter(keep);
+    const uniq = [];
+    excluded.forEach((a) => { if (a && !uniq.includes(a)) uniq.push(a); });
+    return Object.assign({}, snap, {
+      landlords,
+      tenants,
+      excludedNeighbours: excluded.length,
+      excludedAddresses: uniq.slice(0, 5)
+    });
+  }
+
+  /** 租期選項是否與 addr 同址（tenant／landlord 有地址者都要相同） */
+  function leaseOptionAtAddress(opt, addr) {
+    if (!opt) return false;
+    if (!String(addr || '').trim()) return true;
+    return rowAtAddress(opt.tenant, addr) && rowAtAddress(opt.landlord, addr) && rowAtAddress(opt.refTenant, addr);
+  }
+
+  /** 「查無完全相同地址」訊息（查公司資料／核對／送出閘門共用） */
+  function addressNoMatchReason(addr, n) {
+    return '公司系統查無與「' + String(addr || '').trim() + '」完全相同的合約' +
+      (n ? '（已排除 ' + n + ' 筆相近地址）' : '') +
+      '，無法比對；請確認地址或改人工填寫';
+  }
+
+  function markAddressNoMatch(addr, n) {
+    state.cmpAddrNoMatch = { address: String(addr || '').trim(), excludedCount: Number(n) || 0, reason: addressNoMatchReason(addr, n) };
+    state.companyCompare = null;
+    setCmpStatus(state.cmpAddrNoMatch.reason, true);
+  }
+
   function matchLandlord(landlords, tenant) {
-    const list = Array.isArray(landlords) ? landlords : [];
+    let list = Array.isArray(landlords) ? landlords : [];
     if (!list.length) return null;
+    if (rowAddressKnown(tenant)) {
+      // 房客有地址：只在同地址的房東中配對；同地址沒有 → null（不可跨地址配對）
+      list = list.filter((ll) => rowAtAddress(ll, tenant.address));
+      if (!list.length) return null;
+    }
     if (list.length === 1) return list[0];
     const t = dateScore(tenant && tenant.leaseStart);
     return list.slice().sort((a, b) =>
@@ -977,7 +1053,9 @@
 
   function tenantLeaseOption(tn, i, landlords) {
     const ll = matchLandlord(landlords, tn);
+    // 處長 12/14：下拉開頭加上地址，避免選到鄰址
     const label = [
+      String(tn.address || '').trim(),
       tn.leaseStart ? ('轉租起租 ' + tn.leaseStart) : '',
       tn.leaseEnd ? ('～' + tn.leaseEnd) : '',
       tn.name ? ('房客 ' + tn.name) : '',
@@ -995,6 +1073,7 @@
 
   function landlordLeaseOption(ll, i) {
     const label = [
+      String(ll.address || '').trim(),
       ll.leaseStart ? ('包租起租 ' + ll.leaseStart) : '',
       ll.leaseEnd ? ('～' + ll.leaseEnd) : '',
       ll.name ? ('房東 ' + ll.name) : '',
@@ -1026,8 +1105,10 @@
 
   function buildLeaseOptions(data) {
     const refundMode = isRefundLookup();
-    const landlords = (Array.isArray(data?.landlords) ? data.landlords : []).filter((r) => !isDisabledLease(r));
-    const tenants = (Array.isArray(data?.tenants) ? data.tenants : []).filter((r) => !isDisabledLease(r));
+    // 防禦性再過濾一次：資料來自還原暫存時 snapshot 可能含舊鄰址（處長 12/14「地址要完整比對」）
+    const wantAddr = String(data?.address || val('fin-address') || '').trim();
+    const landlords = (Array.isArray(data?.landlords) ? data.landlords : []).filter((r) => !isDisabledLease(r) && rowAtAddress(r, wantAddr));
+    const tenants = (Array.isArray(data?.tenants) ? data.tenants : []).filter((r) => !isDisabledLease(r) && rowAtAddress(r, wantAddr));
     if (refundMode) {
       // 解約／退押（處長 12/09）：包租約、轉租約都列出，由「帶入合約」決定要看哪一種；排序在各自類型內進行
       const zhuan = tenants.map((tn, i) => Object.assign(tenantLeaseOption(tn, i, landlords), { kind: 'zhuan' }));
@@ -1479,7 +1560,15 @@
   }
 
   function evaluateCompareGate(requireAcks) {
-    if (!state.companyCompare) return { ok: false, reason: '請先查公司資料並帶入案件資料' };
+    if (!state.companyCompare) {
+      const nm = state.cmpAddrNoMatch;
+      if (nm && finSameAddress(nm.address, val('fin-address'))) return { ok: false, reason: nm.reason, addressNoMatch: true };
+      return { ok: false, reason: '請先查公司資料並帶入案件資料' };
+    }
+    // 防禦：比對結果是用別的地址做的（例如還原舊暫存）→ 不採用
+    if (state.companyCompare.address && !finSameAddress(state.companyCompare.address, val('fin-address'))) {
+      return { ok: false, reason: '地址已變更，請重新查公司資料' };
+    }
     const cmp = CMP();
     if (!cmp) return { ok: false, reason: '比對模組尚未載入' };
     const sum = cmp.summarize(gateFields(), {});
@@ -1861,13 +1950,11 @@
       if (zhStart) zhStart.value = rocToIso(tn?.leaseStart || '') || '';
       if (zhEnd) zhEnd.value = rocToIso(tn?.leaseEnd || '') || '';
     }
-    if (ll?.address) {
-      const addr = $('fin-address');
-      if (addr) addr.value = ll.address;
-    } else if (tn?.address) {
-      const addr = $('fin-address');
-      if (addr) addr.value = tn.address;
-    }
+    // 地址欄只在「與目前地址完整相同」時才改成公司版寫法；不同址一律不覆蓋（處長 12/14「地址要完整比對」）
+    const addrEl = $('fin-address');
+    const curAddr = addrEl ? String(addrEl.value || '').trim() : '';
+    const newAddr = String(ll?.address || tn?.address || '').trim();
+    if (addrEl && newAddr && curAddr && finSameAddress(newAddr, curAddr)) addrEl.value = newAddr;
     const rentEl = $('fin-cmp-rent');
     const mgmtEl = $('fin-cmp-mgmt');
     const depEl = $('fin-cmp-deposit');
@@ -1974,8 +2061,13 @@
       opt.enrichError = String(data.message || data.error || ('HTTP ' + r.status));
       return opt;
     }
-    delete opt.enrichError;
     const rec = data.record;
+    // 防禦：補齊資料若帶地址且與物件地址不完整相同（鄰址），不採用（處長 12/14「地址要完整比對」）
+    if (rowAddressKnown(rec) && !finSameAddress(rec.address, addr)) {
+      opt.enrichError = '公司系統回傳的合約地址「' + String(rec.address).trim() + '」與物件地址不同，未帶入';
+      return opt;
+    }
+    delete opt.enrichError;
     const dep = rec.depositAmountSystem != null ? rec.depositAmountSystem : '';
     const mgmt = rec.mgmtFeeAmount != null ? rec.mgmtFeeAmount : '';
     // 處長 12:30：公司系統沒有管理費（null／空白）時，前端自動帶 0
@@ -2000,6 +2092,8 @@
     const addr = String(address || '').trim();
     if (!addr) throw new Error('請先填物件地址');
     const q = new URLSearchParams({ address: addr, kind: 'both' });
+    // 處長 12/14「地址要完整比對」：請 Worker 只回完整地址相同的候選（舊版 Worker 會忽略；下方前端仍會再過濾）
+    q.set('exact', '1');
     // 到期或解約退押、解約／到期再媒合：請公司資料查詢一併回已解約／已到期的舊合約（舊版 Worker 會忽略這個參數）
     const refundMode = isRefundLookup();
     if (refundMode) q.set('mode', 'refund');
@@ -2017,13 +2111,26 @@
     if (!landlords.length && !tenants.length) {
       throw new Error('公司系統查無此案件，請確認地址或案件編號');
     }
-    return {
+    // 處長 12/14「地址要完整比對」：公司資料查詢服務以前綴比地址，會混入鄰址（例 466號三樓之2 帶到 467之12號）→ 只留完整地址相同的
+    const snap = filterSnapshotToAddress({
       address: addr,
       landlords,
       tenants,
       fetchedAt: new Date().toISOString(),
       rawMessage: data.message || ''
-    };
+    }, addr);
+    if (!snap.landlords.length && !snap.tenants.length) {
+      const n = snap.excludedNeighbours;
+      const err = new Error('公司系統查無與「' + addr + '」完全相同的地址的包租／轉租合約（已排除 ' + n + ' 筆相近地址' +
+        (snap.excludedAddresses.length ? '：' + snap.excludedAddresses.join('、') : '') +
+        '），請確認地址與公司系統完全一致，或改人工填寫');
+      err.addressNoMatch = true;
+      err.excludedCount = n;
+      err.address = addr;
+      throw err;
+    }
+    state.cmpAddrNoMatch = null;
+    return snap;
   }
 
   async function loadLeasesForAddress(address) {
@@ -2032,7 +2139,17 @@
     clearLeasePick();
     setLookupStatus('載入公司案件中…');
     resetCompanyCompare();
-    const snap = await fetchCompanySnapshot(addr);
+    let snap;
+    try {
+      snap = await fetchCompanySnapshot(addr);
+    } catch (ex) {
+      if (ex && ex.addressNoMatch) {
+        state.companySnapshot = null;
+        markAddressNoMatch(addr, ex.excludedCount);
+        syncSubmitEnabled();
+      }
+      throw ex;
+    }
     state.companySnapshot = snap;
     const options = buildLeaseOptions(snap);
     if (!options.length) {
@@ -2113,7 +2230,14 @@
       const keys = cmpKeysForIssue(issue);
       const user = collectUserCmpFields();
       const preferBao = leaseKindMode(options) && state.leaseKind === 'bao';
-      const result = cmp.compareFields(user, snap, keys, preferBao ? { prefer: 'bao' } : undefined);
+      // 只拿與表單地址完整相同的合約比對；鄰址一律不比（處長 12/14）
+      const result = cmp.compareFields(user, snap, keys, { address, prefer: preferBao ? 'bao' : undefined });
+      if (result && result.addressNoMatch) {
+        markAddressNoMatch(address, (snap.excludedNeighbours || 0) + (result.excludedCount || 0));
+        syncSubmitEnabled();
+        return;
+      }
+      state.cmpAddrNoMatch = null;
       const me = sessionUser();
       const sum = cmp.summarize(result.fields, {});
       state.companyCompare = {
@@ -2157,7 +2281,12 @@
       syncSubmitEnabled();
     } catch (ex) {
       state.companyCompare = null;
-      setCmpStatus(ex.message || String(ex), true);
+      if (ex && ex.addressNoMatch) {
+        state.companySnapshot = null;
+        markAddressNoMatch(address, ex.excludedCount);
+      } else {
+        setCmpStatus(ex.message || String(ex), true);
+      }
       syncSubmitEnabled();
     } finally {
       state.cmpBusy = false;
@@ -7615,9 +7744,30 @@
       const kindRadio = (payload.fields && payload.fields.radios && payload.fields.radios['fin-lease-contract-kind']) || '';
       state.leaseKind = st.leaseKind || LEASE_KIND_BY_LABEL[kindRadio] || '';
       state.leaseKindManual = !!st.leaseKindManual;
-      if (st.leaseOptions && st.leaseOptions.length) {
-        if (leaseKindMode(st.leaseOptions) && !state.leaseKind) state.leaseKind = defaultLeaseKind(st.leaseOptions);
-        renderLeasePick(st.leaseOptions, st.leasePick || '');
+      // 處長 12/14「地址要完整比對」：舊暫存可能含鄰址合約 → 只留與地址欄完整相同的；欄位內容（使用者改過的金額）不動
+      const draftAddr = val('fin-address') || (st.companySnapshot && st.companySnapshot.address) || '';
+      if (state.companySnapshot) {
+        const fs = filterSnapshotToAddress(state.companySnapshot, draftAddr);
+        state.companySnapshot = (fs.landlords.length || fs.tenants.length) ? fs : null;
+      }
+      if (state.companyCompare) {
+        const cc = state.companyCompare;
+        const mt = cc.companyCase && cc.companyCase.matchedTenant;
+        const ml = cc.companyCase && cc.companyCase.matchedLandlord;
+        const ccAddrOk = (!cc.address || finSameAddress(cc.address, draftAddr)) && rowAtAddress(mt, draftAddr) && rowAtAddress(ml, draftAddr);
+        if (!ccAddrOk) state.companyCompare = null;
+      }
+      const restoredOpts = (Array.isArray(st.leaseOptions) ? st.leaseOptions : []).filter((o) => leaseOptionAtAddress(o, draftAddr));
+      let restoredPick = st.leasePick || '';
+      if (restoredPick && !restoredOpts.some((o) => o.id === restoredPick)) restoredPick = '';
+      if (restoredOpts.length) {
+        if (leaseKindMode(restoredOpts) && !state.leaseKind) state.leaseKind = defaultLeaseKind(restoredOpts);
+        renderLeasePick(restoredOpts, restoredPick);
+        const sel = $('fin-lease-pick');
+        if (sel && !restoredPick) sel.value = '';
+      } else if (st.leaseOptions && st.leaseOptions.length) {
+        // 原本的租期全是鄰址：清空下拉，請重新查
+        clearLeasePick();
       } else {
         syncLeaseKindUi();
       }
