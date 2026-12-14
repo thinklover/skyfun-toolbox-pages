@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <script src="../js/admin-edit-secret.js?v=20261208-editpw2"></script>
+  <script src="../js/admin-edit-secret.js?v=20261214-examdel1"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>行政周會考試成績 — 星鴻工具箱</title>
   <script src="https://cdn.tailwindcss.com"></script>
@@ -26,6 +26,19 @@
     .live i { width: 0.55rem; height: 0.55rem; border-radius: 999px; background: #14b8a6; box-shadow: 0 0 0 3px rgba(20,184,166,.25); animation: pulse 1.4s ease-in-out infinite; }
     @keyframes pulse { 50% { opacity: .45; } }
     .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 0.85rem; }
+    .btn-del { font-size: 0.75rem; padding: 0.15rem 0.6rem; border-radius: 0.45rem; border: 1px solid #fda4af; color: #be123c; background: #fff; font-weight: 700; cursor: pointer; white-space: nowrap; }
+    .btn-del:hover { background: #fff1f2; }
+    .btn-del:disabled { opacity: .5; cursor: default; }
+    .btn-danger { background: #be123c; color: #fff; border: 0; border-radius: 0.5rem; padding: 0.45rem 1rem; font-weight: 800; cursor: pointer; }
+    .btn-danger:disabled { opacity: .6; cursor: default; }
+    .del-modal { position: fixed; inset: 0; z-index: 60; background: rgba(15,23,42,.55); display: flex; align-items: center; justify-content: center; padding: 1rem; }
+    .del-modal[hidden] { display: none; }
+    .del-box { background: #fff; border-radius: 0.9rem; max-width: 30rem; width: 100%; padding: 1.1rem 1.2rem; box-shadow: 0 20px 50px rgba(0,0,0,.35); }
+    .del-box ul { margin: 0.5rem 0; padding: 0.5rem 0.75rem; max-height: 14rem; overflow-y: auto; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 0.5rem; font-size: 0.85rem; list-style: none; }
+    .del-box li { padding: 0.15rem 0; border-bottom: 1px dashed #e2e8f0; }
+    .del-box li:last-child { border-bottom: 0; }
+    .msg-ok { color: #047857 !important; font-weight: 700; }
+    .msg-err { color: #be123c !important; font-weight: 700; }
   </style>
 </head>
 <body class="p-4 md:p-6 max-w-[96rem] mx-auto space-y-4" style="background:#f1f5f9;color:#0f172a;font-family:system-ui,'Microsoft JhengHei',sans-serif;">
@@ -73,6 +86,7 @@
         <input type="search" id="q" placeholder="關鍵字" class="border border-slate-300 rounded px-2 py-1.5 min-w-[12rem]" />
       </div>
       <p class="text-sm text-slate-500 pb-1" id="count">—</p>
+      <button type="button" id="btn-del-sel" class="btn-del hidden" style="padding:0.4rem 0.8rem;font-size:0.82rem;">刪除選取（<span id="sel-n">0</span>）</button>
     </div>
     <p id="msg" class="text-sm text-slate-500"></p>
     <div class="overflow-x-auto max-h-[70vh]">
@@ -82,6 +96,20 @@
       </table>
     </div>
   </section>
+
+  <div class="del-modal" id="del-modal" role="dialog" aria-modal="true" aria-labelledby="del-title" hidden>
+    <div class="del-box">
+      <h2 id="del-title" class="text-lg font-bold" style="color:#be123c;">確定要刪除這些成績？</h2>
+      <p class="text-sm text-slate-600 mt-1" id="del-sub"></p>
+      <ul id="del-list"></ul>
+      <p class="text-xs text-slate-500">刪除後會從後台、成績榜消失，當事人若尚未滿分通過可重新考試；資料庫仍保留紀錄，需要時可請小幫手還原。</p>
+      <p id="del-err" class="text-sm msg-err mt-2 hidden"></p>
+      <div class="flex justify-end gap-2 mt-3">
+        <button type="button" id="del-cancel" class="btn btn-ghost">取消</button>
+        <button type="button" id="del-ok" class="btn-danger">確定刪除</button>
+      </div>
+    </div>
+  </div>
 
   <script>
     (function () {
@@ -101,6 +129,9 @@
       let items = [];
       let timer = null;
       let loading = false;
+      let deleting = false;
+      let delPlan = null; // { ids, rows: [{name, team, course, scoreText}] }
+      const selected = new Set();
 
       const $ = (id) => document.getElementById(id);
       const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -138,6 +169,71 @@
         return String(name || '').toLowerCase().includes(q) || String(team || '').toLowerCase().includes(q);
       }
 
+      function setMsg(text, kind) {
+        const m = $('msg');
+        m.textContent = text || '';
+        m.className = 'text-sm ' + (kind === 'ok' ? 'msg-ok' : kind === 'err' ? 'msg-err' : 'text-slate-500');
+      }
+      function friendlyDelErr(e) {
+        const t = String((e && e.message) || e || '');
+        if (/需要修改密碼/.test(t)) return '已取消刪除（需要修改密碼才能刪除）。';
+        if (/Could not find the function|PGRST202|schema cache|404/i.test(t)) return '資料庫尚未啟用「刪除成績」功能（等處長說「套用」後才能用）。';
+        return '刪除失敗：' + t;
+      }
+      function itemScoreText(it) {
+        if (it.status !== 'submitted') return '作答中';
+        const sc = score(it.correct, it.total);
+        return (it.correct ?? '—') + '／' + (it.total ?? '—') + '（' + (sc == null ? '—' : sc) + ' 分）';
+      }
+      function openDelete(rows, ids) {
+        if (!ids.length) return;
+        delPlan = { ids, rows };
+        $('del-sub').textContent = '共 ' + ids.length + ' 筆，請確認姓名、課程與分數：';
+        const show = rows.slice(0, 30);
+        $('del-list').innerHTML = show.map((r) => '<li><b>' + esc(r.name) + '</b>' + (r.team ? '（' + esc(r.team) + '）' : '') + ' · ' + esc(r.course) + ' · ' + esc(r.scoreText) + '</li>').join('')
+          + (rows.length > show.length ? '<li class="text-slate-500">…另外還有 ' + (rows.length - show.length) + ' 筆</li>' : '');
+        $('del-err').classList.add('hidden');
+        $('del-ok').disabled = false;
+        $('del-ok').textContent = '確定刪除';
+        $('del-modal').hidden = false;
+        $('del-cancel').focus();
+      }
+      function closeDelete() {
+        if (deleting) return;
+        $('del-modal').hidden = true;
+        delPlan = null;
+      }
+      async function confirmDelete() {
+        if (!delPlan || deleting) return;
+        deleting = true;
+        $('del-ok').disabled = true;
+        $('del-ok').textContent = '刪除中…';
+        $('del-err').classList.add('hidden');
+        const plan = delPlan;
+        try {
+          const res = await rpc('course_exam_admin_delete', { p_ids: plan.ids });
+          plan.ids.forEach((id) => selected.delete(id));
+          deleting = false;
+          $('del-modal').hidden = true;
+          delPlan = null;
+          setMsg('已刪除 ' + (res && res.deleted != null ? res.deleted : plan.ids.length) + ' 筆成績。', 'ok');
+          await load(true, true);
+          setMsg('已刪除 ' + (res && res.deleted != null ? res.deleted : plan.ids.length) + ' 筆成績。', 'ok');
+        } catch (e) {
+          deleting = false;
+          $('del-err').textContent = friendlyDelErr(e);
+          $('del-err').classList.remove('hidden');
+          $('del-ok').disabled = false;
+          $('del-ok').textContent = '再試一次';
+        }
+      }
+      function syncSel() {
+        const items = $('view').value === 'items';
+        $('btn-del-sel').classList.toggle('hidden', !items);
+        $('sel-n').textContent = String(selected.size);
+        $('btn-del-sel').disabled = !selected.size;
+      }
+
       function render() {
         const courses = courseFilter();
         const keys = new Set(courses.map((c) => c.key));
@@ -159,7 +255,7 @@
         ].map(([k, v]) => `<div class="stat"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join('');
 
         if ($('view').value === 'people') {
-          $('head').innerHTML = '<tr><th>姓名</th><th>處別</th><th>課程</th><th>最高答對</th><th>最高分</th><th>考試次數</th><th>最近交卷</th><th>狀態</th></tr>';
+          $('head').innerHTML = '<tr><th>姓名</th><th>處別</th><th>課程</th><th>最高答對</th><th>最高分</th><th>考試次數</th><th>最近交卷</th><th>狀態</th><th>操作</th></tr>';
           $('count').textContent = '共 ' + peopleRows.length + ' 筆';
           $('rows').innerHTML = peopleRows
             .sort((a, b) => (b.passed ? 1 : 0) - (a.passed ? 1 : 0) || (score(b.best, b.total) || 0) - (score(a.best, a.total) || 0) || String(a.name).localeCompare(String(b.name), 'zh-Hant'))
@@ -177,11 +273,13 @@
                 <td>${esc(p.attempts || 0)}</td>
                 <td>${fmtTime(p.lastSubmittedAt || p.updatedAt)}</td>
                 <td>${st}</td>
+                <td>${Number(p.attempts) ? '<button type="button" class="btn-del" data-del-person="' + esc(p.course + '|' + p.name) + '">刪除</button>' : ''}</td>
               </tr>`;
-            }).join('') || '<tr><td colspan="8" class="text-slate-400">還沒有考試紀錄（若剛上線小考，請先套用答案鍵 SQL）</td></tr>';
+            }).join('') || '<tr><td colspan="9" class="text-slate-400">還沒有考試紀錄（若剛上線小考，請先套用答案鍵 SQL）</td></tr>';
+          syncSel();
           return;
         }
-        $('head').innerHTML = '<tr><th>考試時間</th><th>姓名</th><th>處別</th><th>課程</th><th>次別</th><th>答對</th><th>分數</th><th>用時</th><th>結果</th></tr>';
+        $('head').innerHTML = '<tr><th><input type="checkbox" id="sel-all" title="全選目前列表" /></th><th>考試時間</th><th>姓名</th><th>處別</th><th>課程</th><th>次別</th><th>答對</th><th>分數</th><th>用時</th><th>結果</th><th>操作</th></tr>';
         $('count').textContent = '共 ' + itemRows.length + ' 筆';
         $('rows').innerHTML = itemRows
           .slice()
@@ -193,6 +291,7 @@
               ? (it.passed ? '<span class="badge b-done">滿分通過</span>' : '<span class="badge b-fail">需重考</span>')
               : '<span class="badge b-run">作答中</span>';
             return `<tr>
+              <td><input type="checkbox" data-sel="${esc(it.id)}" ${selected.has(Number(it.id)) ? 'checked' : ''} /></td>
               <td>${fmtTime(it.startedAt)}</td>
               <td class="font-bold">${esc(it.name)}</td>
               <td>${esc(it.team || '—')}</td>
@@ -202,18 +301,23 @@
               <td class="${done ? (it.passed ? 'pass' : 'fail') : ''}">${sc == null ? '—' : sc + ' 分'}</td>
               <td>${dur(it.durationSec)}</td>
               <td>${result}</td>
+              <td><button type="button" class="btn-del" data-del-item="${esc(it.id)}">刪除</button></td>
             </tr>`;
-          }).join('') || '<tr><td colspan="9" class="text-slate-400">還沒有考試紀錄</td></tr>';
+          }).join('') || '<tr><td colspan="11" class="text-slate-400">還沒有考試紀錄</td></tr>';
+        syncSel();
       }
 
-      async function load(silent) {
+      async function load(silent, force) {
         if (loading) return;
+        if (silent && !force && (deleting || !$('del-modal').hidden)) return; // 刪除確認中不自動更新，避免畫面跳動
         loading = true;
         if (!silent) $('msg').textContent = '讀取中…';
         try {
           const res = await rpc('course_exam_admin_list', { p_limit: 5000 });
           people = new Map((res.people || []).filter((x) => MEET_SET.has(x.course)).map((x) => [`${x.course}|${x.name}`, x]));
           items = (res.items || []).filter((x) => MEET_SET.has(x.course));
+          const have = new Set(items.map((x) => Number(x.id)));
+          [...selected].forEach((id) => { if (!have.has(id)) selected.delete(id); });
           $('last-at').textContent = new Date().toLocaleTimeString('zh-TW', { hour12: false });
           $('msg').textContent = '';
           render();
@@ -247,6 +351,54 @@
         }
       });
       $('btn-refresh').addEventListener('click', () => load(false));
+      function itemRowInfo(it) {
+        return { name: it.name, team: it.team, course: LABEL.get(it.course) || it.course, scoreText: itemScoreText(it) };
+      }
+      function visibleItems() {
+        const keys = new Set(courseFilter().map((c) => c.key));
+        return items.filter((it) => keys.has(it.course) && matchQ(it.name, it.team));
+      }
+      $('rows').addEventListener('click', (ev) => {
+        const t = ev.target;
+        if (!t || !t.closest) return;
+        const bi = t.closest('[data-del-item]');
+        if (bi) {
+          const it = items.find((x) => String(x.id) === bi.getAttribute('data-del-item'));
+          if (it) openDelete([itemRowInfo(it)], [Number(it.id)]);
+          return;
+        }
+        const bp = t.closest('[data-del-person]');
+        if (bp) {
+          const p = people.get(bp.getAttribute('data-del-person'));
+          if (!p) return;
+          if (!Array.isArray(p.ids) || !p.ids.length) {
+            setMsg('資料庫尚未啟用「刪除成績」功能（等處長說「套用」後才能用）。', 'err');
+            return;
+          }
+          const sc = Number(p.attempts) ? score(p.best, p.total) : null;
+          openDelete([{ name: p.name, team: p.team, course: (LABEL.get(p.course) || p.course) + '（此人這門課全部 ' + p.ids.length + ' 次作答）', scoreText: (p.best == null ? '—' : p.best + '／' + p.total) + '（最高 ' + (sc == null ? '—' : sc) + ' 分）' }], p.ids.map(Number));
+        }
+      });
+      $('rows').addEventListener('change', (ev) => {
+        const t = ev.target;
+        if (!t || !t.getAttribute) return;
+        const sid = t.getAttribute('data-sel');
+        if (sid == null) return;
+        if (t.checked) selected.add(Number(sid)); else selected.delete(Number(sid));
+        syncSel();
+      });
+      $('head').addEventListener('change', (ev) => {
+        if (!ev.target || ev.target.id !== 'sel-all') return;
+        visibleItems().forEach((it) => { if (ev.target.checked) selected.add(Number(it.id)); else selected.delete(Number(it.id)); });
+        render();
+      });
+      $('btn-del-sel').addEventListener('click', () => {
+        const picked = items.filter((it) => selected.has(Number(it.id)));
+        openDelete(picked.map(itemRowInfo), picked.map((it) => Number(it.id)));
+      });
+      $('del-cancel').addEventListener('click', closeDelete);
+      $('del-ok').addEventListener('click', confirmDelete);
+      document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') closeDelete(); });
       $('course').addEventListener('change', render);
       $('view').addEventListener('change', render);
       $('q').addEventListener('input', render);
