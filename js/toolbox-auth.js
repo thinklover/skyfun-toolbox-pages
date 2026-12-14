@@ -913,6 +913,9 @@
   /** 全區開通：不看處別／職稱，首頁各專區都能進 */
   const FULL_ACCESS_NAMES = new Set(['簡為倢', '邱奕棋', '黃怡婷']);
 
+  /** 行政專區個人白名單（處長 2026-12-14 要求開給曹心彤） */
+  const ADMIN_ZONE_EXTRA_NAMES = ['曹心彤'];
+
   function hasFullToolboxAccess() {
     const u = session?.supabaseUser || session?.user || {};
     return FULL_ACCESS_NAMES.has(String(u.name || '').trim());
@@ -922,6 +925,7 @@
   function canEnterAdminZone() {
     if (hasFullToolboxAccess()) return true;
     const u = session?.supabaseUser || session?.user || {};
+    if (ADMIN_ZONE_EXTRA_NAMES.includes(String(u.name || '').trim())) return true;
     const team = String(u.team || '').trim();
     const title = String(u.jobTitle || u.job_title || '').trim();
     if (title === '工讀生') return false;
