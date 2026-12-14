@@ -987,6 +987,81 @@ body > .bsc-modal .bsc-earlyterm-notice {
 body > .bsc-modal .bsc-earlyterm-notice[hidden] {
   display: none;
 }
+/* 修改並重新送出：填寫人直接轉給管理員（2026-12-14） */
+#page-business-system-change .bsc-edit-super-box,
+body > .bsc-modal .bsc-edit-super-box {
+  margin: 0.55rem 0 0.25rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #fca5a5;
+  border-left: 4px solid #e11d48;
+  border-radius: 10px;
+  background: #fff1f2;
+  color: #9f1239;
+}
+#page-business-system-change .bsc-edit-super-box[hidden],
+body > .bsc-modal .bsc-edit-super-box[hidden],
+#page-business-system-change .bsc-edit-super-box [hidden],
+body > .bsc-modal .bsc-edit-super-box [hidden] {
+  display: none;
+}
+#page-business-system-change .bsc-edit-super-head,
+body > .bsc-modal .bsc-edit-super-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.45;
+}
+#page-business-system-change .bsc-super-badge,
+body > .bsc-modal .bsc-super-badge {
+  display: inline-block;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  background: #e11d48;
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+#page-business-system-change .bsc-edit-super-check,
+body > .bsc-modal .bsc-edit-super-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0.5rem 0 0.2rem;
+  padding: 0.5rem 0.85rem;
+  border: 1px solid #fca5a5;
+  border-radius: 999px;
+  background: #fff;
+  color: #9f1239;
+  font-weight: 800;
+  cursor: pointer;
+}
+#page-business-system-change .bsc-edit-super-check:has(input:checked),
+body > .bsc-modal .bsc-edit-super-check:has(input:checked) {
+  background: #e11d48;
+  border-color: #e11d48;
+  color: #fff;
+}
+#page-business-system-change .bsc-edit-super-check input,
+body > .bsc-modal .bsc-edit-super-check input {
+  accent-color: #e11d48;
+}
+#page-business-system-change .bsc-edit-super-note,
+body > .bsc-modal .bsc-edit-super-note {
+  margin: 0.25rem 0 0;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: #881337;
+}
+#page-business-system-change #bsc-edit-modifier-label .bsc-req[hidden],
+body > .bsc-modal #bsc-edit-modifier-label .bsc-req[hidden],
+#page-business-system-change #bsc-edit-earlyterm-direct[hidden],
+body > .bsc-modal #bsc-edit-earlyterm-direct[hidden] {
+  display: none;
+}
 @media (max-width: 560px) {
   #page-business-system-change .bsc-nodes {
     grid-template-columns: repeat(2, minmax(0, 1fr));

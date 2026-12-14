@@ -408,6 +408,72 @@
     return list.every((n) => SELF_EDIT_NODES.includes(n));
   }
 
+  /**
+   * 處長 2026-12-14 10:58：填寫人「修改並重新送出」時可直接轉給管理員（黃怡婷）。
+   * 只在 resubmit 模式判斷（補件 patch 模式一律 false）。
+   * 以「重送後的案件」判斷：用對話框目前的內容組一個暫時案件
+   *   { content: withSysPrefix(...), nodes, transferExtra: { ...原 transferExtra, systemIssue, contractStatus, modifyFields } }
+   * needsSuper ＝ !isSelfEditableCase(暫時案件) 且下列任一：
+   *   - 原案件是系統問題（isSystemIssueCase(原案件)），且已選契約狀態；
+   *   - 含「物件租金」節點；
+   *   - 「要修改的欄位」或內容提到提前解約；
+   *   - 物件押金（物件資料節點＋押金）。
+   * 為何系統問題看「原案件」：重送對話框一律以系統問題送出（systemIssue: true），暫時案件永遠是系統問題；
+   * 舊單（原本非系統問題）原本就不可自行修改，若全部算需管理員會擴大範圍，所以舊單只在
+   * 提前解約／物件租金／物件押金時才算需管理員。未選契約狀態時也不以系統問題判斷（避免剛開對話框就誤顯示）。
+   * 後端 biz_system_change_resubmit（supabase/pending-author-resubmit-super-20261214/）只擋「可自行修改」的情況。
+   */
+  function editNeedsSuper() {
+    const row = state.editRow;
+    if (!row || state.editMode !== 'resubmit') return false;
+    const content = String($('bsc-edit-content')?.value || '').trim();
+    const modifyFields = readModifyFields('edit');
+    const sys = readSystemIssueFrom('edit');
+    const bug = readSystemBug('edit');
+    const nodes = readNodes('#bsc-edit-modal input[name="bsc-edit-nodes"]:checked');
+    const temp = {
+      content: withSysPrefix(content, sys, bug, modifyFields),
+      nodes,
+      transferExtra: {
+        ...((row && row.transferExtra) || {}),
+        systemIssue: !!sys.systemIssue,
+        contractStatus: sys.contractStatus,
+        modifyFields
+      }
+    };
+    if (isSelfEditableCase(temp)) return false;
+    return (isSystemIssueCase(row) && !!sys.contractStatus)
+      || hasRentNode(nodes)
+      || EARLY_TERMINATION_RE.test(caseFieldText(temp))
+      || isPropertyDepositCase(temp);
+  }
+
+  /** 依對話框目前內容顯示／隱藏「直接轉給管理員」區塊（只在 resubmit 模式） */
+  function syncEditSuperBox() {
+    const box = $('bsc-edit-super-box');
+    const chk = $('bsc-edit-forward-super');
+    const direct = $('bsc-edit-earlyterm-direct');
+    const resubmit = state.editMode === 'resubmit';
+    if (direct) direct.hidden = !resubmit;
+    const need = editNeedsSuper();
+    if (box) box.hidden = !need;
+    if (chk && !need) chk.checked = false;
+    syncEditForwardUi();
+  }
+
+  function editForwardSuper() {
+    return state.editMode === 'resubmit' && !!$('bsc-edit-forward-super')?.checked && editNeedsSuper();
+  }
+
+  /** 勾選直接轉管理員時，修改人可不選（停用下拉、拿掉必填星號） */
+  function syncEditForwardUi() {
+    const on = editForwardSuper();
+    const sel = $('bsc-edit-modifier');
+    if (sel) sel.disabled = on;
+    const req = $('bsc-edit-modifier-label')?.querySelector('.bsc-req');
+    if (req) req.hidden = on;
+  }
+
   function readSystemIssueFrom(prefix) {
     const statusName = prefix ? 'bsc-edit-contract-status' : 'bsc-contract-status';
     const status = String(document.querySelector(`input[name="${statusName}"]:checked`)?.value || '').trim();
@@ -1574,6 +1640,9 @@
         loadManagers().then(showModifier);
       }
     }
+    const fwd = $('bsc-edit-forward-super');
+    if (fwd) fwd.checked = false;
+    syncEditSuperBox();
     renderEditFiles();
     if (modal) {
       modal.hidden = false;
@@ -1592,6 +1661,9 @@
     const modWrap = $('bsc-edit-modifier-wrap');
     if (fileInput) fileInput.value = '';
     if (modWrap) modWrap.hidden = false;
+    const fwd = $('bsc-edit-forward-super');
+    if (fwd) fwd.checked = false;
+    syncEditSuperBox();
     if (modal) {
       modal.hidden = true;
       modal.classList.add('hidden');
@@ -1644,7 +1716,9 @@
     const mod = patchMode ? { name: '', team: '' } : parseMod($('bsc-edit-modifier')?.value);
     const nodes = readNodes('#bsc-edit-modal input[name="bsc-edit-nodes"]:checked');
     const hint = $('bsc-edit-hint');
-    if (!patchMode && !mod.name) {
+    // 填寫人直接轉管理員（只在 resubmit 模式、且目前內容需管理員時）：修改人可不選
+    const forwardSuper = !patchMode && editForwardSuper();
+    if (!patchMode && !forwardSuper && !mod.name) {
       if (hint) {
         const rent = String((row.transferExtra && row.transferExtra.route) || '') === 'rentmgr';
         hint.textContent = rent ? '請選擇租賃管理部行政' : '請選擇營業處經理';
@@ -1713,18 +1787,25 @@
             content: contentOut,
             nodes,
             attachments,
-            modifierName: mod.name,
-            modifierTeam: mod.team,
+            modifierName: forwardSuper ? '' : mod.name,
+            modifierTeam: forwardSuper ? '' : mod.team,
             systemIssue: true,
             contractStatus: sys.contractStatus,
             systemBug: !!bug,
             modifyFields,
-            ...(rent ? { route: 'rentmgr' } : {})
+            ...(rent ? { route: 'rentmgr' } : {}),
+            ...(forwardSuper ? { forwardToSuper: true } : {})
           }
         });
         if (!res?.ok) throw new Error(res?.error || '重新送出失敗');
         closeEditModal();
-        {
+        if (forwardSuper && String(res.returnLevel || '') === 'super') {
+          setMsg(
+            lineNote(res.line, '已重新送出並轉交管理員（黃怡婷），並已 LINE 通知', '已重新送出並轉交管理員（黃怡婷），但 LINE 未送出'),
+            'ok'
+          );
+        } else {
+          // 未勾選，或後端尚未支援 forwardToSuper（旗標被忽略、回到原退件層級）時，沿用原訊息
           const who = String(res.notifyName || '').trim() || '退件處理人';
           setMsg(
             lineNote(res.line, `已重新送出，並已通知 ${who} 重新審核`, `已重新送出給 ${who}，但 LINE 未送出`),
@@ -1906,6 +1987,7 @@
     syncSystemIssueUi('edit');
     setIssueMoreOpen('edit', readSystemBug('edit'));
     syncEarlyTermNotice('edit');
+    syncEditSuperBox();
     const btn = $('bsc-edit-confirm');
     if (btn && !state.busy) btn.disabled = false;
   }
@@ -2422,7 +2504,19 @@
       $(id)?.addEventListener('input', () => syncEarlyTermNotice(''));
     });
     ['bsc-edit-modify-fields', 'bsc-edit-content'].forEach((id) => {
-      $(id)?.addEventListener('input', () => syncEarlyTermNotice('edit'));
+      $(id)?.addEventListener('input', () => {
+        syncEarlyTermNotice('edit');
+        syncEditSuperBox();
+      });
+    });
+    // 節點勾選（含物件租金／物件資料連動）變動時即時更新「需管理員」區塊；
+    // 用 setTimeout 讓 bindNodeRentSync 的連動先完成
+    document.querySelectorAll('#bsc-edit-modal input[name="bsc-edit-nodes"]').forEach((el) => {
+      el.addEventListener('change', () => setTimeout(syncEditSuperBox, 0));
+    });
+    $('bsc-edit-forward-super')?.addEventListener('change', () => {
+      $('bsc-edit-hint')?.classList.remove('is-err');
+      syncEditForwardUi();
     });
     $('bsc-form')?.addEventListener('reset', () => {
       setTimeout(() => syncEarlyTermNotice(''), 0);
