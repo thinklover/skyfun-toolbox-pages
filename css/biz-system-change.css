@@ -969,6 +969,24 @@ body > .bsc-modal .bsc-req {
   min-height: 3.2rem;
   resize: vertical;
 }
+/* 2026-12-14：要修改的欄位／內容提到「提前解約」時的醒目提示（只有管理員可以修改） */
+#page-business-system-change .bsc-earlyterm-notice,
+body > .bsc-modal .bsc-earlyterm-notice {
+  margin: 0.45rem 0 0.25rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid #fca5a5;
+  border-left: 4px solid #e11d48;
+  border-radius: 10px;
+  background: #fff1f2;
+  color: #9f1239;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+#page-business-system-change .bsc-earlyterm-notice[hidden],
+body > .bsc-modal .bsc-earlyterm-notice[hidden] {
+  display: none;
+}
 @media (max-width: 560px) {
   #page-business-system-change .bsc-nodes {
     grid-template-columns: repeat(2, minmax(0, 1fr));
