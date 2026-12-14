@@ -119,6 +119,13 @@
     return String(window.SKYFUN_RPA_BASE || 'https://skyfun-arrears-rpa.dahwork123.workers.dev').replace(/\/$/, '');
   }
 
+  /** 人事／產件名冊（/api/hr/coverage-roster）用的 Worker 網址。
+   *  預設同 rpaBase()；測試站可用 window.SKYFUN_COVERAGE_ROSTER_BASE 只把這幾支改指向分段版 Worker，
+   *  其他功能（證照、新媒合、比率）不受影響。 */
+  function rosterBase() {
+    return String(window.SKYFUN_COVERAGE_ROSTER_BASE || rpaBase()).replace(/\/$/, '');
+  }
+
   function pages() {
     return [
       { mode: 'ins', el: document.getElementById('page-business-coverage') },
@@ -1301,7 +1308,7 @@
     const lib = coverageMerge();
     const stale = () => gen !== prodGen || token() !== t;
     const refresh = force ? '&refresh=1' : '';
-    const base = `${rpaBase()}/api/hr/coverage-roster`;
+    const base = `${rosterBase()}/api/hr/coverage-roster`;
     let calls = 0;
     const step = async (part, cursor) => {
       if (calls > 0) await sleep(PROD_STEP_GAP_MS);
@@ -1385,8 +1392,8 @@
     render();
     try {
       const rosterUrl = split
-        ? `${rpaBase()}/api/hr/coverage-roster?part=hr${force ? '&refresh=1' : ''}`
-        : `${rpaBase()}/api/hr/coverage-roster${force ? '?refresh=1' : ''}`;
+        ? `${rosterBase()}/api/hr/coverage-roster?part=hr${force ? '&refresh=1' : ''}`
+        : `${rosterBase()}/api/hr/coverage-roster${force ? '?refresh=1' : ''}`;
       const [rosterRes, sheetPack, dashRes, callRes] = await Promise.all([
         fetch(rosterUrl, { headers: { 'X-Skyfun-Session': t } }),
         split ? loadSheetParts(t) : Promise.resolve(null),
