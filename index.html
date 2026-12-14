@@ -4681,7 +4681,7 @@
 <link rel="stylesheet" href="./css/biz-bonus.css?v=20261111-ackwm">
 <link rel="stylesheet" href="./css/biz-coverage.css?v=20261130-honest4">
 <link rel="stylesheet" href="./css/notice-ack.css?v=20261111-ackwm">
-<link rel="stylesheet" href="./css/biz-system-change.css?v=20261204-sysiss7">
+<link rel="stylesheet" href="./css/biz-system-change.css?v=20261214-earlyterm2">
 <link rel="stylesheet" href="./css/service-star.css?v=20261209-star6">
 <link rel="stylesheet" href="./css/hr-report.css?v=20261123-sop68">
 <link rel="stylesheet" href="./css/fin-report.css?v=20261214-mrg1">
@@ -12255,10 +12255,11 @@
                                 <label class="bsc-node"><input type="checkbox" name="nodes" value="房客相關資料"><span>房客相關資料</span></label>
                                 <label class="bsc-node"><input type="checkbox" name="nodes" value="契約書內容"><span>契約書內容</span></label>
                             </div>
-                            <p class="bsc-hint">只有「物件租金」需管理員才能改；勾選後可轉管理員。其他要改的欄位請寫在下方。</p>
+                            <p class="bsc-hint">只有「物件租金」與「提前解約」相關的修改需管理員才能改；勾選物件租金，或在要修改的欄位／內容寫到提前解約，之後處長或行政即可轉管理員。其他要改的欄位請寫在下方。</p>
                         <div class="bsc-field">
                             <label for="bsc-modify-fields">要修改的欄位 <span class="bsc-req">*</span></label>
                             <textarea id="bsc-modify-fields" name="modifyFields" rows="2" maxlength="400" placeholder="請寫出要改的欄位名稱，例如：地址、層數、格局"></textarea>
+                            <p id="bsc-earlyterm-notice" class="bsc-earlyterm-notice" role="alert" hidden>⚠️ 本案提到「提前解約」，只有管理員可以修改。送出後會先到營業處經理（租管案為租管行政），由處長或行政按「轉交管理員」交給管理員處理。</p>
                         </div>
                         </div>
                         <div class="bsc-field">
@@ -12411,9 +12412,10 @@
                             <label class="bsc-node"><input type="checkbox" name="bsc-edit-nodes" value="房客相關資料"><span>房客相關資料</span></label>
                             <label class="bsc-node"><input type="checkbox" name="bsc-edit-nodes" value="契約書內容"><span>契約書內容</span></label>
                         </div>
-                        <p class="bsc-hint">只有「物件租金」需管理員才能改；勾選後可轉管理員。其他要改的欄位請寫在下方。</p>
+                        <p class="bsc-hint">只有「物件租金」與「提前解約」相關的修改需管理員才能改；勾選物件租金，或在要修改的欄位／內容寫到提前解約，之後處長或行政即可轉管理員。其他要改的欄位請寫在下方。</p>
                         <label class="bsc-xfer-label" for="bsc-edit-modify-fields">要修改的欄位 <span class="bsc-req">*</span></label>
                         <textarea id="bsc-edit-modify-fields" rows="2" maxlength="400" placeholder="請寫出要改的欄位名稱，例如：地址、層數、格局"></textarea>
+                        <p id="bsc-edit-earlyterm-notice" class="bsc-earlyterm-notice" role="alert" hidden>⚠️ 本案提到「提前解約」，只有管理員可以修改。送出後會先到營業處經理（租管案為租管行政），由處長或行政按「轉交管理員」交給管理員處理。</p>
                         <div class="bsc-issue-more">
                             <button type="button" class="bsc-issue-more-toggle" id="bsc-edit-issue-more-toggle" aria-expanded="false" aria-controls="bsc-edit-issue-more-box">更多選項</button>
                             <div id="bsc-edit-issue-more-box" class="bsc-issue-more-box" hidden>
@@ -15179,7 +15181,7 @@
         <script src="./js/complaint-address-match.js?v=20261207-addr2"></script>
         <script src="./js/complaint-ai-review.js?v=20261214-mrg1"></script>
         <script src="./js/complaint-desk.js?v=20261214-mrg1-csent1"></script>
-        <script src="./js/biz-system-change.js?v=20261214-earlyterm1"></script>
+        <script src="./js/biz-system-change.js?v=20261214-earlyterm2"></script>
         <script src="./js/service-star-xlsx.js?v=20261202-star5"></script>
         <script src="./js/service-star.js?v=20261209-star6"></script>
         <script src="./js/biz-bonus-data.js?v=20261124-star2bb"></script>

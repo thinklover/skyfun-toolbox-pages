@@ -360,6 +360,19 @@
     return `${parseModifyFields(r)}\n${String(r && r.content || '')}`;
   }
 
+  /**
+   * 表單即時提示（2026-12-14）：新送出表單／修改對話框的「要修改的欄位」或內容提到提前解約時，
+   * 顯示「只有管理員可以修改」提示。用同一個 EARLY_TERMINATION_RE，只影響畫面，不改送出流程。
+   */
+  function syncEarlyTermNotice(prefix) {
+    const fields = $(prefix ? 'bsc-edit-modify-fields' : 'bsc-modify-fields');
+    const content = $(prefix ? 'bsc-edit-content' : 'bsc-content');
+    const notice = $(prefix ? 'bsc-edit-earlyterm-notice' : 'bsc-earlyterm-notice');
+    if (!notice) return;
+    const text = `${String(fields && fields.value || '')}\n${String(content && content.value || '')}`;
+    notice.hidden = !EARLY_TERMINATION_RE.test(text);
+  }
+
   function hasNormalizedNode(nodes, target) {
     return (nodes || []).map(normalizeNode).includes(target);
   }
@@ -1535,6 +1548,7 @@
     const nodes = Array.isArray(row.nodes) ? row.nodes : [];
     setNodeChecks('#bsc-edit-modal input[name="bsc-edit-nodes"]', nodes);
     setModifyFields('edit', parseModifyFields(row));
+    syncEarlyTermNotice('edit');
     if (hint) {
       hint.textContent = patchMode
         ? ('可修改內容與節點，並補上傳照片（最多 ' + MAX_FILES + ' 個）')
@@ -1881,6 +1895,7 @@
   function syncFormIssue() {
     syncSystemIssueUi('');
     setIssueMoreOpen('', readSystemBug(''));
+    syncEarlyTermNotice('');
     const hint = $('bsc-file-hint');
     if (hint) hint.textContent = '最多 ' + MAX_FILES + ' 個檔案，每個上限 10MB（圖片或 PDF）';
     const btn = $('bsc-submit');
@@ -1890,6 +1905,7 @@
   function syncEditIssue() {
     syncSystemIssueUi('edit');
     setIssueMoreOpen('edit', readSystemBug('edit'));
+    syncEarlyTermNotice('edit');
     const btn = $('bsc-edit-confirm');
     if (btn && !state.busy) btn.disabled = false;
   }
@@ -2401,6 +2417,15 @@
     });
     $('bsc-edit-sysbug')?.addEventListener('change', () => {
       setIssueMoreOpen('edit', true);
+    });
+    ['bsc-modify-fields', 'bsc-content'].forEach((id) => {
+      $(id)?.addEventListener('input', () => syncEarlyTermNotice(''));
+    });
+    ['bsc-edit-modify-fields', 'bsc-edit-content'].forEach((id) => {
+      $(id)?.addEventListener('input', () => syncEarlyTermNotice('edit'));
+    });
+    $('bsc-form')?.addEventListener('reset', () => {
+      setTimeout(() => syncEarlyTermNotice(''), 0);
     });
     ['bsc-tenant', 'bsc-tenant-id'].forEach((id) => {
       $(id)?.addEventListener('input', () => {
