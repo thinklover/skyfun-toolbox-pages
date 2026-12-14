@@ -10,7 +10,7 @@ export function sameOrigin(request) {
   try { return new URL(origin).host === new URL(request.url).host; } catch { return false; }
 }
 
-/** 通過回傳 { ok:true, body, uid }；否則回傳 { ok:false, response } */
+/** 通過回傳 { ok:true, body, uid, name }；否則回傳 { ok:false, response } */
 export async function guard(request, env, maxBytes) {
   if (!sameOrigin(request)) return { ok: false, response: reply(403, { ok: false, error: '來源網站不允許' }) };
   let body = null;
@@ -27,5 +27,5 @@ export async function guard(request, env, maxBytes) {
     const bad = r.status === 401 || r.status === 400;
     return { ok: false, response: reply(bad ? 401 : 502, { ok: false, error: bad ? '登入已失效，請重新登入工具箱' : '登入檢查暫時失敗，請稍後再試' }) };
   }
-  return { ok: true, body, uid: r.uid };
+  return { ok: true, body, uid: r.uid, name: r.name || '' };
 }

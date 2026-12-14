@@ -80,7 +80,9 @@ export async function checkToolboxToken(token, env) {
   if (!res.ok) return { ok: false, status: res.status };
   const data = await res.json().catch(() => null);
   if (data && data.ok && data.user && (data.user.id || data.user.username)) {
-    return { ok: true, uid: String(data.user.id || data.user.username) };
+    /* name：工具箱登入者姓名（空則用 username）；既有呼叫端只用 uid，不受影響 */
+    const name = String(data.user.name || '').trim() || String(data.user.username || '').trim();
+    return { ok: true, uid: String(data.user.id || data.user.username), name };
   }
   return { ok: false, status: 401 };
 }

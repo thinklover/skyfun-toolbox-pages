@@ -1769,6 +1769,209 @@
   el('sf591-btn-license')?.addEventListener('click', () => autoLookupLicense());
   el('sf591-btn-broker')?.addEventListener('click', () => autoLookupBroker());
 
+  /* ---------- 公司系統帶入：業務本人電話、物件車位（處長 12/14 21:49） ----------
+   * 同網域 Pages Function /api/sf591-sysinfo（唯讀查 skyfunsystem.com）。
+   * 任何失敗一律靜默（只在欄位旁小字提示），不擋流程；stop／disabled 後本頁不再重打。
+   * 使用者手動改過的欄位絕不覆蓋；只有「空白」或「仍是上次自動帶入的值」才會被帶入。 */
+  const SYS_API = '/api/sf591-sysinfo';
+  const SYS_FIELDS = ['contactPhone', 'carParking', 'carType', 'carFee', 'motoParking', 'motoFee'];
+  const SYS_PHONE_KEY = 'sf591-sys-phone';
+  const sysState = {
+    off: false, // stop／disabled／404 後本頁不再打
+    userEdited: new Set(),
+    auto: {}, // 欄位名 → 上次自動帶入的值
+    phoneAskedFor: '',
+    parkingKey: '',
+    parkingSeq: 0,
+    parkingTimer: null,
+  };
+
+  function sysField(name) {
+    return form.elements.namedItem(name);
+  }
+
+  function sysHint(id, text) {
+    const h = el(id);
+    if (h) h.textContent = text || '';
+  }
+
+  SYS_FIELDS.forEach((name) => {
+    const f = sysField(name);
+    if (!f) return;
+    const mark = (e) => {
+      // 真人操作（isTrusted），或值已不是自動帶入的值 → 視為手改，之後不覆蓋
+      if (e.isTrusted || f.value !== sysState.auto[name]) sysState.userEdited.add(name);
+    };
+    f.addEventListener('input', mark);
+    f.addEventListener('change', mark);
+  });
+
+  /** 自動帶入單一欄位；手改過不動。回傳是否已寫入 */
+  function sysSetAuto(name, value) {
+    const f = sysField(name);
+    if (!f || sysState.userEdited.has(name)) return false;
+    f.value = String(value);
+    sysState.auto[name] = f.value;
+    return true;
+  }
+
+  async function sysApi(payload, retried) {
+    if (sysState.off) return null;
+    const token = authToken();
+    if (!token) return null;
+    try {
+      const res = await fetch(SYS_API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ token, ...payload }),
+      });
+      if (res.status === 404) {
+        sysState.off = true;
+        return null;
+      }
+      let j = null;
+      try {
+        j = await res.json();
+      } catch {
+        j = null;
+      }
+      if (!j || typeof j !== 'object') {
+        sysState.off = true; // 非 JSON（服務未部署）→ 本頁不再打
+        return null;
+      }
+      if (j.stop || j.code === 'disabled') sysState.off = true;
+      if (j.code === 'throttle' && !retried) {
+        // 同一人 5 秒內只能查一次（電話＋車位前後腳）→ 稍後自動補查一次
+        const wait = Math.min(10, Math.max(1, Number(j.retryAfter) || 5)) * 1000 + 300;
+        await new Promise((r) => setTimeout(r, wait));
+        return sysApi(payload, true);
+      }
+      return j;
+    } catch {
+      return null;
+    }
+  }
+
+  function applySysPhone(value) {
+    const f = sysField('contactPhone');
+    if (!f || !value) return false;
+    if (sysState.userEdited.has('contactPhone')) return false;
+    if (f.value.trim() === '' || f.value === sysState.auto.contactPhone) {
+      sysSetAuto('contactPhone', value);
+      sysHint('sf591-phone-hint', '已由公司系統帶入，可自行修改');
+      return true;
+    }
+    return false;
+  }
+
+  async function prefillPhoneFromSystem() {
+    const name = toolboxDisplayName();
+    if (!name || sysState.phoneAskedFor === name || sysState.off) return;
+    sysState.phoneAskedFor = name;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(SYS_PHONE_KEY) || 'null');
+      if (saved && saved.n === name && saved.v) {
+        applySysPhone(saved.v);
+        return;
+      }
+    } catch {
+      /* ignore */
+    }
+    const j = await sysApi({ want: ['phone'] });
+    if (!j) return;
+    if (!j.ok) {
+      if (j.stop) sysHint('sf591-phone-hint', '暫時無法從公司系統帶入，請自行填寫');
+      return;
+    }
+    const v = j.phone && j.phone.value ? String(j.phone.value) : '';
+    if (!v) {
+      if (!String(sysField('contactPhone')?.value || '').trim()) sysHint('sf591-phone-hint', '公司系統查無電話，請自行填寫');
+      return;
+    }
+    try {
+      sessionStorage.setItem(SYS_PHONE_KEY, JSON.stringify({ n: name, v }));
+    } catch {
+      /* ignore */
+    }
+    applySysPhone(v);
+  }
+
+  function sysAddrKey(s) {
+    let t = String(s || '');
+    try {
+      t = t.normalize('NFKC');
+    } catch {
+      /* ignore */
+    }
+    return t.replace(/\s+/g, '').replace(/台/g, '臺');
+  }
+
+  function scheduleParkingLookup() {
+    if (sysState.parkingTimer) clearTimeout(sysState.parkingTimer);
+    sysState.parkingTimer = setTimeout(() => {
+      sysState.parkingTimer = null;
+      void lookupParkingFromSystem();
+    }, 800);
+  }
+
+  function parkingHintText(p, applied) {
+    const car = p.car || {};
+    const moto = p.moto || {};
+    const parts = [];
+    const feeNote = (n) => '（停車管理費 ' + n + ' 元／月，請確認是否同車位費）';
+    if (car.has === true || car.has === false) {
+      let s = '汽車 ' + (car.has ? '有' : '無');
+      if (car.has && car.type) s += '（' + car.type + '）';
+      if (applied.carFee) s += feeNote(car.fee);
+      parts.push(s);
+    }
+    if (moto.has === true || moto.has === false) {
+      let s = '機車 ' + (moto.has ? '有' : '無');
+      if (applied.motoFee) s += feeNote(moto.fee);
+      parts.push(s);
+    }
+    return '已由公司系統物件資料帶入：' + parts.join('、') + '；可自行修改';
+  }
+
+  async function lookupParkingFromSystem() {
+    if (sysState.off) return;
+    const addr = String(sysField('fullAddress')?.value || '').trim();
+    const key = sysAddrKey(addr);
+    if (key.length < 6 || key === sysState.parkingKey) return;
+    sysState.parkingKey = key;
+    const seq = ++sysState.parkingSeq;
+    const j = await sysApi({ want: ['parking'], address: addr });
+    if (seq !== sysState.parkingSeq) return; // 已換地址，舊結果丟掉
+    if (!j || !j.ok) {
+      if (j && j.stop) sysHint('sf591-parking-hint', '暫時無法從公司系統帶入車位，請自行確認');
+      if (!j || !(j.stop || j.code === 'disabled')) sysState.parkingKey = ''; // 一時失敗：之後同地址可再查
+      return;
+    }
+    const p = j.parking;
+    if (!p) {
+      sysHint('sf591-parking-hint', '公司系統查無相同地址的車位資料，未帶入，請自行確認');
+      return;
+    }
+    const car = p.car || {};
+    const moto = p.moto || {};
+    if (car.has == null && moto.has == null) {
+      sysHint('sf591-parking-hint', '公司系統沒有車位資料，未帶入，請自行確認');
+      return;
+    }
+    const applied = {};
+    if (car.has === true || car.has === false) applied.carParking = sysSetAuto('carParking', car.has ? '1' : '0');
+    if (car.has === true && car.type) applied.carType = sysSetAuto('carType', car.type);
+    if (car.has === true && car.fee != null) applied.carFee = sysSetAuto('carFee', car.fee);
+    if (moto.has === true || moto.has === false) applied.motoParking = sysSetAuto('motoParking', moto.has ? '1' : '0');
+    if (moto.has === true && moto.fee != null) applied.motoFee = sysSetAuto('motoFee', moto.fee);
+    sysHint('sf591-parking-hint', parkingHintText(p, applied));
+  }
+
+  el('sf591-btn-parse-addr')?.addEventListener('click', scheduleParkingLookup);
+  fullAddr?.addEventListener('change', scheduleParkingLookup);
+  fullAddr?.addEventListener('blur', scheduleParkingLookup);
+
   /** 上架人姓名＝工具箱登入使用者本名 */
   function toolboxDisplayName() {
     try {
@@ -1792,6 +1995,7 @@
       poster.value = name;
       if (contact && (!contact.value || contact.value.trim() === name)) contact.value = name;
       scheduleLicenseLookup();
+      void prefillPhoneFromSystem(); // 同一登入名每頁只查一次
       return true;
     }
     return false;

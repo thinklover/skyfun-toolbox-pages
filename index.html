@@ -10798,6 +10798,7 @@
                         </section>
                         <section class="rounded-2xl border border-slate-200 p-4 space-y-3">
                             <h3 class="font-bold text-purple-950 text-base">6 · 車位</h3>
+                            <p id="sf591-parking-hint" class="text-xs text-slate-500" aria-live="polite"></p>
                             <div class="grid grid-cols-2 gap-3">
                                 <label class="block">汽車
                                     <select name="carParking" class="sf591-in w-full mt-1"><option value="0">無</option><option value="1">有</option></select>
@@ -10902,7 +10903,7 @@
                         </label>
                         <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
                             <label class="block">聯絡人 *<input name="contactName" class="sf591-in w-full mt-1" required /></label>
-                            <label class="block">電話 *<input name="contactPhone" class="sf591-in w-full mt-1" required /></label>
+                            <label class="block">電話 *<input name="contactPhone" class="sf591-in w-full mt-1" required /><span id="sf591-phone-hint" class="block text-xs text-slate-500 mt-1" aria-live="polite"></span></label>
                             <label class="block">身分 *
                                 <select name="contactRole" class="sf591-in w-full mt-1" required>
                                     <option value="">請選擇</option>
@@ -10997,7 +10998,7 @@
                     </div>
                 </div>
             </div>
-            <script src="./js/sf591-listing.js?v=20261203-exp130"></script>
+            <script src="./js/sf591-listing.js?v=20261203-exp130-sys1"></script>
         </div>
 
         <!-- 業務專區：公證費試算（公證法第119條欄位，依公證費用標準表） -->
