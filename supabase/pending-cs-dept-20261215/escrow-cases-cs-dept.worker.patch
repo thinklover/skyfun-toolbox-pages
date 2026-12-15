@@ -1,0 +1,20 @@
+--- a/index.js
++++ b/index.js
+@@ -5242,6 +5242,7 @@
+ var ESCROW_CASES_TTL_MS = 30 * 60 * 1e3;
+ var ESCROW_CASES_MIN_REFRESH_MS = 5 * 60 * 1e3;
+ var ESCROW_ALL_VIEWERS = /* @__PURE__ */ new Set(["\u7C21\u70BA\u5022", "\u90B1\u5955\u68CB", "\u9EC3\u6021\u5A77"]);
++var ESCROW_ALL_DEPTS = /* @__PURE__ */ new Set(["客服部"]);
+ var ESCROW_MANAGER_TITLE = /營業處經理|儲備處經理|儲備營業處經理/;
+ async function skyfunSessionUser(request, env) {
+   const auth = request.headers.get("Authorization") || "";
+@@ -5374,7 +5375,8 @@
+   const user = await skyfunSessionUser(request, env);
+   if (!user) return { status: 401, body: { ok: false, error: "\u8ACB\u5148\u767B\u5165\u5DE5\u5177\u7BB1" } };
+   const me = coveragePersonName(user.name || "");
+-  const all = ESCROW_ALL_VIEWERS.has(me);
++  const dept = String(user.team || "").trim();
++  const all = ESCROW_ALL_VIEWERS.has(me) || ESCROW_ALL_DEPTS.has(dept);
+   const force = new URL(request.url).searchParams.get("refresh") === "1";
+   let data = await kvGetJson(env, ESCROW_CASES_KV);
+   const age = data?.fetchedAt ? Date.now() - Date.parse(data.fetchedAt) : Infinity;
