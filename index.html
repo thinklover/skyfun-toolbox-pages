@@ -15185,7 +15185,7 @@
         <script src="./js/biz-escrow-handover.js?v=20261214-mrg1-300yi1"></script>
         <script src="./js/complaint-address-match.js?v=20261207-addr2"></script>
         <script src="./js/complaint-ai-review.js?v=20261214-mrg1"></script>
-        <script src="./js/complaint-desk.js?v=20261214-mrg1-csent1"></script>
+        <script src="./js/complaint-desk.js?v=20261214-mrg1-csent1-cstools1"></script>
         <script src="./js/biz-system-change.js?v=20261214-earlyterm3"></script>
         <script src="./js/service-star-xlsx.js?v=20261202-star5"></script>
         <script src="./js/service-star.js?v=20261209-star6"></script>
@@ -15236,7 +15236,7 @@
         <script src="./js/equip-depreciation.js?v=20261005-1"></script>
         <script src="./js/skyfun-job-titles.js"></script>
         <script src="./js/skyfun-departments.js"></script>
-        <script src="./js/toolbox-auth.js?v=20261208-sec1-zmui1-csent1-caoadmin1-csdept1"></script>
+        <script src="./js/toolbox-auth.js?v=20261208-sec1-zmui1-csent1-caoadmin1-csdept1-cstools1"></script>
         <script src="./js/docs-session.js?v=20261126-pdfauth"></script>
         <script src="./js/deep-link.js?v=20261201-noterm2"></script>
         <script src="./js/newbie-exam-data.js?v=20260930-1"></script>
@@ -17111,7 +17111,7 @@
             { external: 'https://www.etax.nat.gov.tw/etwmain/etw113w1/address/query', title: '營登查詢系統', category: '外部連結', keywords: '營登 營業登記' },
         ];
         </script>
-        <script src="./js/home-search.js?v=20261214-mrg1-zmui1-csent1"></script>
+        <script src="./js/home-search.js?v=20261214-mrg1-zmui1-csent1-cstools1"></script>
         <script>
         const PAGE_ROUTE_MAP = {
             landlord: 'page-landlord',
@@ -17430,9 +17430,10 @@
                 const cdOk = !!(
                     window.skyfunAuth?.canEnterAdminZone?.()
                     || window.skyfunAuth?.canEnterBizSupervisor?.()
+                    || window.skyfunAuth?.isCustomerServiceDept?.()
                 );
                 if (!cdOk) {
-                    window.alert('客訴處理專區僅限行政專區或業務主管專區權限使用。');
+                    window.alert('客訴處理專區僅限行政專區、業務主管專區或客服部使用。');
                     pageName = 'home';
                 }
             }
@@ -17440,7 +17441,8 @@
                 window.alert('行政專區僅限行政、營業處經理、儲備營業處經理、總經理室、區協理使用。');
                 pageName = 'home';
             }
-            if (BIZ_SUPERVISOR_PAGES[pageName] && !window.skyfunAuth?.canEnterBizSupervisor?.()) {
+            if (BIZ_SUPERVISOR_PAGES[pageName] && !window.skyfunAuth?.canEnterBizSupervisor?.()
+                && !(pageName === 'biz-mgr-case-transfer' && window.skyfunAuth?.isCustomerServiceDept?.())) {
                 window.alert('業務主管專區僅限儲備處經理以上使用。');
                 pageName = 'home';
             }

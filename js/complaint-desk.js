@@ -1007,10 +1007,20 @@
       return String((u && (u.name || u.username)) || '').slice(0, 40);
     } catch (e) { return ''; }
   }
-  /* 「回覆公會」只給行政專區的人按（沒有權限判斷函式的本機示範不限制） */
+  /* 部門為客服部（toolbox-auth.js 有 isCustomerServiceDept 就用它，舊版快取則看 getUser().team） */
+  function isCsDept() {
+    var a = global.skyfunAuth;
+    if (!a) return false;
+    if (typeof a.isCustomerServiceDept === 'function') return !!a.isCustomerServiceDept();
+    try {
+      var u = typeof a.getUser === 'function' ? a.getUser() : null;
+      return String((u && u.team) || '').trim() === '客服部';
+    } catch (e) { return false; }
+  }
+  /* 「回覆公會」只給行政專區的人與客服部按（沒有權限判斷函式的本機示範不限制） */
   function canGuildReply() {
     var a = global.skyfunAuth;
-    return !(a && typeof a.canEnterAdminZone === 'function') || !!a.canEnterAdminZone();
+    return !(a && typeof a.canEnterAdminZone === 'function') || !!a.canEnterAdminZone() || isCsDept();
   }
   function fileExtOf(name, type) {
     var m = String(name || '').toLowerCase().match(/\.([a-z0-9]+)$/);
@@ -1162,6 +1172,8 @@
     if (!supervisor && OD.head && sameName(OD.head(item.office), me.name)) supervisor = true;
     if (!supervisor && ['營業處經理', '儲備處經理', '儲備營業處經理'].indexOf(me.title) >= 0 && OD.teamMatches && OD.teamMatches(me.team, item.office)) supervisor = true;
     if (!supervisor && ['區協理', '營業區協理'].indexOf(me.title) >= 0) supervisor = true;
+    /* 客服部比照行政；但本人就是此案負責主管時仍以主管身分處理 */
+    if (!admin && !supervisor && isCsDept()) admin = true;
     if (!admin && !supervisor) supervisor = !a.canEnterAdminZone();
     return { demo: false, admin: admin, supervisor: supervisor };
   }

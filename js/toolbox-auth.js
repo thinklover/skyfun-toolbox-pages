@@ -1000,6 +1000,12 @@
     return team === '客服部';
   }
 
+  /** 部門是否為客服部（只用來放行客服專區內的個別工具，不放寬整個行政／業務主管專區） */
+  function isCustomerServiceDept() {
+    const u = session?.supabaseUser || session?.user || {};
+    return String(u.team || '').trim() === '客服部';
+  }
+
   /** 法務專區：目前比照人資專區名單（之後要調整權限只改這裡） */
   function canEnterLegalZone() {
     return canEnterFinanceHr();
@@ -1033,8 +1039,8 @@
   const CS_SUB_EMPTY = '相關工具陸續建置中。';
   const CS_SUB_WITH_TOOLS = '客服常用工具入口；其他工具陸續建置中。';
   function syncCustomerServiceEntries(loggedIn) {
-    const cdOk = loggedIn && (canEnterAdminZone() || canEnterBizSupervisor());
-    const bctOk = loggedIn && canEnterBizSupervisor();
+    const cdOk = loggedIn && (canEnterAdminZone() || canEnterBizSupervisor() || isCustomerServiceDept());
+    const bctOk = loggedIn && (canEnterBizSupervisor() || isCustomerServiceDept());
     [['cs-complaint-desk-card', cdOk], ['cs-case-transfer-card', bctOk]].forEach(([id, ok]) => {
       const el = $(id);
       if (!el) return;
@@ -1396,6 +1402,7 @@
     canEnterBizSupervisor,
     canEnterFinanceHr,
     canEnterCustomerServiceZone,
+    isCustomerServiceDept,
     canEnterLegalZone,
     canEnterFinanceZone,
     canEnterRentmanagerZone,
