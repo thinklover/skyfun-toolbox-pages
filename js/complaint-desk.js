@@ -2007,6 +2007,13 @@
       target = global.skyfunAuth && typeof global.skyfunAuth.canEnterAdminZone === 'function' && global.skyfunAuth.canEnterAdminZone()
         ? 'administration' : 'biz-supervisor';
     }
+    /* 客服部不是從客服專區進來（首頁搜尋、直接開頁、重新整理）：進不去行政／業務主管專區就改回客服專區 */
+    var au = global.skyfunAuth;
+    if (au && isCsDept() && typeof au.canEnterCustomerServiceZone === 'function' && au.canEnterCustomerServiceZone()) {
+      var noAdmin = target === 'administration' && typeof au.canEnterAdminZone === 'function' && !au.canEnterAdminZone();
+      var noBiz = target === 'biz-supervisor' && typeof au.canEnterBizSupervisor === 'function' && !au.canEnterBizSupervisor();
+      if (noAdmin || noBiz) target = 'customer-service';
+    }
     return target;
   }
 

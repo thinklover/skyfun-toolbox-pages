@@ -15185,7 +15185,7 @@
         <script src="./js/biz-escrow-handover.js?v=20261214-mrg1-300yi1"></script>
         <script src="./js/complaint-address-match.js?v=20261207-addr2"></script>
         <script src="./js/complaint-ai-review.js?v=20261214-mrg1"></script>
-        <script src="./js/complaint-desk.js?v=20261214-mrg1-csent1-cstools1"></script>
+        <script src="./js/complaint-desk.js?v=20261214-mrg1-csent1-cstools2"></script>
         <script src="./js/biz-system-change.js?v=20261214-earlyterm3"></script>
         <script src="./js/service-star-xlsx.js?v=20261202-star5"></script>
         <script src="./js/service-star.js?v=20261209-star6"></script>
@@ -17396,7 +17396,9 @@
                 if (fromPage !== 'customer-service' && fromPage !== 'biz-mgr-case-transfer') sessionStorage.removeItem('bct-back');
                 src = sessionStorage.getItem('bct-back') || '';
             } catch (e) { src = ''; }
-            const toCs = src === 'customer-service' && !!window.skyfunAuth?.canEnterCustomerServiceZone?.();
+            const toCs = (src === 'customer-service'
+                || (!window.skyfunAuth?.canEnterBizSupervisor?.() && !!window.skyfunAuth?.isCustomerServiceDept?.()))
+                && !!window.skyfunAuth?.canEnterCustomerServiceZone?.();
             const target = toCs ? 'customer-service' : 'biz-supervisor';
             btn.setAttribute('data-bct-target', target);
             btn.textContent = toCs ? '← 返回客服專區' : '← 返回業務主管專區';
