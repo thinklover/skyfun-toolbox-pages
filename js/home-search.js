@@ -268,13 +268,20 @@
     function adminZoneSearchOk(item) {
         const page = item && item.page;
         const cat = String((item && item.category) || '');
-        if (page === 'bizsup-guide-exam' || page === 'biz-mgr-case-transfer') {
+        if (page === 'bizsup-guide-exam') {
             return window.skyfunAuth?.canEnterBizSupervisor?.() === true;
+        }
+        if (page === 'biz-mgr-case-transfer') {
+            return !!(
+                window.skyfunAuth?.canEnterBizSupervisor?.()
+                || window.skyfunAuth?.isCustomerServiceDept?.()
+            );
         }
         if (page === 'complaint-desk') {
             return !!(
                 window.skyfunAuth?.canEnterAdminZone?.()
                 || window.skyfunAuth?.canEnterBizSupervisor?.()
+                || window.skyfunAuth?.isCustomerServiceDept?.()
             );
         }
         if (page === 'ai-tingting') {
