@@ -992,9 +992,12 @@
     return false;
   }
 
-  /** 客服專區：目前比照人資專區名單（之後要調整權限只改這裡） */
+  /** 客服專區：人資專區名單，再加上客服部（之後要調整權限只改這裡） */
   function canEnterCustomerServiceZone() {
-    return canEnterFinanceHr();
+    if (canEnterFinanceHr()) return true;
+    const u = session?.supabaseUser || session?.user || {};
+    const team = String(u.team || '').trim();
+    return team === '客服部';
   }
 
   /** 法務專區：目前比照人資專區名單（之後要調整權限只改這裡） */
