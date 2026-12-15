@@ -280,6 +280,8 @@
       <div class="type-filters" id="city-filters" role="tablist" aria-label="案件縣市"></div>
       <p class="filter-label">月份（案件建立時間，台北時間）</p>
       <div class="type-filters" id="month-filters" role="tablist" aria-label="案件月份"></div>
+      <p class="filter-label">案件類型（送件表單「案件類型」；商辦部以新合約／續約簽約的案件類型為準）</p>
+      <div class="type-filters" id="case-kind-filters" role="tablist" aria-label="案件類型"></div>
       <div class="body-toolbar">
         <p id="msg" class="text-sm text-slate-500 min-h-[1.25rem]"></p>
         <button type="button" id="btn-expand-all" class="body-toggle-all">全部展開明細</button>
@@ -360,6 +362,8 @@
       let areaFilter = '';
       let cityFilter = '';
       let monthFilter = 'all';
+      /* 處長 12/15：案件類型（payload.caseType，空的話退回 payload.bizCase，都沒有歸「其他」） */
+      let caseKindFilter = 'all';
       let timeFrom = null; // 毫秒（含）
       let timeTo = null;   // 毫秒（含，已加到該分鐘 59.999 秒）
       /* 金流明細表「財務提供檔案」已選檔案：key＝'close-'+id（結案時附）或 'add-'+id（已結案補傳） */
@@ -1511,6 +1515,34 @@
         const m = /^(\d{4})\/(\d{2})$/.exec(String(key || ''));
         return m ? (m[1] + '年' + m[2] + '月') : String(key || '');
       }
+      /* ===== 處長 12/15 案件類型篩選 ===== */
+      const CASE_KIND_OTHER = '其他';
+      const CASE_KIND_ORDER = ['新媒合', '續約', '轉包', '轉租', '包租', '代管', '解約再媒合'];
+      /** 案件類型：payload.caseType（去頭尾空白）→ 空的話用 payload.bizCase → 都沒有＝「其他」 */
+      function caseKindOf(r) {
+        const p = (r && r.payload && typeof r.payload === 'object') ? r.payload : {};
+        const ct = p.caseType == null ? '' : String(p.caseType).trim();
+        if (ct) return ct;
+        const bc = p.bizCase == null ? '' : String(p.bizCase).trim();
+        return bc || CASE_KIND_OTHER;
+      }
+      /** 固定順序在前，其餘未知值依筆數（多→少，同數依字）排在後面，「其他」最後；只列出 counts 內有的 */
+      function caseKindKeys(counts) {
+        const keys = Object.keys(counts);
+        const fixed = CASE_KIND_ORDER.filter((k) => counts[k]);
+        const extra = keys
+          .filter((k) => k !== CASE_KIND_OTHER && CASE_KIND_ORDER.indexOf(k) < 0)
+          .sort((a, b) => (counts[b] - counts[a]) || (a < b ? -1 : a > b ? 1 : 0));
+        return fixed.concat(extra, counts[CASE_KIND_OTHER] ? [CASE_KIND_OTHER] : []);
+      }
+      /** 全部案件出現過的類型（比照月份：以全部資料決定要列哪些；選中的類型不在資料中就回到 all） */
+      function caseKindPresent() {
+        const all = {};
+        allRows.forEach((r) => { const k = caseKindOf(r); all[k] = (all[k] || 0) + 1; });
+        const keys = caseKindKeys(all);
+        if (caseKindFilter !== 'all' && keys.indexOf(caseKindFilter) < 0) caseKindFilter = 'all';
+        return keys;
+      }
       function areaOfRow(r) { return rowCaseArea(caseLoc(r)); }
       function cityOfRow(r) { return rowCaseCity(caseLoc(r)); }
       /** 同前台 applyFinAreaFilter：「其他」＝無地區或不在北中南 */
@@ -1567,7 +1599,7 @@
       }
       /**
        * 共用篩選；skip 內的條件不套用（算各列膠囊件數用）。
-       * 條件：status、type（含商辦項目 officeItem、止付類別 stopCat）、area、city、month、time、search
+       * 條件：status、type（含商辦項目 officeItem、止付類別 stopCat）、area、city、month、caseKind（12/15）、time、search
        */
       function rowMatches(r, skip) {
         const sk = skip || {};
@@ -1581,6 +1613,7 @@
         if (!sk.area && !areaMatch(r, areaFilter)) return false;
         if (!sk.city && cityFilter && cityOfRow(r) !== cityFilter) return false;
         if (!sk.month && monthFilter !== 'all' && finRowMonth(r) !== monthFilter) return false;
+        if (!sk.caseKind && caseKindFilter !== 'all' && caseKindOf(r) !== caseKindFilter) return false;
         if (!sk.time && !inTimeRange(r)) return false;
         if (!sk.search) {
           const q = document.getElementById('search').value.trim().toLowerCase();
@@ -1846,10 +1879,12 @@
         return html;
       }
       function render() {
+        /* 案件類型：選中的類型已不在資料中就先回到 all（在算清單前處理，清單與膠囊一致） */
+        const caseKinds = caseKindPresent();
         const list = filtered();
         const statusCounts = { all: 0, submitted: 0, processing: 0, closed: 0, rejected: 0, resubmitted: 0 };
         const typeCounts = { all: 0, pkg: 0, pay: 0, collect: 0, cashflow: 0, stop: 0, gen: 0, office: 0 };
-        /* 狀態件數：套狀態以外的條件；分類件數：套分類以外的條件（12/14 起含案件時間、地區、縣市、月份；搜尋維持原本不算進件數） */
+        /* 狀態件數：套狀態以外的條件；分類件數：套分類以外的條件（12/14 起含案件時間、地區、縣市、月份，12/15 起含案件類型；搜尋維持原本不算進件數） */
         allRows.forEach((r) => {
           const st = String(r.status || 'submitted');
           const tk = typeKeyOf(r.issueType);
@@ -1882,6 +1917,7 @@
         renderOfficeItemTabs();
         renderStopCatTabs();
         renderAreaCityMonth();
+        renderCaseKind(caseKinds);
         document.getElementById('msg').textContent = list.length ? '共 ' + list.length + ' 筆' : '沒有符合的回報';
         const exportable = list.filter(canExport);
         document.getElementById('rows').innerHTML = list.map((r) => {
@@ -1997,6 +2033,20 @@
           monthHtml += '<button type="button" data-fin-month="' + esc(k) + '" class="' + (monthFilter === k ? 'is-on' : '') + '">' + esc(finMonthLabel(k)) + ' ' + (mCounts[k] || 0) + '件</button>';
         });
         document.getElementById('month-filters').innerHTML = monthHtml;
+      }
+      /** 案件類型膠囊（處長 12/15）：列出全部案件出現過的類型，件數套其餘條件（不套自己），文字同月份「… N件」 */
+      function renderCaseKind(keys) {
+        const base = allRows.filter((r) => rowMatches(r, { caseKind: true }));
+        const counts = {};
+        base.forEach((r) => {
+          const k = caseKindOf(r);
+          counts[k] = (counts[k] || 0) + 1;
+        });
+        let html = '<button type="button" data-fin-case-kind="all" class="' + (caseKindFilter === 'all' ? 'is-on' : '') + '">全部 ' + base.length + '件</button>';
+        keys.forEach((k) => {
+          html += '<button type="button" data-fin-case-kind="' + esc(k) + '" class="' + (caseKindFilter === k ? 'is-on' : '') + '">' + esc(k) + ' ' + (counts[k] || 0) + '件</button>';
+        });
+        document.getElementById('case-kind-filters').innerHTML = html;
       }
       function renderOfficeItemTabs() {
         const wrap = document.getElementById('office-item-filters');
@@ -2377,6 +2427,12 @@
         const btn = e.target.closest('[data-fin-month]');
         if (!btn) return;
         monthFilter = btn.getAttribute('data-fin-month') || 'all';
+        render();
+      });
+      document.getElementById('case-kind-filters').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-fin-case-kind]');
+        if (!btn) return;
+        caseKindFilter = btn.getAttribute('data-fin-case-kind') || 'all';
         render();
       });
       /* ===== 12/14 結案備註暫存、財務提供檔案選檔 ===== */
