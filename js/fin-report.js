@@ -2421,13 +2421,14 @@
   }
 
   /** 可切換行政／財會介面的人（測試站前端，不改資料庫） */
-  const DASH_SWITCH_DEFAULTS = { '邱奕棋': 'admin', '簡為倢': 'finance' };
+  const DASH_SWITCH_DEFAULTS = { '邱奕棋': 'admin', '簡為倢': 'finance', '黃怡婷': 'finance' };
   const FIN_DASH_VIEW_KEY = 'skyfun-fin-dash-view-by-user';
   const FIN_DASH_VIEW_KEY_OLD = 'skyfun-fin-dash-view-qiu';
 
   function dashSwitchUser() {
     if (nameMatches('邱奕棋')) return '邱奕棋';
     if (nameMatches('簡為倢')) return '簡為倢';
+    if (nameMatches('黃怡婷')) return '黃怡婷';
     return '';
   }
 
