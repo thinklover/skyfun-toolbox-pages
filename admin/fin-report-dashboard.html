@@ -1506,6 +1506,11 @@
         const iso = (r.createdAt != null && r.createdAt !== '') ? r.createdAt : r.created_at;
         return finMonthOfIso(iso);
       }
+      /** 處長 12/15：月份膠囊顯示「2026年12月」；值（data-fin-month）仍是 2026/12，「其他」照舊 */
+      function finMonthLabel(key) {
+        const m = /^(\d{4})\/(\d{2})$/.exec(String(key || ''));
+        return m ? (m[1] + '年' + m[2] + '月') : String(key || '');
+      }
       function areaOfRow(r) { return rowCaseArea(caseLoc(r)); }
       function cityOfRow(r) { return rowCaseCity(caseLoc(r)); }
       /** 同前台 applyFinAreaFilter：「其他」＝無地區或不在北中南 */
@@ -1987,9 +1992,9 @@
           const k = finRowMonth(r);
           mCounts[k] = (mCounts[k] || 0) + 1;
         });
-        let monthHtml = '<button type="button" data-fin-month="all" class="' + (monthFilter === 'all' ? 'is-on' : '') + '">全部 ' + monthBase.length + '</button>';
+        let monthHtml = '<button type="button" data-fin-month="all" class="' + (monthFilter === 'all' ? 'is-on' : '') + '">全部 ' + monthBase.length + '件</button>';
         months.forEach((k) => {
-          monthHtml += '<button type="button" data-fin-month="' + esc(k) + '" class="' + (monthFilter === k ? 'is-on' : '') + '">' + esc(k) + ' ' + (mCounts[k] || 0) + '</button>';
+          monthHtml += '<button type="button" data-fin-month="' + esc(k) + '" class="' + (monthFilter === k ? 'is-on' : '') + '">' + esc(finMonthLabel(k)) + ' ' + (mCounts[k] || 0) + '件</button>';
         });
         document.getElementById('month-filters').innerHTML = monthHtml;
       }

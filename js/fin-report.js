@@ -3017,6 +3017,12 @@
     return finMonthOfIso(iso);
   }
 
+  /** 處長 12/15：月份膠囊顯示「2026年12月」；值（data-fin-month）仍是 2026/12，「其他」照舊 */
+  function finMonthLabel(key) {
+    const m = /^(\d{4})\/(\d{2})$/.exec(String(key || ''));
+    return m ? (m[1] + '年' + m[2] + '月') : String(key || '');
+  }
+
   function finMonthActive() {
     if (!isFinanceDash()) return 'all';
     return state.finMonth && state.finMonth !== 'all' ? state.finMonth : 'all';
@@ -3130,13 +3136,13 @@
     const chip = (key, label, n) =>
       '<button type="button" class="fin-region-chip' + (cur === key ? ' is-on' : '') +
       '" data-fin-month="' + esc(key) + '" aria-pressed="' + (cur === key ? 'true' : 'false') + '">' +
-      esc(label) + '<b>' + n + '</b></button>';
+      esc(label) + '<b>' + n + '件</b></button>';
     bar.hidden = false;
     bar.innerHTML =
       '<span class="fin-region-lab">月份</span>' +
       '<div class="fin-region-chips">' +
         chip('all', '全部', rows.length) +
-        keys.map((k) => chip(k, k, counts[k] || 0)).join('') +
+        keys.map((k) => chip(k, finMonthLabel(k), counts[k] || 0)).join('') +
       '</div>';
   }
 

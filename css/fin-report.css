@@ -1124,9 +1124,43 @@
 #page-finance .fin-gauges > .fin-gauge.is-all .fin-gauge-text {
   align-items: center;
 }
+/* 處長 12/15：行政介面五張狀態卡（暫存／待處理／處理中／已退回／已結案）桌機排同一排 */
 @media (min-width: 900px) {
   #page-finance .fin-gauges {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  /* 卡片變窄：圓環縮小、間距收窄（選擇器較 zone-wide.css 具體，會覆蓋其放大設定） */
+  #page-finance .fin-gauges.is-admin-view > .fin-gauge {
+    gap: 0.55rem;
+    padding: 0.75rem 0.7rem;
+  }
+  #page-finance .fin-gauges.is-admin-view > .fin-gauge .fin-gauge-ring {
+    width: 4rem;
+    height: 4rem;
+  }
+  #page-finance .fin-gauges.is-admin-view > .fin-gauge .fin-gauge-ring b {
+    font-size: 1.2rem;
+  }
+  #page-finance .fin-gauges.is-admin-view > .fin-gauge .fin-gauge-ring b small {
+    font-size: 0.62rem;
+  }
+  #page-finance .fin-gauges.is-admin-view > .fin-gauge .fin-gauge-label {
+    font-size: 1rem;
+  }
+  #page-finance .fin-gauges.is-admin-view > .fin-gauge .fin-gauge-meta {
+    font-size: 0.8rem;
+  }
+}
+/* 900–1179px 卡片更窄：改為圓環在上、文字在下，置中 */
+@media (min-width: 900px) and (max-width: 1179px) {
+  #page-finance .fin-gauges.is-admin-view > .fin-gauge {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+  #page-finance .fin-gauges.is-admin-view > .fin-gauge .fin-gauge-text {
+    align-items: center;
+    width: 100%;
   }
 }
 @media (max-width: 640px) {
@@ -1243,11 +1277,15 @@
   font-size: 0.9rem;
   font-weight: 900;
   color: #0f172a;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 #page-finance .fin-gauge-meta {
   font-size: 0.75rem;
   font-weight: 700;
   color: #64748b;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 #page-finance .fin-detail {
   margin-top: 0.85rem;
