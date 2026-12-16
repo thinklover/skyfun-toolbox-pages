@@ -208,6 +208,7 @@
         <button type="button" data-fin-type="stop">止付通知</button>
         <button type="button" data-fin-type="gen">一般宅金流相關</button>
         <button type="button" data-fin-type="office">商辦部</button>
+        <button type="button" data-fin-type="receipt">領據照會完成</button>
       </div>
       <div class="office-item-wrap" id="office-item-filters" hidden>
         <p class="filter-label">商辦項目（點分類可篩選；「一鍵下載此類全部」會打包附件與對應表單，並依民國月份分子資料夾）</p>
@@ -377,6 +378,11 @@
           key: 'office',
           label: '商辦部',
           match: ['商辦部']
+        },
+        receipt: {
+          key: 'receipt',
+          label: '領據照會完成',
+          match: ['領據照會完成']
         }
       };
 
@@ -418,6 +424,10 @@
       }
       const PAYLOAD_LABELS = {
         address: '物件地址',
+        endorseSupervisor: '照會主管',
+        lessor: '出租人姓名',
+        lessee: '承租人姓名',
+        endorseDate: '照會日期',
         landlord: '房東',
         tenant: '房客',
         note: '備註',
@@ -561,7 +571,7 @@
         bizRefundNote: '退款備註'
       };
       const PAYLOAD_ORDER = [
-        'address', 'landlord', 'tenant', 'rent', 'managementFee', 'mgmtInCompany', 'deposit', 'caseType', 'systemDataPendingFix',
+        'address', 'endorseSupervisor', 'lessor', 'lessee', 'endorseDate', 'landlord', 'tenant', 'rent', 'managementFee', 'mgmtInCompany', 'deposit', 'caseType', 'systemDataPendingFix',
         'pkgItem', 'payItem', 'collectItem', 'suppItem', 'genItem',
         'officeItem', 'venue', 'depositType', 'pkgDocs', 'receivable', 'receivableOther',
         'baoLeaseStart', 'baoLeaseEnd', 'zhuanLeaseStart', 'zhuanLeaseEnd', 'leaseStart', 'leaseEnd',
@@ -709,7 +719,8 @@
           'venue', 'officeItem', 'bizCase', 'contractType', 'contractSerial',
           'clientInfo', 'officeRoom', 'remitAmount', 'remitTotal', 'remitDate', 'copyMonth',
           'contractStart', 'contractEnd', 'contractPeriods', 'periodPrice', 'rentTotal', 'deposit', 'invoiceType'
-        ]
+        ],
+        receipt: ['endorseSupervisor', 'address', 'lessor', 'lessee', 'endorseDate', 'note']
       };
       function importantKeysOf(issueType) {
         const k = typeKeyOf(issueType);
@@ -1005,7 +1016,7 @@
       function render() {
         const list = filtered();
         const statusCounts = { all: 0, submitted: 0, processing: 0, closed: 0, rejected: 0, resubmitted: 0 };
-        const typeCounts = { all: 0, pkg: 0, pay: 0, collect: 0, cashflow: 0, stop: 0, gen: 0, office: 0 };
+        const typeCounts = { all: 0, pkg: 0, pay: 0, collect: 0, cashflow: 0, stop: 0, gen: 0, office: 0, receipt: 0 };
         allRows.forEach((r) => {
           const st = String(r.status || 'submitted');
           const tk = typeKeyOf(r.issueType);
