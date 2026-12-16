@@ -31,13 +31,15 @@
 v_need_cmp := v_type is distinct from '商辦部';
 -- 新增
 if v_type = '社宅租金及款項處理'
-   and coalesce(v_payload->>'payItem', '') in ('取消包租/退款訂金申請', '溢繳租金/重複付款退款申請') then
+   and coalesce(v_payload->>'payItem', '') in ('取消包租/退款訂金申請', '溢繳租金/重複付款退款申請', '房東/房客匯款錯誤更正申請') then
   v_need_cmp := false;
 end if;
 ```
 
 套用後，這兩種項目不帶 `companyCompare` 也能送出；前端照樣會帶 skipped 紀錄（無害，後台顯示「退匯免查公司系統」）。
-其他類型、其他項目（租金補匯款/重匯款申請、房東/房客匯款錯誤更正申請）規則不變。
+其他類型、其他項目（只剩租金補匯款/重匯款申請）規則不變。
+
+12/17 00:25 處長核准：房東/房客匯款錯誤更正申請也加入免查名單（前後端一致）。已檢查線上函式與 Worker：只有 fin_report_submit 的 companyCompare 檢查會卡到這一項，其他函式（fin_report_mine 只讀 payItem 顯示）和 Worker 都沒有針對此項目的硬性公司系統查詢檢查。
 
 ### 基底
 

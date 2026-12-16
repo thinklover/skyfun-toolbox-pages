@@ -190,6 +190,7 @@
     </div>
     <p class="lead">查看財務回報單、處理中／結案（通過）、退件、退回待處理、止付取消、刪除案件與下載附件。財會處理已統一改到此後台。下方可勾選誰要收新單 LINE 推播（須先綁定工具箱 LINE）。</p>
     <p class="text-sm text-slate-600 font-bold" id="actor-line" hidden></p>
+    <p id="ro-badge" hidden style="display:inline-block;margin:0.25rem 0;padding:0.2rem 0.6rem;border-radius:999px;background:#fef3c7;color:#92400e;font-weight:800;font-size:0.8rem;border:1px solid #fcd34d">唯讀</p>
   </header>
 
   <!-- 處長 12/14 18:17：不用密碼，沿用工具箱登入身分；僅財務部與簡為倢、邱奕棋、黃怡婷可進入（伺服器 fin_report_bo_gate 判斷） -->
@@ -351,6 +352,10 @@
       try { sessionStorage.removeItem(LEGACY_SECRET_KEY); } catch (_) {}
       let client = null;
       let actorName = '';
+      /* 12/17 T-150 修正：陳柏勳、賴言甫只能看財會後台。伺服器 fin_report_bo_list 回 readOnly:true 時，
+         隱藏所有操作按鈕、顯示「唯讀」，並且前端也擋掉所有寫入 RPC（伺服器端另有 fin_report_bo_gate 擋）。 */
+      let readOnly = false;
+      const RO_OK_RPC = ['fin_report_bo_list', 'fin_report_bo_line_list'];
       let gateRedirectTimer = null;
       let allRows = [];
       let allLineItems = [];
@@ -586,8 +591,10 @@
         actorName = String(name || '').trim();
         const el = document.getElementById('actor-line');
         if (!el) return;
-        el.textContent = actorName ? '登入身分：' + actorName : '';
+        el.textContent = actorName ? '登入身分：' + actorName + (readOnly ? '（唯讀：只能查看，不能處理）' : '') : '';
         el.hidden = !actorName;
+        const badge = document.getElementById('ro-badge');
+        if (badge) badge.hidden = !readOnly;
       }
       /**
        * 後台 RPC：一律帶 p_token（每次重新取），不帶 p_secret。
@@ -595,6 +602,9 @@
        * 函式不存在 → 錯誤訊息改為「此功能尚未啟用（資料庫待更新）」並保留 code（isMissingRpc 仍為真）。
        */
       async function boRpc(name, args) {
+        if (readOnly && RO_OK_RPC.indexOf(name) < 0) {
+          throw new Error('唯讀身分不能執行此操作');
+        }
         const t = token();
         if (!t) {
           showGate('login');
@@ -986,6 +996,7 @@
         return true;
       }
       function emgEditHtml(r) {
+        if (readOnly) return '';
         if (!canEditEmergency(r)) return '';
         const id = String(r.id);
         const idA = esc(id);
@@ -1838,7 +1849,31 @@
         if (st === 'submitted') return '';
         return '<button type="button" data-fin-reset="' + esc(r.id) + '" title="退回待處理（status 改為待處理；退件原因、備註、財務檔案保留）">退回待處理</button>';
       }
+      /** 唯讀身分的行動區：只顯示狀態與備註、可下載，沒有任何處理按鈕 */
+      function readOnlyActionHtml(r) {
+        const st = String(r.status || 'submitted');
+        const line = (r.lineRecipients > 0)
+          ? ('已推 ' + r.lineRecipients + ' 人')
+          : (r.lineError ? esc(r.lineError) : '未推播');
+        let html = '<div class="muted">' + line + '</div><div class="muted" style="font-weight:700;color:#92400e">唯讀</div>';
+        if (st === 'rejected') {
+          html += '<p class="reject-reason"><b>退件原因</b><br>' + esc(r.rejectReason || '—') + '</p>';
+        } else if (st === 'closed') {
+          html += '<p class="muted" style="margin:0.25rem 0 0">結案時間：' + esc(fmt(r.handledAt)) + (r.handledBy ? '（' + esc(r.handledBy) + '）' : '') + '</p>';
+          if (r.reviewNote) html += '<p class="review-note"><b>通過備註：</b>' + esc(r.reviewNote) + '</p>';
+          if (isFinanceFileCase(r)) {
+            const files = financeFilesOf(r);
+            html += '<div class="ff-box"><div class="ff-title">📎 財務提供檔案（金流明細表）</div>' +
+              (files.length ? '<ul class="ff-list">' + files.map((f) => '<li><a href="' + esc(f.url) + '" target="_blank" rel="noopener">' + esc(f.name) + '</a></li>').join('') + '</ul>' : '<span class="muted">尚未附檔案</span>') + '</div>';
+          }
+        } else if (st === 'resubmitted') {
+          html += '<p class="reject-reason muted">原退件：' + esc(r.rejectReason || '—') + '</p>';
+        }
+        html += zipBtnHtml(r);
+        return html;
+      }
       function actionHtml(r) {
+        if (readOnly) return readOnlyActionHtml(r);
         const st = String(r.status || 'submitted');
         const line = (r.lineRecipients > 0)
           ? ('已推 ' + r.lineRecipients + ' 人')
@@ -2283,6 +2318,8 @@
         document.getElementById('msg').textContent = '載入中…';
         const data = await boRpc('fin_report_bo_list', { p_limit: 300 });
         if (!data || data.ok === false) throw new Error((data && data.error) || '載入失敗');
+        readOnly = data.readOnly === true;
+        document.body.classList.toggle('fin-ro', readOnly);
         if (data.actor) setActor(data.actor);
         allRows = Array.isArray(data.rows) ? data.rows : [];
         render();
@@ -2326,8 +2363,10 @@
           '<td class="whitespace-nowrap">' + esc(b.team || '—') + '</td>' +
           '<td>' + esc(b.lineName || '—') + '</td>' +
           '<td class="whitespace-nowrap">' + esc(fmt(b.boundAt)) + '</td>' +
-          '<td><label class="inline-flex items-center gap-2 cursor-pointer">' +
-          '<input type="checkbox" data-fin-line-notify="' + esc(b.userId) + '"' + (b.notifyFinReport ? ' checked' : '') + ' class="w-4 h-4 accent-emerald-600"> 收通知</label></td>' +
+          (readOnly
+            ? '<td>' + (b.notifyFinReport ? '收通知' : '—') + '</td>'
+            : '<td><label class="inline-flex items-center gap-2 cursor-pointer">' +
+              '<input type="checkbox" data-fin-line-notify="' + esc(b.userId) + '"' + (b.notifyFinReport ? ' checked' : '') + ' class="w-4 h-4 accent-emerald-600"> 收通知</label></td>') +
           '</tr>'
         ).join('');
       }

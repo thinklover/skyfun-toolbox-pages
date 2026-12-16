@@ -125,7 +125,8 @@
    * 列在這裡的項目：不顯示「查公司資料」、不自動帶入／選租期／比對，地址與房東、房客改手填；
    * 送出時帶一份「略過比對」的誠實紀錄（companyCompare.skipped=true、fields 空物件）。要增減項目只改這個陣列。
    */
-  const PAY_NO_COMPANY_LOOKUP = [PAY_CANCEL, PAY_OVERPAY];
+  /* 12/17 處長 00:25 核准：房東/房客匯款錯誤更正申請也加入，目前只剩「租金補匯款/重匯款申請」照舊要查 */
+  const PAY_NO_COMPANY_LOOKUP = [PAY_CANCEL, PAY_OVERPAY, PAY_CORRECT];
   const PAY_NO_LOOKUP_REASON = '退匯免查公司系統（手填）';
   function isPayNoCompanyLookup(issue, payItem) {
     return issue === ISSUE_PAY && PAY_NO_COMPANY_LOOKUP.indexOf(String(payItem == null ? '' : payItem)) >= 0;
@@ -2815,8 +2816,8 @@
     try { return window.skyfunAuth?.getUser?.() || {}; } catch (_) { return {}; }
   }
 
-  /* T-150（處長 12/16 23:38）：陳柏勳（全區）、賴言甫（財會專區可進）比照財會處理名單；後端 fin_report_can_approve_reject 見 supabase/pending-t150-zone-access-20261217 */
-  const FIN_HANDLE_NAMES = ['簡為倢', '黃怡婷', '邱奕棋', '陳柏勳', '賴言甫'];
+  /* T-150 修正（處長 12/17 00:20）：陳柏勳、賴言甫財會只能看，不在處理名單；後端 fin_report_can_approve_reject 也不加他們（見 supabase/pending-t150-zone-access-20261217） */
+  const FIN_HANDLE_NAMES = ['簡為倢', '黃怡婷', '邱奕棋'];
 
   function normPersonName(s) {
     let t = String(s || '');

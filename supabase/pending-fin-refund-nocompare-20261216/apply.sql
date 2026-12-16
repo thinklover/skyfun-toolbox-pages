@@ -3,7 +3,7 @@
 -- 基底：supabase/pending-fin-reject-edit-20261210/apply.sql 第 331–482 行的 fin_report_submit 全文
 --       （repo 內最新的完整定義＝fin-report-company-compare.sql 版＋originSerial 翻轉一段）。
 -- 只改一處：v_need_cmp —— issueType＝社宅租金及款項處理 且 payload.payItem 屬於退匯項目
---           （取消包租/退款訂金申請、溢繳租金/重複付款退款申請；與前端 js/fin-report.js PAY_NO_COMPANY_LOOKUP 一致）時，
+--           （取消包租/退款訂金申請、溢繳租金/重複付款退款申請、房東/房客匯款錯誤更正申請；與前端 js/fin-report.js PAY_NO_COMPANY_LOOKUP 一致）時，
 --           不要求 payload.companyCompare。其他一字不改。
 -- 回滾：rollback.sql（還原成上述基底全文）。
 -- 套用前請先比對線上 fin_report_submit 的 body 是否等於基底（見 README）。
@@ -65,7 +65,7 @@ begin
   v_need_cmp := v_type is distinct from '商辦部';
   -- 12/16 退匯項目（代管退匯／尚未成案，不一定有公司系統案件）免查公司系統
   if v_type = '社宅租金及款項處理'
-     and coalesce(v_payload->>'payItem', '') in ('取消包租/退款訂金申請', '溢繳租金/重複付款退款申請') then
+     and coalesce(v_payload->>'payItem', '') in ('取消包租/退款訂金申請', '溢繳租金/重複付款退款申請', '房東/房客匯款錯誤更正申請') then
     v_need_cmp := false;
   end if;
   if v_need_cmp then
