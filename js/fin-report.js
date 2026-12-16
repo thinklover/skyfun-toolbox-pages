@@ -120,6 +120,21 @@
   const PAY_OVERPAY_DOCS = [PAY_OVERPAY];
   const PAY_ORIGIN_DOCS = [PAY_REMIT, PAY_CANCEL, PAY_OVERPAY];
   const PAY_TX_DATE = [PAY_CORRECT];
+  /**
+   * 12/16 處長：退匯申請（代管退匯、尚未成案的退匯…不一定有公司系統案件）不查公司資料。
+   * 列在這裡的項目：不顯示「查公司資料」、不自動帶入／選租期／比對，地址與房東、房客改手填；
+   * 送出時帶一份「略過比對」的誠實紀錄（companyCompare.skipped=true、fields 空物件）。要增減項目只改這個陣列。
+   */
+  /* 12/17 處長 00:25 核准：房東/房客匯款錯誤更正申請也加入，目前只剩「租金補匯款/重匯款申請」照舊要查 */
+  const PAY_NO_COMPANY_LOOKUP = [PAY_CANCEL, PAY_OVERPAY, PAY_CORRECT];
+  const PAY_NO_LOOKUP_REASON = '退匯免查公司系統（手填）';
+  function isPayNoCompanyLookup(issue, payItem) {
+    return issue === ISSUE_PAY && PAY_NO_COMPANY_LOOKUP.indexOf(String(payItem == null ? '' : payItem)) >= 0;
+  }
+  /** 表單目前選的是不是退匯（免查公司系統）項目 */
+  function payNoLookupActive() {
+    return isPayNoCompanyLookup(checked('fin-issue'), checked('fin-pay-item'));
+  }
 
   const PKG_NEW = '新媒合申請';
   const PKG_RENEW_SUB = '續約轉包租申請';
@@ -141,6 +156,8 @@
   const PKG_INTAKE = [PKG_NEW, PKG_RENEW_SUB, PKG_RENEW_PKG, PKG_REMATCH];
   /** 需上傳包租／轉租契約書（同一欄） */
   const PKG_CONTRACT = [PKG_NEW, PKG_RENEW_SUB, PKG_RENEW_PKG, PKG_REMATCH];
+  /* 緊急聯絡人（12/14）：包租要跑金流的項目；到期或解約退押申請不顯示 */
+  const PKG_EMERGENCY = [PKG_NEW, PKG_RENEW_SUB, PKG_RENEW_PKG, PKG_REMATCH, PKG_CHANGE];
 
   const MAX_FILES = 8;
   const IMAGE_EXT = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
@@ -258,6 +275,17 @@
   const LL_DOC_KEYS = Object.values(LL_DOC_SETS).flat().map((d) => d.key);
 
   const MAX_ROOMMATES = 8;
+  /* 12/14 16:48 處長：包租要跑金流的案件要可以輸入緊急聯絡人（預設兩組、可增刪；每組姓名／關係／電話）。
+     資料存成扁平純量欄位 emergencyCount、emergencyName1、emergencyRelation1、emergencyPhone1…（最多 5 組），
+     因為 fin_report_resubmit_edit 只合併純量與字串陣列，object 陣列會被忽略。 */
+  const MAX_EMERGENCY = 5;
+  const EMERGENCY_DEFAULT_ROWS = 2;
+  const EMERGENCY_TEXT_MAX = 40;
+  const EMERGENCY_PHONE_MIN = 6;
+  const EMERGENCY_PHONE_MAX = 30;
+  /* 電話：數字、空白、-、+、( )、#、分機字樣（分機／轉／ext／x），且至少有一個數字 */
+  const EMERGENCY_PHONE_RE = /^(?:[0-9 +()#-]|分機|轉|ext\.?|x)+$/i;
+  const EMERGENCY_KEY_RE = /^emergency/;
   const RPA_BASE = String(window.SKYFUN_RPA_BASE || 'https://skyfun-arrears-rpa.dahwork123.workers.dev').replace(/\/$/, '');
 
   const state = {
@@ -267,6 +295,7 @@
       supp: [], genLeaseAuth: [], genLeaseContract: [], genManageAuth: [], genCancel: []
     },
     roommateCount: 1,
+    emergencyCount: 2,
     finRegion: 'all',
     finMonth: 'all',
     busy: false,
@@ -332,6 +361,7 @@
     pkgDocs: '證明文件類型',
     rematchType: '換約類型', oldTenant: '原房客', newTenant: '新房客',
     hasRoommate: '有無同住', roommates: '同住人', roommate: '同住人',
+    emergencyContacts: '緊急聯絡人', emergencyCount: '緊急聯絡人組數',
     refundType: '退押類型', hasGap: '是否有空窗', subleaseStart: '轉租起租日',
     refundDate: '解約／到期日', refundMethod: '退押方式', refundSettle: '費用結清人員',
     refundGap: '包租是否有空窗', refundSubleaseStart: '新約起租日',
@@ -344,7 +374,8 @@
     feeChange: '費用異動', changedAmount: '異動金額', abnormalNote: '異常說明',
     suppItem: '補件項目', originAddress: '原案地址', originSerial: '原案序號',
     missingItems: '退件原因', expectCancelDate: '預計解約日', cancelTogether: '包轉是否同解',
-    stopPayStart: '止付起始日', genItem: '一般宅項目', genLeaseStart: '一般宅租期起',
+    stopPayStart: '止付起始日', stopCategory: '止付類別', stopCategoryOther: '其他說明',
+    genItem: '一般宅項目', genLeaseStart: '一般宅租期起',
     genLeaseEnd: '一般宅租期迄', genKind: '一般宅類型', genCancelDate: '一般宅解約日',
     genSettle: '結清方式', venue: '館別', officeItem: '商辦項目',
     bizCase: '案件類型', bizPostKind: '查帳類型', clientInfo: '客戶資料',
@@ -411,14 +442,14 @@
     'officeItem', 'venue', 'depositType', 'pkgDocs', 'receivable', 'receivableOther', 'receivableOtherAmount',
     'baoLeaseStart', 'baoLeaseEnd', 'zhuanLeaseStart', 'zhuanLeaseEnd',
     'leaseContractKind', 'leasePick', 'renewTopup', 'topupAmount', 'rematchType', 'oldTenant', 'newTenant', 'hasRoommate',
-    'roommates', 'roommate', 'refundType', 'refundDate', 'refundMethod', 'refundSettle', 'refundGap',
+    'roommates', 'roommate', 'emergencyContacts', 'refundType', 'refundDate', 'refundMethod', 'refundSettle', 'refundGap',
     'refundSubleaseStart', 'hasGap', 'subleaseStart', 'changeTarget', 'landlordReason', 'tenantReason',
     'passbookWhy', 'tenantPassbookWhy', 'oldParty', 'newParty', 'changeNote',
     'oldAccountName', 'oldBank', 'oldBankCode', 'oldBranch', 'oldBranchCode', 'oldAccount',
     'newAccountName', 'newBank', 'newBankCode', 'newBranch', 'newBranchCode', 'newAccount', 'passbookNote',
     'virtualAccount', 'payerName', 'txDate', 'wrongAccount', 'correctAccount', 'amount', 'reason',
     'adjustItem', 'feeChange', 'changedAmount', 'subChangeStart', 'pkgChangeStart', 'abnormalNote',
-    'originSerial', 'originAddress', 'missingItems', 'expectCancelDate', 'cancelTogether', 'stopPayStart',
+    'originSerial', 'originAddress', 'missingItems', 'expectCancelDate', 'cancelTogether', 'stopCategory', 'stopCategoryOther', 'stopPayStart',
     'genLeaseStart', 'genLeaseEnd', 'genKind', 'feeLandlord', 'feeTenant', 'managePct', 'genCancelDate', 'genSettle',
     'bizCase', 'contractType', 'contractSerial', 'bizAction', 'bizIncome', 'bizRoomAction', 'bizRefundAction', 'bizPostKind',
     'signedDone', 'clientInfo', 'officeRoom', 'meetDate', 'meetSlot',
@@ -430,6 +461,118 @@
 
   /* 暫停止付紀錄（處長 12/11）：不進一般欄位列表／修改補件欄位，改由專屬區塊與中文標籤顯示 */
   const STOP_PAUSE_KEYS = ['stopPaused', 'stopPausedAt', 'stopPausedBy', 'stopPauseReason'];
+  /* 12/14 由後台寫入 payload 的紀錄（取消／恢復止付、退回待處理）：比照 stopPaused，不進一般欄位列表、修改／補件不可編輯也不送出 */
+  const BACKOFFICE_PAYLOAD_KEYS = [
+    'stopCancelled', 'stopCancelledAt', 'stopCancelledBy', 'stopCancelReason', 'stopUncancelledAt', 'stopUncancelledBy',
+    'statusResetLog', 'emergencyEditLog'
+  ];
+
+  /* ===== 緊急聯絡人：扁平欄位 ↔ 陣列（12/14） ===== */
+  function emergencyClean(s, max) {
+    return String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, max || 200);
+  }
+
+  /** payload → [{name, relation, phone}]（略過三欄皆空的組） */
+  function emergencyFromPayload(p) {
+    p = (p && typeof p === 'object') ? p : {};
+    const cnt = Number(p.emergencyCount);
+    const n = Number.isFinite(cnt) && cnt >= 0 ? Math.min(MAX_EMERGENCY, Math.floor(cnt)) : MAX_EMERGENCY;
+    const out = [];
+    for (let i = 1; i <= n; i += 1) {
+      const g = {
+        name: emergencyClean(p['emergencyName' + i]),
+        relation: emergencyClean(p['emergencyRelation' + i]),
+        phone: emergencyClean(p['emergencyPhone' + i])
+      };
+      if (g.name || g.relation || g.phone) out.push(g);
+    }
+    return out;
+  }
+
+  /** 原 payload 裡已用到的最大組號（修改時要把多出來的組號送空字串覆蓋） */
+  function emergencyMaxIndex(p) {
+    p = (p && typeof p === 'object') ? p : {};
+    let max = 0;
+    const cnt = Number(p.emergencyCount);
+    if (Number.isFinite(cnt) && cnt > 0) max = Math.floor(cnt);
+    Object.keys(p).forEach((k) => {
+      const m = /^emergency(?:Name|Relation|Phone)(\d+)$/.exec(k);
+      if (m) max = Math.max(max, Number(m[1]));
+    });
+    return Math.min(max, 50);
+  }
+
+  /** 有填的組重新編號 1..n；clearUpTo 以內多出來的組號送 '' */
+  function emergencyToPayload(list, clearUpTo) {
+    const groups = (Array.isArray(list) ? list : [])
+      .map((g) => ({
+        name: emergencyClean(g && g.name),
+        relation: emergencyClean(g && g.relation),
+        phone: emergencyClean(g && g.phone)
+      }))
+      .filter((g) => g.name || g.relation || g.phone)
+      .slice(0, MAX_EMERGENCY);
+    const out = { emergencyCount: groups.length };
+    groups.forEach((g, i) => {
+      out['emergencyName' + (i + 1)] = g.name;
+      out['emergencyRelation' + (i + 1)] = g.relation;
+      out['emergencyPhone' + (i + 1)] = g.phone;
+    });
+    for (let i = groups.length + 1; i <= (clearUpTo || 0); i += 1) {
+      out['emergencyName' + i] = '';
+      out['emergencyRelation' + i] = '';
+      out['emergencyPhone' + i] = '';
+    }
+    return out;
+  }
+
+  function emergencyPhoneOk(phone) {
+    const s = String(phone || '');
+    return s.length >= EMERGENCY_PHONE_MIN && s.length <= EMERGENCY_PHONE_MAX &&
+      EMERGENCY_PHONE_RE.test(s) && /[0-9]/.test(s);
+  }
+
+  /** 驗證畫面上的每一列（N 為畫面上的第幾組）；全空的列略過 */
+  function emergencyValidate(rows) {
+    const list = Array.isArray(rows) ? rows : [];
+    if (list.filter((g) => g && (emergencyClean(g.name) || emergencyClean(g.relation) || emergencyClean(g.phone))).length > MAX_EMERGENCY) {
+      return '緊急聯絡人最多 ' + MAX_EMERGENCY + ' 組';
+    }
+    for (let i = 0; i < list.length; i += 1) {
+      const g = list[i] || {};
+      const name = emergencyClean(g.name, 1000);
+      const rel = emergencyClean(g.relation, 1000);
+      const phone = emergencyClean(g.phone, 1000);
+      if (!name && !rel && !phone) continue;
+      const n = i + 1;
+      if (!name || !rel || !phone) return '請完整填寫緊急聯絡人 ' + n + ' 的姓名、關係、電話';
+      if (name.length > EMERGENCY_TEXT_MAX) return '緊急聯絡人 ' + n + ' 的姓名最多 ' + EMERGENCY_TEXT_MAX + ' 字';
+      if (rel.length > EMERGENCY_TEXT_MAX) return '緊急聯絡人 ' + n + ' 的關係最多 ' + EMERGENCY_TEXT_MAX + ' 字';
+      if (!emergencyPhoneOk(phone)) {
+        return '緊急聯絡人 ' + n + ' 的電話格式不正確（' + EMERGENCY_PHONE_MIN + '–' + EMERGENCY_PHONE_MAX + ' 字，只能有數字、空白、-、+、( )、#、分機）';
+      }
+    }
+    return '';
+  }
+
+  /** 「1. 姓名（關係）電話；2. …」 */
+  function emergencySummary(p) {
+    return emergencyFromPayload(p).map((g, i) =>
+      (i + 1) + '. ' + (g.name || '—') + (g.relation ? '（' + g.relation + '）' : '') + (g.phone ? (g.relation ? '' : ' ') + g.phone : '')
+    ).join('；');
+  }
+  /* 12/14 止付類別（處長：房東過世止付通知、呆帳止付通知、案件暫停止付通知、其他） */
+  /* 12/16 處長新增「包租轉租一起解約」（放在案件暫停止付通知之後、其他之前） */
+  const STOP_CAT_BAO_ZHUAN_CANCEL = '包租轉租一起解約';
+  const STOP_CATEGORIES = ['房東過世止付通知', '呆帳止付通知', '案件暫停止付通知', STOP_CAT_BAO_ZHUAN_CANCEL, '其他'];
+  const STOP_CATEGORY_OTHER_MAX = 100;
+  /** 12/16 免上傳止付通知簽呈的止付類別（其他類別一律必須上傳） */
+  const STOP_NO_SIGN_CATEGORIES = [STOP_CAT_BAO_ZHUAN_CANCEL];
+  function stopSignRequired(category) {
+    return STOP_NO_SIGN_CATEGORIES.indexOf(String(category == null ? '' : category).trim()) < 0;
+  }
+  const STOP_SIGN_HINT_REQ = '必須上傳止付通知簽呈（選「包租轉租一起解約」免上傳）';
+  const STOP_SIGN_HINT_FREE = '此類別免上傳簽呈（有簽呈仍可上傳）';
 
   /* 表單 id/name（fin-xxx-yyy）對到 payload 鍵，僅處理無法由 kebab→camel 直接對上的欄位 */
   const FIN_FORM_KEY_ALIASES = {
@@ -690,6 +833,7 @@
     if (selOpt && selOpt.enrichment && selOpt.enrichment.mgmtFeeDefaultedZero && val('fin-cmp-mgmt') === '0') {
       bits.push('公司系統沒有管理費，已帶 0，請確認');
     }
+    if (selOpt && selOpt.enrichWarn) bits.push(selOpt.enrichWarn);
     const kindHint = leaseKindHint(state.leaseOptions);
     if (kindHint) bits.push(kindHint);
     setLookupStatus(bits.join('。'), false, 'ok');
@@ -929,6 +1073,7 @@
   function clearAddrPick() {
     state.addrOptions = [];
     state.selectedAddrIdx = -1;
+    state.addrKeywordTried = '';
     const wrap = $('fin-addr-pick-wrap');
     const panel = $('fin-addr-pick-panel');
     if (wrap) wrap.hidden = true;
@@ -1038,9 +1183,25 @@
     return { kind: '', date: '', byDateOnly: false };
   }
 
+  /** 舊約模式：尚未到期但 60 天內到期（12/16 永福街177巷3號三樓明天到期）；新版 Worker 會回 endingSoon，舊版前端自己算 */
+  function leaseEndingSoon(row) {
+    if (!row || leaseEndInfo(row).kind) return false;
+    if (row.endingSoon === true) return true;
+    const e = Date.parse(rocToIso(String(row.leaseEnd || '').trim()));
+    if (!Number.isFinite(e)) return false;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const end = new Date(e);
+    const endLocal = new Date(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate()).getTime();
+    const days = Math.round((endLocal - today.getTime()) / 86400000);
+    return days >= 0 && days <= 60;
+  }
+
   function leaseEndLabel(row) {
     const info = leaseEndInfo(row);
-    if (!info.kind) return '';
+    if (!info.kind) {
+      return isRefundLookup() && leaseEndingSoon(row) ? '即將到期 到期日 ' + String(row.leaseEnd || '').trim() : '';
+    }
     if (info.kind === 'terminated') return '已解約' + (info.date ? ' 解約日 ' + info.date : '');
     return '已到期' + (info.date ? ' 到期日 ' + info.date : '');
   }
@@ -1423,8 +1584,31 @@
     return ['landlord', 'tenant'];
   }
 
-  function needsCompanyCompare(issue) {
-    return issue && issue !== ISSUE_OFFICE;
+  /** payItem 省略時讀表單目前所選（社宅租金及款項處理的退匯項目不比對公司系統，見 PAY_NO_COMPANY_LOOKUP） */
+  function needsCompanyCompare(issue, payItem) {
+    if (!issue || issue === ISSUE_OFFICE) return false;
+    if (issue === ISSUE_PAY && isPayNoCompanyLookup(issue, payItem === undefined ? checked('fin-pay-item') : payItem)) return false;
+    return true;
+  }
+
+  /**
+   * 12/16 退匯項目送出用的比對紀錄：誠實標明「略過」，不寫任何「已比對相符」的欄位值（fields 為空物件）。
+   * allOk／fullyMatched=true 只是讓現行 fin_report_submit（非商辦部一律要 companyCompare 且 allOk）放行；
+   * 後端放寬見 supabase/pending-fin-refund-nocompare-20261216。
+   */
+  function buildSkippedCompanyCompare(address) {
+    const me = sessionUser();
+    return {
+      comparedAt: new Date().toISOString(),
+      comparedBy: String(me.name || me.username || '').trim(),
+      address: String(address || '').trim(),
+      skipped: true,
+      skippedReason: PAY_NO_LOOKUP_REASON,
+      fields: {},
+      fullyMatched: true,
+      allOk: true,
+      systemDataPendingFix: false
+    };
   }
 
   function collectUserCmpFields() {
@@ -1452,7 +1636,8 @@
 
   function resetCompanyCompare(reason) {
     state.companyCompare = null;
-    if (reason) setCmpStatus(reason, true);
+    /* 12/16 退匯項目不比對公司系統：不顯示「請重新查公司資料」之類的提示 */
+    if (reason && !payNoLookupActive()) setCmpStatus(reason, true);
     else setCmpStatus('');
     syncSubmitEnabled();
   }
@@ -1812,6 +1997,10 @@
 
   function shouldShowInlineCheck() {
     const issue = checked('fin-issue');
+    /* 12/16 退匯項目：不比對公司系統，但檢核表仍顯示（只留「管理費是否入公司應收帳款」，略過三項「與系統相符」） */
+    if (payNoLookupActive()) {
+      return !!(val('fin-address') || val('fin-landlord') || val('fin-tenant'));
+    }
     if (!needsCompanyCompare(issue)) return false;
     if (state.companySnapshot || state.companyCompare) return true;
     if (issue === ISSUE_GEN) return true;
@@ -1821,9 +2010,11 @@
   function inlineCheckMissing() {
     if (!shouldShowInlineCheck()) return '';
     const a = state.inlineAck || {};
-    if (!a.lease) return '請先在本頁最下方檢核表確認「紙本租期是否與系統相符」';
-    if (!a.deposit) return '請先在本頁最下方檢核表確認「紙本押租金是否與系統相符」';
-    if (!a.managementFee) return '請先在本頁最下方檢核表確認「紙本管理費是否與系統相符」';
+    if (!payNoLookupActive()) {
+      if (!a.lease) return '請先在本頁最下方檢核表確認「紙本租期是否與系統相符」';
+      if (!a.deposit) return '請先在本頁最下方檢核表確認「紙本押租金是否與系統相符」';
+      if (!a.managementFee) return '請先在本頁最下方檢核表確認「紙本管理費是否與系統相符」';
+    }
     if (!a.mgmtInAr) return '請先在本頁最下方檢核表選擇「管理費是否入公司應收帳款」為是或否';
     return '';
   }
@@ -1831,7 +2022,7 @@
   function inlineCheckNextMessage() {
     const m = inlineCheckMissing();
     if (!m) return '';
-    return m + '。四項都確認後才能按下一步。';
+    return m + (payNoLookupActive() ? '。確認後才能按下一步。' : '。四項都確認後才能按下一步。');
   }
 
   function paperPrefix(label) {
@@ -1848,16 +2039,22 @@
     }
     root.hidden = false;
     const ack = state.inlineAck || (state.inlineAck = { lease: false, deposit: false, managementFee: false, mgmtInAr: false });
-    const hints = companyHintParts();
+    const noLookup = payNoLookupActive();
+    const hints = noLookup
+      ? { mgmtInAr: PAY_NO_LOOKUP_REASON.replace(/（手填）$/, '') + '，請自行選擇是或否' }
+      : companyHintParts();
     const yn = collectMgmtInCompany();
-    const rows = [
+    /* 12/16 退匯項目：略過三項「與系統相符」（沒有查公司系統，無從比對） */
+    const rows = noLookup ? [] : [
       { key: 'lease', label: '租期是否與系統相符', hint: hints.lease },
       { key: 'deposit', label: '押租金是否與系統相符', hint: hints.deposit },
       { key: 'managementFee', label: '管理費是否與系統相符', hint: hints.managementFee }
     ];
     root.innerHTML =
       '<h3 class="fin-inline-check-title">檢核表</h3>' +
-      '<p class="fin-inline-check-lead">請逐項對照公司系統後點擊打勾確認。四項都確認後才能按下一步。</p>' +
+      (noLookup
+        ? '<p class="fin-inline-check-lead">退匯申請免查公司系統（地址、房東、房客手填），不需勾選「與系統相符」；請確認下列項目後才能按下一步。</p>'
+        : '<p class="fin-inline-check-lead">請逐項對照公司系統後點擊打勾確認。四項都確認後才能按下一步。</p>') +
       '<div class="fin-ack-list">' +
       rows.map((r) => {
         const on = !!ack[r.key];
@@ -2028,6 +2225,55 @@
     if (opt.landlord && touchLl) apply(opt.landlord);
   }
 
+  /**
+   * 包租金流（公司付房東）押租金以「包租約」為準（12/16 水湳街36之7號九樓）。
+   * 只在包租金流、非解約「帶入合約」情境（opt.kind 未設定）且同時有轉租約與包租約編號時適用；
+   * 解約情境選轉租約＝退房客押金，仍用轉租約；選包租約本來就走 bao-lookup。
+   */
+  function isPkgFlowDepositFromBao(opt) {
+    return checked('fin-issue') === ISSUE_PKG && !!opt && !opt.kind &&
+      !!(opt.tenant && (opt.tenant.name || opt.tenant.matchNo)) && !!(opt.landlord && opt.landlord.matchNo);
+  }
+
+  /** 新版 Worker（withBao=1）回傳的包租約押金；舊版沒有這些欄位 → ok:false 且無 reason（維持原本轉租約押金） */
+  function baoDepositFromRecord(rec, ll) {
+    if (!rec || rec.baoDepositAmountSystem == null || rec.baoDepositAmountSystem === '') return { ok: false, reason: '' };
+    if (rec.baoMatchNo && ll && ll.matchNo && !sameMatchNo(rec.baoMatchNo, ll.matchNo)) {
+      return { ok: false, reason: '取到的包租約編號（' + rec.baoMatchNo + '）與所選（' + ll.matchNo + '）不同' };
+    }
+    const listRent = Number(ll && ll.rent) > 0 ? Number(ll.rent) : null;
+    if (rec.baoRentSystem != null && rec.baoRentSystem !== '' && listRent != null && Number(rec.baoRentSystem) !== listRent) {
+      return { ok: false, reason: '明細月租 ' + rec.baoRentSystem + ' 與合約列表月租 ' + listRent + ' 不同（可能取到別份合約）' };
+    }
+    return { ok: true, deposit: rec.baoDepositAmountSystem };
+  }
+
+  /**
+   * 補齊資料是否真的是所選那份合約：
+   * - 新版 Worker 回 sysMatchNo（明細的合約編號）→ 必須與所選相同；
+   * - 轉租 lookup：明細月租（monthlyRent）、管理費（feeHoaRelet）要與合約列表同編號那一列相同；
+   * - 包租 bao-lookup：回傳的包租約編號要與所選相同（舊版 Worker 依編號搜尋後直接取第一筆）。
+   */
+  function enrichDetailCheck(rec, ref, path) {
+    const out = { mismatch: false, reason: '', listRent: null, listFee: null };
+    if (!rec || !ref) return out;
+    out.listRent = Number(ref.rent) > 0 ? Number(ref.rent) : null;
+    out.listFee = Number(ref.managementFee) > 0 ? Number(ref.managementFee) : null;
+    const bad = (why) => { out.mismatch = true; out.reason = out.reason || why; };
+    if (rec.sysMatchNo && ref.matchNo && !sameMatchNo(rec.sysMatchNo, ref.matchNo)) bad('明細合約編號 ' + rec.sysMatchNo + ' ≠ ' + ref.matchNo);
+    if (path === '/termination/bao-lookup') {
+      if (rec.matchNo && ref.matchNo && !sameMatchNo(rec.matchNo, ref.matchNo)) bad('包租約編號 ' + rec.matchNo + ' ≠ ' + ref.matchNo);
+      return out;
+    }
+    if (rec.rentSystem != null && rec.rentSystem !== '' && out.listRent != null && Number(rec.rentSystem) !== out.listRent) {
+      bad('明細月租 ' + rec.rentSystem + '、列表月租 ' + out.listRent);
+    }
+    if (rec.mgmtFeeAmount != null && rec.mgmtFeeAmount !== '' && out.listFee != null && Number(rec.mgmtFeeAmount) !== out.listFee) {
+      bad('明細管理費 ' + rec.mgmtFeeAmount + '、列表管理費 ' + out.listFee);
+    }
+    return out;
+  }
+
   async function enrichLeaseFromCompany(opt) {
     if (!opt || opt.enrichment) return opt;
     const addr = val('fin-address');
@@ -2047,6 +2293,12 @@
     }
     const path = (tn?.name || tn?.matchNo) ? '/termination/lookup' : '/termination/bao-lookup';
     if (path === '/termination/lookup') q.set('fallback', 'contract');
+    // 12/16 水湳街36之7號九樓：包租金流（公司付房東）押租金要看包租約；請 Worker 一併回包租約押金（舊版 Worker 會忽略這兩個參數）
+    const pkgDepositFromBao = isPkgFlowDepositFromBao(opt);
+    if (path === '/termination/lookup' && pkgDepositFromBao) {
+      q.set('withBao', '1');
+      q.set('landlordMatchNo', ll.matchNo);
+    }
     const r = await fetch(RPA_BASE + path + '?' + q.toString(), {
       headers: rpaHeaders(),
       cache: 'no-store'
@@ -2068,15 +2320,39 @@
       return opt;
     }
     delete opt.enrichError;
-    const dep = rec.depositAmountSystem != null ? rec.depositAmountSystem : '';
-    const mgmt = rec.mgmtFeeAmount != null ? rec.mgmtFeeAmount : '';
+    delete opt.enrichWarn;
+    let dep = rec.depositAmountSystem != null ? rec.depositAmountSystem : '';
+    let mgmt = rec.mgmtFeeAmount != null ? rec.mgmtFeeAmount : '';
+    let rent = rec.rentSystem != null ? rec.rentSystem : (rec.rent != null && rec.rent !== '' ? rec.rent : '');
+    let depositSource = path === '/termination/lookup' ? 'zhuan' : 'bao';
+    // 12/16：Worker 依合約編號抓的明細可能是別份合約 → 與合約列表（同編號那一列）對不上時，押金不採用、租金／管理費改用列表值
+    const chk = enrichDetailCheck(rec, path === '/termination/lookup' ? tn : ll, path);
+    if (chk.mismatch) {
+      dep = '';
+      if (chk.listRent != null) rent = chk.listRent;
+      if (chk.listFee != null) mgmt = chk.listFee;
+      opt.enrichWarn = '公司系統合約明細與合約列表不一致（' + chk.reason + '），押租金未自動帶入，請對照公司系統人工確認';
+    }
+    if (pkgDepositFromBao) {
+      const bao = baoDepositFromRecord(rec, ll);
+      if (bao.ok) {
+        dep = bao.deposit;
+        depositSource = 'bao';
+        if (chk.mismatch) opt.enrichWarn = '公司系統轉租約明細與合約列表不一致（' + chk.reason + '），租金／管理費改用合約列表；押租金取自包租約，請確認';
+      } else if (bao.reason) {
+        dep = '';
+        opt.enrichWarn = '包租約押租金' + bao.reason + '，未自動帶入，請對照公司系統人工確認';
+      }
+    }
     // 處長 12:30：公司系統沒有管理費（null／空白）時，前端自動帶 0
     const mgmtMissing = mgmt == null || String(mgmt).trim() === '';
     opt.enrichment = {
-      rent: rec.rentSystem != null ? rec.rentSystem : (rec.rent != null && rec.rent !== '' ? rec.rent : ''),
+      rent,
       managementFee: mgmtMissing ? 0 : mgmt,
       mgmtFeeDefaultedZero: mgmtMissing,
       deposit: dep,
+      depositSource,
+      detailMismatch: !!chk.mismatch,
       depositMonths: rec.depositMonths || '',
       mgmtInCompany: rec.mgmtInCompanyRaw,
       caseType: mapCompanyCaseType(
@@ -2098,16 +2374,52 @@
     const refundMode = isRefundLookup();
     if (refundMode) q.set('mode', 'refund');
     state.snapshotMode = refundMode ? 'refund' : 'default';
-    const r = await fetch(RPA_BASE + '/termination/candidates?' + q.toString(), {
-      headers: rpaHeaders(),
-      cache: 'no-store'
-    });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok || data.ok === false) {
-      throw new Error(data.message || data.error || '公司系統查詢失敗（HTTP ' + r.status + '）');
+    // 12/16：同一物件在公司系統有不同寫法（例：包租約寫「60之2號十五樓」、轉租約寫「60-2號15樓」）時，
+    // Worker 的完整比對只認其中一種 → 另一種寫法也查一次再合併，包租／轉租兩個來源才會都出現
+    const tries = [addr].concat(addressVariantsFor(addr));
+    let landlords = [];
+    let tenants = [];
+    let data = {};
+    let firstErr = null;
+    let okCount = 0;
+    const fetchFor = async (a) => {
+      q.set('address', a);
+      const r = await fetch(RPA_BASE + '/termination/candidates?' + q.toString(), {
+        headers: rpaHeaders(),
+        cache: 'no-store'
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || d.ok === false) {
+        const err = new Error(d.message || d.error || '公司系統查詢失敗（HTTP ' + r.status + '）');
+        if (isStopHttp(r.status)) throw err; // 403／429／500：不再打下一種寫法
+        if (!firstErr) firstErr = err;
+        return;
+      }
+      okCount += 1;
+      if (okCount === 1) data = d;
+      landlords = mergeCandidateRows(landlords, d.landlords);
+      tenants = mergeCandidateRows(tenants, d.tenants);
+    };
+    for (const a of tries) await fetchFor(a);
+    // 包租金流只查到包租或只查到轉租：可能另一種合約的地址寫法不同（完整地址關鍵字搜不到）→ 用路段關鍵字找同址其他寫法再查一次（每個地址只做一次）
+    const kwKey = (() => { const c = CMP(); return c && c.normAddrExact ? c.normAddrExact(addr) : addr; })();
+    if (checked('fin-issue') === ISSUE_PKG && (!landlords.length || !tenants.length) && state.addrKeywordTried !== kwKey) {
+      state.addrKeywordTried = kwKey;
+      const kw = addressSearchKeyword(addr);
+      if (kw && kw !== addr) {
+        const found = await searchCompanyAddresses(kw).catch((ex) => {
+          if (ex && ex.stopHttp) throw ex;
+          return [];
+        });
+        const extra = found.filter((a) => a && a.address && finSameAddress(a.address, addr) &&
+          !tries.includes(String(a.address).trim()));
+        extra.forEach((a) => {
+          if (!(state.addrOptions || []).some((x) => x && x.address === a.address)) state.addrOptions = (state.addrOptions || []).concat([a]);
+        });
+        for (const a of extra.slice(0, 3)) await fetchFor(String(a.address).trim());
+      }
     }
-    const landlords = Array.isArray(data.landlords) ? data.landlords : [];
-    const tenants = Array.isArray(data.tenants) ? data.tenants : [];
+    if (!okCount) throw firstErr || new Error('公司系統查詢失敗');
     if (!landlords.length && !tenants.length) {
       throw new Error('公司系統查無此案件，請確認地址或案件編號');
     }
@@ -2136,6 +2448,7 @@
   async function loadLeasesForAddress(address) {
     const addr = String(address || '').trim();
     if (!addr) return;
+    if (payNoLookupActive()) return; /* 12/16 退匯項目不查公司資料 */
     clearLeasePick();
     setLookupStatus('載入公司案件中…');
     resetCompanyCompare();
@@ -2158,8 +2471,14 @@
       return;
     }
     if (leaseKindMode(options)) state.leaseKind = defaultLeaseKind(options);
+    // 以合約編號查詢：直接選那份合約（解約情境連「帶入合約」包租／轉租一起對齊）
+    const byNo = state.lookupMatchNo
+      ? options.find((o) => [o.tenant, o.landlord].some((r) => r && sameMatchNo(r.matchNo, state.lookupMatchNo)) &&
+        (!o.kind || (o.kind === 'bao' ? sameMatchNo(o.landlord && o.landlord.matchNo, state.lookupMatchNo) : sameMatchNo(o.tenant && o.tenant.matchNo, state.lookupMatchNo))))
+      : null;
+    if (byNo && byNo.kind && leaseKindMode(options)) state.leaseKind = byNo.kind;
     const shown = visibleLeaseOptions(options);
-    const picked = pickInitialLease(shown, options);
+    const picked = (byNo && shown.includes(byNo)) ? byNo : pickInitialLease(shown, options);
     renderLeasePick(options, picked && picked.id);
     if (!picked) {
       const kindHint = leaseKindHint(options);
@@ -2183,7 +2502,18 @@
     applyLeaseOption(picked);
     renderLeasePick(options, picked.id);
     setAutofillOkStatus({ leaseCount: shown.length, enrichError: picked.enrichError });
+    const noHint = lookupMatchNoMissingHint(options);
+    if (noHint) setLookupStatus(noHint, true);
     await runCompanyCompare();
+  }
+
+  /** 以合約編號查詢時：該編號不在候選合約裡 → 明講（不要默默帶到別份合約） */
+  function lookupMatchNoMissingHint(options) {
+    const want = state.lookupMatchNo;
+    if (!want) return '';
+    const has = (options || []).some((o) => [o.tenant, o.landlord, o.refTenant].some((r) => r && sameMatchNo(r.matchNo, want)));
+    if (has) return '';
+    return '合約編號「' + want + '」在公司系統查得到（地址已帶入），但公司資料查詢沒有列出這份合約，目前帶入的是同址其他合約；請確認或改人工填寫';
   }
 
   async function runCompanyCompare() {
@@ -2293,8 +2623,114 @@
     }
   }
 
+  /* ---------- 12/16 查公司資料修正（星鴻新北B2M30500295／集賢路224巷60之2號十五樓） ---------- */
+
+  /** 地址欄輸入的是合約編號（例：星鴻新北B2M30500295、B2M30500295）而不是地址 */
+  function looksLikeMatchNo(text) {
+    let s = String(text || '');
+    try { s = s.normalize('NFKC'); } catch (_) {}
+    s = s.replace(/\s+/g, '');
+    if (!s || /[路街巷弄號樓段市區鄉鎮村里]/.test(s)) return false;
+    return /^[一-鿿]{0,6}[A-Za-z]{1,4}\d[A-Za-z0-9]{5,}$/.test(s);
+  }
+
+  function normMatchNo(s) {
+    let t = String(s || '');
+    try { t = t.normalize('NFKC'); } catch (_) {}
+    return t.replace(/\s+/g, '').toUpperCase();
+  }
+
+  /** 合約編號是否相同；允許少打前面的「星鴻新北」等中文前綴（英數部分要完全相同） */
+  function sameMatchNo(a, b) {
+    const x = normMatchNo(a);
+    const y = normMatchNo(b);
+    if (!x || !y) return false;
+    if (x === y) return true;
+    const core = (s) => s.replace(/^[一-鿿]+/, '');
+    return core(x).length >= 8 && core(x) === core(y);
+  }
+
+  /** 用合約編號查公司系統上的地址（唯讀；/receipt/lookup 依編號查包租／代管／轉租合約）；查到的編號必須與輸入相同 */
+  async function resolveMatchNoAddress(input) {
+    const want = normMatchNo(input);
+    const r = await fetch(RPA_BASE + '/receipt/lookup?' + new URLSearchParams({ matchNo: want }).toString(), {
+      headers: rpaHeaders(),
+      cache: 'no-store'
+    });
+    if (isStopHttp(r.status)) {
+      const err = new Error('公司系統查詢中止（HTTP ' + r.status + '），已停止，未重試。請稍後再查或改人工填寫。');
+      err.stopHttp = r.status;
+      throw err;
+    }
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || data.ok === false) {
+      throw new Error('公司系統查無合約編號「' + want + '」' + (data.message ? '（' + data.message + '）' : '') + '，請改輸入物件地址');
+    }
+    if (!sameMatchNo(data.matchNo, want)) {
+      throw new Error('公司系統回傳的合約編號「' + String(data.matchNo || '') + '」與輸入的「' + want + '」不同，未帶入；請改輸入物件地址');
+    }
+    const address = String(data.address || '').trim();
+    if (!address) throw new Error('合約編號「' + want + '」在公司系統沒有物件地址，請改輸入物件地址');
+    return { matchNo: String(data.matchNo || want), address };
+  }
+
+  async function searchCompanyAddresses(q) {
+    const r = await fetch(RPA_BASE + '/termination/address-search?' + new URLSearchParams({ q }).toString(), {
+      headers: rpaHeaders(),
+      cache: 'no-store'
+    });
+    if (isStopHttp(r.status)) {
+      const err = new Error('公司系統查詢中止（HTTP ' + r.status + '），已停止，未重試。請稍後再查或改人工填寫。');
+      err.stopHttp = r.status;
+      throw err;
+    }
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || data.ok === false) {
+      throw new Error(data.message || data.error || '地址查詢失敗（HTTP ' + r.status + '）');
+    }
+    return Array.isArray(data.addresses) ? data.addresses : [];
+  }
+
+  /** 完整地址查不到時的退一步關鍵字：取到「路／街／大道（段）（巷）（弄）」為止（例：新北市蘆洲區集賢路224巷） */
+  function addressSearchKeyword(addr) {
+    let s = String(addr || '');
+    try { s = s.normalize('NFKC'); } catch (_) {}
+    s = s.replace(/\s+/g, '');
+    const num = '[0-9〇零一二兩三四五六七八九十]+';
+    const m = s.match(new RegExp('^(.*?(?:路|街|大道)(?:' + num + '段)?(?:' + num + '巷)?(?:' + num + '弄)?)'));
+    const kw = m ? m[1] : '';
+    return kw.length >= 4 ? kw : '';
+  }
+
+  /** 地址查詢結果中，與 addr 完整相同（正規化後）但寫法不同的公司系統地址（例：60之2號十五樓／60-2號15樓） */
+  function addressVariantsFor(addr) {
+    const want = String(addr || '').trim();
+    const out = [];
+    (state.addrOptions || []).forEach((a) => {
+      const s = String((a && a.address) || '').trim();
+      if (s && s !== want && finSameAddress(s, want) && !out.includes(s)) out.push(s);
+    });
+    return out.slice(0, 3);
+  }
+
+  /** 合併兩次候選查詢結果；同合約編號（沒有編號時同姓名＋起租日）只留一筆 */
+  function mergeCandidateRows(list, more) {
+    const out = Array.isArray(list) ? list.slice() : [];
+    const key = (r) => (r && r.matchNo ? 'no:' + normMatchNo(r.matchNo) : 'nm:' + String((r && r.name) || '') + '|' + String((r && r.leaseStart) || ''));
+    const seen = new Set(out.map(key));
+    (Array.isArray(more) ? more : []).forEach((r) => {
+      const k = key(r);
+      if (seen.has(k)) return;
+      seen.add(k);
+      out.push(r);
+    });
+    return out;
+  }
+
   async function lookupCompanyByAddress() {
     if (state.addrLooking) return;
+    /* 12/16 退匯項目不查公司資料（按 Enter 也不查） */
+    if (payNoLookupActive()) return;
     // 包租金流：地址旁必須先選「這次要查哪種約」（新約／舊約）
     if (checked('fin-issue') === ISSUE_PKG && !hideCompanyAddrFields() && !checked('fin-lookup-mode')) {
       setLookupStatus('請先在地址上方選「這次要查哪種約」（新約＝續約／新媒合；舊約＝到期點交／解約）', true);
@@ -2316,24 +2752,44 @@
     setLookupStatus('查詢相符地址中…');
     clearAddrPick();
     clearLeasePick();
+    state.lookupMatchNo = '';
     try {
-      const q = new URLSearchParams({ q: address });
-      const r = await fetch(RPA_BASE + '/termination/address-search?' + q.toString(), {
-        headers: rpaHeaders(),
-        cache: 'no-store'
-      });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok || data.ok === false) {
-        throw new Error(data.message || data.error || '地址查詢失敗（HTTP ' + r.status + '）');
+      // 12/16：地址欄也可直接輸入合約編號（例：星鴻新北B2M30500295）→ 先用編號查出公司系統上的地址
+      let typedAddr = address;
+      if (looksLikeMatchNo(address)) {
+        setLookupStatus('以合約編號查詢地址中…');
+        const hit = await resolveMatchNoAddress(address);
+        state.lookupMatchNo = hit.matchNo;
+        typedAddr = hit.address;
+        const addrEl = $('fin-address');
+        if (addrEl) addrEl.value = typedAddr;
       }
-      const addresses = Array.isArray(data.addresses) ? data.addresses : [];
+      let firstErr = null;
+      let addresses = await searchCompanyAddresses(typedAddr).catch((ex) => {
+        if (ex && ex.stopHttp) throw ex;
+        firstErr = ex;
+        return [];
+      });
+      // 12/16：公司系統寫法不同（十五樓／15樓、60之2號／60-2號）時，完整地址關鍵字會查不到 → 改用路段（到巷／弄）再查，只留完整地址相同的
+      if (!addresses.some((a) => finSameAddress(a.address, typedAddr))) {
+        const kw = addressSearchKeyword(typedAddr);
+        if (kw && kw !== typedAddr) {
+          const more = await searchCompanyAddresses(kw).catch((ex) => {
+            if (ex && ex.stopHttp) throw ex;
+            return [];
+          });
+          const same = more.filter((a) => finSameAddress(a.address, typedAddr));
+          if (same.length) addresses = same.concat(addresses.filter((a) => !same.some((s) => s.address === a.address)));
+        }
+      }
+      if (!addresses.length && firstErr) throw firstErr;
       if (!addresses.length) {
         setLookupStatus('查無相符地址，請確認關鍵字，或改以人工填寫。', true);
         return;
       }
       renderAddrPick(addresses);
-      const typed = String(address || '').replace(/\s+/g, '');
-      const exactIdx = addresses.findIndex((a) => String(a.address || '').replace(/\s+/g, '') === typed);
+      // 完整地址比對用正規化（十五樓＝15樓、60之2號＝60-2號），不再只去空白
+      const exactIdx = addresses.findIndex((a) => finSameAddress(a.address, typedAddr));
       if (addresses.length === 1) {
         setLookupStatus('找到 1 筆地址，已帶入並載入租期');
         selectAddrOption(0);
@@ -2360,6 +2816,7 @@
     try { return window.skyfunAuth?.getUser?.() || {}; } catch (_) { return {}; }
   }
 
+  /* T-150 修正（處長 12/17 00:20）：陳柏勳、賴言甫財會只能看，不在處理名單；後端 fin_report_can_approve_reject 也不加他們（見 supabase/pending-t150-zone-access-20261217） */
   const FIN_HANDLE_NAMES = ['簡為倢', '黃怡婷', '邱奕棋'];
 
   function normPersonName(s) {
@@ -2421,7 +2878,8 @@
   }
 
   /** 可切換行政／財會介面的人（測試站前端，不改資料庫） */
-  const DASH_SWITCH_DEFAULTS = { '邱奕棋': 'admin', '簡為倢': 'finance', '黃怡婷': 'finance' };
+  /* 處長 12/14「財會就不要有前台了」：三人預設都改行政介面；切到「財會」只會看到改用後台的提示卡 */
+  const DASH_SWITCH_DEFAULTS = { '邱奕棋': 'admin', '簡為倢': 'admin', '黃怡婷': 'admin' };
   const FIN_DASH_VIEW_KEY = 'skyfun-fin-dash-view-by-user';
   const FIN_DASH_VIEW_KEY_OLD = 'skyfun-fin-dash-view-qiu';
 
@@ -2708,18 +3166,29 @@
     p = p || {};
     const seen = new Set();
     /* 明細不顯示租期起迄：已有包租／轉租起迄即可；比對物件另渲染 */
-    const hide = new Set(['leaseStart', 'leaseEnd', 'leasePick', 'companyCompare'].concat(STOP_PAUSE_KEYS));
+    const hide = new Set(['leaseStart', 'leaseEnd', 'leasePick', 'companyCompare'].concat(STOP_PAUSE_KEYS, BACKOFFICE_PAYLOAD_KEYS));
     const out = [];
     const order = finPayloadOrder(issueType);
     function push(k) {
+      /* 緊急聯絡人：emergency* 扁平欄位不逐欄列英文 key，合成一行「1. 姓名（關係）電話；2. …」 */
+      if (k === 'emergencyContacts') {
+        if (seen.has(k)) return;
+        seen.add(k);
+        const s = emergencySummary(p);
+        if (s) out.push({ label: payloadFieldLabel(k), value: s });
+        return;
+      }
+      if (EMERGENCY_KEY_RE.test(k)) return;
       if (hide.has(k) || seen.has(k) || !Object.prototype.hasOwnProperty.call(p, k)) return;
       seen.add(k);
       let v = p[k];
       if (v == null || v === '') return;
       if (typeof v === 'boolean') v = v ? '是' : '否';
       if (Array.isArray(v)) {
-        if (!v.length) return;
-        v = v.join('、');
+        /* 只顯示字串／數字項目，避免 [object Object]（例如 editHistory） */
+        const items = v.filter((x) => typeof x === 'string' || typeof x === 'number');
+        if (!items.length) return;
+        v = items.join('、');
       } else if (typeof v === 'object') {
         return;
       } else {
@@ -2735,6 +3204,11 @@
 
   function renderCompanyCompareHtml(cmp) {
     if (!cmp || typeof cmp !== 'object') return '';
+    /* 12/16 退匯項目：略過比對（skipped），只顯示一行說明 */
+    if (cmp.skipped === true || String(cmp.skipped) === 'true') {
+      return '<div class="fin-cmp-dual fin-cmp-skipped"><span class="fin-case-files-title">公司系統比對</span>' +
+        '<span class="fin-cmp-summary">退匯免查公司系統</span></div>';
+    }
     const fields = cmp.fields && typeof cmp.fields === 'object' ? cmp.fields : {};
     const keys = Object.keys(fields);
     if (!keys.length) return '';
@@ -2886,6 +3360,12 @@
     return finMonthOfIso(iso);
   }
 
+  /** 處長 12/15：月份膠囊顯示「2026年12月」；值（data-fin-month）仍是 2026/12，「其他」照舊 */
+  function finMonthLabel(key) {
+    const m = /^(\d{4})\/(\d{2})$/.exec(String(key || ''));
+    return m ? (m[1] + '年' + m[2] + '月') : String(key || '');
+  }
+
   function finMonthActive() {
     if (!isFinanceDash()) return 'all';
     return state.finMonth && state.finMonth !== 'all' ? state.finMonth : 'all';
@@ -2999,13 +3479,13 @@
     const chip = (key, label, n) =>
       '<button type="button" class="fin-region-chip' + (cur === key ? ' is-on' : '') +
       '" data-fin-month="' + esc(key) + '" aria-pressed="' + (cur === key ? 'true' : 'false') + '">' +
-      esc(label) + '<b>' + n + '</b></button>';
+      esc(label) + '<b>' + n + '件</b></button>';
     bar.hidden = false;
     bar.innerHTML =
       '<span class="fin-region-lab">月份</span>' +
       '<div class="fin-region-chips">' +
         chip('all', '全部', rows.length) +
-        keys.map((k) => chip(k, k, counts[k] || 0)).join('') +
+        keys.map((k) => chip(k, finMonthLabel(k), counts[k] || 0)).join('') +
       '</div>';
   }
 
@@ -3358,10 +3838,17 @@
   }
 
   const FIN_DASH_FILTER_HINT = '點狀態／分類／地區／縣市／區域／月份篩選；點卡片展開明細';
+  /* 處長 12/14 財會改用後台：財會介面標題說明 */
+  const FIN_MOVED_HINT = '財會處理已改到「財務部問題回報後台」';
 
   function renderGauges() {
     const box = $('fin-gauges');
     if (!box) return;
+    /* 財會介面只顯示改用後台提示卡；暫存清單更新（refreshDraftList）也不要再畫財會狀態列 */
+    if (isFinanceDash()) {
+      renderFinanceMovedNotice(true);
+      return;
+    }
     const all = dashBaseRows().length;
     const wait = rowsByKey('wait').length;
     const doing = dashRowsByKey('doing').length;
@@ -3643,7 +4130,8 @@
 
   /** 處理中／通過／退件：只有財會介面的財務部人員與名單三人（處長 12/10 10:28：小組長功能跟行政一樣，只是多看到管轄案件，不顯示任何處理按鈕） */
   function canApproveReject() {
-    return isFinanceDash() && canFinanceHandle();
+    /* 處長 12/14：財會處理統一改用後台（admin/fin-report-dashboard.html），前台不再提供處理中／通過／退件／財務檔案 */
+    return false;
   }
 
   /**
@@ -3722,6 +4210,11 @@
     if (state.mineAll && !state.leaderHandle) return nameMatches(r.userName);
     return true;
   }
+
+  /* 12/16 處長「行政端看是否能新增刪除自己的案件 這個先幫我拿掉」：
+   * 行政端「刪除自己的案件」按鈕與點擊處理已移除（12/14 加入的 canDeleteOwn／deleteOwnCtaHtml／deleteOwnCase／removeMineRow）。
+   * 資料庫函式 fin_report_delete_own 仍在（未刪、未改），只是前端沒有入口；後台既有「刪除」不受影響。
+   * .fin-delown-* 樣式保留在 css/fin-report.css（沒有元素使用）。 */
 
   function stopPauseCtaHtml(r) {
     if (!canPauseStop(r)) return '';
@@ -4361,8 +4854,8 @@
         '<button type="button" class="fin-dash-seg' + (admin ? '' : ' is-on') + '" role="tab" data-fin-dash-view="finance" aria-selected="' + (admin ? 'false' : 'true') + '">財會</button>' +
       '</div>' +
       '<p class="fin-dash-switch-hint">' + (admin
-        ? '目前是<strong>行政介面</strong>：暫存、待處理、處理中、已退回、已結案，只看自己的案件。點「財會」可改看全部案件並處理。'
-        : '目前是<strong>財會介面</strong>：全部案件，可處理／通過／退件／一鍵下載。點「行政」可改看行政同仁的畫面。') +
+        ? '目前是<strong>行政介面</strong>：暫存、待處理、處理中、已退回、已結案，只看自己的案件。財會處理（處理中／通過／退件／一鍵下載）已改到「財務部問題回報後台」。'
+        : '目前是<strong>財會介面</strong>：財會處理已改到後台，請用「財務部問題回報後台」。點「行政」可改看行政同仁的畫面。') +
       '</p>';
   }
 
@@ -4396,7 +4889,8 @@
     if (lead) lead.hidden = !!fin;
     const hint = page && page.querySelector('.fin-block--dash .fin-sec-title small');
     if (hint && fin) {
-      hint.textContent = FIN_DASH_FILTER_HINT;
+      /* 財會介面只剩改用後台提示卡（renderFinanceMovedNotice），標題說明不再提篩選 */
+      hint.textContent = FIN_MOVED_HINT;
     }
     /* 財會進頁預設列出全部案件，避免隱藏填單後清單空白 */
     if (fin && !state.detailKey && !state.detailIssue && !String(state.search || '').trim()) {
@@ -4530,9 +5024,54 @@
     box.innerHTML = html;
   }
 
+  /**
+   * 處長 12/14「財會就不要有前台了，他們要統一用後台」：財會介面（isFinanceDash）只顯示提示卡＋後台連結，
+   * 不再顯示財會儀表板、篩選、清單與處理按鈕；行政介面時把提示卡藏起來、其餘照舊。
+   */
+  const FIN_MOVED_HIDE_IDS = [
+    'fin-gauges', 'fin-detail', 'fin-dash-filters',
+    'fin-region-bar', 'fin-month-bar', 'fin-leader-scope-bar', 'fin-err-analysis'
+  ];
+  function renderFinanceMovedNotice(on) {
+    const page = $('page-finance');
+    const card = $('fin-moved-notice');
+    if (card) {
+      card.hidden = !on;
+      card.classList.toggle('hidden', !on);
+    }
+    const searchBar = page && page.querySelector('.fin-block--dash .fin-search-bar');
+    if (searchBar) searchBar.hidden = !!on;
+    const gauges = $('fin-gauges');
+    if (gauges) gauges.hidden = !!on;
+    /* 切回行政時標題說明由 renderGauges 的行政分支重設（與 68e28cd 相同） */
+    if (!on) return;
+    FIN_MOVED_HIDE_IDS.forEach((id) => {
+      const el = $(id);
+      if (!el) return;
+      el.hidden = true;
+      if (id === 'fin-detail') el.classList.add('hidden');
+    });
+    const list = $('fin-detail-list');
+    if (list) list.innerHTML = '';
+    if (gauges) gauges.innerHTML = '';
+    document.querySelectorAll('#page-finance .fin-card-dash').forEach((el) => { el.innerHTML = ''; });
+    document.querySelectorAll('#page-finance .fin-card-cases').forEach((el) => {
+      el.hidden = true;
+      el.classList.add('hidden');
+      el.innerHTML = '';
+    });
+    const hint = page && page.querySelector('.fin-block--dash .fin-sec-title small');
+    if (hint) hint.textContent = FIN_MOVED_HINT;
+  }
+
   function renderDash() {
     syncFinanceLayout();
     renderDashViewBar();
+    if (isFinanceDash()) {
+      renderFinanceMovedNotice(true);
+      return;
+    }
+    renderFinanceMovedNotice(false);
     try { renderLeaderScopeBar(); } catch (_) { /* 篩選列壞掉不影響儀表板 */ }
     ensureFinanceDashFiltersShell();
     try { renderFinRegionBar(); } catch (_) { /* 區域列壞掉不影響儀表板 */ }
@@ -4704,6 +5243,12 @@
     state.leaderHandle = false;
     state.errPool = null;
     if (!token()) {
+      state.mineLoaded = true;
+      renderDash();
+      return;
+    }
+    /* 12/14 財會介面改成只顯示「改用後台」提示卡：不再抓全部案件 */
+    if (isFinanceDash()) {
       state.mineLoaded = true;
       renderDash();
       return;
@@ -5163,7 +5708,30 @@
     });
   }
 
+  /** 12/14 止付類別「其他」→ 顯示其他說明（草稿帶入、重設表單後也會經 syncPanels 同步） */
+  function syncStopCategoryOther() {
+    const wrap = $('fin-stop-category-other-wrap');
+    if (wrap) wrap.hidden = checked('fin-stop-category') !== '其他';
+    syncStopSignRequired();
+  }
+
+  /** 12/16 止付通知簽呈：選「包租轉租一起解約」→ 選填、提示「此類別免上傳簽呈」；其他類別（含未選）維持必填 */
+  function syncStopSignRequired() {
+    const req = stopSignRequired(checked('fin-stop-category'));
+    const label = document.querySelector('label[for="fin-files-stop"]');
+    if (label) {
+      label.classList.toggle('hr-req', req);
+      label.textContent = req ? '止付通知簽呈' : '止付通知簽呈（選填）';
+    }
+    const hint = $('fin-stop-sign-hint');
+    if (hint) {
+      hint.textContent = req ? STOP_SIGN_HINT_REQ : STOP_SIGN_HINT_FREE;
+      hint.classList.toggle('is-free', !req);
+    }
+  }
+
   function syncPanels() {
+    try { syncStopCategoryOther(); } catch (_) { /* ignore */ }
     const issue = checked('fin-issue');
     const pkgItem = checked('fin-pkg-item');
     const payItem = checked('fin-pay-item');
@@ -5206,6 +5774,7 @@
     const showDocsFile = showDocs && !!pkgDocs;
     const showReceivableOther = showIntake && receivableChecked.includes('其他');
     const showRoommateYes = issue === ISSUE_PKG && pkgItem === PKG_REMATCH && hasRoommate === '有';
+    const showEmergency = issue === ISSUE_PKG && PKG_EMERGENCY.includes(pkgItem);
 
     syncDepositOptions(pkgItem);
     syncUploadLabels(depositType, pkgDocsList, pkgItem);
@@ -5253,6 +5822,7 @@
       else if (rule === 'docs-file') ok = showDocsFile;
       else if (rule === 'receivable-other') ok = showReceivableOther;
       else if (rule === 'roommate-yes') ok = showRoommateYes;
+      else if (rule === 'pkg-emergency') ok = showEmergency;
       else if (rule === 'deposit-topup') ok = showTopup;
       else if (rule === 'topup-yes') ok = showTopupAmt;
       else if (rule === 'gap-yes') ok = renewGap === '是';
@@ -5444,6 +6014,9 @@
       if (wasOpen && !ok && rule === 'roommate-yes') {
         resetRoommates();
       }
+      if (wasOpen && !ok && rule === 'pkg-emergency') {
+        resetEmergency();
+      }
       if (wasOpen && !ok && rule === 'gap-yes') {
         state.files.gap = [];
         renderFiles('gap');
@@ -5481,6 +6054,7 @@
     const legacyCopy = $('fin-biz-income-legacy-wrap');
     if (legacyCopy) legacyCopy.hidden = checked('fin-biz-income') !== '影印/傳真費';
     if (showRoommateYes && !$('fin-roommate-list')?.children?.length) renderRoommateRows();
+    if (showEmergency && $('fin-emg-list') && !$('fin-emg-list').getAttribute('data-ready')) renderEmergencyRows();
     ensureLlDocUploads();
     const activeSet = activeLlDocSet();
     if (state._llDocSet !== activeSet) {
@@ -5516,14 +6090,25 @@
 
   function hideCompanyAddrFields() {
     const issue = checked('fin-issue');
-    return issue === ISSUE_OFFICE || issue === ISSUE_GEN;
+    return issue === ISSUE_OFFICE || issue === ISSUE_GEN || payNoLookupActive();
   }
 
   function placeSharedPropertyFields() {
     const isOffice = checked('fin-issue') === ISSUE_OFFICE;
     const isGen = checked('fin-issue') === ISSUE_GEN;
+    /* 12/16 退匯項目（PAY_NO_COMPANY_LOOKUP）：比照一般宅，不查公司資料、全部手填 */
+    const isRefund = payNoLookupActive();
+    const manual = isGen || isRefund;
     const hideAddr = isOffice;
-    const hideLookup = hideAddr || isGen;
+    const hideLookup = hideAddr || manual;
+    if (isRefund) {
+      /* 切到退匯項目前若查過公司資料：快照／比對結果不再使用（送出時另帶 skipped 紀錄） */
+      state.companySnapshot = null;
+      state.companyCompare = null;
+      state.cmpAddrNoMatch = null;
+      setLookupStatus('');
+      setCmpStatus('');
+    }
     const officeBlock = $('fin-office-block');
     const addrBlock = $('fin-address-block');
     const addrHint = $('fin-addr-hint');
@@ -5540,13 +6125,16 @@
       if (isGen) {
         addrHint.hidden = false;
         addrHint.textContent = '一般宅請直接手填物件地址與房東／房客姓名；送出前請在最下方檢核表逐項確認。';
+      } else if (isRefund) {
+        addrHint.hidden = false;
+        addrHint.textContent = '退匯申請免查公司系統（可能是代管退匯或尚未成案）：請直接手填物件地址與房東／房客姓名。';
       } else {
         addrHint.hidden = true;
       }
     }
     if (addrBtn) addrBtn.hidden = !!hideLookup;
     if (addrInput) {
-      addrInput.placeholder = isGen
+      addrInput.placeholder = manual
         ? '請手填物件地址'
         : '輸入地址後按查公司資料';
     }
@@ -5560,7 +6148,7 @@
       if (caseType && caseType.options[0] && !caseType.options[0].value) {
         caseType.options[0].textContent = autoPh;
       }
-    } else if (isGen) {
+    } else if (manual) {
       ['fin-landlord', 'fin-tenant'].forEach((id) => {
         const el = $(id);
         if (el) el.placeholder = '請手填姓名';
@@ -5698,6 +6286,59 @@
     renderRoommateRows();
   }
 
+  /* ===== 緊急聯絡人（送件端，12/14） ===== */
+  function emergencyRowValues() {
+    return Array.from(document.querySelectorAll('#page-finance #fin-emg-list .fin-emg-row')).map((row) => ({
+      name: String(row.querySelector('.fin-emg-name')?.value || '').trim(),
+      relation: String(row.querySelector('.fin-emg-rel')?.value || '').trim(),
+      phone: String(row.querySelector('.fin-emg-phone')?.value || '').trim()
+    }));
+  }
+
+  /** values 有給就用它，否則保留畫面上現有的值 */
+  function renderEmergencyRows(values) {
+    const list = $('fin-emg-list');
+    if (!list) return;
+    const prev = Array.isArray(values) ? values : emergencyRowValues();
+    const raw = Number(state.emergencyCount);
+    const n = Math.max(0, Math.min(MAX_EMERGENCY, Number.isFinite(raw) ? raw : EMERGENCY_DEFAULT_ROWS));
+    state.emergencyCount = n;
+    list.innerHTML = n
+      ? Array.from({ length: n }, (_, i) => {
+          const k = i + 1;
+          return `<div class="fin-emg-row" data-fin-emg-row="${i}">
+        <div class="fin-emg-row-head">
+          <span class="fin-emg-row-title">緊急聯絡人 ${k}</span>
+          <button type="button" class="fin-roommate-rm" data-fin-rm-emergency="${i}">移除</button>
+        </div>
+        <div class="fin-emg-grid">
+          <div class="hr-field"><label for="fin-emg-name-${k}">姓名</label><input id="fin-emg-name-${k}" class="fin-emg-name" type="text" maxlength="${EMERGENCY_TEXT_MAX}" autocomplete="off"></div>
+          <div class="hr-field"><label for="fin-emg-rel-${k}">關係</label><input id="fin-emg-rel-${k}" class="fin-emg-rel" type="text" maxlength="${EMERGENCY_TEXT_MAX}" placeholder="例如：父母／配偶／子女／朋友" autocomplete="off"></div>
+          <div class="hr-field"><label for="fin-emg-phone-${k}">電話</label><input id="fin-emg-phone-${k}" class="fin-emg-phone" type="tel" maxlength="${EMERGENCY_PHONE_MAX}" inputmode="tel" placeholder="例如：0912-345-678" autocomplete="off"></div>
+        </div>
+      </div>`;
+        }).join('')
+      : '<p class="fin-emg-empty">目前沒有緊急聯絡人，可按下方「＋新增緊急聯絡人」。</p>';
+    /* 值一律用 DOM 設定，不經 HTML 字串 */
+    list.querySelectorAll('.fin-emg-row').forEach((row, i) => {
+      const g = prev[i] || {};
+      row.querySelector('.fin-emg-name').value = g.name || '';
+      row.querySelector('.fin-emg-rel').value = g.relation || '';
+      row.querySelector('.fin-emg-phone').value = g.phone || '';
+    });
+    list.setAttribute('data-ready', '1');
+    const addBtn = $('fin-add-emergency');
+    if (addBtn) {
+      addBtn.disabled = n >= MAX_EMERGENCY;
+      addBtn.title = n >= MAX_EMERGENCY ? '最多 ' + MAX_EMERGENCY + ' 組' : '';
+    }
+  }
+
+  function resetEmergency() {
+    state.emergencyCount = EMERGENCY_DEFAULT_ROWS;
+    renderEmergencyRows([]);
+  }
+
   function renderFiles(key) {
     const keys = key ? [key] : Object.keys(state.files);
     keys.forEach((k) => {
@@ -5743,7 +6384,7 @@
     'companyCompare', 'systemDataPendingFix', 'leaseStart', 'leaseEnd', 'leasePick', 'editHistory', 'resubmittedAt',
     /* 暫停止付紀錄（處長 12/11）：由 fin_report_pause_stop 寫入，補件時不可編輯、不送出 */
     'stopPaused', 'stopPausedAt', 'stopPausedBy', 'stopPauseReason'
-  ]);
+  ].concat(BACKOFFICE_PAYLOAD_KEYS));
   const REDIT_READONLY_KEYS = new Set(['originSerial', 'originAddress']);
   const REDIT_TEXTAREA_KEYS = new Set([
     'note', 'reason', 'changeNote', 'abnormalNote', 'bizCheckNote', 'bizInvoiceNote', 'bizRefundNote', 'passbookNote', 'missingItems'
@@ -5773,6 +6414,8 @@
     const seen = new Set();
     const out = [];
     function push(k) {
+      /* 緊急聯絡人 emergency* 不拆散欄位，改由視窗的「緊急聯絡人」區塊編輯 */
+      if (EMERGENCY_KEY_RE.test(k)) return;
       if (seen.has(k) || REDIT_HIDDEN_KEYS.has(k) || !Object.prototype.hasOwnProperty.call(p, k)) return;
       seen.add(k);
       const v = p[k];
@@ -5787,8 +6430,16 @@
         else if (v.length > 40 || /\n/.test(v) || REDIT_TEXTAREA_KEYS.has(k)) type = 'area';
         else type = 'text';
       } else return; /* null／object 原樣保留，不顯示 */
+      /* 12/14 止付類別用下拉選單（四個選項） */
+      if (k === 'stopCategory' && type === 'text') type = 'choice';
       const orig = type === 'list' ? v.map(String) : v;
       out.push({ key: k, type, orig, readonly: REDIT_READONLY_KEYS.has(k), label: payloadFieldLabel(k) });
+    }
+    /* 12/14 止付通知：舊案件沒有止付類別時，也讓填寫人可在補件時補選（空值起始） */
+    if (String(issueType || '').trim() === ISSUE_STOP) {
+      p = Object.assign({}, p);
+      if (!Object.prototype.hasOwnProperty.call(p, 'stopCategory') || p.stopCategory == null) p.stopCategory = '';
+      if (!Object.prototype.hasOwnProperty.call(p, 'stopCategoryOther') || p.stopCategoryOther == null) p.stopCategoryOther = '';
     }
     finPayloadOrder(issueType).forEach(push);
     Object.keys(p).forEach(push);
@@ -5806,6 +6457,12 @@
     const common = ' id="' + id + '" data-redit-field="' + idx + '"';
     if (f.type === 'bool') {
       return '<select' + common + '><option value="true">是</option><option value="false">否</option></select>';
+    }
+    if (f.type === 'choice') {
+      const cur = String(f.orig == null ? '' : f.orig);
+      const opts = STOP_CATEGORIES.indexOf(cur) >= 0 || !cur ? STOP_CATEGORIES : [cur].concat(STOP_CATEGORIES);
+      return '<select' + common + '><option value="">請選擇</option>' +
+        opts.map((o) => '<option value="' + esc(o) + '">' + esc(o) + '</option>').join('') + '</select>';
     }
     if (f.type === 'date') return '<input type="date"' + common + '>';
     if (f.type === 'area') return '<textarea' + common + ' rows="3" maxlength="' + REDIT_MAX_TEXT + '"></textarea>';
@@ -5831,19 +6488,80 @@
     return document.querySelector('#fin-redit-modal [data-redit-field="' + idx + '"]');
   }
 
+  /* ===== 修改／補件：緊急聯絡人區塊（12/14；emergency* 合併成一個區塊編輯） ===== */
+  function reditEmergencyEnabled(row) {
+    const p = (row && row.payload && typeof row.payload === 'object') ? row.payload : {};
+    if (String((row && row.issueType) || '').trim() !== ISSUE_PKG) return false;
+    return PKG_EMERGENCY.includes(String(p.pkgItem || '').trim()) || emergencyMaxIndex(p) > 0;
+  }
+
+  function reditEmgValues() {
+    return Array.from(document.querySelectorAll('#fin-redit-modal [data-redit-emg-row]')).map((row) => ({
+      name: String(row.querySelector('.fin-redit-emg-name')?.value || '').trim(),
+      relation: String(row.querySelector('.fin-redit-emg-rel')?.value || '').trim(),
+      phone: String(row.querySelector('.fin-redit-emg-phone')?.value || '').trim()
+    }));
+  }
+
+  function renderReditEmg(values) {
+    const list = document.querySelector('#fin-redit-modal #fin-redit-emg-list');
+    if (!list || !state.redit || !state.redit.emg) return;
+    const vals = Array.isArray(values) ? values : reditEmgValues();
+    const n = Math.max(0, Math.min(MAX_EMERGENCY, vals.length));
+    list.innerHTML = n
+      ? Array.from({ length: n }, (_, i) => {
+          const k = i + 1;
+          return '<div class="fin-redit-emg-row" data-redit-emg-row="' + i + '">' +
+            '<div class="fin-redit-emg-head"><span>緊急聯絡人 ' + k + '</span>' +
+            '<button type="button" class="fin-redit-emg-rm" data-redit-emg-rm="' + i + '">移除</button></div>' +
+            '<div class="fin-redit-emg-grid">' +
+            '<label class="fin-redit-label" for="fin-redit-emg-name-' + k + '">姓名<input type="text" id="fin-redit-emg-name-' + k + '" class="fin-redit-emg-name" maxlength="' + EMERGENCY_TEXT_MAX + '"></label>' +
+            '<label class="fin-redit-label" for="fin-redit-emg-rel-' + k + '">關係<input type="text" id="fin-redit-emg-rel-' + k + '" class="fin-redit-emg-rel" maxlength="' + EMERGENCY_TEXT_MAX + '" placeholder="例如：父母／配偶／子女／朋友"></label>' +
+            '<label class="fin-redit-label" for="fin-redit-emg-phone-' + k + '">電話<input type="tel" id="fin-redit-emg-phone-' + k + '" class="fin-redit-emg-phone" maxlength="' + EMERGENCY_PHONE_MAX + '" inputmode="tel"></label>' +
+            '</div></div>';
+        }).join('')
+      : '<p class="fin-redit-empty">目前沒有緊急聯絡人（送出後會清空原本的緊急聯絡人）。</p>';
+    list.querySelectorAll('[data-redit-emg-row]').forEach((row, i) => {
+      const g = vals[i] || {};
+      row.querySelector('.fin-redit-emg-name').value = g.name || '';
+      row.querySelector('.fin-redit-emg-rel').value = g.relation || '';
+      row.querySelector('.fin-redit-emg-phone').value = g.phone || '';
+    });
+    const add = document.querySelector('#fin-redit-modal [data-redit-emg-add]');
+    if (add && !state.reditBusy) add.disabled = n >= MAX_EMERGENCY;
+  }
+
+  /** 緊急聯絡人是否與原本不同（只比有填的組） */
+  function reditEmgState(ctx) {
+    if (!ctx || !ctx.emg) return null;
+    const vals = reditEmgValues();
+    const now = emergencyFromPayload(emergencyToPayload(vals, 0));
+    const changed = JSON.stringify(now) !== JSON.stringify(ctx.emg.orig);
+    return { vals, changed };
+  }
+
   function reditCollect() {
     const ctx = state.redit;
     const payload = {};
     const changedKeys = [];
     let emptyErr = '';
     let emptyEl = null;
+    let emgErr = '';
+    const emg = reditEmgState(ctx);
+    if (emg && emg.changed) {
+      emgErr = emergencyValidate(emg.vals);
+      /* 刪掉或變少的組：原本較大的組號送空字串覆蓋舊值 */
+      Object.assign(payload, emergencyToPayload(emg.vals, ctx.emg.origMax));
+      changedKeys.push('emergencyContacts');
+    }
     ctx.fields.forEach((f, idx) => {
       if (f.readonly) return;
       const el = reditFieldEl(idx);
       if (!el) return;
       const cur = reditReadField(f, el);
       if (!cur.changed) return;
-      if (cur.empty && reditOrigText(f).trim() !== '' && !emptyErr) {
+      /* 止付類別其他說明：改選非「其他」時允許清空（由 reditStopCategoryCheck 檢查） */
+      if (cur.empty && reditOrigText(f).trim() !== '' && !emptyErr && f.key !== 'stopCategoryOther') {
         emptyErr = f.label + '欄位不可留空';
         emptyEl = el;
       }
@@ -5856,7 +6574,39 @@
       .filter((n) => Number.isFinite(n) && n > 0);
     const noteEl = $('fin-redit-note');
     const note = String(noteEl && noteEl.value || '').trim().slice(0, REDIT_MAX_TEXT);
-    return { payload, changedKeys, removeFileIds, note, newFiles: state.reditFiles.slice(), emptyErr, emptyEl };
+    return { payload, changedKeys, removeFileIds, note, newFiles: state.reditFiles.slice(), emptyErr, emptyEl, emgErr };
+  }
+
+  /** 修改／補件的止付類別檢查；必要時調整 c.payload（非其他時把其他說明清空送出）。回傳錯誤訊息或空字串 */
+  function reditStopCategoryCheck(ctx, c) {
+    if (!ctx || String((ctx.row && ctx.row.issueType) || '').trim() !== ISSUE_STOP) return '';
+    const fieldVal = (key) => {
+      const idx = ctx.fields.findIndex((f) => f.key === key);
+      if (idx < 0) return null;
+      const el = reditFieldEl(idx);
+      return el ? String(el.value || '').trim() : String(ctx.fields[idx].orig == null ? '' : ctx.fields[idx].orig).trim();
+    };
+    const cat = fieldVal('stopCategory');
+    const other = fieldVal('stopCategoryOther');
+    if (cat === null) return '';
+    const touched = c.changedKeys.indexOf('stopCategory') >= 0 || c.changedKeys.indexOf('stopCategoryOther') >= 0;
+    /* 12/16 簽呈：與前台送件同規則（「包租轉租一起解約」免上傳，其他類別必須有）。
+     * 只在這次有改類別或有移除附件時檢查，避免舊資料只改別的欄位就被擋。 */
+    const catTouched = c.changedKeys.indexOf('stopCategory') >= 0;
+    if (cat && stopSignRequired(cat) && (catTouched || (c.removeFileIds || []).length) &&
+        reditRemainingFileCount(ctx, c) < 1) {
+      return '止付類別「' + cat + '」須上傳止付通知簽呈，請補傳附件（或不要移除全部附件）';
+    }
+    if (!touched) return '';
+    if (!cat) return '請選擇止付類別';
+    if (cat === '其他' && !other) return '請填寫止付類別其他說明';
+    if (other && other.length > STOP_CATEGORY_OTHER_MAX) return '止付類別其他說明最多 ' + STOP_CATEGORY_OTHER_MAX + ' 字';
+    if (cat !== '其他' && other) {
+      /* 非其他：其他說明清空 */
+      c.payload.stopCategoryOther = '';
+      if (c.changedKeys.indexOf('stopCategoryOther') < 0) c.changedKeys.push('stopCategoryOther');
+    }
+    return '';
   }
 
   function reditDirty() {
@@ -5891,10 +6641,42 @@
       const wrap = el.closest('.fin-redit-field');
       if (wrap) wrap.classList.toggle('is-changed', reditReadField(f, el).changed);
     });
+    const emg = reditEmgState(ctx);
+    const emgSec = document.querySelector('#fin-redit-modal .fin-redit-emg');
+    if (emgSec) emgSec.classList.toggle('is-changed', !!(emg && emg.changed));
     document.querySelectorAll('#fin-redit-modal [data-redit-rm-file]').forEach((box) => {
       const li = box.closest('.fin-redit-file');
       if (li) li.classList.toggle('is-removed', !!box.checked);
     });
+    syncReditStopSign();
+  }
+
+  /** 12/16 修改／補件（止付通知）：目前選的止付類別 → 簽呈是否必須（與前台送件同規則） */
+  function reditStopCategoryNow(ctx) {
+    if (!ctx || String((ctx.row && ctx.row.issueType) || '').trim() !== ISSUE_STOP) return null;
+    const idx = ctx.fields.findIndex((f) => f.key === 'stopCategory');
+    if (idx < 0) {
+      const p = ctx.row && ctx.row.payload && typeof ctx.row.payload === 'object' ? ctx.row.payload : {};
+      return String(p.stopCategory == null ? '' : p.stopCategory).trim();
+    }
+    const el = reditFieldEl(idx);
+    return el ? String(el.value || '').trim() : String(ctx.fields[idx].orig == null ? '' : ctx.fields[idx].orig).trim();
+  }
+
+  function syncReditStopSign() {
+    const el = document.querySelector('#fin-redit-modal #fin-redit-stop-sign');
+    if (!el || !state.redit) return;
+    const cat = reditStopCategoryNow(state.redit);
+    el.textContent = stopSignRequired(cat)
+      ? '止付通知簽呈：' + STOP_SIGN_HINT_REQ + '；附件不可全部移除。'
+      : '止付通知簽呈：' + STOP_SIGN_HINT_FREE;
+  }
+
+  /** 送出後還剩幾個附件（原附件－勾選移除＋補傳） */
+  function reditRemainingFileCount(ctx, c) {
+    const orig = Array.isArray(ctx.row && ctx.row.files) ? ctx.row.files : [];
+    const rm = new Set((c.removeFileIds || []).map(Number));
+    return orig.filter((f) => !rm.has(Number(f && f.id))).length + (c.newFiles || []).length;
   }
 
   function onReditKey(e) {
@@ -5936,6 +6718,18 @@
     state.redit = { id: String(row.id), row, fields, returnFocusId: String(row.id), uploaded: new Map() };
     state.reditFiles = [];
     state.reditBusy = false;
+    const emgOn = reditEmergencyEnabled(row);
+    if (emgOn) {
+      const orig = emergencyFromPayload(p);
+      state.redit.emg = { orig, origMax: emergencyMaxIndex(p) };
+    }
+    const emgHtml = emgOn
+      ? '<section class="fin-redit-sec fin-redit-emg"><h4 class="fin-redit-sec-title">緊急聯絡人</h4>' +
+          '<p class="fin-redit-lead">選填；每組若有填，姓名、關係、電話都要填。最多 ' + MAX_EMERGENCY + ' 組。</p>' +
+          '<div id="fin-redit-emg-list" class="fin-redit-emg-list"></div>' +
+          '<button type="button" class="fin-redit-emg-add" data-redit-emg-add>＋新增緊急聯絡人</button>' +
+        '</section>'
+      : '';
 
     const reason = String(row.rejectReason || '').trim();
     const meta = [
@@ -5986,13 +6780,16 @@
           '<section class="fin-redit-sec"><h4 class="fin-redit-sec-title">案件欄位</h4>' +
             '<p class="fin-redit-lead">請直接修改寫錯的欄位；沒改的欄位會維持原樣（改過的欄位會以淡色底標示）。</p>' +
             '<div class="fin-redit-fields">' + fieldsHtml + '</div>' +
-          '</section>' +
+          '</section>' + emgHtml +
           '<section class="fin-redit-sec"><h4 class="fin-redit-sec-title">附件</h4>' + filesHtml +
             '<div class="fin-redit-upload">' +
               '<label class="fin-redit-label" for="fin-redit-file-input">補傳附件</label>' +
               '<input type="file" id="fin-redit-file-input" multiple accept="' + OK_EXT.map((x) => '.' + x).join(',') + '">' +
               '<p class="fin-redit-hint">可多選；支援 ' + esc(OK_EXT.join('、')) + '，最多 ' + MAX_FILES + ' 個。<span id="fin-redit-new-count"></span></p>' +
               '<ul id="fin-redit-new-files" class="fin-redit-new-files"></ul>' +
+              (String(row.issueType || '').trim() === ISSUE_STOP
+                ? '<p class="fin-redit-hint" id="fin-redit-stop-sign"></p>'
+                : '') +
             '</div>' +
           '</section>' +
           '<section class="fin-redit-sec">' +
@@ -6022,10 +6819,37 @@
       const el = reditFieldEl(idx);
       if (el) el.value = reditOrigText(f);
     });
+    if (state.redit.emg) {
+      const o = state.redit.emg.orig;
+      /* 原本沒有緊急聯絡人 → 預設顯示兩組空列 */
+      renderReditEmg(o.length ? o : Array.from({ length: EMERGENCY_DEFAULT_ROWS }, () => ({})));
+    }
 
     modal.addEventListener('click', (e) => {
       if (e.target === modal) { closeRejectEdit(false); return; }
       if (e.target.closest('[data-redit-close]')) { closeRejectEdit(false); return; }
+      if (e.target.closest('[data-redit-emg-add]')) {
+        if (state.reditBusy) return;
+        const vals = reditEmgValues();
+        if (vals.length < MAX_EMERGENCY) {
+          vals.push({});
+          renderReditEmg(vals);
+          syncReditMarks();
+        }
+        return;
+      }
+      const emgRm = e.target.closest('[data-redit-emg-rm]');
+      if (emgRm) {
+        if (state.reditBusy) return;
+        const i = Number(emgRm.getAttribute('data-redit-emg-rm'));
+        const vals = reditEmgValues();
+        if (Number.isInteger(i) && i >= 0 && i < vals.length) {
+          vals.splice(i, 1);
+          renderReditEmg(vals);
+          syncReditMarks();
+        }
+        return;
+      }
       const rm = e.target.closest('[data-redit-new-rm]');
       if (rm) {
         if (state.reditBusy) return;
@@ -6058,6 +6882,7 @@
     });
     document.addEventListener('keydown', onReditKey, true);
     renderReditFiles();
+    syncReditStopSign();
     try {
       const first = modal.querySelector('[data-redit-field], #fin-redit-note');
       (first || modal.querySelector('.fin-redit-x')).focus();
@@ -6113,6 +6938,16 @@
     if (c.emptyErr) {
       setReditStatus(c.emptyErr, 'err');
       try { c.emptyEl && c.emptyEl.focus(); } catch (_) {}
+      return;
+    }
+    /* 12/14 止付類別：改成「其他」時須有其他說明；改成非其他時清空其他說明 */
+    const stopErr = reditStopCategoryCheck(ctx, c);
+    if (stopErr) {
+      setReditStatus(stopErr, 'err');
+      return;
+    }
+    if (c.emgErr) {
+      setReditStatus(c.emgErr, 'err');
       return;
     }
     setReditBusy(true);
@@ -6399,6 +7234,10 @@
       payload.hasRoommate = checked('fin-has-roommate');
       payload.roommates = roommateValues();
       payload.roommate = payload.roommates.join('、');
+      /* 緊急聯絡人（12/14）：只送有填的組，重新編號 1..n */
+      if (PKG_EMERGENCY.includes(payload.pkgItem)) {
+        Object.assign(payload, emergencyToPayload(emergencyRowValues(), 0));
+      }
       payload.refundType = checked('fin-refund-type');
       payload.hasGap = checked('fin-gap');
       payload.subleaseStart = val('fin-sublease-start');
@@ -6450,6 +7289,11 @@
       payload.expectCancelDate = val('fin-expect-cancel');
       payload.cancelTogether = checked('fin-cancel-together');
     } else if (issue === ISSUE_STOP) {
+      /* 12/14 止付類別：選「其他」才送其他說明 */
+      payload.stopCategory = checked('fin-stop-category');
+      if (payload.stopCategory === '其他') {
+        payload.stopCategoryOther = val('fin-stop-category-other').slice(0, STOP_CATEGORY_OTHER_MAX);
+      }
       payload.stopPayStart = val('fin-stop-start');
     } else if (issue === ISSUE_GEN) {
       payload.genItem = checked('fin-gen-item');
@@ -6638,6 +7482,11 @@
         if (!payload.hasGap) return '請選包租契約是否有空窗期';
         if (payload.hasGap === '是' && (fileCount.gap || 0) < 1) return '請上傳包租空窗簽呈';
       }
+      /* 緊急聯絡人（選填；某組填了任一欄就三欄都要填） */
+      if (PKG_EMERGENCY.includes(payload.pkgItem)) {
+        const emgErr = emergencyValidate(emergencyRowValues());
+        if (emgErr) return emgErr;
+      }
     }
     if (issue === ISSUE_PAY) {
       if (!payload.payItem) return '請選租金及款項項目';
@@ -6684,8 +7533,11 @@
       if (!payload.expectCancelDate) return '請填預計解約日期';
       if (!payload.cancelTogether) return '請選包租與轉租是否一起解約';
     }
+    if (issue === ISSUE_STOP && STOP_CATEGORIES.indexOf(payload.stopCategory || '') < 0) return '請選擇止付類別';
+    if (issue === ISSUE_STOP && payload.stopCategory === '其他' && !payload.stopCategoryOther) return '請填寫止付類別其他說明';
     if (issue === ISSUE_STOP && !payload.stopPayStart) return '請填包租契約停止付款起始日';
-    if (issue === ISSUE_STOP && fileCount.stop < 1) return '請上傳止付通知簽呈';
+    /* 12/16「包租轉租一起解約」免上傳簽呈；其他類別維持必須上傳 */
+    if (issue === ISSUE_STOP && stopSignRequired(payload.stopCategory) && fileCount.stop < 1) return '請上傳止付通知簽呈';
     if (issue === ISSUE_GEN) {
       if (!payload.genItem) return '請選一般宅金流項目';
       if (!payload.genLeaseStart) return '請填租約開始日期';
@@ -6846,7 +7698,8 @@
 
   async function confirmCheckModalSubmit() {
     if (state.busy || !state.pendingSubmit) return;
-    const gate = needsCompanyCompare(state.pendingSubmit.issueType)
+    const pendPayItem = (state.pendingSubmit.payload && state.pendingSubmit.payload.payItem) || '';
+    const gate = needsCompanyCompare(state.pendingSubmit.issueType, pendPayItem)
       ? evaluateCompareGate(true)
       : { ok: true, acks: readModalAcks(), fullyMatched: true, systemDataPendingFix: false };
     if (!gate.ok) {
@@ -6855,7 +7708,7 @@
       return;
     }
     const ctx = state.pendingSubmit;
-    if (needsCompanyCompare(ctx.issueType)) {
+    if (needsCompanyCompare(ctx.issueType, pendPayItem)) {
       ctx.payload.companyCompare = buildCompanyComparePayload(gate);
       ctx.payload.systemDataPendingFix = false;
       if (ctx.payload.companyCompare) {
@@ -6869,6 +7722,11 @@
   async function doActualSubmit(ctx) {
     if (!ctx || state.busy) return;
     const { fullName, office, issueType, payload } = ctx;
+    /* 12/16 退匯項目（PAY_NO_COMPANY_LOOKUP）：不查公司系統 → 一律換成「略過比對」紀錄（不沿用任何舊比對結果） */
+    if (isPayNoCompanyLookup(issueType, payload && payload.payItem)) {
+      payload.companyCompare = buildSkippedCompanyCompare(payload.address || val('fin-address'));
+      payload.systemDataPendingFix = false;
+    }
     state.busy = true;
     const btn = $('fin-submit');
     if (btn) { btn.disabled = true; btn.textContent = '送出中…'; }
@@ -6938,6 +7796,11 @@
     page.addEventListener('change', (e) => {
       if (e.target && e.target.closest && e.target.closest('#fin-form')) scheduleFinDraftSave();
       if (e.target.matches('input[name="fin-issue"]')) return;
+      if (e.target.matches('input[name="fin-stop-category"]')) {
+        /* 12/14 止付類別：選「其他」才出現其他說明；改選其他類別時清空說明 */
+        if (checked('fin-stop-category') !== '其他' && $('fin-stop-category-other')) $('fin-stop-category-other').value = '';
+        syncStopCategoryOther();
+      }
       if (e.target.matches('input[name="fin-pkg-item"]')) {
         // 切項目 → 對齊「這次要查哪種約」；退押／再媒合＝舊約，其餘＝新約
         const prevMode = state.snapshotMode || '';
@@ -7008,6 +7871,7 @@
       }
       if (e.target.id === 'fin-address') {
         state.leaseKindManual = false;
+        state.lookupMatchNo = '';
         clearAddrPick();
         clearLeasePick();
         state.companySnapshot = null;
@@ -7045,6 +7909,11 @@
       if (e.target.matches('[data-fin-cmp-input]')) {
         resetCompanyCompare('欄位已變更，送出時會再核對公司系統');
         maybeResetAckFromField(e.target);
+      }
+      /* 12/16 退匯項目手填：地址／房東／房客一有內容就顯示檢核表（只在顯示狀態改變時重畫） */
+      if (payNoLookupActive() && e.target.matches('#fin-address, #fin-landlord, #fin-tenant')) {
+        const box = $('fin-inline-check');
+        if (box && box.hidden === shouldShowInlineCheck()) renderInlineCheck();
       }
     });
     $('fin-addr-lookup')?.addEventListener('click', () => { void lookupCompanyByAddress(); });
@@ -7139,6 +8008,25 @@
         }
         return;
       }
+      if (e.target.id === 'fin-add-emergency' || e.target.closest('#fin-add-emergency')) {
+        if (state.emergencyCount < MAX_EMERGENCY) {
+          state.emergencyCount += 1;
+          renderEmergencyRows();
+          try { $('fin-emg-name-' + state.emergencyCount)?.focus(); } catch (_) {}
+        }
+        return;
+      }
+      const rmEmg = e.target.closest('[data-fin-rm-emergency]');
+      if (rmEmg) {
+        const idx = Number(rmEmg.getAttribute('data-fin-rm-emergency'));
+        const vals = emergencyRowValues();
+        if (Number.isInteger(idx) && idx >= 0 && idx < vals.length) {
+          vals.splice(idx, 1);
+          state.emergencyCount = vals.length;
+          renderEmergencyRows(vals);
+        }
+        return;
+      }
       const rmMate = e.target.closest('[data-fin-rm-roommate]');
       if (rmMate) {
         const idx = Number(rmMate.getAttribute('data-fin-rm-roommate'));
@@ -7184,7 +8072,7 @@
       if (err) { setMsg(err, 'err'); return; }
 
       const ctx = { fullName, office, issueType, payload };
-      if (needsCompanyCompare(issueType)) {
+      if (needsCompanyCompare(issueType, payload.payItem || '')) {
         const btn = $('fin-submit');
         if (btn) { btn.disabled = true; btn.textContent = '核對中…'; }
         try {
@@ -7231,6 +8119,7 @@
     $('fin-form')?.reset();
     Object.keys(state.files).forEach((k) => { state.files[k] = []; });
     resetRoommates();
+    resetEmergency();
     clearAddrPick();
     state.leaseKind = '';
     state.leaseKindManual = false;
@@ -7455,6 +8344,7 @@
         arChoice: state.arChoice || '',
         receivable: Array.isArray(state.receivable) ? state.receivable.slice() : [],
         roommateCount: state.roommateCount || 1,
+        emergencyCount: Number.isFinite(Number(state.emergencyCount)) ? Number(state.emergencyCount) : EMERGENCY_DEFAULT_ROWS,
         leasePick: val('fin-lease-pick'),
         leaseOptions: state.leaseOptions || [],
         leaseKind: state.leaseKind || '',
@@ -7728,6 +8618,10 @@
       state.arChoice = st.arChoice || '';
       state.receivable = Array.isArray(st.receivable) ? st.receivable.slice() : [];
       state.roommateCount = st.roommateCount || 1;
+      /* 舊草稿沒有 emergencyCount → 預設兩組 */
+      state.emergencyCount = Number.isFinite(Number(st.emergencyCount)) && st.emergencyCount !== null && st.emergencyCount !== ''
+        ? Math.max(0, Math.min(MAX_EMERGENCY, Number(st.emergencyCount)))
+        : EMERGENCY_DEFAULT_ROWS;
       state.companySnapshot = st.companySnapshot || null;
       state.companyCompare = st.companyCompare || null;
       state.suppOrigin = st.suppOrigin || null;
@@ -7740,6 +8634,7 @@
       applyDraftFields(payload.fields);
       syncPanels();
       if (state.roommateCount > 1) renderRoommateRows();
+      renderEmergencyRows([]);
       applyDraftFields(payload.fields);
       // 帶入合約（包租／轉租）：先還原所選，再依它過濾租期選項，兩者才會一致
       const kindRadio = (payload.fields && payload.fields.radios && payload.fields.radios['fin-lease-contract-kind']) || '';

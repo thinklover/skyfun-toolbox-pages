@@ -1321,6 +1321,12 @@
       if (viewBtn) {
         const next = viewBtn.getAttribute('data-msb-view');
         const same = state.view === next;
+        /* 媒合費表：純靜態表格（js/gm-match-fee.js），只切換分頁，不重載、不重畫總表 */
+        if (next === 'matchfee') {
+          setView(next);
+          if (!same && window.GmMatchFee && typeof window.GmMatchFee.mount === 'function') window.GmMatchFee.mount();
+          return;
+        }
         if (next === 'records') syncRecordsPeriodFilter(true);
         setView(next);
         if (same) {

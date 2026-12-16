@@ -1124,9 +1124,43 @@
 #page-finance .fin-gauges > .fin-gauge.is-all .fin-gauge-text {
   align-items: center;
 }
+/* 處長 12/15：行政介面五張狀態卡（暫存／待處理／處理中／已退回／已結案）桌機排同一排 */
 @media (min-width: 900px) {
   #page-finance .fin-gauges {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  /* 卡片變窄：圓環縮小、間距收窄（選擇器較 zone-wide.css 具體，會覆蓋其放大設定） */
+  #page-finance .fin-gauges.is-admin-view > .fin-gauge {
+    gap: 0.55rem;
+    padding: 0.75rem 0.7rem;
+  }
+  #page-finance .fin-gauges.is-admin-view > .fin-gauge .fin-gauge-ring {
+    width: 4rem;
+    height: 4rem;
+  }
+  #page-finance .fin-gauges.is-admin-view > .fin-gauge .fin-gauge-ring b {
+    font-size: 1.2rem;
+  }
+  #page-finance .fin-gauges.is-admin-view > .fin-gauge .fin-gauge-ring b small {
+    font-size: 0.62rem;
+  }
+  #page-finance .fin-gauges.is-admin-view > .fin-gauge .fin-gauge-label {
+    font-size: 1rem;
+  }
+  #page-finance .fin-gauges.is-admin-view > .fin-gauge .fin-gauge-meta {
+    font-size: 0.8rem;
+  }
+}
+/* 900–1179px 卡片更窄：改為圓環在上、文字在下，置中 */
+@media (min-width: 900px) and (max-width: 1179px) {
+  #page-finance .fin-gauges.is-admin-view > .fin-gauge {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+  #page-finance .fin-gauges.is-admin-view > .fin-gauge .fin-gauge-text {
+    align-items: center;
+    width: 100%;
   }
 }
 @media (max-width: 640px) {
@@ -1243,11 +1277,15 @@
   font-size: 0.9rem;
   font-weight: 900;
   color: #0f172a;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 #page-finance .fin-gauge-meta {
   font-size: 0.75rem;
   font-weight: 700;
   color: #64748b;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 #page-finance .fin-detail {
   margin-top: 0.85rem;
@@ -3538,4 +3576,137 @@ body.fin-check-open { overflow: hidden; }
 #page-finance .fin-spause-modal .btn:disabled { opacity: 0.6; cursor: not-allowed; }
 @media (max-width: 640px) {
   #page-finance .fin-spause-modal textarea { font-size: 16px; }
+}
+
+/* ===== 12/14 財會統一改用後台：提示卡、刪除自己的案件、止付類別其他說明 ===== */
+#page-finance .fin-moved-notice {
+  margin: 0 0 0.8rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid #93c5fd;
+  border-left: 6px solid #2563eb;
+  border-radius: 0.8rem;
+  background: #eff6ff;
+  color: #1e3a8a;
+}
+#page-finance .fin-moved-notice[hidden] { display: none !important; }
+#page-finance .fin-moved-title { margin: 0 0 0.3rem; font-size: 1rem; font-weight: 900; }
+#page-finance .fin-moved-text { margin: 0 0 0.6rem; font-size: 0.88rem; font-weight: 700; line-height: 1.5; }
+#page-finance .fin-moved-btn { display: inline-block; }
+#page-finance .fin-delown-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+  margin-top: 0.4rem;
+}
+#page-finance .fin-act-btn.is-delown { border-color: #fca5a5; background: #fff; color: #b91c1c; }
+#page-finance .fin-act-btn.is-delown:hover:not(:disabled) { background: #fef2f2; }
+#page-finance .fin-delown-hint { font-size: 0.76rem; font-weight: 600; color: #7f1d1d; }
+#page-finance .fin-stop-other { margin-top: 0.45rem; display: grid; gap: 0.3rem; }
+#page-finance .fin-stop-other[hidden] { display: none !important; }
+
+/* ===== 緊急聯絡人（處長 12/14 16:48；包租要跑金流的案件） ===== */
+#page-finance .fin-emg-list {
+  display: grid;
+  gap: 0.6rem;
+  margin-bottom: 0.35rem;
+}
+#page-finance .fin-emg-row {
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  background: #f8fafc;
+  padding: 0.55rem 0.7rem 0.2rem;
+}
+#page-finance .fin-emg-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+#page-finance .fin-emg-row-title {
+  font-weight: 800;
+  font-size: 0.86rem;
+  color: #334155;
+}
+#page-finance .fin-emg-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 0 0.6rem;
+}
+#page-finance .fin-emg-grid .hr-field { min-width: 0; }
+#page-finance .fin-emg-grid input { width: 100%; box-sizing: border-box; min-width: 0; }
+#page-finance .fin-emg-empty {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #64748b;
+}
+#page-finance .fin-add-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  background: #fff;
+}
+@media (max-width: 640px) {
+  #page-finance .fin-emg-grid { grid-template-columns: 1fr; }
+}
+/* 修改／補件視窗 */
+#page-finance .fin-redit-emg.is-changed {
+  background: #fef9c3;
+  box-shadow: inset 0 0 0 1px #fde047;
+  border-radius: 0.6rem;
+}
+#page-finance .fin-redit-emg-list { display: grid; gap: 0.5rem; margin-bottom: 0.4rem; }
+#page-finance .fin-redit-emg-row {
+  border: 1px solid #e2e8f0;
+  border-radius: 0.6rem;
+  padding: 0.4rem 0.55rem;
+  background: #fff;
+}
+#page-finance .fin-redit-emg-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 800;
+  font-size: 0.82rem;
+  color: #334155;
+}
+#page-finance .fin-redit-emg-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+#page-finance .fin-redit-emg-grid .fin-redit-label { display: grid; gap: 0.2rem; min-width: 0; }
+#page-finance .fin-redit-emg-grid input {
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.55rem;
+  background: #fff;
+  padding: 0.4rem 0.5rem;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 400;
+  color: #0f172a;
+}
+#page-finance .fin-redit-emg-rm {
+  border: 0;
+  background: transparent;
+  color: #b91c1c;
+  font-weight: 800;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+#page-finance .fin-redit-emg-add {
+  border: 1px dashed #86efac;
+  background: #fff;
+  color: #047857;
+  font-weight: 800;
+  font-size: 0.82rem;
+  border-radius: 999px;
+  padding: 0.35rem 0.85rem;
+  cursor: pointer;
+}
+#page-finance .fin-redit-emg-add:disabled { opacity: 0.5; cursor: not-allowed; }
+@media (max-width: 640px) {
+  #page-finance .fin-redit-emg-grid { grid-template-columns: 1fr; }
 }

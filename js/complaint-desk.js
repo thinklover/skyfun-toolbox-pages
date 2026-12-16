@@ -1144,7 +1144,7 @@
        或職稱是營業處經理／儲備處經理且處別是該處。
      - 職稱是區協理：分區對照資料庫沒有，先一律當作可回覆的主管（後端 SQL 套用後同樣放行）。
      處長、區協理以前只因「能進行政專區」就被當成行政，看不到「送出正式回覆」。 */
-  var FULL_ACCESS = ['簡為倢', '邱奕棋', '黃怡婷'];
+  var FULL_ACCESS = ['簡為倢', '邱奕棋', '黃怡婷', '陳柏勳'];
   function meInfo() {
     try {
       var u = global.skyfunAuth && typeof global.skyfunAuth.getUser === 'function' ? global.skyfunAuth.getUser() : null;
