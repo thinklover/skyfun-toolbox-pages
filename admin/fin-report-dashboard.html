@@ -428,6 +428,7 @@
         lessor: '出租人姓名',
         lessee: '承租人姓名',
         endorseDate: '照會日期',
+        endorseTime: '照會時間',
         landlord: '房東',
         tenant: '房客',
         note: '備註',
@@ -571,7 +572,7 @@
         bizRefundNote: '退款備註'
       };
       const PAYLOAD_ORDER = [
-        'address', 'endorseSupervisor', 'lessor', 'lessee', 'endorseDate', 'landlord', 'tenant', 'rent', 'managementFee', 'mgmtInCompany', 'deposit', 'caseType', 'systemDataPendingFix',
+        'address', 'endorseSupervisor', 'lessor', 'lessee', 'endorseDate', 'endorseTime', 'landlord', 'tenant', 'rent', 'managementFee', 'mgmtInCompany', 'deposit', 'caseType', 'systemDataPendingFix',
         'pkgItem', 'payItem', 'collectItem', 'suppItem', 'genItem',
         'officeItem', 'venue', 'depositType', 'pkgDocs', 'receivable', 'receivableOther',
         'baoLeaseStart', 'baoLeaseEnd', 'zhuanLeaseStart', 'zhuanLeaseEnd', 'leaseStart', 'leaseEnd',
@@ -720,7 +721,7 @@
           'clientInfo', 'officeRoom', 'remitAmount', 'remitTotal', 'remitDate', 'copyMonth',
           'contractStart', 'contractEnd', 'contractPeriods', 'periodPrice', 'rentTotal', 'deposit', 'invoiceType'
         ],
-        receipt: ['endorseSupervisor', 'address', 'lessor', 'lessee', 'endorseDate', 'note']
+        receipt: ['endorseSupervisor', 'address', 'lessor', 'lessee', 'endorseDate', 'endorseTime', 'note']
       };
       function importantKeysOf(issueType) {
         const k = typeKeyOf(issueType);

@@ -23,6 +23,7 @@ declare
   v_lessor text := left(btrim(coalesce(d->>'lessor', '')), 40);
   v_lessee text := left(btrim(coalesce(d->>'lessee', '')), 40);
   v_date text := btrim(coalesce(d->>'endorseDate', ''));
+  v_time text := btrim(coalesce(d->>'endorseTime', ''));
   v_note text := left(btrim(coalesce(d->>'note', '')), 500);
   v_office text;
   v_payload jsonb;
@@ -87,6 +88,10 @@ begin
   exception when others then
     return json_build_object('ok', false, 'error', '照會日期不正確');
   end;
+  if v_time !~ '^([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?$' then
+    return json_build_object('ok', false, 'error', '請填照會時間');
+  end if;
+  v_time := substring(v_time from 1 for 5);
 
   v_office := left(v_team, 40);
   v_payload := jsonb_build_object(
@@ -94,7 +99,8 @@ begin
     'address', v_address,
     'lessor', v_lessor,
     'lessee', v_lessee,
-    'endorseDate', v_date
+    'endorseDate', v_date,
+    'endorseTime', v_time
   );
   if v_note <> '' then
     v_payload := v_payload || jsonb_build_object('note', v_note);
@@ -108,13 +114,14 @@ begin
   returning id into v_id;
 
   v_msg := format(
-    E'【領據照會完成】\n照會主管：%s\n處所：%s\n地址：%s\n出租人：%s\n承租人：%s\n照會日期：%s\n請至財會後台「領據照會完成」查看',
+    E'【領據照會完成】\n照會主管：%s\n處所：%s\n地址：%s\n出租人：%s\n承租人：%s\n照會時間：%s %s\n請至財會後台「領據照會完成」查看',
     v_supervisor,
     v_office,
     v_address,
     v_lessor,
     v_lessee,
-    v_date
+    v_date,
+    v_time
   );
   v_line := public.fin_report_push_finance(v_msg);
   v_line_err := coalesce(v_line->>'error', '');
@@ -160,6 +167,7 @@ begin
         'lessor', coalesce(r.payload->>'lessor', ''),
         'lessee', coalesce(r.payload->>'lessee', ''),
         'endorseDate', coalesce(r.payload->>'endorseDate', ''),
+        'endorseTime', coalesce(r.payload->>'endorseTime', ''),
         'supervisor', coalesce(r.payload->>'endorseSupervisor', r.full_name, '')
       ) order by r.created_at desc, r.id desc)
       from (

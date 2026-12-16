@@ -18,6 +18,7 @@ const base = {
   lessor: '陳房東',
   lessee: '林房客',
   endorseDate: '2026-12-16',
+  endorseTime: '14:30',
   note: ''
 };
 
@@ -44,6 +45,12 @@ test('日期必須是實際存在的日期', () => {
   assert.equal(normalize({ ...base, endorseDate: '' }).ok, false);
   assert.equal(normalize({ ...base, endorseDate: '2026-02-31' }).ok, false);
   assert.equal(normalize({ ...base, endorseDate: '2026-12-16' }).ok, true);
+});
+
+test('照會時間必填，秒數會收成時分', () => {
+  assert.match(normalize({ ...base, endorseTime: '' }).error, /照會時間/);
+  assert.equal(normalize({ ...base, endorseTime: '25:00' }).ok, false);
+  assert.equal(normalize({ ...base, endorseTime: '09:05:00' }).payload.endorseTime, '09:05');
 });
 
 test('備註有填才放進 payload', () => {

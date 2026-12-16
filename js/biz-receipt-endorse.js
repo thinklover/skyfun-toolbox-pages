@@ -21,15 +21,36 @@
     try { return window.skyfunAuth?.getUser?.() || {}; } catch (_) { return {}; }
   }
 
-  function todayTaipei() {
+  function taipeiParts(date) {
     try {
-      return new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit'
-      }).format(new Date());
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Taipei',
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+      }).formatToParts(date);
+      const pick = (type) => {
+        const hit = parts.find((p) => p.type === type);
+        return hit ? hit.value : '';
+      };
+      return {
+        date: pick('year') + '-' + pick('month') + '-' + pick('day'),
+        time: pick('hour') + ':' + pick('minute')
+      };
     } catch (_) {
-      const d = new Date();
-      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      const d = date;
+      return {
+        date: d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'),
+        time: String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')
+      };
     }
+  }
+
+  function todayTaipei() {
+    return taipeiParts(new Date()).date;
+  }
+
+  function nowTimeTaipei() {
+    return taipeiParts(new Date()).time;
   }
 
   function normalizeReceiptEndorse(input) {
@@ -39,6 +60,7 @@
     const lessor = String(src.lessor == null ? '' : src.lessor).trim();
     const lessee = String(src.lessee == null ? '' : src.lessee).trim();
     const endorseDate = String(src.endorseDate == null ? '' : src.endorseDate).trim();
+    const endorseTime = String(src.endorseTime == null ? '' : src.endorseTime).trim();
     const note = String(src.note == null ? '' : src.note).trim();
     if (supervisor.length < 2) return { ok: false, error: '請填照會主管全名' };
     if (supervisor.length > 40) return { ok: false, error: '照會主管請在 40 字以內' };
@@ -54,13 +76,17 @@
     if (dt.getUTCFullYear() !== parts[0] || dt.getUTCMonth() !== parts[1] - 1 || dt.getUTCDate() !== parts[2]) {
       return { ok: false, error: '照會日期不正確' };
     }
+    const timeMatch = endorseTime.match(/^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/);
+    if (!timeMatch) return { ok: false, error: '請填照會時間' };
+    const timeValue = timeMatch[1] + ':' + timeMatch[2];
     if (note.length > 500) return { ok: false, error: '備註請在 500 字以內' };
     const payload = {
       supervisor: supervisor,
       address: address,
       lessor: lessor,
       lessee: lessee,
-      endorseDate: endorseDate
+      endorseDate: endorseDate,
+      endorseTime: timeValue
     };
     if (note) payload.note = note;
     return { ok: true, payload: payload };
@@ -102,7 +128,7 @@
         (when ? ' · ' + esc(when) : '') + '</div>' +
         '<div>' + esc(r.address || '—') + '</div>' +
         '<div class="text-slate-600">出租人 ' + esc(r.lessor || '—') + '　承租人 ' + esc(r.lessee || '—') +
-        '　照會日 ' + esc(r.endorseDate || '—') + '</div>' +
+        '　照會 ' + esc(r.endorseDate || '—') + (r.endorseTime ? ' ' + esc(r.endorseTime) : '') + '</div>' +
         '</article>';
     }).join('');
   }
@@ -140,6 +166,7 @@
       lessor: $('bre-lessor') && $('bre-lessor').value,
       lessee: $('bre-lessee') && $('bre-lessee').value,
       endorseDate: $('bre-date') && $('bre-date').value,
+      endorseTime: $('bre-time') && $('bre-time').value,
       note: $('bre-note') && $('bre-note').value
     });
     if (!parsed.ok) {
@@ -178,6 +205,8 @@
       if (note) note.value = '';
       const date = $('bre-date');
       if (date) date.value = todayTaipei();
+      const time = $('bre-time');
+      if (time) time.value = nowTimeTaipei();
       await loadMine();
     } catch (ex) {
       if (missingRpc(ex)) setMsg('領據照會完成尚未啟用（後台更新中），請稍後再送', 'err');
@@ -199,6 +228,8 @@
     if (office) office.textContent = String(user.team || '').trim() || '（帳號尚未填處別）';
     const date = $('bre-date');
     if (date && !date.value) date.value = todayTaipei();
+    const time = $('bre-time');
+    if (time && !time.value) time.value = nowTimeTaipei();
   }
 
   function mount() {

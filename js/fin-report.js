@@ -322,7 +322,7 @@
 
   const FIN_PAYLOAD_LABELS = {
     address: '物件地址', landlord: '房東', tenant: '房客', note: '備註',
-    endorseSupervisor: '照會主管', lessor: '出租人姓名', lessee: '承租人姓名', endorseDate: '照會日期',
+    endorseSupervisor: '照會主管', lessor: '出租人姓名', lessee: '承租人姓名', endorseDate: '照會日期', endorseTime: '照會時間',
     rent: '租金', managementFee: '管理費', deposit: '押金金額', caseType: '案件類型',
     mgmtInCompany: '管理費是否入公司應收帳款',
     systemDataPendingFix: '系統資料待更正',
@@ -409,7 +409,7 @@
     managePct: '代管費百分比'
   };
   const FIN_PAYLOAD_ORDER = [
-    'address', 'endorseSupervisor', 'lessor', 'lessee', 'endorseDate', 'landlord', 'tenant', 'rent', 'managementFee', 'deposit', 'caseType',
+    'address', 'endorseSupervisor', 'lessor', 'lessee', 'endorseDate', 'endorseTime', 'landlord', 'tenant', 'rent', 'managementFee', 'deposit', 'caseType',
     'systemDataPendingFix', 'pkgItem', 'payItem', 'collectItem', 'suppItem', 'genItem',
     'officeItem', 'venue', 'depositType', 'pkgDocs', 'receivable', 'receivableOther', 'receivableOtherAmount',
     'baoLeaseStart', 'baoLeaseEnd', 'zhuanLeaseStart', 'zhuanLeaseEnd',
