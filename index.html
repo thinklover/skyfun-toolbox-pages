@@ -4687,6 +4687,7 @@
 <link rel="stylesheet" href="./css/fin-report.css?v=20261214-mrg1-finbo1-ec1-bo1-adm0-c5m1">
 <link rel="stylesheet" href="./css/fin-wizard.css?v=20261129-finauto7">
 <link rel="stylesheet" href="./css/meeting-scoreboard.css?v=20261123-bonus-rank-mfee1-mfee2-mfee5-mfee6">
+<link rel="stylesheet" href="./css/rentmgr-matchfee.css?v=20261217-rmmf1">
 <link rel="stylesheet" href="./css/admin-scoreboard.css?v=20261214-asb2">
 <link rel="stylesheet" href="./css/zone-hub.css?v=20261206-hub1">
 <link rel="stylesheet" href="./css/zone-wide.css?v=20261203-zonewide1">
@@ -5001,14 +5002,14 @@
                     <span id="sf591-home-desc" class="hc-desc">含房東／房客／新人；租金水準、公證費、表單與考試。</span>
                 </div>
 
+                <div class="home-feature-card home-card-biz-sup card card-interactive" role="button" tabindex="0" onclick="showPage('biz-supervisor')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('biz-supervisor');}">
+                    <span class="hc-btn"><span class="hc-ico" aria-hidden="true">🧭</span><span class="hc-name">業務主管專區</span><span class="hc-go" aria-hidden="true">→</span></span>
+                    <span class="hc-desc">主管獎金、津貼與考核辦法。</span>
+                </div>
+
                 <div class="home-feature-card home-card-termination card card-interactive" role="button" tabindex="0" onclick="showPage('termination')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('termination');}">
                     <span class="hc-btn"><span class="hc-ico" aria-hidden="true">📄</span><span class="hc-name">催收解約專區</span><span class="hc-go" aria-hidden="true">→</span></span>
                     <span class="hc-desc">欠租催收 SOP、文件產生器與期程試算。</span>
-                </div>
-
-                <div class="home-feature-card home-card-rentmgr card card-interactive hidden" role="button" tabindex="0" onclick="showPage('rentmanager')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('rentmanager');}">
-                    <span class="hc-btn"><span class="hc-ico" aria-hidden="true">🧑</span><span class="hc-name">租管師專區</span><span class="hc-go" aria-hidden="true">→</span></span>
-                    <span class="hc-desc">路線圖、教材、快篩與任務板；依業務或租管師專線學習。</span>
                 </div>
 
                 <div class="home-feature-card home-card-administration card card-interactive hidden" role="button" tabindex="0" onclick="showPage('administration')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('administration');}">
@@ -5016,19 +5017,14 @@
                     <span class="hc-desc">AI婷婷問答、績效中心、簽呈、表單與行政工具。</span>
                 </div>
 
-                <div class="home-feature-card home-card-hr card card-interactive" role="button" tabindex="0" onclick="showPage('hr')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('hr');}">
-                    <span class="hc-btn"><span class="hc-ico" aria-hidden="true">👥</span><span class="hc-name">人資專區</span><span class="hc-go" aria-hidden="true">→</span></span>
-                    <span class="hc-desc">人事相關工具陸續建置中。</span>
-                </div>
-
                 <div class="home-feature-card home-card-finance card card-interactive" role="button" tabindex="0" onclick="try{sessionStorage.setItem('fin-back','home');sessionStorage.removeItem('fin-open-issue');}catch(e){} showPage('finance')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();try{sessionStorage.setItem('fin-back','home');sessionStorage.removeItem('fin-open-issue');}catch(e){} showPage('finance');}">
                     <span class="hc-btn"><span class="hc-ico" aria-hidden="true">📒</span><span class="hc-name">財會專區</span><span class="hc-go" aria-hidden="true">→</span></span>
                     <span class="hc-desc">財務部問題回報：金流、款項、催收與商辦。</span>
                 </div>
 
-                <div class="home-feature-card home-card-cs card card-interactive" role="button" tabindex="0" onclick="showPage('customer-service')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('customer-service');}">
-                    <span class="hc-btn"><span class="hc-ico" aria-hidden="true">🎧</span><span class="hc-name">客服專區</span><span class="hc-go" aria-hidden="true">→</span></span>
-                    <span class="hc-desc">客服相關工具陸續建置中。</span>
+                <div class="home-feature-card home-card-hr card card-interactive" role="button" tabindex="0" onclick="showPage('hr')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('hr');}">
+                    <span class="hc-btn"><span class="hc-ico" aria-hidden="true">👥</span><span class="hc-name">人資專區</span><span class="hc-go" aria-hidden="true">→</span></span>
+                    <span class="hc-desc">人事相關工具陸續建置中。</span>
                 </div>
 
                 <div class="home-feature-card home-card-legal card card-interactive" role="button" tabindex="0" onclick="showPage('legal')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('legal');}">
@@ -5036,15 +5032,21 @@
                     <span class="hc-desc">法務相關工具陸續建置中。</span>
                 </div>
 
+                <div class="home-feature-card home-card-cs card card-interactive" role="button" tabindex="0" onclick="showPage('customer-service')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('customer-service');}">
+                    <span class="hc-btn"><span class="hc-ico" aria-hidden="true">🎧</span><span class="hc-name">客服專區</span><span class="hc-go" aria-hidden="true">→</span></span>
+                    <span class="hc-desc">客服相關工具陸續建置中。</span>
+                </div>
+
+                <div class="home-feature-card home-card-rentmgr card card-interactive hidden" role="button" tabindex="0" onclick="showPage('rentmanager')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('rentmanager');}">
+                    <span class="hc-btn"><span class="hc-ico" aria-hidden="true">🧑</span><span class="hc-name">租管師專區</span><span class="hc-go" aria-hidden="true">→</span></span>
+                    <span class="hc-desc">路線圖、教材、快篩與任務板；依業務或租管師專線學習。</span>
+                </div>
+
                 <div class="home-feature-card home-card-gm card card-interactive" role="button" tabindex="0" onclick="showPage('gm-office')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('gm-office');}">
                     <span class="hc-btn"><span class="hc-ico" aria-hidden="true">🏢</span><span class="hc-name">總經理室專區</span><span class="hc-go" aria-hidden="true">→</span></span>
                     <span class="hc-desc">查看自己的分數與獎金；主管可看全部與會議計分。</span>
                 </div>
 
-                <div class="home-feature-card home-card-biz-sup card card-interactive" role="button" tabindex="0" onclick="showPage('biz-supervisor')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showPage('biz-supervisor');}">
-                    <span class="hc-btn"><span class="hc-ico" aria-hidden="true">🧭</span><span class="hc-name">業務主管專區</span><span class="hc-go" aria-hidden="true">→</span></span>
-                    <span class="hc-desc">主管獎金、津貼與考核辦法。</span>
-                </div>
             </div>
         </div>
 
@@ -8326,7 +8328,8 @@
             </header>
 
             <h3 class="adz-sec">主要功能</h3>
-            <div class="adz-quick adz-quick--solo">
+            <!-- 12/17 處長 T-151：比照行政專區，管報與 AI婷婷 放在上方主要區；客訴處理、代管案件移轉等排後面 -->
+            <div class="adz-quick adz-quick--featured adz-quick--2x2">
             <button type="button" class="apt-entry adz-hero adz-hero--indigo" onclick="showPage('biz-mgr-report')">
                 <span class="apt-entry-icon" aria-hidden="true">📊</span>
                 <span class="apt-entry-text">
@@ -8335,21 +8338,12 @@
                 </span>
                 <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
             </button>
-            </div>
-            <div class="adz-quick adz-quick--featured adz-quick--2x2">
-            <button type="button" class="apt-entry adz-hero adz-hero--cyan" id="bz-complaint-desk-card" onclick="sessionStorage.setItem('cd-back','biz-supervisor'); showPage('complaint-desk')">
-                <span class="apt-entry-icon" aria-hidden="true">📨</span>
+
+            <button type="button" class="apt-entry ait-entry adz-hero adz-hero--ait" id="bz-ai-tingting-hero" onclick="window.aiTingtingOpen && window.aiTingtingOpen('supervisor')">
+                <span class="apt-entry-icon" aria-hidden="true">🤖</span>
                 <span class="apt-entry-text">
-                    <strong>客訴處理專區</strong>
-                    <small>公會通知 · 轉送主管 · 回覆期限</small>
-                </span>
-                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
-            </button>
-            <button type="button" class="apt-entry adz-hero adz-hero--gold" id="bz-case-transfer-card" onclick="showPage('biz-mgr-case-transfer')">
-                <span class="apt-entry-icon" aria-hidden="true">🔁</span>
-                <span class="apt-entry-text">
-                    <strong>處長代管案件移轉</strong>
-                    <small>承接、移交租管部與自管規定</small>
+                    <strong>AI婷婷 問答</strong>
+                    <small>行政規定、進件、期數、獎金補助；特殊個案仍請找婷婷本人確認</small>
                 </span>
                 <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
             </button>
@@ -8357,11 +8351,19 @@
 
             <h3 class="adz-sec">其他工具</h3>
             <div class="adz-quick adz-quick--mid adz-quick--3">
-            <button type="button" class="apt-entry adz-hero adz-hero--ait adz-hero--mid" id="bz-ai-tingting-hero" onclick="window.aiTingtingOpen && window.aiTingtingOpen('supervisor')">
-                <span class="apt-entry-icon" aria-hidden="true">🤖</span>
+            <button type="button" class="apt-entry adz-hero adz-hero--cyan adz-hero--mid" id="bz-complaint-desk-card" onclick="sessionStorage.setItem('cd-back','biz-supervisor'); showPage('complaint-desk')">
+                <span class="apt-entry-icon" aria-hidden="true">📨</span>
                 <span class="apt-entry-text">
-                    <strong>AI婷婷 問答</strong>
-                    <small>行政規定、進件、期數、獎金補助；特殊個案仍請找婷婷本人確認</small>
+                    <strong>客訴處理專區</strong>
+                    <small>公會通知 · 轉送主管 · 回覆期限</small>
+                </span>
+                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
+            <button type="button" class="apt-entry adz-hero adz-hero--gold adz-hero--mid" id="bz-case-transfer-card" onclick="showPage('biz-mgr-case-transfer')">
+                <span class="apt-entry-icon" aria-hidden="true">🔁</span>
+                <span class="apt-entry-text">
+                    <strong>處長代管案件移轉</strong>
+                    <small>承接、移交租管部與自管規定</small>
                 </span>
                 <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
             </button>

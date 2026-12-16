@@ -1,0 +1,21 @@
+--- /tmp/finpv/t151/rentmgr-effective.before	2026-12-17 00:33:14.485759376 +0800
++++ deploy/js/rentmgr-effective.js	2026-12-17 00:36:02.923401042 +0800
+@@ -8,6 +8,8 @@
+ 
+   function $(id) { return document.getElementById(id); }
+ 
++  var HIDE_COUNTIES = ['苗栗縣', '雲林縣', '屏東縣', '澎湖縣', '金門縣', '連江縣'];
++
+   function esc(s) {
+     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+@@ -52,6 +54,9 @@
+     (data.regions || []).forEach(function (region) {
+       html += '<section class="rme-region"><h3>' + esc(region.name) + '<span>' + esc(num(region.n)) + ' 件</span></h3><div class="rme-grid">';
+       (region.cities || []).forEach(function (city) {
++        /* 12/17 處長 T-151：不顯示苗栗縣、雲林縣、屏東縣、澎湖縣、金門縣、連江縣。只在件數為 0 時隱藏，
++           各區合計與總計一律用 Worker 給的數字（不在前端重算）；若哪天這幾縣有件數就照常顯示，避免畫面加總對不起來 */
++        if (HIDE_COUNTIES.indexOf(city.city) >= 0 && !(Number(city.n) > 0)) return;
+         html += '<div class="rme-card"><span>' + esc(city.city) + '</span><b>' + esc(num(city.n)) + '</b></div>';
+       });
+       html += '</div></section>';

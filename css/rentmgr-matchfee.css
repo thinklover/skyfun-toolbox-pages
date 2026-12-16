@@ -1,0 +1,231 @@
+/* T-151：租管師專區「媒合費可領金額表」專用樣式。從 css/meeting-scoreboard.css 的 #page-meeting-scoreboard 規則複製（只含 js/gm-match-fee.js 用到的 class 與 --msb 變數），選擇器換成 #page-rentmanager-matchfee；總經理室專區原表樣式不動。 */
+#page-rentmanager-matchfee {
+  --msb-ink: #0b1220;
+  --msb-muted: #64748b;
+  --msb-line: #e2e8f0;
+  --msb-bg: #f4f7f8;
+  --msb-card: #fff;
+  --msb-primary: #0f766e;
+  --msb-plus: #047857;
+  --msb-minus: #b91c1c;
+  --msb-glow: rgba(15, 118, 110, 0.08);
+}
+#page-rentmanager-matchfee .msb-dual-col--office .msb-table-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+#page-rentmanager-matchfee .msb-dual-col--office .msb-table-wrap {
+  flex: 1;
+  max-height: none;
+}
+#page-rentmanager-matchfee .msb-year-dual .msb-table-panel { flex: 0 0 auto; }
+#page-rentmanager-matchfee .msb-year-dual .msb-table-wrap { flex: none; max-height: none; overflow: visible; }
+#page-rentmanager-matchfee .msb-office-zones .msb-table-panel { flex: 0 0 auto; }
+#page-rentmanager-matchfee .msb-office-zones .msb-table-wrap { flex: none; max-height: none; }
+#page-rentmanager-matchfee .msb-zone .msb-table-panel {
+  margin: 0.45rem;
+  border-radius: 0.65rem;
+}
+#page-rentmanager-matchfee .msb-head-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem;
+  margin-bottom: 0.65rem;
+}
+#page-rentmanager-matchfee .msb-page-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 900;
+}
+#page-rentmanager-matchfee .msb-table-panel {
+  border: 1px solid rgba(226, 232, 240, 0.95);
+  border-radius: 0.75rem;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.7) inset;
+}
+#page-rentmanager-matchfee .msb-table-head {
+  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+  border-bottom: 1px solid var(--msb-line);
+}
+#page-rentmanager-matchfee .msb-table-wrap {
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+}
+#page-rentmanager-matchfee .msb-table-wrap--zone-lg, #page-rentmanager-matchfee .msb-table-wrap--zone-sm { max-height: none; }
+#page-rentmanager-matchfee .msb-zone .msb-table { min-width: 0; }
+#page-rentmanager-matchfee .msb-table {
+  width: 100%;
+  min-width: 40rem;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.9rem;
+  background: #fff;
+}
+#page-rentmanager-matchfee .msb-table th, #page-rentmanager-matchfee .msb-table td {
+  padding: 0.48rem 0.7rem;
+  border-bottom: 1px solid #f1f5f9;
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+  overflow: visible;
+  word-break: keep-all;
+}
+#page-rentmanager-matchfee .msb-table thead th {
+  background: #f8fafc;
+  font-size: 0.75rem;
+  font-weight: 900;
+  color: var(--msb-muted);
+  letter-spacing: 0.02em;
+  border-bottom: 0;
+}
+#page-rentmanager-matchfee .msb-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#page-rentmanager-matchfee .msb-table .act { text-align: right; white-space: nowrap; }
+#page-rentmanager-matchfee .msb-table .msb-title-cell {
+  color: #475569;
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+#page-rentmanager-matchfee .msb-table tbody tr.msb-person-row {
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+#page-rentmanager-matchfee .msb-table tbody tr.msb-person-row:hover { background: #f0fdfa; }
+#page-rentmanager-matchfee .msb-table tbody tr.msb-person-row.is-open { background: #ecfdf5; }
+#page-rentmanager-matchfee .msb-table .pos { color: var(--msb-plus); font-weight: 800; }
+#page-rentmanager-matchfee .msb-table .neg { color: var(--msb-minus); font-weight: 800; }
+#page-rentmanager-matchfee .gmf-unit { font-size: 0.78rem; font-weight: 700; color: var(--msb-muted); }
+#page-rentmanager-matchfee .gmf-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  margin: 0 0 0.5rem;
+  font-size: 0.8rem;
+}
+#page-rentmanager-matchfee .gmf-wrap {
+  max-width: 100%;
+  border: 1px solid var(--msb-line);
+  border-radius: 0.75rem;
+}
+#page-rentmanager-matchfee .gmf-table { min-width: 50rem; table-layout: auto; }
+#page-rentmanager-matchfee .gmf-table thead th {
+  vertical-align: bottom;
+  white-space: normal;
+  color: var(--msb-ink);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+#page-rentmanager-matchfee .gmf-th--ts { background: #fefce8; }
+#page-rentmanager-matchfee .gmf-th-sub {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #b45309;
+}
+#page-rentmanager-matchfee .gmf-pending {
+  display: inline-block;
+  margin-top: 0.2rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: #fee2e2;
+  color: #b91c1c;
+  font-size: 0.7rem;
+  font-weight: 900;
+}
+#page-rentmanager-matchfee .gmf-region {
+  white-space: normal;
+  min-width: 8.5rem;
+  max-width: 11rem;
+  font-weight: 900;
+  font-size: 0.86rem;
+  background: #f8fafc;
+  border-right: 1px solid var(--msb-line);
+  vertical-align: top;
+}
+#page-rentmanager-matchfee .gmf-region-name { display: block; }
+#page-rentmanager-matchfee .gmf-tag {
+  display: block;
+  width: max-content;
+  margin: 0.25rem 0 0;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: #0f766e;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 900;
+  vertical-align: 0.1em;
+}
+#page-rentmanager-matchfee .gmf-row--first td, #page-rentmanager-matchfee .gmf-row--first th { border-top: 2px solid var(--msb-line); }
+#page-rentmanager-matchfee .gmf-row--hl td, #page-rentmanager-matchfee .gmf-row--hl .gmf-region { background: #ecfdf5; }
+#page-rentmanager-matchfee .gmf-idn { font-weight: 800; }
+#page-rentmanager-matchfee .gmf-cell { text-align: right; font-variant-numeric: tabular-nums; }
+#page-rentmanager-matchfee .gmf-cell--ts { background: #fefce8; }
+#page-rentmanager-matchfee .gmf-co, #page-rentmanager-matchfee .gmf-ag { display: block; }
+#page-rentmanager-matchfee .gmf-legend .gmf-co, #page-rentmanager-matchfee .gmf-legend .gmf-ag { display: inline; }
+#page-rentmanager-matchfee .gmf-co { font-size: 0.76rem; color: var(--msb-muted); font-weight: 700; }
+#page-rentmanager-matchfee .gmf-ag { font-size: 0.95rem; color: #b45309; font-weight: 900; }
+#page-rentmanager-matchfee .gmf-rules {
+  margin-top: 0.75rem;
+  padding: 0.7rem 0.85rem;
+  border-radius: 0.7rem;
+  background: #f8fafc;
+  border: 1px solid var(--msb-line);
+  font-size: 0.84rem;
+  line-height: 1.6;
+}
+#page-rentmanager-matchfee .gmf-rules h3 { margin: 0 0 0.3rem; font-size: 0.92rem; font-weight: 900; }
+#page-rentmanager-matchfee .gmf-rules ul { margin: 0; padding-left: 1.2rem; list-style: disc; }
+#page-rentmanager-matchfee .gmf-src { margin: 0.45rem 0 0; font-size: 0.76rem; color: var(--msb-muted); }
+#page-rentmanager-matchfee .gmf-tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0 0 0.6rem; }
+#page-rentmanager-matchfee .gmf-tab {
+  border: 1px solid var(--msb-line);
+  background: #fff;
+  color: var(--msb-ink);
+  font-weight: 800;
+  font-size: 0.88rem;
+  padding: 0.4rem 0.85rem;
+  border-radius: 999px;
+  cursor: pointer;
+}
+#page-rentmanager-matchfee .gmf-tab.is-on { background: #0f766e; border-color: #0f766e; color: #fff; }
+#page-rentmanager-matchfee .gmf-group[hidden] { display: none; }
+#page-rentmanager-matchfee .gmf-group-title { margin: 0 0 0.4rem; font-size: 1rem; font-weight: 900; color: var(--msb-ink); }
+#page-rentmanager-matchfee .gmf-th-base { color: var(--msb-muted); font-weight: 700; }
+#page-rentmanager-matchfee .gmf-idn { white-space: nowrap; }
+#page-rentmanager-matchfee .gmf-monthly { margin-top: 0.85rem; min-width: 0; }
+#page-rentmanager-matchfee .gmf-monthly-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.6rem;
+  margin: 0 0 0.4rem;
+  font-size: 0.95rem;
+  font-weight: 900;
+  color: var(--msb-ink);
+}
+#page-rentmanager-matchfee .gmf-monthly-sub { font-size: 0.76rem; font-weight: 800; color: #b45309; }
+#page-rentmanager-matchfee .msb-table.gmf-table--monthly { min-width: 24rem; table-layout: auto; }
+#page-rentmanager-matchfee .gmf-table--monthly thead th { white-space: nowrap; }
+#page-rentmanager-matchfee .gmf-table--monthly .gmf-region, #page-rentmanager-matchfee .gmf-table--monthly .gmf-region-name {
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+#page-rentmanager-matchfee .gmf-table--monthly .gmf-cell { white-space: nowrap; }
+#page-rentmanager-matchfee .gmf-table--monthly .gmf-co { font-size: 0.86rem; color: var(--msb-ink); }
+@media (max-width: 680px) {
+  #page-rentmanager-matchfee .gmf-region { min-width: 6.5rem; max-width: 7.5rem; font-size: 0.8rem; }
+  #page-rentmanager-matchfee .gmf-tag { font-size: 0.64rem; padding: 0.02rem 0.35rem; }
+  #page-rentmanager-matchfee .msb-table.gmf-table--monthly { min-width: 29rem; }
+  #page-rentmanager-matchfee .gmf-table--monthly .gmf-mcol-region { width: 7.5rem; }
+  #page-rentmanager-matchfee .gmf-table--monthly .gmf-mcol-idn { width: 4.75rem; }
+  #page-rentmanager-matchfee .gmf-table--monthly .gmf-mcol-base { width: 8.5rem; }
+  #page-rentmanager-matchfee .gmf-table--monthly .gmf-mcol-agent { width: 8.25rem; }
+  #page-rentmanager-matchfee .gmf-table--monthly .gmf-region { width: 7.5rem; }
+}
