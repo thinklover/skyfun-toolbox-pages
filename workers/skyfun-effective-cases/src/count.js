@@ -45,18 +45,18 @@ function isEffective(status) {
   return normText(status).indexOf('已生效') === 0;
 }
 
-/** 代管人員欄位就是「公司」（業務支援管理部代管），不是各營業處的人名 */
+/** 公司系統「代管」欄（escrowUser），不是「業務」欄 */
 function isCompanyManager(row) {
-  return String(row && row.sl || '').trim() === '公司';
+  return String(row && row.mg || '').trim() === '公司';
 }
 
 function caseKey(row) {
   var addr = normText(row && row.addr);
-  if (addr) return 'a:' + addr;
-  var matchNo = normText(row && row.n);
-  if (matchNo) return 'n:' + matchNo;
-  if (row && row.id != null && String(row.id) !== '') return 'id:' + String(row.id);
-  return '';
+  var id = addr ? ('a:' + addr) : (normText(row && row.n) ? ('n:' + normText(row.n)) : (row && row.id != null && String(row.id) !== '' ? ('id:' + String(row.id)) : ''));
+  if (!id) return '';
+  var ct = normText(row && row.ct);
+  var bucket = (ct.indexOf('包租') >= 0 || ct.indexOf('轉租') >= 0) ? 'lease' : 'mgmt';
+  return bucket + ':' + id;
 }
 
 function summarize(rows, meta) {
@@ -100,8 +100,8 @@ function summarize(rows, meta) {
     contractsFetchedAt: info.fetchedAt || null,
     leaseRange: info.leaseRange || null,
     contractRows: info.n || list.length,
-    rule: '只算代管人員為公司、狀態以已生效開頭；包租與轉租同一地址只算一件',
-    ruleVersion: 2
+    rule: '只算代管欄為公司、狀態以已生效開頭；包租與轉租同一地址只算一件，代管另計',
+    ruleVersion: 3
   };
 }
 

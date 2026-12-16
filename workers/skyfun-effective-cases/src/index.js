@@ -44,6 +44,17 @@ async function kvGet(env, key) {
   try { return JSON.parse(raw); } catch (e) { return null; }
 }
 
+function rowsHaveEscrow(rows) {
+  var list = Array.isArray(rows) ? rows : [];
+  if (!list.length) return false;
+  var step = Math.max(1, Math.floor(list.length / 30));
+  for (var i = 0; i < list.length; i += step) {
+    if (list[i] && Object.prototype.hasOwnProperty.call(list[i], 'mg')) return true;
+  }
+  var last = list[list.length - 1];
+  return !!(last && Object.prototype.hasOwnProperty.call(last, 'mg'));
+}
+
 async function readContractRows(env, meta) {
   var rows = [];
   var parts = Number(meta && meta.parts) || 0;
@@ -62,6 +73,9 @@ async function buildSummary(env) {
     return { ok: false, error: '無資料', total: 0, regions: [], other: [] };
   }
   var rows = await readContractRows(env, meta);
+  if (!rowsHaveEscrow(rows)) {
+    return { ok: false, error: '無資料', total: 0, regions: [], other: [] };
+  }
   var summary = summarize(rows, meta);
   summary.computedAt = new Date().toISOString();
   return summary;
@@ -77,7 +91,7 @@ async function refresh(env) {
 
 async function latest(env) {
   var cached = await kvGet(env, OUT_KEY);
-  if (cached && cached.ok && cached.ruleVersion === 2) return cached;
+  if (cached && cached.ok && cached.ruleVersion === 3) return cached;
   return refresh(env);
 }
 
