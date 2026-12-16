@@ -48,7 +48,7 @@
         + (when ? ('｜彙總 ' + when) : '')
         + (src ? ('｜合約快照 ' + src) : '');
     }
-    var html = '<p class="rme-note">各縣市狀態為已生效的公司件，同一地址只算一件。' + esc(range) + '每天早上 8:00 依管報已抓完的合約重新彙總，不另外登入公司系統。</p>';
+    var html = '<p class="rme-note">只算代管人員為公司、狀態已生效的件。包租與轉租同一地址只算一件。' + esc(range) + '每天早上 8:00 依管報已抓完的合約重新彙總，不另外登入公司系統。</p>';
     (data.regions || []).forEach(function (region) {
       html += '<section class="rme-region"><h3>' + esc(region.name) + '<span>' + esc(num(region.n)) + ' 件</span></h3><div class="rme-grid">';
       (region.cities || []).forEach(function (city) {

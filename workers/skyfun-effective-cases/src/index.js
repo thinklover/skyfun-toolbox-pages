@@ -77,7 +77,7 @@ async function refresh(env) {
 
 async function latest(env) {
   var cached = await kvGet(env, OUT_KEY);
-  if (cached && cached.ok) return cached;
+  if (cached && cached.ok && cached.ruleVersion === 2) return cached;
   return refresh(env);
 }
 

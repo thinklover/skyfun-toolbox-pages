@@ -45,6 +45,11 @@ function isEffective(status) {
   return normText(status).indexOf('已生效') === 0;
 }
 
+/** 代管人員欄位就是「公司」（業務支援管理部代管），不是各營業處的人名 */
+function isCompanyManager(row) {
+  return String(row && row.sl || '').trim() === '公司';
+}
+
 function caseKey(row) {
   var addr = normText(row && row.addr);
   if (addr) return 'a:' + addr;
@@ -63,7 +68,7 @@ function summarize(rows, meta) {
   var list = Array.isArray(rows) ? rows : [];
   for (i = 0; i < list.length; i++) {
     var row = list[i] || {};
-    if (!isEffective(row.st)) continue;
+    if (!isEffective(row.st) || !isCompanyManager(row)) continue;
     var key = caseKey(row);
     if (!key || seen.has(key)) continue;
     seen.add(key);
@@ -95,7 +100,8 @@ function summarize(rows, meta) {
     contractsFetchedAt: info.fetchedAt || null,
     leaseRange: info.leaseRange || null,
     contractRows: info.n || list.length,
-    rule: '狀態以已生效開頭；同一地址只算一件'
+    rule: '只算代管人員為公司、狀態以已生效開頭；包租與轉租同一地址只算一件',
+    ruleVersion: 2
   };
 }
 
