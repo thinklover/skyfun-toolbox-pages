@@ -827,7 +827,8 @@
           '</div>';
       }
       /* ===== 12/14 止付類別／取消止付／退回待處理紀錄（後台寫入 payload；不進一般欄位，改中文專屬一行） ===== */
-      const STOP_CATS = ['房東過世止付通知', '呆帳止付通知', '案件暫停止付通知', '其他'];
+      /* 12/16 新增「包租轉租一起解約」（案件暫停止付通知之後、其他之前；此類別前台免上傳簽呈） */
+      const STOP_CATS = ['房東過世止付通知', '呆帳止付通知', '案件暫停止付通知', '包租轉租一起解約', '其他'];
       const STOP_CAT_EMPTY = '__none__';
       const STOP_CANCEL_KEYS = ['stopCancelled', 'stopCancelledAt', 'stopCancelledBy', 'stopCancelReason', 'stopUncancelledAt', 'stopUncancelledBy'];
       const STATUS_RESET_KEY = 'statusResetLog';
@@ -1071,7 +1072,19 @@
         return out;
       }
       function companyCompareHtml(cmp) {
-        if (!cmp || typeof cmp !== 'object') return '';
+        if (!cmp || typeof cmp !== 'object' || Array.isArray(cmp)) return '';
+        /* 12/16 退匯項目（取消包租/退款訂金、溢繳租金/重複付款退款）前台略過公司系統比對：companyCompare.skipped=true、fields 空 */
+        if (cmp.skipped === true || String(cmp.skipped) === 'true') {
+          const meta = [
+            cmp.comparedAt ? ('送出時間：' + fmt(cmp.comparedAt)) : '',
+            cmp.comparedBy ? ('操作人：' + cmp.comparedBy) : ''
+          ].filter(Boolean).join('｜');
+          return '<div class="cmp-box cmp-skipped" style="padding:0.35rem 0.5rem">' +
+            '<span class="cmp-title">公司系統比對</span> ' +
+            '<span class="cmp-sum">退匯免查公司系統</span>' +
+            (meta ? '<div style="font-size:0.72rem;color:#64748b;margin-top:0.15rem">' + esc(meta) + '</div>' : '') +
+            '</div>';
+        }
         const fields = cmp.fields && typeof cmp.fields === 'object' ? cmp.fields : {};
         const keys = Object.keys(fields);
         if (!keys.length) return '';

@@ -120,6 +120,20 @@
   const PAY_OVERPAY_DOCS = [PAY_OVERPAY];
   const PAY_ORIGIN_DOCS = [PAY_REMIT, PAY_CANCEL, PAY_OVERPAY];
   const PAY_TX_DATE = [PAY_CORRECT];
+  /**
+   * 12/16 處長：退匯申請（代管退匯、尚未成案的退匯…不一定有公司系統案件）不查公司資料。
+   * 列在這裡的項目：不顯示「查公司資料」、不自動帶入／選租期／比對，地址與房東、房客改手填；
+   * 送出時帶一份「略過比對」的誠實紀錄（companyCompare.skipped=true、fields 空物件）。要增減項目只改這個陣列。
+   */
+  const PAY_NO_COMPANY_LOOKUP = [PAY_CANCEL, PAY_OVERPAY];
+  const PAY_NO_LOOKUP_REASON = '退匯免查公司系統（手填）';
+  function isPayNoCompanyLookup(issue, payItem) {
+    return issue === ISSUE_PAY && PAY_NO_COMPANY_LOOKUP.indexOf(String(payItem == null ? '' : payItem)) >= 0;
+  }
+  /** 表單目前選的是不是退匯（免查公司系統）項目 */
+  function payNoLookupActive() {
+    return isPayNoCompanyLookup(checked('fin-issue'), checked('fin-pay-item'));
+  }
 
   const PKG_NEW = '新媒合申請';
   const PKG_RENEW_SUB = '續約轉包租申請';
@@ -547,8 +561,17 @@
     ).join('；');
   }
   /* 12/14 止付類別（處長：房東過世止付通知、呆帳止付通知、案件暫停止付通知、其他） */
-  const STOP_CATEGORIES = ['房東過世止付通知', '呆帳止付通知', '案件暫停止付通知', '其他'];
+  /* 12/16 處長新增「包租轉租一起解約」（放在案件暫停止付通知之後、其他之前） */
+  const STOP_CAT_BAO_ZHUAN_CANCEL = '包租轉租一起解約';
+  const STOP_CATEGORIES = ['房東過世止付通知', '呆帳止付通知', '案件暫停止付通知', STOP_CAT_BAO_ZHUAN_CANCEL, '其他'];
   const STOP_CATEGORY_OTHER_MAX = 100;
+  /** 12/16 免上傳止付通知簽呈的止付類別（其他類別一律必須上傳） */
+  const STOP_NO_SIGN_CATEGORIES = [STOP_CAT_BAO_ZHUAN_CANCEL];
+  function stopSignRequired(category) {
+    return STOP_NO_SIGN_CATEGORIES.indexOf(String(category == null ? '' : category).trim()) < 0;
+  }
+  const STOP_SIGN_HINT_REQ = '必須上傳止付通知簽呈（選「包租轉租一起解約」免上傳）';
+  const STOP_SIGN_HINT_FREE = '此類別免上傳簽呈（有簽呈仍可上傳）';
 
   /* 表單 id/name（fin-xxx-yyy）對到 payload 鍵，僅處理無法由 kebab→camel 直接對上的欄位 */
   const FIN_FORM_KEY_ALIASES = {
@@ -809,6 +832,7 @@
     if (selOpt && selOpt.enrichment && selOpt.enrichment.mgmtFeeDefaultedZero && val('fin-cmp-mgmt') === '0') {
       bits.push('公司系統沒有管理費，已帶 0，請確認');
     }
+    if (selOpt && selOpt.enrichWarn) bits.push(selOpt.enrichWarn);
     const kindHint = leaseKindHint(state.leaseOptions);
     if (kindHint) bits.push(kindHint);
     setLookupStatus(bits.join('。'), false, 'ok');
@@ -1048,6 +1072,7 @@
   function clearAddrPick() {
     state.addrOptions = [];
     state.selectedAddrIdx = -1;
+    state.addrKeywordTried = '';
     const wrap = $('fin-addr-pick-wrap');
     const panel = $('fin-addr-pick-panel');
     if (wrap) wrap.hidden = true;
@@ -1157,9 +1182,25 @@
     return { kind: '', date: '', byDateOnly: false };
   }
 
+  /** 舊約模式：尚未到期但 60 天內到期（12/16 永福街177巷3號三樓明天到期）；新版 Worker 會回 endingSoon，舊版前端自己算 */
+  function leaseEndingSoon(row) {
+    if (!row || leaseEndInfo(row).kind) return false;
+    if (row.endingSoon === true) return true;
+    const e = Date.parse(rocToIso(String(row.leaseEnd || '').trim()));
+    if (!Number.isFinite(e)) return false;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const end = new Date(e);
+    const endLocal = new Date(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate()).getTime();
+    const days = Math.round((endLocal - today.getTime()) / 86400000);
+    return days >= 0 && days <= 60;
+  }
+
   function leaseEndLabel(row) {
     const info = leaseEndInfo(row);
-    if (!info.kind) return '';
+    if (!info.kind) {
+      return isRefundLookup() && leaseEndingSoon(row) ? '即將到期 到期日 ' + String(row.leaseEnd || '').trim() : '';
+    }
     if (info.kind === 'terminated') return '已解約' + (info.date ? ' 解約日 ' + info.date : '');
     return '已到期' + (info.date ? ' 到期日 ' + info.date : '');
   }
@@ -1542,8 +1583,31 @@
     return ['landlord', 'tenant'];
   }
 
-  function needsCompanyCompare(issue) {
-    return issue && issue !== ISSUE_OFFICE;
+  /** payItem 省略時讀表單目前所選（社宅租金及款項處理的退匯項目不比對公司系統，見 PAY_NO_COMPANY_LOOKUP） */
+  function needsCompanyCompare(issue, payItem) {
+    if (!issue || issue === ISSUE_OFFICE) return false;
+    if (issue === ISSUE_PAY && isPayNoCompanyLookup(issue, payItem === undefined ? checked('fin-pay-item') : payItem)) return false;
+    return true;
+  }
+
+  /**
+   * 12/16 退匯項目送出用的比對紀錄：誠實標明「略過」，不寫任何「已比對相符」的欄位值（fields 為空物件）。
+   * allOk／fullyMatched=true 只是讓現行 fin_report_submit（非商辦部一律要 companyCompare 且 allOk）放行；
+   * 後端放寬見 supabase/pending-fin-refund-nocompare-20261216。
+   */
+  function buildSkippedCompanyCompare(address) {
+    const me = sessionUser();
+    return {
+      comparedAt: new Date().toISOString(),
+      comparedBy: String(me.name || me.username || '').trim(),
+      address: String(address || '').trim(),
+      skipped: true,
+      skippedReason: PAY_NO_LOOKUP_REASON,
+      fields: {},
+      fullyMatched: true,
+      allOk: true,
+      systemDataPendingFix: false
+    };
   }
 
   function collectUserCmpFields() {
@@ -1571,7 +1635,8 @@
 
   function resetCompanyCompare(reason) {
     state.companyCompare = null;
-    if (reason) setCmpStatus(reason, true);
+    /* 12/16 退匯項目不比對公司系統：不顯示「請重新查公司資料」之類的提示 */
+    if (reason && !payNoLookupActive()) setCmpStatus(reason, true);
     else setCmpStatus('');
     syncSubmitEnabled();
   }
@@ -1931,6 +1996,10 @@
 
   function shouldShowInlineCheck() {
     const issue = checked('fin-issue');
+    /* 12/16 退匯項目：不比對公司系統，但檢核表仍顯示（只留「管理費是否入公司應收帳款」，略過三項「與系統相符」） */
+    if (payNoLookupActive()) {
+      return !!(val('fin-address') || val('fin-landlord') || val('fin-tenant'));
+    }
     if (!needsCompanyCompare(issue)) return false;
     if (state.companySnapshot || state.companyCompare) return true;
     if (issue === ISSUE_GEN) return true;
@@ -1940,9 +2009,11 @@
   function inlineCheckMissing() {
     if (!shouldShowInlineCheck()) return '';
     const a = state.inlineAck || {};
-    if (!a.lease) return '請先在本頁最下方檢核表確認「紙本租期是否與系統相符」';
-    if (!a.deposit) return '請先在本頁最下方檢核表確認「紙本押租金是否與系統相符」';
-    if (!a.managementFee) return '請先在本頁最下方檢核表確認「紙本管理費是否與系統相符」';
+    if (!payNoLookupActive()) {
+      if (!a.lease) return '請先在本頁最下方檢核表確認「紙本租期是否與系統相符」';
+      if (!a.deposit) return '請先在本頁最下方檢核表確認「紙本押租金是否與系統相符」';
+      if (!a.managementFee) return '請先在本頁最下方檢核表確認「紙本管理費是否與系統相符」';
+    }
     if (!a.mgmtInAr) return '請先在本頁最下方檢核表選擇「管理費是否入公司應收帳款」為是或否';
     return '';
   }
@@ -1950,7 +2021,7 @@
   function inlineCheckNextMessage() {
     const m = inlineCheckMissing();
     if (!m) return '';
-    return m + '。四項都確認後才能按下一步。';
+    return m + (payNoLookupActive() ? '。確認後才能按下一步。' : '。四項都確認後才能按下一步。');
   }
 
   function paperPrefix(label) {
@@ -1967,16 +2038,22 @@
     }
     root.hidden = false;
     const ack = state.inlineAck || (state.inlineAck = { lease: false, deposit: false, managementFee: false, mgmtInAr: false });
-    const hints = companyHintParts();
+    const noLookup = payNoLookupActive();
+    const hints = noLookup
+      ? { mgmtInAr: PAY_NO_LOOKUP_REASON.replace(/（手填）$/, '') + '，請自行選擇是或否' }
+      : companyHintParts();
     const yn = collectMgmtInCompany();
-    const rows = [
+    /* 12/16 退匯項目：略過三項「與系統相符」（沒有查公司系統，無從比對） */
+    const rows = noLookup ? [] : [
       { key: 'lease', label: '租期是否與系統相符', hint: hints.lease },
       { key: 'deposit', label: '押租金是否與系統相符', hint: hints.deposit },
       { key: 'managementFee', label: '管理費是否與系統相符', hint: hints.managementFee }
     ];
     root.innerHTML =
       '<h3 class="fin-inline-check-title">檢核表</h3>' +
-      '<p class="fin-inline-check-lead">請逐項對照公司系統後點擊打勾確認。四項都確認後才能按下一步。</p>' +
+      (noLookup
+        ? '<p class="fin-inline-check-lead">退匯申請免查公司系統（地址、房東、房客手填），不需勾選「與系統相符」；請確認下列項目後才能按下一步。</p>'
+        : '<p class="fin-inline-check-lead">請逐項對照公司系統後點擊打勾確認。四項都確認後才能按下一步。</p>') +
       '<div class="fin-ack-list">' +
       rows.map((r) => {
         const on = !!ack[r.key];
@@ -2147,6 +2224,55 @@
     if (opt.landlord && touchLl) apply(opt.landlord);
   }
 
+  /**
+   * 包租金流（公司付房東）押租金以「包租約」為準（12/16 水湳街36之7號九樓）。
+   * 只在包租金流、非解約「帶入合約」情境（opt.kind 未設定）且同時有轉租約與包租約編號時適用；
+   * 解約情境選轉租約＝退房客押金，仍用轉租約；選包租約本來就走 bao-lookup。
+   */
+  function isPkgFlowDepositFromBao(opt) {
+    return checked('fin-issue') === ISSUE_PKG && !!opt && !opt.kind &&
+      !!(opt.tenant && (opt.tenant.name || opt.tenant.matchNo)) && !!(opt.landlord && opt.landlord.matchNo);
+  }
+
+  /** 新版 Worker（withBao=1）回傳的包租約押金；舊版沒有這些欄位 → ok:false 且無 reason（維持原本轉租約押金） */
+  function baoDepositFromRecord(rec, ll) {
+    if (!rec || rec.baoDepositAmountSystem == null || rec.baoDepositAmountSystem === '') return { ok: false, reason: '' };
+    if (rec.baoMatchNo && ll && ll.matchNo && !sameMatchNo(rec.baoMatchNo, ll.matchNo)) {
+      return { ok: false, reason: '取到的包租約編號（' + rec.baoMatchNo + '）與所選（' + ll.matchNo + '）不同' };
+    }
+    const listRent = Number(ll && ll.rent) > 0 ? Number(ll.rent) : null;
+    if (rec.baoRentSystem != null && rec.baoRentSystem !== '' && listRent != null && Number(rec.baoRentSystem) !== listRent) {
+      return { ok: false, reason: '明細月租 ' + rec.baoRentSystem + ' 與合約列表月租 ' + listRent + ' 不同（可能取到別份合約）' };
+    }
+    return { ok: true, deposit: rec.baoDepositAmountSystem };
+  }
+
+  /**
+   * 補齊資料是否真的是所選那份合約：
+   * - 新版 Worker 回 sysMatchNo（明細的合約編號）→ 必須與所選相同；
+   * - 轉租 lookup：明細月租（monthlyRent）、管理費（feeHoaRelet）要與合約列表同編號那一列相同；
+   * - 包租 bao-lookup：回傳的包租約編號要與所選相同（舊版 Worker 依編號搜尋後直接取第一筆）。
+   */
+  function enrichDetailCheck(rec, ref, path) {
+    const out = { mismatch: false, reason: '', listRent: null, listFee: null };
+    if (!rec || !ref) return out;
+    out.listRent = Number(ref.rent) > 0 ? Number(ref.rent) : null;
+    out.listFee = Number(ref.managementFee) > 0 ? Number(ref.managementFee) : null;
+    const bad = (why) => { out.mismatch = true; out.reason = out.reason || why; };
+    if (rec.sysMatchNo && ref.matchNo && !sameMatchNo(rec.sysMatchNo, ref.matchNo)) bad('明細合約編號 ' + rec.sysMatchNo + ' ≠ ' + ref.matchNo);
+    if (path === '/termination/bao-lookup') {
+      if (rec.matchNo && ref.matchNo && !sameMatchNo(rec.matchNo, ref.matchNo)) bad('包租約編號 ' + rec.matchNo + ' ≠ ' + ref.matchNo);
+      return out;
+    }
+    if (rec.rentSystem != null && rec.rentSystem !== '' && out.listRent != null && Number(rec.rentSystem) !== out.listRent) {
+      bad('明細月租 ' + rec.rentSystem + '、列表月租 ' + out.listRent);
+    }
+    if (rec.mgmtFeeAmount != null && rec.mgmtFeeAmount !== '' && out.listFee != null && Number(rec.mgmtFeeAmount) !== out.listFee) {
+      bad('明細管理費 ' + rec.mgmtFeeAmount + '、列表管理費 ' + out.listFee);
+    }
+    return out;
+  }
+
   async function enrichLeaseFromCompany(opt) {
     if (!opt || opt.enrichment) return opt;
     const addr = val('fin-address');
@@ -2166,6 +2292,12 @@
     }
     const path = (tn?.name || tn?.matchNo) ? '/termination/lookup' : '/termination/bao-lookup';
     if (path === '/termination/lookup') q.set('fallback', 'contract');
+    // 12/16 水湳街36之7號九樓：包租金流（公司付房東）押租金要看包租約；請 Worker 一併回包租約押金（舊版 Worker 會忽略這兩個參數）
+    const pkgDepositFromBao = isPkgFlowDepositFromBao(opt);
+    if (path === '/termination/lookup' && pkgDepositFromBao) {
+      q.set('withBao', '1');
+      q.set('landlordMatchNo', ll.matchNo);
+    }
     const r = await fetch(RPA_BASE + path + '?' + q.toString(), {
       headers: rpaHeaders(),
       cache: 'no-store'
@@ -2187,15 +2319,39 @@
       return opt;
     }
     delete opt.enrichError;
-    const dep = rec.depositAmountSystem != null ? rec.depositAmountSystem : '';
-    const mgmt = rec.mgmtFeeAmount != null ? rec.mgmtFeeAmount : '';
+    delete opt.enrichWarn;
+    let dep = rec.depositAmountSystem != null ? rec.depositAmountSystem : '';
+    let mgmt = rec.mgmtFeeAmount != null ? rec.mgmtFeeAmount : '';
+    let rent = rec.rentSystem != null ? rec.rentSystem : (rec.rent != null && rec.rent !== '' ? rec.rent : '');
+    let depositSource = path === '/termination/lookup' ? 'zhuan' : 'bao';
+    // 12/16：Worker 依合約編號抓的明細可能是別份合約 → 與合約列表（同編號那一列）對不上時，押金不採用、租金／管理費改用列表值
+    const chk = enrichDetailCheck(rec, path === '/termination/lookup' ? tn : ll, path);
+    if (chk.mismatch) {
+      dep = '';
+      if (chk.listRent != null) rent = chk.listRent;
+      if (chk.listFee != null) mgmt = chk.listFee;
+      opt.enrichWarn = '公司系統合約明細與合約列表不一致（' + chk.reason + '），押租金未自動帶入，請對照公司系統人工確認';
+    }
+    if (pkgDepositFromBao) {
+      const bao = baoDepositFromRecord(rec, ll);
+      if (bao.ok) {
+        dep = bao.deposit;
+        depositSource = 'bao';
+        if (chk.mismatch) opt.enrichWarn = '公司系統轉租約明細與合約列表不一致（' + chk.reason + '），租金／管理費改用合約列表；押租金取自包租約，請確認';
+      } else if (bao.reason) {
+        dep = '';
+        opt.enrichWarn = '包租約押租金' + bao.reason + '，未自動帶入，請對照公司系統人工確認';
+      }
+    }
     // 處長 12:30：公司系統沒有管理費（null／空白）時，前端自動帶 0
     const mgmtMissing = mgmt == null || String(mgmt).trim() === '';
     opt.enrichment = {
-      rent: rec.rentSystem != null ? rec.rentSystem : (rec.rent != null && rec.rent !== '' ? rec.rent : ''),
+      rent,
       managementFee: mgmtMissing ? 0 : mgmt,
       mgmtFeeDefaultedZero: mgmtMissing,
       deposit: dep,
+      depositSource,
+      detailMismatch: !!chk.mismatch,
       depositMonths: rec.depositMonths || '',
       mgmtInCompany: rec.mgmtInCompanyRaw,
       caseType: mapCompanyCaseType(
@@ -2217,16 +2373,52 @@
     const refundMode = isRefundLookup();
     if (refundMode) q.set('mode', 'refund');
     state.snapshotMode = refundMode ? 'refund' : 'default';
-    const r = await fetch(RPA_BASE + '/termination/candidates?' + q.toString(), {
-      headers: rpaHeaders(),
-      cache: 'no-store'
-    });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok || data.ok === false) {
-      throw new Error(data.message || data.error || '公司系統查詢失敗（HTTP ' + r.status + '）');
+    // 12/16：同一物件在公司系統有不同寫法（例：包租約寫「60之2號十五樓」、轉租約寫「60-2號15樓」）時，
+    // Worker 的完整比對只認其中一種 → 另一種寫法也查一次再合併，包租／轉租兩個來源才會都出現
+    const tries = [addr].concat(addressVariantsFor(addr));
+    let landlords = [];
+    let tenants = [];
+    let data = {};
+    let firstErr = null;
+    let okCount = 0;
+    const fetchFor = async (a) => {
+      q.set('address', a);
+      const r = await fetch(RPA_BASE + '/termination/candidates?' + q.toString(), {
+        headers: rpaHeaders(),
+        cache: 'no-store'
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || d.ok === false) {
+        const err = new Error(d.message || d.error || '公司系統查詢失敗（HTTP ' + r.status + '）');
+        if (isStopHttp(r.status)) throw err; // 403／429／500：不再打下一種寫法
+        if (!firstErr) firstErr = err;
+        return;
+      }
+      okCount += 1;
+      if (okCount === 1) data = d;
+      landlords = mergeCandidateRows(landlords, d.landlords);
+      tenants = mergeCandidateRows(tenants, d.tenants);
+    };
+    for (const a of tries) await fetchFor(a);
+    // 包租金流只查到包租或只查到轉租：可能另一種合約的地址寫法不同（完整地址關鍵字搜不到）→ 用路段關鍵字找同址其他寫法再查一次（每個地址只做一次）
+    const kwKey = (() => { const c = CMP(); return c && c.normAddrExact ? c.normAddrExact(addr) : addr; })();
+    if (checked('fin-issue') === ISSUE_PKG && (!landlords.length || !tenants.length) && state.addrKeywordTried !== kwKey) {
+      state.addrKeywordTried = kwKey;
+      const kw = addressSearchKeyword(addr);
+      if (kw && kw !== addr) {
+        const found = await searchCompanyAddresses(kw).catch((ex) => {
+          if (ex && ex.stopHttp) throw ex;
+          return [];
+        });
+        const extra = found.filter((a) => a && a.address && finSameAddress(a.address, addr) &&
+          !tries.includes(String(a.address).trim()));
+        extra.forEach((a) => {
+          if (!(state.addrOptions || []).some((x) => x && x.address === a.address)) state.addrOptions = (state.addrOptions || []).concat([a]);
+        });
+        for (const a of extra.slice(0, 3)) await fetchFor(String(a.address).trim());
+      }
     }
-    const landlords = Array.isArray(data.landlords) ? data.landlords : [];
-    const tenants = Array.isArray(data.tenants) ? data.tenants : [];
+    if (!okCount) throw firstErr || new Error('公司系統查詢失敗');
     if (!landlords.length && !tenants.length) {
       throw new Error('公司系統查無此案件，請確認地址或案件編號');
     }
@@ -2255,6 +2447,7 @@
   async function loadLeasesForAddress(address) {
     const addr = String(address || '').trim();
     if (!addr) return;
+    if (payNoLookupActive()) return; /* 12/16 退匯項目不查公司資料 */
     clearLeasePick();
     setLookupStatus('載入公司案件中…');
     resetCompanyCompare();
@@ -2277,8 +2470,14 @@
       return;
     }
     if (leaseKindMode(options)) state.leaseKind = defaultLeaseKind(options);
+    // 以合約編號查詢：直接選那份合約（解約情境連「帶入合約」包租／轉租一起對齊）
+    const byNo = state.lookupMatchNo
+      ? options.find((o) => [o.tenant, o.landlord].some((r) => r && sameMatchNo(r.matchNo, state.lookupMatchNo)) &&
+        (!o.kind || (o.kind === 'bao' ? sameMatchNo(o.landlord && o.landlord.matchNo, state.lookupMatchNo) : sameMatchNo(o.tenant && o.tenant.matchNo, state.lookupMatchNo))))
+      : null;
+    if (byNo && byNo.kind && leaseKindMode(options)) state.leaseKind = byNo.kind;
     const shown = visibleLeaseOptions(options);
-    const picked = pickInitialLease(shown, options);
+    const picked = (byNo && shown.includes(byNo)) ? byNo : pickInitialLease(shown, options);
     renderLeasePick(options, picked && picked.id);
     if (!picked) {
       const kindHint = leaseKindHint(options);
@@ -2302,7 +2501,18 @@
     applyLeaseOption(picked);
     renderLeasePick(options, picked.id);
     setAutofillOkStatus({ leaseCount: shown.length, enrichError: picked.enrichError });
+    const noHint = lookupMatchNoMissingHint(options);
+    if (noHint) setLookupStatus(noHint, true);
     await runCompanyCompare();
+  }
+
+  /** 以合約編號查詢時：該編號不在候選合約裡 → 明講（不要默默帶到別份合約） */
+  function lookupMatchNoMissingHint(options) {
+    const want = state.lookupMatchNo;
+    if (!want) return '';
+    const has = (options || []).some((o) => [o.tenant, o.landlord, o.refTenant].some((r) => r && sameMatchNo(r.matchNo, want)));
+    if (has) return '';
+    return '合約編號「' + want + '」在公司系統查得到（地址已帶入），但公司資料查詢沒有列出這份合約，目前帶入的是同址其他合約；請確認或改人工填寫';
   }
 
   async function runCompanyCompare() {
@@ -2412,8 +2622,114 @@
     }
   }
 
+  /* ---------- 12/16 查公司資料修正（星鴻新北B2M30500295／集賢路224巷60之2號十五樓） ---------- */
+
+  /** 地址欄輸入的是合約編號（例：星鴻新北B2M30500295、B2M30500295）而不是地址 */
+  function looksLikeMatchNo(text) {
+    let s = String(text || '');
+    try { s = s.normalize('NFKC'); } catch (_) {}
+    s = s.replace(/\s+/g, '');
+    if (!s || /[路街巷弄號樓段市區鄉鎮村里]/.test(s)) return false;
+    return /^[一-鿿]{0,6}[A-Za-z]{1,4}\d[A-Za-z0-9]{5,}$/.test(s);
+  }
+
+  function normMatchNo(s) {
+    let t = String(s || '');
+    try { t = t.normalize('NFKC'); } catch (_) {}
+    return t.replace(/\s+/g, '').toUpperCase();
+  }
+
+  /** 合約編號是否相同；允許少打前面的「星鴻新北」等中文前綴（英數部分要完全相同） */
+  function sameMatchNo(a, b) {
+    const x = normMatchNo(a);
+    const y = normMatchNo(b);
+    if (!x || !y) return false;
+    if (x === y) return true;
+    const core = (s) => s.replace(/^[一-鿿]+/, '');
+    return core(x).length >= 8 && core(x) === core(y);
+  }
+
+  /** 用合約編號查公司系統上的地址（唯讀；/receipt/lookup 依編號查包租／代管／轉租合約）；查到的編號必須與輸入相同 */
+  async function resolveMatchNoAddress(input) {
+    const want = normMatchNo(input);
+    const r = await fetch(RPA_BASE + '/receipt/lookup?' + new URLSearchParams({ matchNo: want }).toString(), {
+      headers: rpaHeaders(),
+      cache: 'no-store'
+    });
+    if (isStopHttp(r.status)) {
+      const err = new Error('公司系統查詢中止（HTTP ' + r.status + '），已停止，未重試。請稍後再查或改人工填寫。');
+      err.stopHttp = r.status;
+      throw err;
+    }
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || data.ok === false) {
+      throw new Error('公司系統查無合約編號「' + want + '」' + (data.message ? '（' + data.message + '）' : '') + '，請改輸入物件地址');
+    }
+    if (!sameMatchNo(data.matchNo, want)) {
+      throw new Error('公司系統回傳的合約編號「' + String(data.matchNo || '') + '」與輸入的「' + want + '」不同，未帶入；請改輸入物件地址');
+    }
+    const address = String(data.address || '').trim();
+    if (!address) throw new Error('合約編號「' + want + '」在公司系統沒有物件地址，請改輸入物件地址');
+    return { matchNo: String(data.matchNo || want), address };
+  }
+
+  async function searchCompanyAddresses(q) {
+    const r = await fetch(RPA_BASE + '/termination/address-search?' + new URLSearchParams({ q }).toString(), {
+      headers: rpaHeaders(),
+      cache: 'no-store'
+    });
+    if (isStopHttp(r.status)) {
+      const err = new Error('公司系統查詢中止（HTTP ' + r.status + '），已停止，未重試。請稍後再查或改人工填寫。');
+      err.stopHttp = r.status;
+      throw err;
+    }
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || data.ok === false) {
+      throw new Error(data.message || data.error || '地址查詢失敗（HTTP ' + r.status + '）');
+    }
+    return Array.isArray(data.addresses) ? data.addresses : [];
+  }
+
+  /** 完整地址查不到時的退一步關鍵字：取到「路／街／大道（段）（巷）（弄）」為止（例：新北市蘆洲區集賢路224巷） */
+  function addressSearchKeyword(addr) {
+    let s = String(addr || '');
+    try { s = s.normalize('NFKC'); } catch (_) {}
+    s = s.replace(/\s+/g, '');
+    const num = '[0-9〇零一二兩三四五六七八九十]+';
+    const m = s.match(new RegExp('^(.*?(?:路|街|大道)(?:' + num + '段)?(?:' + num + '巷)?(?:' + num + '弄)?)'));
+    const kw = m ? m[1] : '';
+    return kw.length >= 4 ? kw : '';
+  }
+
+  /** 地址查詢結果中，與 addr 完整相同（正規化後）但寫法不同的公司系統地址（例：60之2號十五樓／60-2號15樓） */
+  function addressVariantsFor(addr) {
+    const want = String(addr || '').trim();
+    const out = [];
+    (state.addrOptions || []).forEach((a) => {
+      const s = String((a && a.address) || '').trim();
+      if (s && s !== want && finSameAddress(s, want) && !out.includes(s)) out.push(s);
+    });
+    return out.slice(0, 3);
+  }
+
+  /** 合併兩次候選查詢結果；同合約編號（沒有編號時同姓名＋起租日）只留一筆 */
+  function mergeCandidateRows(list, more) {
+    const out = Array.isArray(list) ? list.slice() : [];
+    const key = (r) => (r && r.matchNo ? 'no:' + normMatchNo(r.matchNo) : 'nm:' + String((r && r.name) || '') + '|' + String((r && r.leaseStart) || ''));
+    const seen = new Set(out.map(key));
+    (Array.isArray(more) ? more : []).forEach((r) => {
+      const k = key(r);
+      if (seen.has(k)) return;
+      seen.add(k);
+      out.push(r);
+    });
+    return out;
+  }
+
   async function lookupCompanyByAddress() {
     if (state.addrLooking) return;
+    /* 12/16 退匯項目不查公司資料（按 Enter 也不查） */
+    if (payNoLookupActive()) return;
     // 包租金流：地址旁必須先選「這次要查哪種約」（新約／舊約）
     if (checked('fin-issue') === ISSUE_PKG && !hideCompanyAddrFields() && !checked('fin-lookup-mode')) {
       setLookupStatus('請先在地址上方選「這次要查哪種約」（新約＝續約／新媒合；舊約＝到期點交／解約）', true);
@@ -2435,24 +2751,44 @@
     setLookupStatus('查詢相符地址中…');
     clearAddrPick();
     clearLeasePick();
+    state.lookupMatchNo = '';
     try {
-      const q = new URLSearchParams({ q: address });
-      const r = await fetch(RPA_BASE + '/termination/address-search?' + q.toString(), {
-        headers: rpaHeaders(),
-        cache: 'no-store'
-      });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok || data.ok === false) {
-        throw new Error(data.message || data.error || '地址查詢失敗（HTTP ' + r.status + '）');
+      // 12/16：地址欄也可直接輸入合約編號（例：星鴻新北B2M30500295）→ 先用編號查出公司系統上的地址
+      let typedAddr = address;
+      if (looksLikeMatchNo(address)) {
+        setLookupStatus('以合約編號查詢地址中…');
+        const hit = await resolveMatchNoAddress(address);
+        state.lookupMatchNo = hit.matchNo;
+        typedAddr = hit.address;
+        const addrEl = $('fin-address');
+        if (addrEl) addrEl.value = typedAddr;
       }
-      const addresses = Array.isArray(data.addresses) ? data.addresses : [];
+      let firstErr = null;
+      let addresses = await searchCompanyAddresses(typedAddr).catch((ex) => {
+        if (ex && ex.stopHttp) throw ex;
+        firstErr = ex;
+        return [];
+      });
+      // 12/16：公司系統寫法不同（十五樓／15樓、60之2號／60-2號）時，完整地址關鍵字會查不到 → 改用路段（到巷／弄）再查，只留完整地址相同的
+      if (!addresses.some((a) => finSameAddress(a.address, typedAddr))) {
+        const kw = addressSearchKeyword(typedAddr);
+        if (kw && kw !== typedAddr) {
+          const more = await searchCompanyAddresses(kw).catch((ex) => {
+            if (ex && ex.stopHttp) throw ex;
+            return [];
+          });
+          const same = more.filter((a) => finSameAddress(a.address, typedAddr));
+          if (same.length) addresses = same.concat(addresses.filter((a) => !same.some((s) => s.address === a.address)));
+        }
+      }
+      if (!addresses.length && firstErr) throw firstErr;
       if (!addresses.length) {
         setLookupStatus('查無相符地址，請確認關鍵字，或改以人工填寫。', true);
         return;
       }
       renderAddrPick(addresses);
-      const typed = String(address || '').replace(/\s+/g, '');
-      const exactIdx = addresses.findIndex((a) => String(a.address || '').replace(/\s+/g, '') === typed);
+      // 完整地址比對用正規化（十五樓＝15樓、60之2號＝60-2號），不再只去空白
+      const exactIdx = addresses.findIndex((a) => finSameAddress(a.address, typedAddr));
       if (addresses.length === 1) {
         setLookupStatus('找到 1 筆地址，已帶入並載入租期');
         selectAddrOption(0);
@@ -2866,6 +3202,11 @@
 
   function renderCompanyCompareHtml(cmp) {
     if (!cmp || typeof cmp !== 'object') return '';
+    /* 12/16 退匯項目：略過比對（skipped），只顯示一行說明 */
+    if (cmp.skipped === true || String(cmp.skipped) === 'true') {
+      return '<div class="fin-cmp-dual fin-cmp-skipped"><span class="fin-case-files-title">公司系統比對</span>' +
+        '<span class="fin-cmp-summary">退匯免查公司系統</span></div>';
+    }
     const fields = cmp.fields && typeof cmp.fields === 'object' ? cmp.fields : {};
     const keys = Object.keys(fields);
     if (!keys.length) return '';
@@ -3868,65 +4209,10 @@
     return true;
   }
 
-  /* ===== 12/14 行政刪除自己的案件（處長「行政端看是否能新增刪除自己的案件」） =====
-   * 只決定顯示按鈕；伺服器 fin_report_delete_own 只認 fin_reports.user_id＝呼叫者並限定狀態，會再驗。
-   * 本人：列沒有 viaProxy／viaMember／viaArea；全看模式（mineAll）再比對填寫人姓名（同 canEditRejected 思路）。 */
-  const DELETE_OWN_STATUSES = ['submitted', 'resubmitted', 'rejected'];
-  const DELETE_OWN_MISSING_MSG = '刪除功能尚未啟用（資料庫待更新）';
-
-  function canDeleteOwn(r) {
-    if (!r || isFinanceDash()) return false;
-    if (DELETE_OWN_STATUSES.indexOf(String(r.status || 'submitted')) < 0) return false;
-    if (r.viaProxy || r.viaMember || r.viaArea) return false;
-    if (state.mineAll) return nameMatches(r.userName);
-    return true;
-  }
-
-  function deleteOwnCtaHtml(r) {
-    if (!canDeleteOwn(r)) return '';
-    return '<div class="fin-delown-cta">' +
-      '<button type="button" class="fin-act-btn is-delown" data-fin-act="delete-own" data-fin-id="' + esc(r.id) + '">刪除</button>' +
-      '<span class="fin-delown-hint">財務尚未處理前可刪除自己建立的案件</span>' +
-      '</div>';
-  }
-
-  function removeMineRow(id) {
-    const key = String(id);
-    const keep = (r) => String(r.id) !== key;
-    state.mine = (state.mine || []).filter(keep);
-    if (Array.isArray(state.mineFull)) state.mineFull = state.mineFull.filter(keep);
-    if (Array.isArray(state.errPool)) state.errPool = state.errPool.filter(keep);
-    if (String(state.openDetailId) === key) state.openDetailId = '';
-  }
-
-  async function deleteOwnCase(id, btn) {
-    const row = (state.mine || []).find((x) => String(x.id) === String(id));
-    if (!row || !canDeleteOwn(row)) {
-      setMsg('只能刪除自己建立、財務尚未處理的案件', 'err');
-      return;
-    }
-    if (!window.confirm('確定刪除案件 #' + id + '？刪除後無法復原。（財務處理中或已結案的案件不能刪除）')) return;
-    if (btn) btn.disabled = true;
-    try {
-      let res;
-      try {
-        res = await rpc('fin_report_delete_own', { p_token: token(), p_id: Number(id) });
-      } catch (err) {
-        if (isMissingRpcParamError(err)) throw new Error(DELETE_OWN_MISSING_MSG);
-        throw err;
-      }
-      if (!res || !res.ok) {
-        if (isMissingRpcParamError(res && (res.error || res))) throw new Error(DELETE_OWN_MISSING_MSG);
-        throw new Error((res && res.error) || '刪除失敗');
-      }
-      removeMineRow(id);
-      renderDash();
-      setMsg('已刪除案件 #' + id, 'ok');
-    } catch (err) {
-      if (btn && btn.isConnected) btn.disabled = false;
-      setMsg((err && err.message) || String(err), 'err');
-    }
-  }
+  /* 12/16 處長「行政端看是否能新增刪除自己的案件 這個先幫我拿掉」：
+   * 行政端「刪除自己的案件」按鈕與點擊處理已移除（12/14 加入的 canDeleteOwn／deleteOwnCtaHtml／deleteOwnCase／removeMineRow）。
+   * 資料庫函式 fin_report_delete_own 仍在（未刪、未改），只是前端沒有入口；後台既有「刪除」不受影響。
+   * .fin-delown-* 樣式保留在 css/fin-report.css（沒有元素使用）。 */
 
   function stopPauseCtaHtml(r) {
     if (!canPauseStop(r)) return '';
@@ -4363,7 +4649,7 @@
             '<div class="fin-detail-top"><span class="fin-detail-when">' + esc(fmtMineWhen(r.createdAt)) + '</span>' +
             '<span class="fin-mine-st ' + p.cls + '">' + esc(p.text) + '</span></div>' +
             '<div class="fin-detail-title">' + esc(heading) + ' ' + fixBadge + '</div>' +
-            who + type + stopPauseBlockHtml(r) + reason + reasonMeta + finFilesBlock + rejectNote + stopPauseCtaHtml(r) + deleteOwnCtaHtml(r) +
+            who + type + stopPauseBlockHtml(r) + reason + reasonMeta + finFilesBlock + rejectNote + stopPauseCtaHtml(r) +
           '</div>' +
           renderCaseActionBar(r, zipBtn) +
         '</div>' +
@@ -5219,11 +5505,6 @@
         openStopPause(row);
         return;
       }
-      if (act === 'delete-own') {
-        /* 填寫人本人的動作（一般填寫人 canHandleRow 為 false），放在 canHandleRow 之前，自己再檢查一次 */
-        await deleteOwnCase(id, actBtn);
-        return;
-      }
       if (act === 'edit-rejected') {
         /* 一般填寫人 canHandleRow 為 false，所以放在 canHandleRow 之前，自己再檢查一次 */
         const row = (state.mine || []).find((x) => String(x.id) === String(id));
@@ -5429,6 +5710,22 @@
   function syncStopCategoryOther() {
     const wrap = $('fin-stop-category-other-wrap');
     if (wrap) wrap.hidden = checked('fin-stop-category') !== '其他';
+    syncStopSignRequired();
+  }
+
+  /** 12/16 止付通知簽呈：選「包租轉租一起解約」→ 選填、提示「此類別免上傳簽呈」；其他類別（含未選）維持必填 */
+  function syncStopSignRequired() {
+    const req = stopSignRequired(checked('fin-stop-category'));
+    const label = document.querySelector('label[for="fin-files-stop"]');
+    if (label) {
+      label.classList.toggle('hr-req', req);
+      label.textContent = req ? '止付通知簽呈' : '止付通知簽呈（選填）';
+    }
+    const hint = $('fin-stop-sign-hint');
+    if (hint) {
+      hint.textContent = req ? STOP_SIGN_HINT_REQ : STOP_SIGN_HINT_FREE;
+      hint.classList.toggle('is-free', !req);
+    }
   }
 
   function syncPanels() {
@@ -5791,14 +6088,25 @@
 
   function hideCompanyAddrFields() {
     const issue = checked('fin-issue');
-    return issue === ISSUE_OFFICE || issue === ISSUE_GEN;
+    return issue === ISSUE_OFFICE || issue === ISSUE_GEN || payNoLookupActive();
   }
 
   function placeSharedPropertyFields() {
     const isOffice = checked('fin-issue') === ISSUE_OFFICE;
     const isGen = checked('fin-issue') === ISSUE_GEN;
+    /* 12/16 退匯項目（PAY_NO_COMPANY_LOOKUP）：比照一般宅，不查公司資料、全部手填 */
+    const isRefund = payNoLookupActive();
+    const manual = isGen || isRefund;
     const hideAddr = isOffice;
-    const hideLookup = hideAddr || isGen;
+    const hideLookup = hideAddr || manual;
+    if (isRefund) {
+      /* 切到退匯項目前若查過公司資料：快照／比對結果不再使用（送出時另帶 skipped 紀錄） */
+      state.companySnapshot = null;
+      state.companyCompare = null;
+      state.cmpAddrNoMatch = null;
+      setLookupStatus('');
+      setCmpStatus('');
+    }
     const officeBlock = $('fin-office-block');
     const addrBlock = $('fin-address-block');
     const addrHint = $('fin-addr-hint');
@@ -5815,13 +6123,16 @@
       if (isGen) {
         addrHint.hidden = false;
         addrHint.textContent = '一般宅請直接手填物件地址與房東／房客姓名；送出前請在最下方檢核表逐項確認。';
+      } else if (isRefund) {
+        addrHint.hidden = false;
+        addrHint.textContent = '退匯申請免查公司系統（可能是代管退匯或尚未成案）：請直接手填物件地址與房東／房客姓名。';
       } else {
         addrHint.hidden = true;
       }
     }
     if (addrBtn) addrBtn.hidden = !!hideLookup;
     if (addrInput) {
-      addrInput.placeholder = isGen
+      addrInput.placeholder = manual
         ? '請手填物件地址'
         : '輸入地址後按查公司資料';
     }
@@ -5835,7 +6146,7 @@
       if (caseType && caseType.options[0] && !caseType.options[0].value) {
         caseType.options[0].textContent = autoPh;
       }
-    } else if (isGen) {
+    } else if (manual) {
       ['fin-landlord', 'fin-tenant'].forEach((id) => {
         const el = $(id);
         if (el) el.placeholder = '請手填姓名';
@@ -6277,6 +6588,13 @@
     const other = fieldVal('stopCategoryOther');
     if (cat === null) return '';
     const touched = c.changedKeys.indexOf('stopCategory') >= 0 || c.changedKeys.indexOf('stopCategoryOther') >= 0;
+    /* 12/16 簽呈：與前台送件同規則（「包租轉租一起解約」免上傳，其他類別必須有）。
+     * 只在這次有改類別或有移除附件時檢查，避免舊資料只改別的欄位就被擋。 */
+    const catTouched = c.changedKeys.indexOf('stopCategory') >= 0;
+    if (cat && stopSignRequired(cat) && (catTouched || (c.removeFileIds || []).length) &&
+        reditRemainingFileCount(ctx, c) < 1) {
+      return '止付類別「' + cat + '」須上傳止付通知簽呈，請補傳附件（或不要移除全部附件）';
+    }
     if (!touched) return '';
     if (!cat) return '請選擇止付類別';
     if (cat === '其他' && !other) return '請填寫止付類別其他說明';
@@ -6328,6 +6646,35 @@
       const li = box.closest('.fin-redit-file');
       if (li) li.classList.toggle('is-removed', !!box.checked);
     });
+    syncReditStopSign();
+  }
+
+  /** 12/16 修改／補件（止付通知）：目前選的止付類別 → 簽呈是否必須（與前台送件同規則） */
+  function reditStopCategoryNow(ctx) {
+    if (!ctx || String((ctx.row && ctx.row.issueType) || '').trim() !== ISSUE_STOP) return null;
+    const idx = ctx.fields.findIndex((f) => f.key === 'stopCategory');
+    if (idx < 0) {
+      const p = ctx.row && ctx.row.payload && typeof ctx.row.payload === 'object' ? ctx.row.payload : {};
+      return String(p.stopCategory == null ? '' : p.stopCategory).trim();
+    }
+    const el = reditFieldEl(idx);
+    return el ? String(el.value || '').trim() : String(ctx.fields[idx].orig == null ? '' : ctx.fields[idx].orig).trim();
+  }
+
+  function syncReditStopSign() {
+    const el = document.querySelector('#fin-redit-modal #fin-redit-stop-sign');
+    if (!el || !state.redit) return;
+    const cat = reditStopCategoryNow(state.redit);
+    el.textContent = stopSignRequired(cat)
+      ? '止付通知簽呈：' + STOP_SIGN_HINT_REQ + '；附件不可全部移除。'
+      : '止付通知簽呈：' + STOP_SIGN_HINT_FREE;
+  }
+
+  /** 送出後還剩幾個附件（原附件－勾選移除＋補傳） */
+  function reditRemainingFileCount(ctx, c) {
+    const orig = Array.isArray(ctx.row && ctx.row.files) ? ctx.row.files : [];
+    const rm = new Set((c.removeFileIds || []).map(Number));
+    return orig.filter((f) => !rm.has(Number(f && f.id))).length + (c.newFiles || []).length;
   }
 
   function onReditKey(e) {
@@ -6438,6 +6785,9 @@
               '<input type="file" id="fin-redit-file-input" multiple accept="' + OK_EXT.map((x) => '.' + x).join(',') + '">' +
               '<p class="fin-redit-hint">可多選；支援 ' + esc(OK_EXT.join('、')) + '，最多 ' + MAX_FILES + ' 個。<span id="fin-redit-new-count"></span></p>' +
               '<ul id="fin-redit-new-files" class="fin-redit-new-files"></ul>' +
+              (String(row.issueType || '').trim() === ISSUE_STOP
+                ? '<p class="fin-redit-hint" id="fin-redit-stop-sign"></p>'
+                : '') +
             '</div>' +
           '</section>' +
           '<section class="fin-redit-sec">' +
@@ -6530,6 +6880,7 @@
     });
     document.addEventListener('keydown', onReditKey, true);
     renderReditFiles();
+    syncReditStopSign();
     try {
       const first = modal.querySelector('[data-redit-field], #fin-redit-note');
       (first || modal.querySelector('.fin-redit-x')).focus();
@@ -7183,7 +7534,8 @@
     if (issue === ISSUE_STOP && STOP_CATEGORIES.indexOf(payload.stopCategory || '') < 0) return '請選擇止付類別';
     if (issue === ISSUE_STOP && payload.stopCategory === '其他' && !payload.stopCategoryOther) return '請填寫止付類別其他說明';
     if (issue === ISSUE_STOP && !payload.stopPayStart) return '請填包租契約停止付款起始日';
-    if (issue === ISSUE_STOP && fileCount.stop < 1) return '請上傳止付通知簽呈';
+    /* 12/16「包租轉租一起解約」免上傳簽呈；其他類別維持必須上傳 */
+    if (issue === ISSUE_STOP && stopSignRequired(payload.stopCategory) && fileCount.stop < 1) return '請上傳止付通知簽呈';
     if (issue === ISSUE_GEN) {
       if (!payload.genItem) return '請選一般宅金流項目';
       if (!payload.genLeaseStart) return '請填租約開始日期';
@@ -7344,7 +7696,8 @@
 
   async function confirmCheckModalSubmit() {
     if (state.busy || !state.pendingSubmit) return;
-    const gate = needsCompanyCompare(state.pendingSubmit.issueType)
+    const pendPayItem = (state.pendingSubmit.payload && state.pendingSubmit.payload.payItem) || '';
+    const gate = needsCompanyCompare(state.pendingSubmit.issueType, pendPayItem)
       ? evaluateCompareGate(true)
       : { ok: true, acks: readModalAcks(), fullyMatched: true, systemDataPendingFix: false };
     if (!gate.ok) {
@@ -7353,7 +7706,7 @@
       return;
     }
     const ctx = state.pendingSubmit;
-    if (needsCompanyCompare(ctx.issueType)) {
+    if (needsCompanyCompare(ctx.issueType, pendPayItem)) {
       ctx.payload.companyCompare = buildCompanyComparePayload(gate);
       ctx.payload.systemDataPendingFix = false;
       if (ctx.payload.companyCompare) {
@@ -7367,6 +7720,11 @@
   async function doActualSubmit(ctx) {
     if (!ctx || state.busy) return;
     const { fullName, office, issueType, payload } = ctx;
+    /* 12/16 退匯項目（PAY_NO_COMPANY_LOOKUP）：不查公司系統 → 一律換成「略過比對」紀錄（不沿用任何舊比對結果） */
+    if (isPayNoCompanyLookup(issueType, payload && payload.payItem)) {
+      payload.companyCompare = buildSkippedCompanyCompare(payload.address || val('fin-address'));
+      payload.systemDataPendingFix = false;
+    }
     state.busy = true;
     const btn = $('fin-submit');
     if (btn) { btn.disabled = true; btn.textContent = '送出中…'; }
@@ -7511,6 +7869,7 @@
       }
       if (e.target.id === 'fin-address') {
         state.leaseKindManual = false;
+        state.lookupMatchNo = '';
         clearAddrPick();
         clearLeasePick();
         state.companySnapshot = null;
@@ -7548,6 +7907,11 @@
       if (e.target.matches('[data-fin-cmp-input]')) {
         resetCompanyCompare('欄位已變更，送出時會再核對公司系統');
         maybeResetAckFromField(e.target);
+      }
+      /* 12/16 退匯項目手填：地址／房東／房客一有內容就顯示檢核表（只在顯示狀態改變時重畫） */
+      if (payNoLookupActive() && e.target.matches('#fin-address, #fin-landlord, #fin-tenant')) {
+        const box = $('fin-inline-check');
+        if (box && box.hidden === shouldShowInlineCheck()) renderInlineCheck();
       }
     });
     $('fin-addr-lookup')?.addEventListener('click', () => { void lookupCompanyByAddress(); });
@@ -7706,7 +8070,7 @@
       if (err) { setMsg(err, 'err'); return; }
 
       const ctx = { fullName, office, issueType, payload };
-      if (needsCompanyCompare(issueType)) {
+      if (needsCompanyCompare(issueType, payload.payItem || '')) {
         const btn = $('fin-submit');
         if (btn) { btn.disabled = true; btn.textContent = '核對中…'; }
         try {
