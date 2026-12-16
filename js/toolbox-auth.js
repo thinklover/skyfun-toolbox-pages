@@ -910,8 +910,15 @@
     syncAdminZoneEntry();
   }
 
-  /** 全區開通：不看處別／職稱，首頁各專區都能進 */
-  const FULL_ACCESS_NAMES = new Set(['簡為倢', '邱奕棋', '黃怡婷']);
+  /** 全區開通：不看處別／職稱，首頁各專區都能進（處長 12/16 23:38 T-150 加陳柏勳） */
+  const FULL_ACCESS_NAMES = new Set(['簡為倢', '邱奕棋', '黃怡婷', '陳柏勳']);
+
+  /**
+   * 處長 12/16 23:38 T-150：除了總經理室專區、業務主管專區以外，其他專區都可進的個人名單。
+   * 放行：行政專區、財會專區、人資專區、客服專區、法務專區、租管師專區（及其內工具）。
+   * 不放行：業務主管專區（canEnterBizSupervisor 不看這份名單）、總經理室專區的主管權限（會議計分看全部／輸入不看這份名單）。
+   */
+  const ZONES_EXCEPT_GM_BIZSUP_NAMES = new Set(['賴言甫']);
 
   /** 行政專區個人白名單（處長 2026-12-14 要求開給曹心彤） */
   const ADMIN_ZONE_EXTRA_NAMES = ['曹心彤'];
@@ -921,9 +928,16 @@
     return FULL_ACCESS_NAMES.has(String(u.name || '').trim());
   }
 
+  /** T-150：總經理室、業務主管以外各專區的個人放行名單（賴言甫） */
+  function hasZonesExceptGmBizSupAccess() {
+    const u = session?.supabaseUser || session?.user || {};
+    return ZONES_EXCEPT_GM_BIZSUP_NAMES.has(String(u.name || '').trim());
+  }
+
   /** 行政專區：行政、營業處經理、儲備處經理、總經理室、區協理 */
   function canEnterAdminZone() {
     if (hasFullToolboxAccess()) return true;
+    if (hasZonesExceptGmBizSupAccess()) return true;
     const u = session?.supabaseUser || session?.user || {};
     if (ADMIN_ZONE_EXTRA_NAMES.includes(String(u.name || '').trim())) return true;
     const team = String(u.team || '').trim();
@@ -984,6 +998,7 @@
   /** 人資專區（及財會專區的既有名單）：行政管理部、財務部、職稱含「行政」、簡為倢／邱奕棋／黃怡婷 */
   function canEnterFinanceHr() {
     if (hasFullToolboxAccess()) return true;
+    if (hasZonesExceptGmBizSupAccess()) return true;
     const u = session?.supabaseUser || session?.user || {};
     const team = String(u.team || '').trim();
     const title = String(u.jobTitle || u.job_title || '').trim();
@@ -1013,6 +1028,7 @@
   /** 租管師專區：租賃管理部、行政、儲備處經理以上（含營業處經理、區協理、總經理室） */
   function canEnterRentmanagerZone() {
     if (hasFullToolboxAccess()) return true;
+    if (hasZonesExceptGmBizSupAccess()) return true;
     const u = session?.supabaseUser || session?.user || {};
     const team = String(u.team || '').trim();
     const title = String(u.jobTitle || u.job_title || '').trim();
@@ -1399,6 +1415,7 @@
     canViewAllScores,
     canEditScores,
     hasFullToolboxAccess,
+    hasZonesExceptGmBizSupAccess,
     getProfile: () => null,
     rpc,
     authHeaders: () => ({ 'Content-Type': 'application/json' }),

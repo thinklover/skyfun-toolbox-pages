@@ -1,0 +1,11 @@
+--- a/index.js	2026-12-17 00:12:30.354269166 +0800
++++ b/index.js	2026-12-17 00:12:30.366268428 +0800
+@@ -5241,7 +5241,7 @@
+ var ESCROW_CASES_KV = "biz-escrow-cases:v1";
+ var ESCROW_CASES_TTL_MS = 30 * 60 * 1e3;
+ var ESCROW_CASES_MIN_REFRESH_MS = 5 * 60 * 1e3;
+-var ESCROW_ALL_VIEWERS = /* @__PURE__ */ new Set(["\u7C21\u70BA\u5022", "\u90B1\u5955\u68CB", "\u9EC3\u6021\u5A77"]);
++var ESCROW_ALL_VIEWERS = /* @__PURE__ */ new Set(["\u7C21\u70BA\u5022", "\u90B1\u5955\u68CB", "\u9EC3\u6021\u5A77", "\u9673\u67CF\u52F3"]);
+ var ESCROW_MANAGER_TITLE = /營業處經理|儲備處經理|儲備營業處經理/;
+ async function skyfunSessionUser(request, env) {
+   const auth = request.headers.get("Authorization") || "";

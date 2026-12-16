@@ -2815,7 +2815,8 @@
     try { return window.skyfunAuth?.getUser?.() || {}; } catch (_) { return {}; }
   }
 
-  const FIN_HANDLE_NAMES = ['簡為倢', '黃怡婷', '邱奕棋'];
+  /* T-150（處長 12/16 23:38）：陳柏勳（全區）、賴言甫（財會專區可進）比照財會處理名單；後端 fin_report_can_approve_reject 見 supabase/pending-t150-zone-access-20261217 */
+  const FIN_HANDLE_NAMES = ['簡為倢', '黃怡婷', '邱奕棋', '陳柏勳', '賴言甫'];
 
   function normPersonName(s) {
     let t = String(s || '');
