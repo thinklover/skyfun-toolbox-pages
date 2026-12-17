@@ -4,6 +4,9 @@
  * 交接勾選（客服已在小群／修繕保險公證費已申請完畢／房客無呆帳／房客有領取300億／客服已確認完成）：存資料庫函式 escrow_handover_*（supabase/pending-escrow-handover/）；
  * 「房客有領取300億」（2026-12-14 新增）需資料庫新欄位 c_subsidy300（supabase/pending-escrow-handover-300yi-20261214/）；
  * 尚未套用時 list 不回 subsidy300（視為未勾）、set 回「欄位不正確」→ 還原勾選並提示，其他四欄照常可存。
+ * 「此案件無客訴」（2026-12-17 T-162 新增）需資料庫新欄位 c_no_complaint（supabase/pending-escrow-no-complaint-20261217/）；
+ * 尚未套用時這一欄不計入「可移交」、勾了會還原並提示。同時以同源 /api/crm-complaints 讀「2026業務顧關表」未結案客訴，
+ * 用地址（臺／台、全半形、空白、國字數字、樓層）比對；有未結案客訴就在地址下方標紅色警示，且「此案件無客訴」勾選前會再確認。
  * 函式還沒套用時，勾選只暫存在這台電腦並明確標示。抓不到案件就顯示「無資料」，不補數字。 */
 (function (global) {
     'use strict';
@@ -15,9 +18,14 @@
         { key: 'apply', label: '修繕／保險／公證費已申請完畢', thHtml: '修繕／保險／<br>公證費已申請完畢' },
         { key: 'arrears', label: '房客無呆帳', thHtml: '房客無<br>呆帳' },
         { key: 'subsidy300', label: '房客有領取300億', thHtml: '房客有領取<br>300億' },
+        { key: 'noComplaint', label: '此案件無客訴', thHtml: '此案件<br>無客訴' },
         { key: 'confirm', label: '客服已確認完成', thHtml: '客服已<br>確認完成' }
     ];
-    var TOTAL = FIELDS.length;
+    /* 資料庫還沒加 c_no_complaint 時，「此案件無客訴」不計入可移交 */
+    function activeFields() {
+        return FIELDS.filter(function (f) { return !(f.key === 'noComplaint' && state.dbOn && state.noComplaintMissing); });
+    }
+    function totalOf() { return activeFields().length; }
 
     var state = {
         loading: false,
@@ -34,6 +42,10 @@
         dbOn: false,
         dbError: '',
         subsidyMissing: false,
+        noComplaintMissing: false,
+        crm: null,
+        crmLoading: false,
+        crmError: '',
         who: '',
         q: '',
         onlyOpen: false,
@@ -91,7 +103,104 @@
     }
     function doneCount(c) {
         var k = checkOf(c);
-        return FIELDS.reduce(function (n, f) { return n + (k[f.key] ? 1 : 0); }, 0);
+        return activeFields().reduce(function (n, f) { return n + (k[f.key] ? 1 : 0); }, 0);
+    }
+
+    /* ---------- 地址比對（顧關表） ---------- */
+    function cnToNum(t) {
+        var d = { '〇': 0, '零': 0, '一': 1, '二': 2, '兩': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9 };
+        if (/^[〇零一二兩三四五六七八九]+$/.test(t) && t.length > 1 && !/十|百/.test(t)) {
+            return String(Number(t.split('').map(function (c) { return d[c]; }).join('')));
+        }
+        var n = 0, cur = 0;
+        for (var i = 0; i < t.length; i++) {
+            var c = t[i];
+            if (c === '百') { n += (cur || 1) * 100; cur = 0; }
+            else if (c === '十') { n += (cur || 1) * 10; cur = 0; }
+            else if (Object.prototype.hasOwnProperty.call(d, c)) cur = d[c];
+            else return t;
+        }
+        return String(n + cur);
+    }
+    /* 正規化：全形→半形、臺→台、去空白與標點、國字數字→阿拉伯數字（段／巷／弄／號／樓／之）、F→樓、- → 之 */
+    function addrNorm(v) {
+        var s = String(v == null ? '' : v).replace(/[\uff01-\uff5e]/g, function (c) {
+            return String.fromCharCode(c.charCodeAt(0) - 0xfee0);
+        }).toLowerCase().replace(/臺/g, '台')
+            .replace(/[\t\n\v\f\r \u00a0\u1680\u2000-\u200d\u2028\u2029\u202f\u205f\u3000\ufeff]+/g, '')
+            .replace(/[,，、.。()（）「」『』:：;；'"]/g, '')
+            .replace(/^台灣/, '').replace(/^\d{3,6}(?=\D)/, '');
+        s = s.replace(/[〇零一二兩三四五六七八九十百]+(?=[段巷弄衖號樓鄰])/g, cnToNum)
+            .replace(/之([〇零一二兩三四五六七八九十]+)/g, function (m, a) { return '之' + cnToNum(a); })
+            .replace(/(\d+)f(?![a-z])/g, '$1樓')
+            .replace(/(\d)[-－‐‑–—~～](?=\d)/g, '$1之')
+            .replace(/樓[-－‐‑–—](?=\d)/g, '樓之')
+            .replace(/衖/g, '弄');
+        return s;
+    }
+    /* 拆成縣市／鄉鎮區／門牌（到「號」）／樓層（號之後） */
+    function addrParts(v) {
+        var s = addrNorm(v);
+        var city = '', dist = '', m;
+        if ((m = s.match(/^(.{2}[市縣])(?=.)/)) && !/[路街道段巷弄號]/.test(m[1])) { city = m[1]; s = s.slice(m[1].length); }
+        if ((m = s.match(/^([^路街道段巷弄號\d]{1,3}?[區鄉鎮市])(?=.)/))) { dist = m[1]; s = s.slice(m[1].length); }
+        if ((m = s.match(/^[^路街道段巷弄號\d]{1,4}?里(?=.*號)/))) s = s.slice(m[0].length);
+        if ((m = s.match(/^\d+鄰/))) s = s.slice(m[0].length);
+        var i = s.indexOf('號');
+        return { city: city, dist: dist, base: i >= 0 ? s.slice(0, i + 1) : s, floor: i >= 0 ? s.slice(i + 1) : '', hasNo: i >= 0 };
+    }
+    /* 'exact'＝同門牌同樓層；'nofloor'＝同門牌但其中一邊沒寫樓層（疑似同棟）；''＝不同 */
+    function addrMatch(a, b) {
+        var x = typeof a === 'string' ? addrParts(a) : a;
+        var y = typeof b === 'string' ? addrParts(b) : b;
+        if (!x.hasNo || !y.hasNo || !x.base || x.base !== y.base) return '';
+        if (x.city && y.city && x.city !== y.city) return '';
+        if (x.dist && y.dist && x.dist !== y.dist) return '';
+        if (!x.city && !x.dist && !y.city && !y.dist) { /* 都沒有縣市區：門牌相同仍算 */ }
+        if (x.floor && y.floor) return x.floor === y.floor ? 'exact' : '';
+        if (!x.floor && !y.floor) return 'exact';
+        return 'nofloor';
+    }
+    var crmIndex = null; /* base → [{ item, parts }] */
+    function buildCrmIndex() {
+        crmIndex = {};
+        var items = state.crm && Array.isArray(state.crm.items) ? state.crm.items : [];
+        items.forEach(function (it) {
+            var p = addrParts(it && it.address);
+            if (!p.hasNo) return;
+            (crmIndex[p.base] = crmIndex[p.base] || []).push({ item: it, parts: p });
+        });
+    }
+    function crmHitsOf(c) {
+        if (!state.crm || !crmIndex) return [];
+        var p = addrParts(c.address);
+        var list = crmIndex[p.base] || [];
+        var out = [];
+        list.forEach(function (e) {
+            var k = addrMatch(p, e.parts);
+            if (k) out.push({ kind: k, item: e.item });
+        });
+        return out;
+    }
+    async function loadCrm(force) {
+        var t = token();
+        state.crmError = '';
+        if (!t) { state.crm = null; state.crmError = '尚未登入'; return; }
+        state.crmLoading = true;
+        try {
+            var res = await fetch('./api/crm-complaints' + (force ? '?refresh=1' : ''), { headers: { Authorization: 'Bearer ' + t } });
+            var data = null;
+            try { data = await res.json(); } catch (e) { data = null; }
+            if (res.status === 404) { state.crm = null; state.crmError = '顧關表比對功能尚未啟用'; }
+            else if (!res.ok || !data || data.ok === false) { state.crm = null; state.crmError = (data && data.error) || ('讀取失敗（' + res.status + '）'); }
+            else { state.crm = data; }
+        } catch (e) {
+            state.crm = null;
+            state.crmError = '連不上顧關表';
+        } finally {
+            state.crmLoading = false;
+            buildCrmIndex();
+        }
     }
 
     /* ---------- 載入 ---------- */
@@ -129,6 +238,7 @@
         var local = readLocal();
         state.checks = {};
         state.subsidyMissing = false;
+        state.noComplaintMissing = false;
         if (a && typeof a.rpc === 'function' && token()) {
             try {
                 var r = await a.rpc('escrow_handover_list', { p_token: token() });
@@ -139,6 +249,10 @@
                     /* 資料庫還沒加 c_subsidy300 時，每筆都不會有 subsidy300 屬性 */
                     state.subsidyMissing = r.items.length > 0 && r.items.every(function (it) {
                         return !it || !Object.prototype.hasOwnProperty.call(it, 'subsidy300');
+                    });
+                    /* 資料庫還沒加 c_no_complaint：每筆都不會有 noComplaint 屬性（沒有任何紀錄時也先當作未啟用） */
+                    state.noComplaintMissing = r.items.every(function (it) {
+                        return !it || !Object.prototype.hasOwnProperty.call(it, 'noComplaint');
                     });
                     return;
                 }
@@ -156,7 +270,7 @@
         state.loading = true;
         render();
         try {
-            await Promise.all([loadCases(force), loadChecks()]);
+            await Promise.all([loadCases(force), loadChecks(), loadCrm(force)]);
             if (!state.who) state.who = defaultWho();
             else if (!whoValid(state.who)) state.who = defaultWho();
         } finally {
@@ -187,7 +301,7 @@
     function visibleList() {
         var q = state.q.trim().toLowerCase();
         return baseList().filter(function (c) {
-            if (state.onlyOpen && doneCount(c) === TOTAL) return false;
+            if (state.onlyOpen && doneCount(c) === totalOf()) return false;
             if (state.hideExpired && c.expired) return false;
             if (!q) return true;
             return [c.address, c.landlordName, c.tenantName, c.manager, c.office, (c.matchNos || []).join(' ')]
@@ -246,12 +360,16 @@
 
         var base = baseList();
         var list = visibleList();
+        var TOTAL = totalOf();
         var full = base.filter(function (c) { return doneCount(c) === TOTAL; }).length;
+        var hitMap = {};
+        var hitCases = 0;
+        base.forEach(function (c) { var h = crmHitsOf(c); hitMap[c.caseKey] = h; if (h.length) hitCases++; });
         var expired = base.filter(function (c) { return c.expired; }).length;
 
         html += '<div class="bze-stats">' +
             stat('案件數', base.length, '') +
-            stat('五項都勾完，可移交', full, 'ok') +
+            stat((TOTAL === 6 ? '六' : TOTAL === 5 ? '五' : String(TOTAL)) + '項都勾完，可移交', full, 'ok') +
             stat('還有未勾', base.length - full, base.length - full ? 'warn' : '') +
             stat('契約已到期', expired, expired ? 'warn' : '') +
             '</div>';
@@ -264,6 +382,20 @@
         }
         if (state.dbOn && state.subsidyMissing) {
             html += '<p class="bze-warn">「房客有領取300億」欄位尚未啟用（資料庫待更新），這一欄暫時存不了</p>';
+        }
+        if (state.dbOn && state.noComplaintMissing) {
+            html += '<p class="bze-warn">「此案件無客訴」欄位尚未啟用（資料庫待更新），這一欄暫時存不了，也先不計入可移交</p>';
+        }
+        if (state.crm) {
+            html += '<p class="bze-crm-sum' + (hitCases ? ' bze-crm-sum--hit' : '') + '">顧關表（' + esc(state.crm.source || '2026業務顧關表') + '）：共比對 ' +
+                Number(state.crm.scanned || 0) + ' 筆，掃到 ' + Number(state.crm.openCount || 0) + ' 筆未結案客訴' +
+                (hitCases ? '；這個範圍有 <b>' + hitCases + '</b> 件案件地址對到未結案客訴' : '；這個範圍沒有案件對到未結案客訴') +
+                (state.crm.partial ? '（部分分頁沒讀到：' + esc((state.crm.tabs || []).filter(function (t) { return !t.ok; }).map(function (t) { return t.tab; }).join('、')) + '）' : '') +
+                (state.crm.fetchedAt ? '　更新：' + esc(taipeiTime(state.crm.fetchedAt)) : '') + '</p>';
+        } else if (state.crmLoading) {
+            html += '<p class="bze-crm-sum">顧關表比對讀取中…</p>';
+        } else if (state.crmError) {
+            html += '<p class="bze-warn">顧關表讀取失敗，這次沒有比對客訴（' + esc(state.crmError) + '）；「此案件無客訴」請自行確認後再勾</p>';
         }
 
         var opts = whoOptions();
@@ -304,15 +436,18 @@
             html += '<tr class="' + (n === TOTAL ? 'bze-done' : '') + '">' +
                 '<td class="bze-nowrap">' + (idx + 1) + '</td>' +
                 (showMgr ? '<td class="bze-nowrap">' + esc(canon(c.office)) + '</td><td class="bze-nowrap">' + esc(c.manager) + '</td>' : '') +
-                '<td class="bze-addr">' + esc(c.address) + '</td>' +
+                '<td class="bze-addr">' + esc(c.address) + crmBadgeHtml(hitMap[c.caseKey] || []) + '</td>' +
                 '<td class="bze-nowrap bze-text">' + esc(c.kind) + '</td>' +
                 '<td class="bze-name">' + (esc(c.landlordName) || '<span class="bze-dim">無資料</span>') + '</td>' +
                 '<td class="bze-name">' + (esc(c.tenantName) || '<span class="bze-dim">無資料</span>') + '</td>' +
                 '<td class="bze-nowrap bze-text">' + esc(roc(c.leaseStart) || '—') + ' ～ ' + esc(roc(c.leaseEnd) || '—') +
                 (c.expired ? ' <span class="bze-tag bze-tag--warn">已到期</span>' : '') + '</td>' +
                 FIELDS.map(function (f) {
-                    return '<td class="bze-chkcell"><input type="checkbox" data-bze-case="' + esc(c.caseKey) + '" data-bze-mgr="' + esc(c.manager) +
-                        '" data-bze-field="' + f.key + '" aria-label="' + esc(f.label) + '"' + (k[f.key] ? ' checked' : '') + (can ? '' : ' disabled') + '></td>';
+                    var hits = f.key === 'noComplaint' ? (hitMap[c.caseKey] || []).length : 0;
+                    return '<td class="bze-chkcell' + (hits ? ' bze-chkcell--alert' : '') + '"' +
+                        (hits ? ' title="顧關表有 ' + hits + ' 筆未結案客訴"' : '') + '><input type="checkbox" data-bze-case="' + esc(c.caseKey) + '" data-bze-mgr="' + esc(c.manager) +
+                        '" data-bze-field="' + f.key + '"' + (hits ? ' data-bze-hits="' + hits + '"' : '') + ' aria-label="' + esc(f.label) + '"' + (k[f.key] ? ' checked' : '') + (can ? '' : ' disabled') + '>' +
+                        (hits ? '<span class="bze-chk-alert">有客訴</span>' : '') + '</td>';
                 }).join('') +
                 '<td>' + (n === TOTAL ? '<span class="bze-tag bze-tag--ok">可移交</span>' : '<span class="bze-tag">缺 ' + (TOTAL - n) + ' 項</span>') + '</td>' +
                 '</tr>';
@@ -320,6 +455,23 @@
         html += '</tbody></table></div>';
         if (state.flash) html += '<p class="bze-flash">' + esc(state.flash) + '</p>';
         root.innerHTML = html;
+    }
+
+    function crmBadgeHtml(hits) {
+        if (!hits || !hits.length) return '';
+        var html = '<div class="bze-crm" role="note"><div class="bze-crm-badge">⚠️ 顧關表有未結案客訴（' + hits.length + ' 筆）</div><ul class="bze-crm-list">';
+        hits.slice(0, 10).forEach(function (h) {
+            var it = h.item || {};
+            var who = [it.agent ? '客服：' + it.agent : '', it.owner ? '負責：' + it.owner : ''].filter(Boolean).join('／');
+            html += '<li>' + (h.kind === 'nofloor' ? '<span class="bze-crm-maybe">疑似同棟（樓層不同或未寫）</span>' : '') +
+                '<b>' + esc(it.date || '—') + '</b>｜' + esc(it.category || '未分類') + (it.level ? '｜' + esc(it.level) : '') +
+                (it.content ? '｜' + esc(String(it.content).slice(0, 60)) + (String(it.content).length > 60 ? '…' : '') : '') +
+                (who ? '<span class="bze-crm-who">' + esc(who) + '</span>' : '') +
+                (h.kind === 'nofloor' && it.address ? '<span class="bze-crm-who">顧關表地址：' + esc(it.address) + '</span>' : '') + '</li>';
+        });
+        if (hits.length > 10) html += '<li>…還有 ' + (hits.length - 10) + ' 筆</li>';
+        html += '</ul></div>';
+        return html;
     }
 
     function stat(label, n, cls) {
@@ -353,7 +505,13 @@
             });
             if (r && r.ok && r.item) {
                 state.checks[caseKey] = r.item;
+                if (Object.prototype.hasOwnProperty.call(r.item, 'noComplaint')) state.noComplaintMissing = false;
                 render();
+            } else if (field === 'noComplaint' && r && !r.ok && String(r.error || '').indexOf('欄位不正確') >= 0) {
+                /* 資料庫還沒加 c_no_complaint：舊版 escrow_handover_set 不認得這個欄位 */
+                state.checks[caseKey] = prev;
+                state.noComplaintMissing = true;
+                flash('「此案件無客訴」還沒啟用（資料庫待更新），這次沒有存');
             } else if (field === 'subsidy300' && r && !r.ok && String(r.error || '').indexOf('欄位不正確') >= 0) {
                 /* 資料庫還沒加 c_subsidy300：舊版 escrow_handover_set 不認得這個欄位 */
                 state.checks[caseKey] = prev;
@@ -371,14 +529,20 @@
     function csvCell(v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }
     function downloadCsv() {
         var list = visibleList();
+        var TOTAL = totalOf();
         var rows = [['處別', '處長', '類型', '租賃地址', '房東', '房客', '起租日', '迄日', '媒合編號']
-            .concat(FIELDS.map(function (f) { return f.label; })).concat(['狀態'])];
+            .concat(FIELDS.map(function (f) { return f.label; })).concat(['狀態', '顧關表未結案客訴'])];
         list.forEach(function (c) {
             var k = checkOf(c);
+            var hits = crmHitsOf(c);
             rows.push([canon(c.office), c.manager, c.kind, c.address, c.landlordName, c.tenantName,
                 roc(c.leaseStart), roc(c.leaseEnd), (c.matchNos || []).join(' ')]
                 .concat(FIELDS.map(function (f) { return k[f.key] ? '是' : '否'; }))
-                .concat([doneCount(c) === TOTAL ? '可移交' : '缺 ' + (TOTAL - doneCount(c)) + ' 項']));
+                .concat([doneCount(c) === TOTAL ? '可移交' : '缺 ' + (TOTAL - doneCount(c)) + ' 項',
+                    state.crm ? (hits.length ? hits.length + ' 筆：' + hits.map(function (h) {
+                        var it = h.item || {};
+                        return (h.kind === 'nofloor' ? '[疑似同棟]' : '') + [it.date, it.category, it.level].filter(Boolean).join(' ');
+                    }).join('；') : '無') : '未比對']));
         });
         var blob = new Blob(['\ufeff' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n')], { type: 'text/csv;charset=utf-8' });
         var a = document.createElement('a');
@@ -400,6 +564,13 @@
             if (t.matches('[data-bze-open]')) { state.onlyOpen = t.checked; render(); return; }
             if (t.matches('[data-bze-expired]')) { state.hideExpired = t.checked; render(); return; }
             if (t.matches('[data-bze-case]')) {
+                var hits = Number(t.getAttribute('data-bze-hits') || 0);
+                if (t.checked && hits && t.getAttribute('data-bze-field') === 'noComplaint' &&
+                    typeof global.confirm === 'function' &&
+                    !global.confirm('「2026業務顧關表」這個地址還有 ' + hits + ' 筆未結案客訴，確定要勾「此案件無客訴」嗎？')) {
+                    t.checked = false;
+                    return;
+                }
                 toggle(t.getAttribute('data-bze-case'), t.getAttribute('data-bze-mgr'), t.getAttribute('data-bze-field'), t.checked);
             }
         });
@@ -428,5 +599,5 @@
         load(false);
     }
 
-    global.BizEscrowHandover = { onShow: onShow };
+    global.BizEscrowHandover = { onShow: onShow, _addrNorm: addrNorm, _addrParts: addrParts, _addrMatch: addrMatch };
 })(window);

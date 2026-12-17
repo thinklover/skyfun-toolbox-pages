@@ -254,3 +254,23 @@
 #page-biz-mgr-case-transfer .bct-rules > .bct-rules-body { padding: 0 1.1rem 1.1rem; }
 #page-biz-mgr-case-transfer .bze-table td.bze-nowrap,
 #page-biz-mgr-case-transfer .bze-table td.bze-name { white-space: nowrap; }
+
+/* T-162 顧關表未結案客訴（此案件無客訴） */
+#page-biz-mgr-case-transfer .bze-crm-sum { margin: .2rem 0 .6rem; padding: .55rem .9rem; border-radius: .7rem; background: #f0f9ff; border: 1px solid #bae6fd; color: #075985; font-size: .86rem; }
+#page-biz-mgr-case-transfer .bze-crm-sum--hit { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+#page-biz-mgr-case-transfer .bze-crm { margin-top: .35rem; white-space: normal; min-width: 16rem; max-width: 26rem; font-weight: 400; }
+#page-biz-mgr-case-transfer .bze-crm-badge { display: inline-block; background: #dc2626; color: #fff; font-size: .78rem; font-weight: 800; padding: .18rem .55rem; border-radius: 999px; }
+#page-biz-mgr-case-transfer .bze-crm-list { margin: .3rem 0 0; padding: .4rem .55rem .4rem 1.1rem; list-style: disc; background: #fff7ed; border: 1px solid #fdba74; border-radius: .5rem; color: #7c2d12; font-size: .76rem; line-height: 1.4; }
+#page-biz-mgr-case-transfer .bze-crm-list li + li { margin-top: .2rem; }
+#page-biz-mgr-case-transfer .bze-crm-who { display: block; color: #9a3412; }
+#page-biz-mgr-case-transfer .bze-crm-maybe { display: inline-block; margin-right: .3rem; padding: 0 .35rem; border-radius: .3rem; background: #fde68a; color: #78350f; font-weight: 700; }
+#page-biz-mgr-case-transfer .bze-chkcell--alert { background: #fef2f2; box-shadow: inset 0 0 0 2px #f87171; }
+#page-biz-mgr-case-transfer .bze-chk-alert { display: block; margin-top: .15rem; font-size: .66rem; font-weight: 800; color: #b91c1c; white-space: nowrap; }
+@media print {
+    #page-biz-mgr-case-transfer .bze-crm-badge,
+    #page-biz-mgr-case-transfer .bze-chkcell--alert,
+    #page-biz-mgr-case-transfer .bze-crm-list,
+    #page-biz-mgr-case-transfer .bze-crm-sum--hit { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    #page-biz-mgr-case-transfer .bze-crm-badge { border: 1px solid #991b1b; }
+    #page-biz-mgr-case-transfer .bze-crm { max-width: none; break-inside: avoid; }
+}
