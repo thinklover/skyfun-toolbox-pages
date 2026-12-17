@@ -668,6 +668,11 @@
         leaseStart: '租期起',
         leaseEnd: '租期迄',
         leaseContractKind: '帶入合約（包租／轉租）',
+        /* 12/17 包租＋轉租一起退押（一次處理）：包租約金額 */
+        baoRent: '包租租金',
+        baoManagementFee: '包租管理費',
+        baoDeposit: '包租押金',
+        refundBoth: '包租＋轉租一次處理',
         leasePick: '公司案件參考',
         depositType: '押金類型',
         renewTopup: '是否補足押金',
@@ -799,12 +804,13 @@
         bizRefundNote: '退款備註'
       };
       const PAYLOAD_ORDER = [
-        'address', 'endorseSupervisor', 'lessor', 'lessee', 'endorseDate', 'endorseTime', 'landlord', 'tenant', 'rent', 'managementFee', 'mgmtInCompany', 'deposit', 'caseType', 'systemDataPendingFix',
+        'address', 'endorseSupervisor', 'lessor', 'lessee', 'endorseDate', 'endorseTime', 'landlord', 'tenant', 'rent', 'managementFee', 'mgmtInCompany', 'deposit',
+        'baoRent', 'baoManagementFee', 'baoDeposit', 'caseType', 'systemDataPendingFix',
         'pkgItem', 'payItem', 'collectItem', 'suppItem', 'genItem',
         'officeItem', 'venue', 'depositType', 'pkgDocs', 'receivable', 'receivableOther', 'receivableOtherAmount',
         'baoLeaseStart', 'baoLeaseEnd', 'zhuanLeaseStart', 'zhuanLeaseEnd', 'leaseStart', 'leaseEnd',
         'leaseContractKind', 'leasePick', 'renewTopup', 'topupAmount', 'rematchType', 'oldTenant', 'newTenant', 'hasRoommate',
-        'roommates', 'roommate', 'emergencyContacts', 'refundType', 'refundDate', 'refundMethod', 'refundSettle', 'refundGap',
+        'roommates', 'roommate', 'emergencyContacts', 'refundType', 'refundBoth', 'refundDate', 'refundMethod', 'refundSettle', 'refundGap',
         'refundSubleaseStart', 'hasGap', 'subleaseStart', 'changeTarget', 'landlordReason', 'tenantReason',
         'passbookWhy', 'tenantPassbookWhy', 'oldParty', 'newParty', 'changeNote',
         'oldAccountName', 'oldBank', 'oldBankCode', 'oldBranch', 'oldBranchCode', 'oldAccount',
@@ -1087,7 +1093,9 @@
           }
           if (k === 'officeItem') v = officeItemLabel(v.trim()) || v;
           if (k === 'resubmittedAt') v = fmt(v);
-          out.push({ key: k, label: PAYLOAD_LABELS[k] || k, value: v });
+          /* 包租＋轉租一次處理：租金／管理費／押金是轉租約那邊（包租約金額另有 baoRent 等欄） */
+          const bothTenantSide = p.refundBoth === '是' && (k === 'rent' || k === 'managementFee' || k === 'deposit');
+          out.push({ key: k, label: bothTenantSide ? '轉租' + (PAYLOAD_LABELS[k] || k) : (PAYLOAD_LABELS[k] || k), value: v });
         }
         order.forEach(push);
         Object.keys(p).forEach(push);
@@ -1149,7 +1157,8 @@
       const IMPORTANT_BY_TYPE = {
         pkg: IMPORTANT_HOUSING.concat([
           'pkgItem', 'baoLeaseStart', 'baoLeaseEnd', 'zhuanLeaseStart', 'zhuanLeaseEnd',
-          'leaseStart', 'leaseEnd', 'refundDate', 'refundType', 'refundMethod',
+          'leaseStart', 'leaseEnd', 'refundDate', 'refundType', 'refundBoth', 'refundMethod',
+          'baoRent', 'baoManagementFee', 'baoDeposit',
           'rematchType', 'oldTenant', 'newTenant', 'changeTarget', 'receivable', 'emergencyContacts'
         ]),
         pay: IMPORTANT_HOUSING.concat([

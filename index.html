@@ -6684,7 +6684,7 @@
             </header>
                 <p class="fin-home-lead">1. 填單後預計三個工作天完成。<br>2. 財務退件會退回填寫人（並 LINE 通知）；請至「補件與資料查詢」重新送件後，案件會回到財務「待處理」。<br>3. 北五處未提供六個月繳租證明不需要簽呈；若未走正常兩押一租，仍需提供領款收據，但不需要照會。<br>4. 送出後會 LINE 通知財務部已綁定的會計；附件請至後台下載。</p>
                 <p class="hr-admin-link">
-                    <a class="hr-admin-btn" href="./admin/fin-report-dashboard.html?v=20261214-mrg1-finbo1-ec1-bo1-adm0-c5m1-ck1-fx2-ro1-rcpt1" target="_blank" rel="noopener">財務部問題回報後台 →</a>
+                    <a class="hr-admin-btn" href="./admin/fin-report-dashboard.html?v=20261214-mrg1-finbo1-ec1-bo1-adm0-c5m1-ck1-fx2-ro1-rcpt1-both1" target="_blank" rel="noopener">財務部問題回報後台 →</a>
                 </p>
 
                 <section class="fin-block fin-block--dash" aria-label="案件儀表板">
@@ -6694,7 +6694,7 @@
                     <div id="fin-moved-notice" class="fin-moved-notice" hidden>
                         <p class="fin-moved-title">財會處理已改到後台</p>
                         <p class="fin-moved-text">財會處理已改到後台：請用『財務部問題回報後台』處理案件（處理中、通過、退件、退回待處理、止付取消、下載附件）</p>
-                        <a class="hr-admin-btn fin-moved-btn" href="./admin/fin-report-dashboard.html?v=20261214-mrg1-finbo1-ec1-bo1-adm0-c5m1-ck1-fx2-ro1-rcpt1" target="_blank" rel="noopener">開啟財務部問題回報後台 →</a>
+                        <a class="hr-admin-btn fin-moved-btn" href="./admin/fin-report-dashboard.html?v=20261214-mrg1-finbo1-ec1-bo1-adm0-c5m1-ck1-fx2-ro1-rcpt1-both1" target="_blank" rel="noopener">開啟財務部問題回報後台 →</a>
                     </div>
                     <div class="fin-search-bar">
                         <label class="sr-only" for="fin-dash-search">搜尋案件</label>
@@ -6831,6 +6831,24 @@
                                 <option value="包租">包租</option>
                                 <option value="代管">代管</option>
                               </select>
+                            </div>
+                            </div>
+                            <!-- 12/17 包租＋轉租一起退押（一次處理）：包租約那邊的金額；上面租金／管理費／押金為轉租約 -->
+                            <div id="fin-bao-money-wrap" hidden>
+                            <p class="fin-lease-caption">包租約金額（包租與轉租一起退押時才需要，查公司後自動帶入，請核對）</p>
+                            <div class="fin-grid-2">
+                            <div class="hr-field">
+                              <label class="hr-req" for="fin-bao-rent">包租租金</label>
+                              <input id="fin-bao-rent" type="text" inputmode="decimal" maxlength="20" placeholder="按「查公司資料」後自動帶入">
+                            </div>
+                            <div class="hr-field">
+                              <label class="hr-req" for="fin-bao-mgmt">包租管理費</label>
+                              <input id="fin-bao-mgmt" type="text" inputmode="decimal" maxlength="20" placeholder="按「查公司資料」後自動帶入">
+                            </div>
+                            <div class="hr-field">
+                              <label class="hr-req" for="fin-bao-deposit">包租押金</label>
+                              <input id="fin-bao-deposit" type="text" inputmode="decimal" maxlength="20" placeholder="按「查公司資料」後自動帶入">
+                            </div>
                             </div>
                             </div>
                             </div>
@@ -15512,7 +15530,7 @@
         <script src="./js/biz-coverage.js?v=20261130-honest4"></script>
         <script src="./js/hr-report.js?v=20261107-hr12"></script>
         <script src="./js/fin-company-compare.js?v=20261214-mrg1-exaddr1-fx1"></script>
-        <script src="./js/fin-report.js?v=20261214-mrg1-exaddr1-huangsw1-finbo1-ec1-bo1-adm0-c5m1-fx1-fx2-t150-ro1-rel1217-rcpt1"></script>
+        <script src="./js/fin-report.js?v=20261214-mrg1-exaddr1-huangsw1-finbo1-ec1-bo1-adm0-c5m1-fx1-fx2-t150-ro1-rel1217-rcpt1-both1"></script>
         <script src="./js/biz-receipt-endorse.js?v=20261216-endorse2"></script>
         <script src="./js/fin-wizard.js?v=20261129-finauto7"></script>
         <script src="./js/meeting-scoreboard.js?v=20261123-bonus-rank-mfee1-mfee2"></script>

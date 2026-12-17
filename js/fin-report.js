@@ -146,6 +146,16 @@
   const PKG_CHANGE = '房東或房客資料異動(異動-更換房東客)';
   const REFUND_SUBLEASE_TERM = '轉租契約解約退押申請';
   const REFUND_PKG_TERM = '包租契約解約退押申請';
+  /** 12/17 處長「應該要可以一次處理」：包租＋轉租一起退押的兩個退押類型（一次送出，不用分兩次） */
+  const REFUND_BOTH_TYPES = ['包租與轉租到期退押申請', '包租+轉租一起解約退押申請'];
+  /** 包租＋轉租一次處理時，包租約那邊的三個金額欄（payload key → 欄位 id） */
+  const BAO_MONEY_FIELDS = [
+    { key: 'baoRent', id: 'fin-bao-rent', err: '請填包租租金' },
+    { key: 'baoManagementFee', id: 'fin-bao-mgmt', err: '請填包租管理費（無則填 0）' },
+    { key: 'baoDeposit', id: 'fin-bao-deposit', err: '請填包租押金' }
+  ];
+  const BAO_MONEY_KEYS = BAO_MONEY_FIELDS.map((f) => f.key);
+  const LEASE_KIND_BOTH_LABEL = '包租＋轉租（一次處理）';
 
   /** 各包租金流項目可選的押金類型（空陣列＝不顯示押金類型） */
   const DEPOSIT_BY_PKG = {
@@ -365,6 +375,7 @@
     rematchType: '換約類型', oldTenant: '原房客', newTenant: '新房客',
     hasRoommate: '有無同住', roommates: '同住人', roommate: '同住人',
     emergencyContacts: '緊急聯絡人', emergencyCount: '緊急聯絡人組數',
+    baoRent: '包租租金', baoManagementFee: '包租管理費', baoDeposit: '包租押金', refundBoth: '包租＋轉租一次處理',
     refundType: '退押類型', hasGap: '是否有空窗', subleaseStart: '轉租起租日',
     refundDate: '解約／到期日', refundMethod: '退押方式', refundSettle: '費用結清人員',
     refundGap: '包租是否有空窗', refundSubleaseStart: '新約起租日',
@@ -440,12 +451,13 @@
     managePct: '代管費百分比'
   };
   const FIN_PAYLOAD_ORDER = [
-    'address', 'endorseSupervisor', 'lessor', 'lessee', 'endorseDate', 'endorseTime', 'landlord', 'tenant', 'rent', 'managementFee', 'deposit', 'caseType',
+    'address', 'endorseSupervisor', 'lessor', 'lessee', 'endorseDate', 'endorseTime', 'landlord', 'tenant', 'rent', 'managementFee', 'deposit',
+    'baoRent', 'baoManagementFee', 'baoDeposit', 'caseType',
     'systemDataPendingFix', 'pkgItem', 'payItem', 'collectItem', 'suppItem', 'genItem',
     'officeItem', 'venue', 'depositType', 'pkgDocs', 'receivable', 'receivableOther', 'receivableOtherAmount',
     'baoLeaseStart', 'baoLeaseEnd', 'zhuanLeaseStart', 'zhuanLeaseEnd',
     'leaseContractKind', 'leasePick', 'renewTopup', 'topupAmount', 'rematchType', 'oldTenant', 'newTenant', 'hasRoommate',
-    'roommates', 'roommate', 'emergencyContacts', 'refundType', 'refundDate', 'refundMethod', 'refundSettle', 'refundGap',
+    'roommates', 'roommate', 'emergencyContacts', 'refundType', 'refundBoth', 'refundDate', 'refundMethod', 'refundSettle', 'refundGap',
     'refundSubleaseStart', 'hasGap', 'subleaseStart', 'changeTarget', 'landlordReason', 'tenantReason',
     'passbookWhy', 'tenantPassbookWhy', 'oldParty', 'newParty', 'changeNote',
     'oldAccountName', 'oldBank', 'oldBankCode', 'oldBranch', 'oldBranchCode', 'oldAccount',
@@ -1337,8 +1349,14 @@
    * - 其餘（兩者一起或未選、解約再媒合）：只有一種合約就選那一種；兩種都有預設轉租
    */
   function defaultLeaseKind(options) {
-    if (state.leaseKindManual && state.leaseKind) return state.leaseKind;
     const list = Array.isArray(options) ? options : [];
+    // 12/17 包租＋轉租一次處理：不看手動選擇；有轉租約就用轉租（會帶出配對的包租約），只有包租約才用包租
+    if (isRefundBoth()) return list.some((o) => o.kind === 'zhuan') ? 'zhuan' : (list.some((o) => o.kind === 'bao') ? 'bao' : 'zhuan');
+    if (state.leaseKindManual) {
+      // 手動選過：以使用者手動選的為準（中途切到「兩者一起」時 state.leaseKind 可能被自動改掉）
+      const manualKind = state.leaseKindManualKind || state.leaseKind;
+      if (manualKind) return manualKind;
+    }
     const refund = checked('fin-pkg-item') === PKG_REFUND ? checked('fin-refund-type') : '';
     if (refund === REFUND_PKG_TERM) return 'bao';
     if (refund === REFUND_SUBLEASE_TERM) return 'zhuan';
@@ -1357,8 +1375,79 @@
     }
     const hasBao = list.some((o) => o.kind === 'bao');
     const hasZhuan = list.some((o) => o.kind === 'zhuan');
-    if (hasBao && hasZhuan && kind === 'zhuan') return '此地址同時有包租約與轉租約，可在「帶入合約」改選包租約';
+    if (isRefundBoth()) {
+      if (hasBao && hasZhuan) return '已同時帶入包租約與轉租約，一次送出即可，不用分兩次送';
+      return '此地址只有' + (hasBao ? '包租約' : '轉租約') + '，只會帶入那一種';
+    }
+    if (hasBao && hasZhuan) {
+      const refund = checked('fin-pkg-item') === PKG_REFUND ? checked('fin-refund-type') : '';
+      const single = refund === REFUND_PKG_TERM || refund === REFUND_SUBLEASE_TERM;
+      const base = kind === 'zhuan'
+        ? '此地址同時有包租約與轉租約，可在「帶入合約」改選包租約'
+        : (single ? '此地址同時有包租約與轉租約，可在「帶入合約」改選轉租約' : '');
+      // 選了單一類型退押：提醒兩邊都要退時改選「兩者一起」的退押類型，一次送出
+      if (base && single) return base + '；若兩邊都要退押，請把退押類型改選「' + REFUND_BOTH_TYPES[0] + '」或「' + REFUND_BOTH_TYPES[1] + '」，一次送出';
+      return base;
+    }
     return '';
+  }
+
+  /** 12/17 包租＋轉租一次處理：包租金流項目＝到期或解約退押申請，且退押類型是「兩者一起」那兩個 */
+  function isRefundBoth() {
+    return checked('fin-issue') === ISSUE_PKG && checked('fin-pkg-item') === PKG_REFUND &&
+      REFUND_BOTH_TYPES.includes(checked('fin-refund-type'));
+  }
+
+  /** 從選項配對到的包租約（opt.landlord）取包租租金／管理費／押金；沒有包租約回傳 null */
+  function baoMoneyFromOption(opt) {
+    const ll = opt && opt.landlord;
+    if (!ll) return null;
+    let mgmt = ll.managementFee;
+    // 有包租約資料（查過公司）但沒有管理費：帶 0
+    if (mgmt == null || String(mgmt).trim() === '') mgmt = 0;
+    return {
+      baoRent: moneyText(ll.rent),
+      baoManagementFee: moneyText(mgmt),
+      baoDeposit: moneyText(ll.deposit ?? ll.depositAmount ?? ll.totalDeposit)
+    };
+  }
+
+  /**
+   * 帶入包租約三個金額欄（只在包租＋轉租一次處理時）。
+   * opts.onlyEmpty：只補空白欄（切換退押類型時用，不覆蓋使用者已改過的值）
+   */
+  function applyBaoMoney(opt, opts) {
+    syncBaoMoneyUi();
+    if (!isRefundBoth()) return;
+    const m = baoMoneyFromOption(opt) || {};
+    BAO_MONEY_FIELDS.forEach((f) => {
+      const el = $(f.id);
+      if (!el) return;
+      if (opts && opts.onlyEmpty && String(el.value || '').trim() !== '') return;
+      el.value = m[f.key] || '';
+    });
+  }
+
+  /** 包租約金額區塊：一次處理才顯示；其他情境清空並隱藏（還原暫存中不清，避免順序問題吃掉值） */
+  function syncBaoMoneyUi() {
+    const wrap = $('fin-bao-money-wrap');
+    const on = isRefundBoth();
+    if (wrap) wrap.hidden = !on;
+    // 一次處理時，原本的租金／管理費／押金是轉租約那邊：欄位名稱加「轉租」避免和包租約金額混淆
+    [['fin-cmp-rent', '租金'], ['fin-cmp-mgmt', '管理費'], ['fin-cmp-deposit', '押金']].forEach(([id, name]) => {
+      const lab = document.querySelector('label[for="' + id + '"]');
+      if (lab) lab.textContent = (on ? '轉租' : '') + name;
+    });
+    if (on || state.restoring) return;
+    BAO_MONEY_FIELDS.forEach((f) => {
+      const el = $(f.id);
+      if (el) el.value = '';
+    });
+  }
+
+  /** 送出前逐項確認：包租＋轉租一次處理時加入包租三個金額（沒有系統比對） */
+  function baoChecklistKeys(issue) {
+    return issue === ISSUE_PKG && isRefundBoth() ? BAO_MONEY_KEYS.slice() : [];
   }
 
   /** 在「選擇租期」上方插入「帶入合約」單選（不改 index.html） */
@@ -1382,9 +1471,11 @@
   }
 
   function syncLeaseKindUi() {
+    syncBaoMoneyUi();
     const wrap = ensureLeaseKindField();
     if (!wrap) return;
-    const on = leaseKindMode(state.leaseOptions) && !hideCompanyAddrFields();
+    // 包租＋轉租一次處理：兩種合約一起帶入，不再讓使用者二選一
+    const on = leaseKindMode(state.leaseOptions) && !hideCompanyAddrFields() && !isRefundBoth();
     wrap.hidden = !on;
     const want = on ? (LEASE_KIND_LABEL[state.leaseKind] || '') : '';
     wrap.querySelectorAll('input[name="fin-lease-contract-kind"]').forEach((el) => {
@@ -1395,14 +1486,16 @@
   /** 退押類型（或包租金流項目）改變：沒手動改過「帶入合約」時，依規則同步切換 */
   function autoSwitchLeaseKind() {
     const options = state.leaseOptions || [];
-    if (state.restoring || state.leaseKindManual || !leaseKindMode(options)) return;
+    if (state.restoring || !leaseKindMode(options)) return;
+    // 手動選過「帶入合約」：一般情境不自動切；進出「兩者一起」時由 defaultLeaseKind 決定（一次處理忽略手動、離開後回到手動所選）
     const want = defaultLeaseKind(options);
     if (want === state.leaseKind) return;
     void switchLeaseKind(want).catch((ex) => setLookupStatus(ex.message || String(ex), true));
   }
 
-  /** 送出用：解約情境才回傳「包租」／「轉租」 */
+  /** 送出用：解約情境才回傳「包租」／「轉租」；包租＋轉租一次處理回傳固定字樣 */
   function leaseContractKindForPayload() {
+    if (isRefundBoth()) return LEASE_KIND_BOTH_LABEL;
     if (!leaseKindMode(state.leaseOptions)) return '';
     return LEASE_KIND_LABEL[state.leaseKind] || '';
   }
@@ -1414,7 +1507,10 @@
   async function switchLeaseKind(kind, opts) {
     const options = state.leaseOptions || [];
     if (!leaseKindMode(options) || !LEASE_KIND_LABEL[kind]) return;
-    if (opts && opts.manual) state.leaseKindManual = true;
+    if (opts && opts.manual) {
+      state.leaseKindManual = true;
+      state.leaseKindManualKind = kind;
+    }
     const changed = state.leaseKind !== kind;
     state.leaseKind = kind;
     const vis = visibleLeaseOptions(options);
@@ -1646,20 +1742,25 @@
   }
 
   function cmpFieldLabel(key) {
+    // 包租＋轉租一次處理：租金／管理費／押金是轉租約那邊，逐項確認時標清楚
+    if (isRefundBoth() && (key === 'rent' || key === 'managementFee' || key === 'deposit')) return '轉租' + payloadFieldLabel(key);
     return payloadFieldLabel(key);
   }
 
   function checklistKeysForIssue(issue) {
-    const keys = ['address'].concat(cmpKeysForIssue(issue));
+    const keys = ['address'].concat(cmpKeysForIssue(issue), baoChecklistKeys(issue));
     return keys;
   }
 
   function collectChecklistValues(issue) {
     const user = collectUserCmpFields();
     const out = { address: val('fin-address') };
+    const bao = {};
+    BAO_MONEY_FIELDS.forEach((f) => { bao[f.key] = val(f.id); });
     checklistKeysForIssue(issue).forEach((key) => {
       if (key === 'address') return;
-      out[key] = user[key] == null ? '' : String(user[key]);
+      const v = BAO_MONEY_KEYS.includes(key) ? bao[key] : user[key];
+      out[key] = v == null ? '' : String(v);
     });
     return out;
   }
@@ -1703,7 +1804,8 @@
       const shown = esc(String(values[key] || '（空白）'));
       const f = fields[key];
       let tag = '';
-      if (key !== 'address' && f) {
+      // 包租三個金額沒有系統比對：不顯示「與系統相符／不符」
+      if (key !== 'address' && f && !BAO_MONEY_KEYS.includes(key)) {
         tag = f.ok
           ? '<span class="fin-check-tag is-ok">與系統相符</span>'
           : '<span class="fin-check-tag is-bad">與系統不符</span>';
@@ -2186,6 +2288,8 @@
     } else {
       setMgmtInCompany(tn?.mgmtInCompany ?? ll?.mgmtInCompany);
     }
+    // 12/17 包租＋轉租一次處理：另帶包租約那邊的租金／管理費／押金（上面三欄維持轉租約）
+    applyBaoMoney(opt);
     resetCompanyCompare();
     resetInlineAcks();
   }
@@ -7242,6 +7346,12 @@
         Object.assign(payload, emergencyToPayload(emergencyRowValues(), 0));
       }
       payload.refundType = checked('fin-refund-type');
+      if (isRefundBoth()) {
+        // 12/17 包租＋轉租一次處理：標記並附上包租約金額（非一次處理完全不送這四個 key）
+        payload.refundBoth = '是';
+        payload.leaseContractKind = LEASE_KIND_BOTH_LABEL;
+        BAO_MONEY_FIELDS.forEach((f) => { payload[f.key] = val(f.id); });
+      }
       payload.hasGap = checked('fin-gap');
       payload.subleaseStart = val('fin-sublease-start');
       payload.refundDate = val('fin-refund-date');
@@ -7389,6 +7499,11 @@
       }
       if (payload.pkgItem === PKG_REFUND) {
         if (!payload.refundType) return '請選退押類型';
+        if (REFUND_BOTH_TYPES.includes(payload.refundType)) {
+          // 包租＋轉租一次處理：包租約金額必填
+          const miss = BAO_MONEY_FIELDS.find((f) => !String(payload[f.key] || '').trim());
+          if (miss) return miss.err;
+        }
         if (!payload.refundDate) return '請填解約日／到期日';
         if ((fileCount.cancelSheet || 0) < 1) return '請上傳解約單';
         if (!payload.refundMethod) return '請選退押方式';
@@ -7849,7 +7964,17 @@
         return;
       }
       if (e.target.matches('input[name="fin-refund-type"]')) {
+        const kindBefore = state.leaseKind;
         autoSwitchLeaseKind();
+        // 12/17 進出「包租＋轉租一次處理」：同步「帶入合約」顯示、包租金額區與提示
+        syncLeaseKindUi();
+        if (state.leaseKind === kindBefore) {
+          const cur = (state.leaseOptions || []).find((o) => o.id === val('fin-lease-pick')) || null;
+          if (cur) {
+            applyBaoMoney(cur, { onlyEmpty: true });
+            setAutofillOkStatus({ leaseCount: visibleLeaseOptions(state.leaseOptions).length, enrichError: cur.enrichError });
+          }
+        }
       }
       if (e.target.id === 'fin-lease-pick') {
         const opt = state.leaseOptions.find((o) => o.id === e.target.value);
@@ -7874,6 +7999,7 @@
       }
       if (e.target.id === 'fin-address') {
         state.leaseKindManual = false;
+        state.leaseKindManualKind = '';
         state.lookupMatchNo = '';
         clearAddrPick();
         clearLeasePick();
@@ -8126,6 +8252,7 @@
     clearAddrPick();
     state.leaseKind = '';
     state.leaseKindManual = false;
+    state.leaseKindManualKind = '';
     clearLeasePick();
     state.companySnapshot = null;
     state.suppOrigin = null;
@@ -8352,6 +8479,7 @@
         leaseOptions: state.leaseOptions || [],
         leaseKind: state.leaseKind || '',
         leaseKindManual: !!state.leaseKindManual,
+        leaseKindManualKind: state.leaseKindManualKind || '',
         companySnapshot: state.companySnapshot || null,
         companyCompare: state.companyCompare || null,
         suppOrigin: state.suppOrigin || null,
@@ -8643,6 +8771,7 @@
       const kindRadio = (payload.fields && payload.fields.radios && payload.fields.radios['fin-lease-contract-kind']) || '';
       state.leaseKind = st.leaseKind || LEASE_KIND_BY_LABEL[kindRadio] || '';
       state.leaseKindManual = !!st.leaseKindManual;
+      state.leaseKindManualKind = st.leaseKindManualKind || '';
       // 處長 12/14「地址要完整比對」：舊暫存可能含鄰址合約 → 只留與地址欄完整相同的；欄位內容（使用者改過的金額）不動
       const draftAddr = val('fin-address') || (st.companySnapshot && st.companySnapshot.address) || '';
       if (state.companySnapshot) {
