@@ -18,6 +18,7 @@
   const ISSUE_STOP = '止付通知';
   const ISSUE_GEN = '一般宅金流相關(進件、解約)';
   const ISSUE_OFFICE = '商辦部';
+  const ISSUE_ENDORSE = '領據照會完成';
   const ISSUE_META = [
     { type: ISSUE_OFFICE, short: '商辦部', ico: '🏢' },
     { type: ISSUE_PKG, short: '社宅包租金流相關', ico: '💰' },
@@ -25,7 +26,8 @@
     { type: ISSUE_PAY, short: '社宅租金及款項處理', ico: '💳' },
     { type: ISSUE_COLLECT, short: '社宅催收管理相關問題', ico: '📋' },
     { type: ISSUE_SUPP, short: '金流明細表調閱申請', ico: '📎' },
-    { type: ISSUE_GEN, short: '一般宅金流相關', ico: '🏠' }
+    { type: ISSUE_GEN, short: '一般宅金流相關', ico: '🏠' },
+    { type: ISSUE_ENDORSE, short: '領據照會完成', ico: '🧾' }
   ];
   const GEN_CANCEL = '解約申請';
   const GEN_KIND_SIMPLE = '單純代租';
@@ -349,6 +351,7 @@
 
   const FIN_PAYLOAD_LABELS = {
     address: '物件地址', landlord: '房東', tenant: '房客', note: '備註',
+    endorseSupervisor: '照會主管', lessor: '出租人姓名', lessee: '承租人姓名', endorseDate: '照會日期',
     rent: '租金', managementFee: '管理費', deposit: '押金金額', caseType: '案件類型',
     mgmtInCompany: '管理費是否入公司應收帳款',
     systemDataPendingFix: '系統資料待更正',
@@ -437,7 +440,7 @@
     managePct: '代管費百分比'
   };
   const FIN_PAYLOAD_ORDER = [
-    'address', 'landlord', 'tenant', 'rent', 'managementFee', 'deposit', 'caseType',
+    'address', 'endorseSupervisor', 'lessor', 'lessee', 'endorseDate', 'landlord', 'tenant', 'rent', 'managementFee', 'deposit', 'caseType',
     'systemDataPendingFix', 'pkgItem', 'payItem', 'collectItem', 'suppItem', 'genItem',
     'officeItem', 'venue', 'depositType', 'pkgDocs', 'receivable', 'receivableOther', 'receivableOtherAmount',
     'baoLeaseStart', 'baoLeaseEnd', 'zhuanLeaseStart', 'zhuanLeaseEnd',
