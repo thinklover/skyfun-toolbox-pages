@@ -1133,6 +1133,33 @@
 .ado2-table td.ado2-loc { white-space: normal; min-width: 5.5rem; max-width: 9rem; }
 .ado2-dim { color: #b3b8c0; font-weight: 500; }
 .bao-doc { --og-ink: #142238; --og-gold: #c3a165; background: #fff; border: 1px solid #ece6da; border-radius: 1.1rem; padding: 1rem 1.1rem 1.1rem; }
-.bao-title { margin: 0; font-size: 1.5rem; font-weight: 800; color: #142238; }
+.bao-title { margin: 0; }
+#page-biz-supervisor .bao-doc { margin-top: 0.5rem; }
+#page-biz-supervisor #biz-admin-org { margin-top: 0.75rem; }
 .bao-lead { margin: .3rem 0 .8rem; font-size: .88rem; color: #64748b; }
 .bao-doc .bao-doc-link { display: inline-flex; max-width: 100%; }
+
+/* T-163 管理辦法閱畢知悉（js/doc-ack.js） */
+.ado2-ack { padding: 0 1rem 0.8rem; background: #fff; }
+.bao-ack { margin-top: 0.75rem; }
+.dack { font-size: 0.82rem; color: #334155; }
+.dack-me { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem 0.7rem; }
+.dack-btn { padding: 0.42rem 1.05rem; border: 0; border-radius: 999px; background: #142238; color: #f4ead3; font: inherit; font-weight: 800; cursor: pointer; box-shadow: 0 3px 10px rgba(20, 34, 56, 0.18); }
+.dack-btn:hover { background: #23385a; }
+.dack-btn:disabled { opacity: 0.6; cursor: wait; }
+.dack-pending { display: inline-block; padding: 0.2rem 0.6rem; border-radius: 999px; background: #fef3c7; color: #92400e; font-weight: 800; }
+.dack-done { display: inline-block; padding: 0.2rem 0.65rem; border-radius: 999px; background: #dcfce7; color: #166534; font-weight: 800; }
+.dack-err { color: #b91c1c; font-weight: 700; }
+.dack-progress { margin-top: 0.55rem; font-weight: 700; color: #9a3412; }
+.dack-progress.is-done { color: #166534; }
+.dack-progress b { font-size: 1rem; }
+.dack-list { margin-top: 0.4rem; padding: 0.45rem 0.6rem; border: 1px solid #ece6da; border-radius: 0.6rem; background: #fdfbf6; }
+.dack-list--unread { border-color: #fecaca; background: #fff7f7; }
+.dack-list-title, .dack-list > summary { font-weight: 800; color: #7a6136; }
+.dack-list--unread .dack-list-title { color: #b91c1c; }
+.dack-list > summary { cursor: pointer; }
+.dack-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.35rem; max-height: 9.5rem; overflow-y: auto; }
+.dack-chip { display: inline-flex; align-items: baseline; gap: 0.25rem; padding: 0.12rem 0.5rem; border-radius: 999px; background: #fff; border: 1px solid #e5e7eb; font-weight: 700; }
+.dack-chip small { font-size: 0.68rem; color: #64748b; font-weight: 600; }
+.dack-none { color: #94a3b8; }
+.dack-note { margin: 0.5rem 0 0; color: #64748b; font-size: 0.78rem; }

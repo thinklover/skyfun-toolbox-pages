@@ -2,7 +2,7 @@
  * 行政專區 › 全台行政組織與人力配置（放在行政行事曆下面）
  * 資料存在 Supabase（admin_org_chart），後台「組織圖」可以改；讀不到時用下面的預設內容。
  * 營業處填「工讀生」的列算工讀生（另計）；狀態「待補」是待補職缺。
- * 2026-12-17 T-163：同一份資料同時畫在行政專區（#admin-org）與業務主管專區「行政人力名冊」頁（#biz-admin-org）；
+ * 2026-12-17 T-163：同一份資料同時畫在行政專區（#admin-org）與業務主管專區頁面下方直接展開的「行政人力名冊」（#biz-admin-org）；
  *   新增「辦公室地點」（people[].officeLocation，存在同一份 admin_org_chart JSONB，不需改資料庫），點人員那一列即可編輯。
  *   附件「秘書及專案任務管理辦法」換成 115/10/12 正式版（11 頁），網址加版本參數避免舊快取。
  */
@@ -228,6 +228,7 @@
                     </span>
                 </a>`}
             </div>
+            ${o.hideDoc ? '' : '<div class="ado2-ack" data-doc-ack="secretary-policy-1151012"></div>'}
             ${view.canEdit ? '<p class="ado2-edit-tip">✏️ 你可以修改組織圖：點人員那一列就能改；離職會記離職日並轉成待補，儲存後會自動停用他的工具箱帳號並強制登出（若之後復職，需到後台帳號管理手動重新啟用）。</p>' : ''}
             <div class="ado2-groups">${d.groups.map(group).join('')}</div>
             ${d.note ? `<p class="ado2-note">${esc(d.note)}</p>` : ''}`;
@@ -248,6 +249,8 @@
             }
         });
         curRoot = 'admin-org';
+        /* 閱畢知悉（js/doc-ack.js）畫在管理辦法卡片下方，人力名冊重畫後要補畫 */
+        if (window.DocAck && typeof window.DocAck.paint === 'function') window.DocAck.paint();
     }
 
     /** 把表單目前的值收進 view.edit，重畫時不會遺失 */
@@ -380,7 +383,24 @@
         }
     }
 
-    window.AdminOrg = { DEFAULT, html, stats, isOpen, isIntern, sortedPeople, DOC_HREF, render: () => render() };
+    /** 切換到行政專區／業務主管專區時重抓最新資料（兩邊共用同一份 view，任一邊存檔後 render() 會同時重畫兩邊；
+     *  這裡再防別台電腦或別人剛改過）。正在編輯或儲存中就不打斷。 */
+    async function reload() {
+        const auth = window.skyfunAuth;
+        const token = auth?.getToken?.();
+        if (!token || !auth.rpc || view.busy || view.edit) return;
+        if (!loaded) return load();
+        try {
+            const res = await auth.rpc('admin_org_get', { p_token: token });
+            if (res?.ok && res.data && !view.busy && !view.edit) {
+                view.updatedAt = res.updatedAt || null;
+                view.canEdit = !!res.canEdit;
+                render(res.data);
+            }
+        } catch { /* 保留目前畫面 */ }
+    }
+
+    window.AdminOrg = { DEFAULT, html, stats, isOpen, isIntern, sortedPeople, DOC_HREF, render: () => render(), reload };
     const start = () => {
         render(null);
         load();
