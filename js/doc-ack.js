@@ -7,6 +7,9 @@
  *   （docs/admin/secretary-policy-1151012-pages/page-01.webp～page-11.webp，受登入保護），
  *   11 頁圖片都載入完成、且捲到第 11 頁最底端後，才解鎖「我已完整閱讀並知悉」勾選，勾選後才能送出。
  *   不用 PDF iframe（無法偵測捲動），也不依賴外部 CDN。
+ * - 2026-12-18 T-163（為倢：閱畢知悉只要處經理跟區協理）：應閱名單只算 AUDIENCE_TITLES（營業處經理、處經理、營業區協理、區協理）。
+ *   應閱者維持強制看完才可勾選、未閱顯示「⚠️ 待確認」；其他看得到這區塊的人（行政、總經理室等）可閱讀與看名單，但不需勾選、不顯示待確認。
+ *   資料庫 v2（supabase/pending-doc-ack-20261217）套用前，前端先依名單裡的職稱自行篩選，所以分母一樣只算處經理與區協理。
  */
 (function () {
     'use strict';
@@ -17,6 +20,7 @@
     var PAGE_BASE = './docs/admin/secretary-policy-1151012-pages/page-';
     var PAGE_VER = '?v=20261217-11p';
     var PDF_HREF = './docs/admin/%E7%A7%98%E6%9B%B8%E5%8F%8A%E5%B0%88%E6%A1%88%E4%BB%BB%E5%8B%99%E7%AE%A1%E7%90%86%E8%BE%A6%E6%B3%95_1151012%E7%89%88.pdf?v=20261217-11p';
+    var AUDIENCE_TITLES = ['營業處經理', '處經理', '營業區協理', '區協理'];
     var END_SLACK = 6; /* px：捲到底的容許誤差 */
     var modal = { open: false, el: null, loaded: [], failed: [], retried: false, page: 1, unlocked: false, checked: false, msg: '' };
     var state = { loading: false, loaded: false, mineAt: '', status: null, statusMissing: false, statusError: '', error: '', busy: false };
@@ -36,6 +40,25 @@
         var p = function (n) { return String(n).padStart(2, '0'); };
         return t.getUTCFullYear() + '/' + p(t.getUTCMonth() + 1) + '/' + p(t.getUTCDate()) + ' ' + p(t.getUTCHours()) + ':' + p(t.getUTCMinutes());
     }
+    function isAudienceTitle(t) { return AUDIENCE_TITLES.indexOf(String(t == null ? '' : t).trim()) >= 0; }
+    function sessionTitle() {
+        try {
+            var u = (auth() && auth().getUser && auth().getUser()) || {};
+            return String(u.jobTitle || u.job_title || '').trim();
+        } catch (e) { return ''; }
+    }
+    /** 名單裡的應閱者（處經理、區協理）；名單沒帶職稱的資料（理論上不會）照舊算入 */
+    function audienceUsers(status) {
+        var users = (status && Array.isArray(status.users)) ? status.users : [];
+        return users.filter(function (u) { return u && (u.title == null || isAudienceTitle(u.title)); });
+    }
+    /** 登入者是否需要閱畢知悉：資料庫 v2 回 mustAck 為準；否則看自己在不在篩選後的名單；名單讀不到時用登入資料的職稱 */
+    function mustAck() {
+        var st = state.status;
+        if (st && typeof st.mustAck === 'boolean') return st.mustAck;
+        if (st && st.me) return audienceUsers(st).some(function (u) { return u.id === st.me; });
+        return isAudienceTitle(sessionTitle());
+    }
     function isMissingFn(e, r) {
         var code = (e && e.code) || '';
         var msg = String((e && e.message) || (r && r.error) || '');
@@ -44,7 +67,7 @@
 
     /** 應閱名單 × 閱畢紀錄 → { total, read:[{name,team,at}], unread:[{name,team}] }；只算應閱名單內的人 */
     function summarize(status) {
-        var users = (status && Array.isArray(status.users)) ? status.users : [];
+        var users = audienceUsers(status);
         var acks = (status && Array.isArray(status.acks)) ? status.acks : [];
         var at = {};
         acks.forEach(function (k) { if (k && k.userId && !at[k.userId]) at[k.userId] = k.at; });
@@ -96,6 +119,7 @@
         var a = auth();
         /* 只有閱讀視窗內已捲到底解鎖、且勾選「我已完整閱讀並知悉」才能寫入 */
         if (!modal.open || !modal.unlocked || !modal.checked) return;
+        if (!mustAck()) return; /* 不在應閱名單（非處經理／區協理）不需要也不寫入 */
         if (state.busy || state.mineAt || !a || !token()) return;
         state.busy = true;
         state.error = '';
@@ -163,6 +187,10 @@
     function footHtml() {
         if (state.mineAt) {
             return '<span class="dack-done">✅ 已於 ' + esc(when(state.mineAt)) + ' 閱畢知悉</span>' +
+                '<button type="button" class="dack-btn dack-btn--ghost" data-dack-act="close">關閉</button>';
+        }
+        if (!mustAck()) {
+            return '<span class="dack-m-hint">你不在應閱名單（只限處經理、區協理），可自由閱讀，不需勾選閱畢知悉</span>' +
                 '<button type="button" class="dack-btn dack-btn--ghost" data-dack-act="close">關閉</button>';
         }
         var lock = !modal.unlocked;
@@ -278,14 +306,21 @@
         } else if (state.mineAt) {
             h += '<span class="dack-done">✅ 已於 ' + esc(when(state.mineAt)) + ' 閱畢知悉</span>' +
                 '<button type="button" class="dack-btn dack-btn--ghost" data-dack-act="open">📖 再看一次</button>';
-        } else {
-            h += '<button type="button" class="dack-btn" data-dack-act="open"' + (!state.loaded ? ' disabled' : '') + '>📖 點擊閱讀管理辦法</button>' +
+        } else if (!state.loaded) {
+            h += '<button type="button" class="dack-btn" data-dack-act="open" disabled>📖 點擊閱讀管理辦法</button>' +
+                '<span class="dack-note">讀取中…</span>';
+        } else if (mustAck()) {
+            h += '<button type="button" class="dack-btn" data-dack-act="open">📖 點擊閱讀管理辦法</button>' +
                 '<span class="dack-pending">⚠️ 待確認：需完整看完 11 頁才可勾選閱畢知悉</span>';
+        } else {
+            h += '<button type="button" class="dack-btn dack-btn--ghost" data-dack-act="open">📖 閱讀管理辦法</button>' +
+                '<span class="dack-note">閱畢知悉只限處經理、區協理；你可隨時閱讀並查看下方名單</span>';
         }
         if (state.error) h += '<span class="dack-err">' + esc(state.error) + '</span>';
         h += '</div>';
         if (state.status) {
             var s = summarize(state.status);
+            h += '<div class="dack-scope">應閱：處經理、區協理（在職）</div>';
             h += '<div class="dack-progress' + (s.unread.length ? '' : ' is-done') + '">已閱 <b>' + s.read.length + '</b> / ' + s.total + ' 人 · ' +
                 (s.unread.length ? '尚有 <b>' + s.unread.length + '</b> 人未閱畢知悉' : '全部都已閱畢知悉') + '</div>' +
                 '<div class="dack-list dack-list--unread"><div class="dack-list-title">尚未閱畢知悉（' + s.unread.length + ' 人）</div><div class="dack-chips">' + chips(s.unread, false) + '</div></div>' +
@@ -318,7 +353,7 @@
 
     function reload() { if (!state.busy) load(); }
 
-    window.DocAck = { DOC_ID: DOC_ID, PAGES: PAGES, paint: paint, reload: reload, summarize: summarize, open: openReader, close: closeReader, _when: when, _state: state, _modal: modal, _evaluate: evaluate, _ack: ack };
+    window.DocAck = { DOC_ID: DOC_ID, PAGES: PAGES, AUDIENCE_TITLES: AUDIENCE_TITLES, mustAck: mustAck, paint: paint, reload: reload, summarize: summarize, open: openReader, close: closeReader, _when: when, _state: state, _modal: modal, _evaluate: evaluate, _ack: ack };
     var start = function () { paint(); load(); };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
     else start();

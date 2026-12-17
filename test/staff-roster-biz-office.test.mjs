@@ -59,7 +59,7 @@ test('深連結、權限、搜尋索引：舊入口 biz-admin-org 轉導業務�
   assert.match(SEARCH_JS, /\{ page: 'biz-admin-org', title: '行政人力名冊', category: '業務主管專區'/);
   assert.match(SEARCH_JS, /page === 'bizsup-guide-exam' \|\| page === 'biz-admin-org'[\s\S]{0,80}canEnterBizSupervisor/);
   assert.match(HTML, /js\/admin-org\.js\?v=20261217-org-loc4/);
-  assert.match(HTML, /css\/admin-zone\.css\?v=20261217-dack2/);
+  assert.match(HTML, /css\/admin-zone\.css\?v=20261218-dack3/);
   assert.match(HTML, /js\/home-search\.js\?v=20261217-org-loc1/);
 });
 
@@ -287,13 +287,17 @@ function makeAckDom(opts) {
   const calls = [];
   const users = o.users || [
     { id: 'u-me', name: '簡為倢', team: '桃一處', title: '營業處經理' },
-    { id: 'u-b', name: '<img src=x onerror=alert(1)>', team: '行政管理部', title: '行政' },
-    { id: 'u-c', name: '王小明', team: '北一處', title: '儲備處經理' }
+    { id: 'u-b', name: '<img src=x onerror=alert(1)>', team: '北二處', title: '區協理' },
+    { id: 'u-c', name: '王小明', team: '北一處', title: '營業區協理' },
+    /* v1（已套用）名單還會帶行政、儲備處經理；前端要自己篩掉 */
+    { id: 'u-adm', name: '行政甲', team: '行政管理部', title: '行政專員' },
+    { id: 'u-rsv', name: '儲備乙', team: '南一處', title: '儲備處經理' }
   ];
   let acks = (o.acks || [{ userId: 'u-b', name: 'B', team: '行政管理部', at: '2026-12-17T10:00:00Z' }, { userId: 'u-gone', name: '已離職', team: '', at: '2026-12-16T10:00:00Z' }]).slice();
   let mine = [];
   w.skyfunAuth = {
     getToken: () => (o.noLogin ? '' : 'tok-test'),
+    getUser: () => ({ name: o.myName || '簡為倢', jobTitle: o.title == null ? '營業處經理' : o.title }),
     rpc: async (name, args) => {
       calls.push([name, JSON.parse(JSON.stringify(args))]);
       if (name === 'admin_org_get') return { ok: true, data: { title: 't', lead: [], groups: [{ name: 'g', lead: '', people: [{ status: '在職', name: '甲', dept: '桃園', joined: '', office: '桃一處', deputy: '' }] }] }, updatedAt: 'x', canEdit: true };
@@ -304,7 +308,9 @@ function makeAckDom(opts) {
       }
       if (name === 'toolbox_doc_ack_status') {
         if (o.statusMissing) { const e = new Error('Could not find the function public.toolbox_doc_ack_status(p_doc_id, p_token) in the schema cache'); e.code = 'PGRST202'; throw e; }
-        return { ok: true, id: args.p_doc_id, me: 'u-me', users, acks: acks.slice() };
+        const st = { ok: true, id: args.p_doc_id, me: o.me || 'u-me', users, acks: acks.slice() };
+        if (typeof o.mustAck === 'boolean') st.mustAck = o.mustAck;
+        return st;
       }
       return null;
     }
@@ -407,13 +413,13 @@ test('閱畢知悉：資料庫函式未套用時安全降級（按鈕照常、�
 
 test('閱畢知悉：summarize 只算應閱名單、同一人多筆只算一次；時間格式', () => {
   const { w } = makeAckDom();
-  const s = w.DocAck.summarize({ users: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], acks: [{ userId: 'a', at: '2026-01-01T00:00:00Z' }, { userId: 'z', at: '2026-01-01T00:00:00Z' }, { userId: 'a', at: '2026-02-01T00:00:00Z' }] });
+  const s = w.DocAck.summarize({ users: [{ id: 'a', name: 'A', title: '營業處經理' }, { id: 'b', name: 'B', title: '區協理' }, { id: 'c', name: 'C', title: '儲備處經理' }, { id: 'd', name: 'D', title: '行政專員' }, { id: 'e', name: 'E', title: '總經理' }], acks: [{ userId: 'a', at: '2026-01-01T00:00:00Z' }, { userId: 'z', at: '2026-01-01T00:00:00Z' }, { userId: 'a', at: '2026-02-01T00:00:00Z' }] });
   assert.equal(s.total, 2);
   assert.equal(s.read.map((x) => x.name).join(','), 'A');
   assert.equal(s.unread.map((x) => x.name).join(','), 'B');
   assert.equal(w.DocAck._when('2026-12-17T16:05:00Z'), '2026/12/18 00:05');
   assert.equal(w.DocAck.DOC_ID, 'secretary-policy-1151012');
-  assert.match(HTML, /<script src="\.\/js\/doc-ack\.js\?v=20261217-dack2"><\/script>/);
+  assert.match(HTML, /<script src="\.\/js\/doc-ack\.js\?v=20261218-dack3"><\/script>/);
   assert.match(HTML, /pageName === 'administration' \|\| pageName === 'biz-supervisor'\) && window\.DocAck && typeof window\.DocAck\.reload === 'function'/);
   assert.ok(doc.querySelector('#bao-doc [data-doc-ack="secretary-policy-1151012"]'));
 });
@@ -536,16 +542,32 @@ test('閱畢知悉 SQL（未套用）：只新增唯讀函式、沿用既有表�
   assert.match(code, /a\.status = 'active'/);
   assert.match(code, /toolbox_real_name_ok/);
   assert.match(code, /<> '工讀生'/);
-  assert.match(code, /'行政管理部', '總經理室'/);
-  assert.match(code, /'營業處經理', '儲備處經理', '儲備營業處經理', '營業區協理', '區協理'/);
+  /* v2：應閱名單只限處經理、區協理（精確職稱）；可看名單沿用 v1 的行政／業務主管專區規則 */
+  const aud = code.match(/create or replace function public\.toolbox_doc_ack_audience\(\)[\s\S]*?\$function\$;/)[0];
+  assert.match(aud, /in \('營業處經理', '處經理', '營業區協理', '區協理'\)/);
+  assert.doesNotMatch(aud, /儲備|行政管理部|總經理室|like '%行政%'/);
+  const viewer = code.match(/create or replace function public\.toolbox_doc_ack_viewer\(p_uid uuid\)[\s\S]*?\$function\$;/)[0];
+  assert.match(viewer, /'行政管理部', '總經理室'/);
+  assert.match(viewer, /'營業處經理', '處經理', '儲備處經理', '儲備營業處經理', '營業區協理', '區協理'/);
+  assert.match(viewer, /<> '工讀生'/);
+  assert.match(code, /if not public\.toolbox_doc_ack_viewer\(v_uid\) then/);
+  assert.match(code, /'mustAck', exists \(select 1 from public\.toolbox_doc_ack_audience\(\) u where u\.id = v_uid\)/);
   assert.match(code, /revoke all on function public\.toolbox_doc_ack_audience\(\) from public, anon, authenticated/);
+  assert.match(code, /revoke all on function public\.toolbox_doc_ack_viewer\(uuid\) from public, anon, authenticated/);
   assert.match(code, /v_id not in \('secretary-policy-1151012'\)/);
   assert.match(code, /from public\.toolbox_notice_ack k\s+where k\.notice_id = v_id/);
   assert.match(code, /admin_qa_user_id\(p_token\)/);
   const rcode = R.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
-  assert.match(rcode, /drop function if exists public\.toolbox_doc_ack_status\(text, text\)/);
-  assert.match(rcode, /drop function if exists public\.toolbox_doc_ack_audience\(\)/);
-  assert.doesNotMatch(rcode, /\btable\b/i);
+  /* rollback.sql：回到 v1（已套用版本）並 drop v2 的 viewer；rollback-all.sql：三個函式全撤 */
+  assert.match(rcode, /'營業處經理', '儲備處經理', '儲備營業處經理', '營業區協理', '區協理'/);
+  assert.match(rcode, /drop function if exists public\.toolbox_doc_ack_viewer\(uuid\)/);
+  assert.doesNotMatch(rcode, /\b(create|alter|drop|truncate)\s+table\b/i);
+  assert.doesNotMatch(rcode, /\b(insert|update|delete)\b/i);
+  const RA = fs.readFileSync(path.join(SQL_DIR, 'rollback-all.sql'), 'utf8').split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
+  assert.match(RA, /drop function if exists public\.toolbox_doc_ack_status\(text, text\)/);
+  assert.match(RA, /drop function if exists public\.toolbox_doc_ack_viewer\(uuid\)/);
+  assert.match(RA, /drop function if exists public\.toolbox_doc_ack_audience\(\)/);
+  assert.doesNotMatch(RA, /\btable\b/i);
   assert.doesNotMatch(A + R, /lockdown-legacy-secret/);
 });
 
@@ -554,4 +576,63 @@ test('資料來源不變：只呼叫 admin_org_get／admin_org_user_save，沒�
   assert.deepEqual([...new Set(rpcs)].sort(), ['admin_org_get', 'admin_org_user_save']);
   assert.equal(/1bWcgE1Fm_W2BKLqbwvhmEmQId5vJ1FWvMwZMb1QrqD4|顧關表|crm-complaints/.test(ORG_JS), false);
   assert.equal(fs.existsSync(path.join(WT, 'supabase/pending-staff-office-location-20261217')), false, '不需改資料庫 SQL');
+});
+
+
+test('只限處經理、區協理：v1 名單帶來的行政、儲備處經理不計入分母與名單', async () => {
+  const { w } = makeAckDom();
+  await wait(40);
+  for (const b of ackBoxes(w)) {
+    assert.match(b.querySelector('.dack-progress').textContent, /已閱 1 \/ 3 人 · 尚有 2 人未閱畢知悉/);
+    assert.doesNotMatch(b.textContent, /行政甲|儲備乙/);
+    assert.match(b.textContent, /應閱：處經理、區協理/);
+  }
+  assert.equal(w.DocAck.mustAck(), true);
+});
+
+test('非應閱者（行政同仁）：不顯示待確認、不強制勾選，但可閱讀、可另開 PDF、可看名單', async () => {
+  const { w, calls } = makeAckDom({ me: 'u-adm', myName: '行政甲', title: '行政專員' });
+  await wait(40);
+  assert.equal(w.DocAck.mustAck(), false);
+  for (const b of ackBoxes(w)) {
+    assert.doesNotMatch(b.textContent, /待確認/);
+    assert.match(b.textContent, /閱畢知悉只限處經理、區協理/);
+    assert.ok(b.querySelector('[data-dack-act="open"]'), '可以開啟閱讀');
+    assert.equal(b.querySelector('[data-dack-act="open"]').disabled, false);
+    assert.match(b.querySelector('.dack-progress').textContent, /已閱 1 \/ 3 人/);
+    assert.match(b.querySelector('.dack-list--unread').textContent, /王小明/);
+  }
+  click(w, ackBoxes(w)[0].querySelector('[data-dack-act="open"]'));
+  await wait(10);
+  const m = w.document.getElementById('dack-modal');
+  assert.ok(m, '閱讀視窗打開');
+  assert.ok(m.querySelector('.dack-m-pdf'), '可另開完整 PDF');
+  assert.equal(m.querySelectorAll('.dack-page').length, 11);
+  assert.equal(m.querySelector('[data-dack-chk]'), null, '沒有勾選框');
+  assert.equal(m.querySelector('[data-dack-act="submit"]'), null, '沒有送出鈕');
+  assert.match(m.querySelector('[data-dack-foot]').textContent, /不需勾選閱畢知悉/);
+  for (let i = 1; i <= 11; i++) loadPage(w, i);
+  scrollTo(w, 15200);
+  assert.equal(m.querySelector('[data-dack-chk]'), null, '看到底也不出現勾選');
+  await w.DocAck._ack();
+  assert.equal(calls.filter((c) => c[0] === 'toolbox_notice_ack_set').length, 0, '不寫入閱畢紀錄');
+  click(w, m.querySelector('[data-dack-act="close"]'));
+  assert.equal(w.document.getElementById('dack-modal'), null);
+});
+
+test('資料庫 v2 的 mustAck 為準；名單函式未套用時用登入職稱判斷', async () => {
+  let r = makeAckDom({ mustAck: false });
+  await wait(40);
+  assert.equal(r.w.DocAck.mustAck(), false);
+  assert.doesNotMatch(ackBoxes(r.w)[1].textContent, /待確認/);
+  r = makeAckDom({ me: 'u-adm', mustAck: true, title: '行政專員' });
+  await wait(40);
+  assert.equal(r.w.DocAck.mustAck(), true);
+  assert.match(ackBoxes(r.w)[1].textContent, /⚠️ 待確認/);
+  for (const [title, want] of [['營業處經理', true], ['區協理', true], ['營業區協理', true], ['處經理', true], ['儲備處經理', false], ['行政專員', false], ['總經理', false]]) {
+    const x = makeAckDom({ statusMissing: true, title });
+    await wait(40);
+    assert.equal(x.w.DocAck.mustAck(), want, title);
+    assert.equal(/待確認/.test(ackBoxes(x.w)[0].textContent), want, title + ' 待確認顯示');
+  }
 });

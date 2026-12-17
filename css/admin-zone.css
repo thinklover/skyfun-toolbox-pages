@@ -1187,3 +1187,6 @@ html.dack-lock, html.dack-lock body { overflow: hidden; }
 .dack-m-chk.is-locked { color: #94a3b8; }
 .dack-m-hint { color: #92400e; font-weight: 700; font-size: 0.8rem; }
 
+/* T-163 v2：應閱範圍說明（只限處經理、區協理） */
+.dack-scope { margin: 0.45rem 0 0; color: #475569; font-size: 0.76rem; }
+.dack-me .dack-note { margin: 0; }
