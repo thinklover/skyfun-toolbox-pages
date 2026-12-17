@@ -59,7 +59,7 @@ test('深連結、權限、搜尋索引：舊入口 biz-admin-org 轉導業務�
   assert.match(SEARCH_JS, /\{ page: 'biz-admin-org', title: '行政人力名冊', category: '業務主管專區'/);
   assert.match(SEARCH_JS, /page === 'bizsup-guide-exam' \|\| page === 'biz-admin-org'[\s\S]{0,80}canEnterBizSupervisor/);
   assert.match(HTML, /js\/admin-org\.js\?v=20261217-org-loc4/);
-  assert.match(HTML, /css\/admin-zone\.css\?v=20261218-dack3/);
+  assert.match(HTML, /css\/admin-zone\.css\?v=20261218-bizlayout1/);
   assert.match(HTML, /js\/home-search\.js\?v=20261217-org-loc1/);
 });
 
@@ -75,6 +75,89 @@ test('新版 PDF：檔案存在、11 頁、連結一致', () => {
   assert.ok(ORG_JS.includes("const DOC_HREF = '" + DOC_HREF + "'"));
   assert.equal(decodeURIComponent(DOC_HREF.split('?')[0].slice(2)), PDF_REL);
   assert.match(ORG_JS, /115\/10\/12 版 · 11 頁/);
+});
+
+/* ---- 12/18 為倢：業務主管專區排版 ---- */
+const ADZ_CSS = fs.readFileSync(path.join(WT, 'css/admin-zone.css'), 'utf8');
+const BCT_CSS = fs.readFileSync(path.join(WT, 'css/biz-case-transfer.css'), 'utf8');
+const cssRule = (sel) => {
+  const esc = sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = ADZ_CSS.match(new RegExp(esc + '\\s*\\{([^}]*)\\}'));
+  return m ? m[1] : '';
+};
+
+test('業務主管專區：其他工具 4 張彩色卡改對稱 2×2（手機 1 欄），不再 3+1 落單', () => {
+  const hub = doc.getElementById('page-biz-supervisor');
+  const grid = doc.getElementById('bz-complaint-desk-card').parentElement;
+  assert.equal(grid.parentElement, hub);
+  assert.ok(grid.classList.contains('adz-quick--biz4'));
+  assert.equal(grid.classList.contains('adz-quick--3'), false, '不能再套 1100px 以上 3 欄');
+  const cards = Array.from(grid.children);
+  assert.equal(cards.length, 4);
+  assert.deepEqual(cards.map((c) => c.querySelector('strong').textContent), ['客訴處理專區', '處長代管案件移轉', '主管獎金專區', '會議計分中心']);
+  for (const c of cards) {
+    assert.ok(c.classList.contains('adz-hero--mid'));
+    assert.match(c.querySelector('.apt-entry-arrow').textContent, /進入 →/);
+  }
+  assert.match(cssRule('#page-biz-supervisor .adz-quick.adz-quick--biz4'), /grid-template-columns:\s*1fr;/, '手機 1 欄');
+  assert.match(ADZ_CSS, /@media \(min-width: 640px\) \{\s*#page-biz-supervisor \.adz-quick\.adz-quick--biz4 \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/, '平板起 2×2');
+  assert.doesNotMatch(ADZ_CSS, /adz-quick--biz4[^{]*\{[^}]*repeat\(3/, '不能 3 欄');
+  assert.match(cssRule('#page-biz-supervisor.adz-hub .adz-quick--biz4 > .adz-hero'), /height: 100%/, '同列等高');
+  assert.match(cssRule('#page-biz-supervisor.adz-hub .adz-quick--biz4 > .adz-hero .apt-entry-arrow'), /white-space: nowrap/, '進入 → 不折行');
+  assert.match(cssRule('#page-biz-supervisor.adz-hub .adz-quick--biz4 > .adz-hero .apt-entry-text strong'), /white-space: nowrap/, '標題不折行');
+});
+
+test('業務主管專區：下方 4 張白底卡改 adz-folds--biz4，避開 biz-case-transfer.css 的 3 欄規則', () => {
+  const hub = doc.getElementById('page-biz-supervisor');
+  const grid = doc.getElementById('bz-receipt-endorse-card').parentElement;
+  assert.equal(grid.parentElement, hub);
+  assert.ok(grid.classList.contains('adz-folds') && grid.classList.contains('adz-folds--biz4'));
+  assert.equal(grid.classList.contains('adz-folds--two'), false);
+  assert.equal(hub.querySelector('.adz-folds--two'), null, '專區內不再有 --two，biz-case-transfer.css 的 3 欄規則不會命中');
+  assert.match(BCT_CSS, /#page-biz-supervisor \.adz-folds\.adz-folds--two \{ grid-template-columns: repeat\(3/, 'biz-case-transfer.css 原規則不動');
+  assert.deepEqual(Array.from(grid.children).map((c) => c.id), ['bz-receipt-endorse-card', 'bz-coverage-card', 'bz-guide-exam-card', 'bz-toolbox-card']);
+  for (const c of grid.children) assert.ok(c.querySelector('.af-chevron.adz-go'), '前往 → 按鈕');
+  const sec = grid.previousElementSibling;
+  assert.ok(sec.classList.contains('adz-sec') && sec.classList.contains('adz-sec--biz4'), '與彩色卡之間有小標分隔');
+  assert.equal(sec.previousElementSibling, doc.getElementById('bz-complaint-desk-card').parentElement);
+  assert.match(cssRule('#page-biz-supervisor .adz-folds.adz-folds--biz4'), /grid-template-columns:\s*1fr;/, '手機 1 欄');
+  assert.match(ADZ_CSS, /@media \(min-width: 640px\) \{\s*#page-biz-supervisor \.adz-folds\.adz-folds--biz4 \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/, '平板起 2×2');
+  assert.doesNotMatch(ADZ_CSS, /adz-folds--biz4[^{]*\{[^}]*repeat\(3/, '不能 3 欄');
+  assert.match(cssRule('#page-biz-supervisor.adz-hub .adz-folds.adz-folds--biz4 > .adz-go-card'), /height: 100%/, '同列等高');
+  assert.match(cssRule('#page-biz-supervisor.adz-hub .adz-folds.adz-folds--biz4 > .af-fold .af-summary-hint'), /grid-column: 1 \/ -1/);
+  assert.match(cssRule('#page-biz-supervisor .adz-sec.adz-sec--biz4'), /margin-top: 1\.75rem/);
+});
+
+test('業務主管專區：#bao-doc 左標題說明＋右 PDF 卡、閱畢知悉滿版在下，接人力名冊；既有 id／class／data-* 全保留', () => {
+  const d = doc.getElementById('bao-doc');
+  assert.ok(d.classList.contains('bao-doc'));
+  const head = d.querySelector(':scope > .bao-doc-head');
+  assert.ok(head, '上方左右兩欄');
+  const intro = head.querySelector(':scope > .bao-doc-intro');
+  const link = head.querySelector(':scope > #bao-doc-link');
+  assert.ok(intro && link);
+  assert.equal(head.children.length, 2);
+  assert.equal(head.firstElementChild, intro, '左：標題＋說明');
+  assert.equal(head.lastElementChild, link, '右：PDF 卡');
+  const anchor = intro.querySelector('#biz-admin-org-anchor');
+  assert.ok(anchor && anchor.classList.contains('bao-title'));
+  assert.equal(anchor.getAttribute('data-anchor'), 'biz-admin-org');
+  assert.match(anchor.textContent, /👥 行政人力名冊/);
+  assert.ok(intro.querySelector('.bao-lead'));
+  assert.ok(link.classList.contains('ado2-doc') && link.classList.contains('bao-doc-link'));
+  const ack = d.querySelector(':scope > .bao-ack[data-doc-ack="secretary-policy-1151012"]');
+  assert.ok(ack, '閱畢知悉在卡片下方滿版');
+  assert.equal(d.lastElementChild, ack);
+  const roster = doc.getElementById('biz-admin-org');
+  assert.equal(d.nextElementSibling, roster, '緊接人力名冊');
+  assert.ok(roster.hasAttribute('data-org-hide-doc'));
+  assert.match(ADZ_CSS, /@media \(min-width: 760px\) \{\s*#page-biz-supervisor \.bao-doc \.bao-doc-head \{ grid-template-columns: minmax\(0, 1fr\) minmax\(17rem, 22rem\);/);
+  assert.match(cssRule('#page-biz-supervisor .bao-doc .bao-doc-head'), /grid-template-columns: 1fr;/, '手機 1 欄');
+  const linkCss = cssRule('#page-biz-supervisor .bao-doc .bao-doc-link');
+  assert.match(linkCss, /grid-column: auto/, '不吃 .ado2-doc 的 grid-column: 3（避免多出空欄）');
+  assert.match(linkCss, /justify-self: stretch/);
+  assert.match(cssRule('#page-biz-supervisor .bao-doc .bao-ack:empty'), /display: none/, '未載入時不留空白分隔線');
+  assert.doesNotMatch(ADZ_CSS, /#page-biz-supervisor \.bao-doc \{ margin-top: 0\.5rem; \}/, '舊的過窄間距已移除');
 });
 
 /* ---- 行為 ---- */

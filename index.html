@@ -4667,7 +4667,7 @@
 <link rel="stylesheet" href="./css/admin-points.css?v=20261214-mrg1-office1">
 <link rel="stylesheet" href="./css/spot-audit-log.css?v=20261214-mrg1">
 <link rel="stylesheet" href="./css/auto-filing.css?v=20261214-mrg1">
-<link rel="stylesheet" href="./css/admin-zone.css?v=20261218-dack3">
+<link rel="stylesheet" href="./css/admin-zone.css?v=20261218-bizlayout1">
 <link rel="stylesheet" href="./css/biz-case-transfer.css?v=20261210-addr2">
         <link rel="stylesheet" href="./css/rentmgr-followup.css?v=20261130-term1">
         <link rel="stylesheet" href="./css/rentmgr-arrears.css?v=20261206-rma1">
@@ -8368,7 +8368,8 @@
             </div>
 
             <h3 class="adz-sec">其他工具</h3>
-            <div class="adz-quick adz-quick--mid adz-quick--3">
+            <!-- 12/18 為倢：4 張彩色卡改對稱 2×2（手機 1 欄），不再 3+1 落單 -->
+            <div class="adz-quick adz-quick--mid adz-quick--biz4">
             <button type="button" class="apt-entry adz-hero adz-hero--cyan adz-hero--mid" id="bz-complaint-desk-card" onclick="sessionStorage.setItem('cd-back','biz-supervisor'); showPage('complaint-desk')">
                 <span class="apt-entry-icon" aria-hidden="true">📨</span>
                 <span class="apt-entry-text">
@@ -8403,7 +8404,9 @@
             </button>
             </div>
 
-            <div class="adz-folds adz-folds--two">
+            <!-- 12/18 為倢：4 張白底卡改 adz-folds--biz4（避開 biz-case-transfer.css 對 --two 的 3 欄），對稱 2×2 -->
+            <h3 class="adz-sec adz-sec--biz4">登記與查核</h3>
+            <div class="adz-folds adz-folds--biz4">
             <button type="button" class="af-fold adz-go-card adz-tone-amber" id="bz-receipt-endorse-card" onclick="showPage('biz-receipt-endorse')">
                 <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">🧾</i>領據照會完成</span><span class="af-summary-hint">處長照會登記；送出後財會後台可查看</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
             </button>
@@ -8422,9 +8425,13 @@
             </div>
 
             <!-- T-163：行政人力名冊（預設展開；與行政專區「行政組織總覽」共用同一份資料；上方管理辦法、下方人力名冊） -->
+            <!-- 12/18 為倢：左標題說明＋右 PDF 卡對稱，閱畢知悉滿版在下，接著人力名冊 -->
             <section class="bao-doc" id="bao-doc" aria-label="秘書及專案任務管理辦法">
+                <div class="bao-doc-head">
+                <div class="bao-doc-intro">
                 <h3 class="adz-sec bao-title" id="biz-admin-org-anchor" data-anchor="biz-admin-org">👥 行政人力名冊</h3>
                 <p class="bao-lead">先看「秘書及專案任務管理辦法」，下方是全台行政人力配置與辦公室地點（與行政專區同一份資料，兩邊同步）。</p>
+                </div>
                 <a class="ado2-doc bao-doc-link" id="bao-doc-link" href="./docs/admin/%E7%A7%98%E6%9B%B8%E5%8F%8A%E5%B0%88%E6%A1%88%E4%BB%BB%E5%8B%99%E7%AE%A1%E7%90%86%E8%BE%A6%E6%B3%95_1151012%E7%89%88.pdf?v=20261217-11p" target="_blank" rel="noopener" title="開啟 PDF">
                     <span class="ado2-doc-mark">PDF</span>
                     <span class="ado2-doc-body">
@@ -8432,6 +8439,7 @@
                         <small>115/10/12 版 · 11 頁 · 點擊開啟</small>
                     </span>
                 </a>
+                </div>
                 <div class="bao-ack" data-doc-ack="secretary-policy-1151012"></div>
             </section>
             <section class="adz-org" id="biz-admin-org" data-org-hide-doc aria-label="行政人力名冊"></section>
