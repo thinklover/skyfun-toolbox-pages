@@ -108,12 +108,14 @@ function makeDom(opts) {
     }
   };
   const crm = o.crm;
-  w.fetch = async (url) => {
-    calls.push(['fetch', String(url)]);
+  w.fetch = async (url, init) => {
+    calls.push(['fetch', String(url), init || {}]);
+    if (o.fetchHook) { const r = await o.fetchHook(String(url), init || {}); if (r) return r; }
     if (String(url).indexOf('escrow-cases') >= 0) {
       return { ok: true, status: 200, json: async () => ({ ok: true, me: '處長丁', isManager: true, all: false, managers: [], cases: o.cases || [], fetchedAt: '2026-12-17T10:00:00Z' }) };
     }
     if (String(url).indexOf('crm-complaints') >= 0) {
+      if (typeof crm === 'function') return crm(String(url), init || {});
       if (crm === 'fail') return { ok: false, status: 502, json: async () => ({ ok: false, error: '讀不到顧關表' }) };
       return { ok: true, status: 200, json: async () => crm };
     }
@@ -222,7 +224,148 @@ test('列印樣式與快取字串', () => {
   const css = fs.readFileSync(path.join(WT, 'css/biz-case-transfer.css'), 'utf8');
   assert.match(css, /@media print[\s\S]*bze-crm-badge[\s\S]*print-color-adjust: exact/);
   const html = fs.readFileSync(path.join(WT, 'index.html'), 'utf8');
-  assert.match(html, /biz-escrow-handover\.js\?v=20261217-nocomp1/);
+  assert.match(html, /biz-escrow-handover\.js\?v=20261218-nocomp2/);
   assert.match(html, /biz-case-transfer\.css\?v=20261217-nocomp1/);
   assert.match(html, /此案件無客訴/);
+});
+
+/* ---- 2026-12-18：勾選框打勾值、強制重整、重新讀取按鈕 ---- */
+test('isClosed：各種打勾值都算已結案，未打勾值仍為未結案', () => {
+  for (const v of ['TRUE', 'true', ' True ', '✓', '✔', '✔️', '☑', '✅', '1', '是', 'Y', 'y', 'YES', 'yes', '已結案']) {
+    assert.equal(api.isClosed(v), true, JSON.stringify(v));
+  }
+  for (const v of ['FALSE', 'false', '', '  ', null, undefined, '0', '否', '☐', 'N', '處理中']) {
+    assert.equal(api.isClosed(v), false, JSON.stringify(v));
+  }
+});
+
+test('第 134 列「新北市泰山區信華五街55號九樓」打勾後不列入未結案', () => {
+  const lines = [HDR];
+  for (let i = 2; i < 134; i++) lines.push(row('TRUE', '1/1', '新北市板橋區文化路1段' + i + '號', '其他', 'x', 'C級'));
+  const r134 = (v) => row(v, '12/1', '新北市泰山區信華五街55號九樓', '修繕問題', '漏水', 'B級');
+  for (const v of ['TRUE', '✓', '☑', '1', '是']) {
+    const o = api.openRowsOf('B新北', lines.concat(r134(v)).join('\n'));
+    assert.equal(o.scanned, 133);
+    assert.equal(o.open.length, 0, v);
+  }
+  for (const v of ['FALSE', '', '0', '否']) {
+    const o = api.openRowsOf('B新北', lines.concat(r134(v)).join('\n'));
+    assert.equal(o.open.length, 1, JSON.stringify(v));
+    assert.equal(o.open[0].address, '新北市泰山區信華五街55號九樓');
+  }
+});
+
+test('API：?refresh=1／?force=1 略過所有快取、帶破壞參數與 no-store，成功後更新 memo；一般讀取維持 edge cache', async () => {
+  for (const q of ['?refresh=1', '?force=1', '?force=true']) {
+    api._resetMemo();
+    /* 先用舊資料暖 memo（一般讀取：cacheTtl 600） */
+    const seen0 = [];
+    const base = sheetFetch();
+    await api.handle(req('GET', 'Bearer abcdefghij'), {}, { authFetch: okAuth, sheetFetch: async (u, o) => { seen0.push([u, o]); return base(u, o); } });
+    assert.equal(seen0.length, 13);
+    assert.ok(seen0.every(([u, o]) => !/[&?]_=/.test(u) && o.cf.cacheTtl === 600 && o.cf.cacheEverything === true && o.cache === undefined));
+    /* 強制重整：試算表內容變了（大興西路那筆打勾） */
+    const NEW_C = TAB_C.replace('"FALSE","2/1"', '"✓","2/1"');
+    const seen = [];
+    const f = sheetFetch({ 'C桃園': NEW_C });
+    const res = await api.handle(req('GET', 'Bearer abcdefghij', q), {}, { authFetch: okAuth, sheetFetch: async (u, o) => { seen.push([u, o]); return f(u.replace(/&_=\d+$/, ''), o); } });
+    const j = await res.json();
+    assert.equal(seen.length, 13, q + ' 要跳過 memo 重抓');
+    assert.ok(seen.every(([u]) => /&_=\d+$/.test(u)), q + ' 網址要有快取破壞參數');
+    assert.ok(seen.every(([, o]) => o.cf.cacheTtl === 0 && o.cf.cacheEverything === false && o.cache === 'no-store'));
+    assert.notEqual(j.cached, true);
+    assert.equal(j.openCount, 2);
+    /* 成功後 memo 已更新：一般讀取拿到新資料 */
+    const j2 = await (await api.handle(req('GET', 'Bearer abcdefghij'), {}, { authFetch: okAuth, sheetFetch: async () => { throw new Error('should cache'); } })).json();
+    assert.equal(j2.cached, true);
+    assert.equal(j2.openCount, 2);
+  }
+});
+
+function deferred() { let resolve; const p = new Promise((r) => { resolve = r; }); return { p, resolve }; }
+const crmJson = (data) => ({ ok: true, status: 200, json: async () => data });
+
+test('前端「重新讀取」：立即 disabled＋讀取中…、防連點、refresh=1＋no-store、完成後恢復並更新筆數與時間', async () => {
+  let gate = null;
+  let casesGate = null;
+  let crmData = CRM;
+  const ctx = makeDom({ cases: CASES, items: [{ caseKey: 'x', manager: '處長丁', noComplaint: false }],
+    crm: async () => { if (gate) await gate.p; return crmJson(crmData); },
+    fetchHook: async (url) => { if (url.includes('escrow-cases') && casesGate) { await casesGate.p; } return null; } });
+  ctx.w.BizEscrowHandover.onShow();
+  await wait(60);
+  const root = ctx.w.document.getElementById('bze-root');
+  const btn = () => root.querySelector('.bze-bar [data-bze="reload"]');
+  assert.equal(btn().textContent, '重新讀取');
+  assert.equal(btn().disabled, false);
+
+  gate = deferred(); casesGate = deferred();
+  crmData = Object.assign({}, CRM, { scanned: 13001, openCount: 1, fetchedAt: '2026-12-18T02:30:00Z', items: [CRM.items[0]] });
+  const before = ctx.calls.filter((c) => c[0] === 'fetch').length;
+  btn().click();
+  /* 立即回饋（同步） */
+  assert.equal(btn().disabled, true);
+  assert.equal(btn().textContent, '讀取中…');
+  assert.ok(Array.from(root.querySelectorAll('[data-bze="reload"]')).every((b) => b.disabled && b.textContent === '讀取中…'));
+  /* 連點：不重複發請求 */
+  btn().click(); btn().dispatchEvent(new ctx.w.MouseEvent('click', { bubbles: true }));
+  root.querySelector('.bze-bar').dispatchEvent(new ctx.w.MouseEvent('click', { bubbles: true }));
+  await wait(10);
+  const fired = ctx.calls.filter((c) => c[0] === 'fetch').slice(before);
+  const crmCalls = fired.filter((c) => c[1].includes('crm-complaints'));
+  assert.equal(crmCalls.length, 1, '只能發一次顧關表請求');
+  assert.equal(fired.filter((c) => c[1].includes('escrow-cases')).length, 1, '只能發一次公司系統請求');
+  assert.match(crmCalls[0][1], /\/api\/crm-complaints\?refresh=1&_=\d+/);
+  assert.equal(crmCalls[0][2].cache, 'no-store');
+  assert.match(root.querySelector('.bze-crm-sum').textContent, /（重新讀取中…）/);
+
+  /* 顧關表先回來：公司系統還在讀，畫面就先更新顧關表筆數與時間 */
+  gate.resolve();
+  await wait(20);
+  let sum = root.querySelector('.bze-crm-sum').textContent;
+  assert.match(sum, /共比對 13001 筆，掃到 1 筆未結案客訴/);
+  assert.match(sum, /顧關表更新：2026\/12\/18\s*10:30/);
+  assert.doesNotMatch(sum, /重新讀取中/);
+  assert.equal(btn().disabled, true, '公司系統還沒回來，按鈕仍鎖住');
+
+  casesGate.resolve();
+  await wait(30);
+  assert.equal(btn().disabled, false);
+  assert.equal(btn().textContent, '重新讀取');
+  assert.match(root.querySelector('.bze-sub').textContent, /公司系統資料更新：2026\/12\/17\s*18:00/);
+  assert.match(root.textContent, /已重新讀取/);
+  sum = root.querySelector('.bze-crm-sum').textContent;
+  assert.match(sum, /共比對 13001 筆，掃到 1 筆未結案客訴/);
+  assert.match(root.querySelector('.bze-crm-badge').textContent, /（1 筆）/);
+});
+
+test('前端「重新讀取」失敗：顯示錯誤提示，按鈕恢復，不靜默', async () => {
+  let mode = 'ok';
+  const ctx = makeDom({ cases: CASES, items: [{ caseKey: 'x', manager: '處長丁', noComplaint: false }],
+    crm: async () => (mode === 'ok' ? crmJson(CRM) : { ok: false, status: 502, json: async () => ({ ok: false, error: '讀不到顧關表' }) }) });
+  ctx.w.BizEscrowHandover.onShow();
+  await wait(60);
+  const root = ctx.w.document.getElementById('bze-root');
+  mode = 'fail';
+  root.querySelector('.bze-bar [data-bze="reload"]').click();
+  await wait(60);
+  const btn = root.querySelector('.bze-bar [data-bze="reload"]');
+  assert.equal(btn.disabled, false);
+  assert.equal(btn.textContent, '重新讀取');
+  assert.match(root.textContent, /顧關表讀取失敗，這次沒有比對客訴（讀不到顧關表）/);
+  assert.match(root.querySelector('.bze-reload-msg').textContent, /重新讀取失敗.*顧關表：讀不到顧關表/);
+
+  /* 公司系統也失敗（沒有案件）→ 錯誤頁上的按鈕同樣有讀取中回饋，失敗後顯示錯誤 */
+  const ctx2 = makeDom({ crm: 'fail', fetchHook: async (url) => (url.includes('escrow-cases') ? { ok: false, status: 500, json: async () => ({ ok: false, error: '公司系統逾時' }) } : null) });
+  ctx2.w.BizEscrowHandover.onShow();
+  await wait(60);
+  const root2 = ctx2.w.document.getElementById('bze-root');
+  assert.match(root2.textContent, /公司系統逾時/);
+  const b2 = root2.querySelector('[data-bze="reload"]');
+  b2.click();
+  assert.equal(root2.querySelector('[data-bze="reload"]').disabled, true);
+  assert.equal(root2.querySelector('[data-bze="reload"]').textContent, '讀取中…');
+  await wait(60);
+  assert.equal(root2.querySelector('[data-bze="reload"]').disabled, false);
+  assert.match(root2.querySelector('.bze-reload-msg').textContent, /重新讀取失敗.*公司系統：公司系統逾時.*顧關表：讀不到顧關表/);
 });

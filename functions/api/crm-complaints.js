@@ -8,7 +8,10 @@
  *   因此內容與第一個分頁完全相同的其他分頁一律視為「找不到分頁」，不重複計算。
  * - 只回未結案（A 欄不是 TRUE）且有案件地址的列，欄位只留：分頁、日期、案件地址、類別、內容（截 160 字）、級別、
  *   客服專員、營業處、處長姓名、處理負責人；不回房東／房客姓名。
- * - 快取：同一個 isolate 記憶體 10 分鐘 + Cloudflare edge cache 10 分鐘（?refresh=1 只略過記憶體快取）。
+ * - A 欄勾選框「結案(完成請打勾)」打勾（TRUE／✓／✔／☑／✅／1／是／Y／YES／已結案）一律視為已結案、不列入。
+ * - 快取：同一個 isolate 記憶體 10 分鐘 + Cloudflare edge cache 10 分鐘；
+ *   ?refresh=1 或 ?force=1（'1' 或 'true'）＝強制重整：略過記憶體快取，且抓試算表時 cacheTtl 0、cache: 'no-store'、
+ *   網址加 &_=<時間> 破壞快取，確實重抓 Google 試算表；成功後更新記憶體快取。
  */
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../_config.js';
 
@@ -52,8 +55,20 @@ function clip(v, max) {
   return t.length > max ? t.slice(0, max) + '…' : t;
 }
 
-/** A 欄：TRUE（不分大小寫）＝已結案；FALSE／空白／其他＝未結案 */
-export function isClosed(v) { return String(v == null ? '' : v).trim().toUpperCase() === 'TRUE'; }
+/** A 欄勾選框：打勾值＝已結案；FALSE／空白／0／否／☐／其他＝未結案 */
+const CLOSED_VALUES = ['TRUE', '✓', '✔', '☑', '✅', '1', '是', 'Y', 'YES', '已結案'];
+export function isClosed(v) {
+  const t = String(v == null ? '' : v).replace(/[\s\uFE0E\uFE0F]+/g, '').toUpperCase();
+  return CLOSED_VALUES.indexOf(t) >= 0;
+}
+
+/** ?refresh=1／?force=1（或 true）＝強制重整 */
+export function isForce(params) {
+  return ['refresh', 'force'].some((k) => {
+    const v = String(params.get(k) || '').trim().toLowerCase();
+    return v === '1' || v === 'true';
+  });
+}
 
 /** 一個分頁的 CSV → { scanned, open: [...] }（第一列為表頭） */
 export function openRowsOf(tab, csvText) {
@@ -82,11 +97,25 @@ export function openRowsOf(tab, csvText) {
   return { scanned, open };
 }
 
-async function fetchText(url, fetchImpl) {
+async function fetchText(url, fetchImpl, refresh) {
   const ctl = typeof AbortController === 'function' ? new AbortController() : null;
   const timer = ctl ? setTimeout(() => ctl.abort(), FETCH_TIMEOUT_MS) : 0;
+  const opts = { signal: ctl ? ctl.signal : undefined };
+  if (refresh) {
+    url += '&_=' + Date.now();
+    opts.cf = { cacheTtl: 0, cacheEverything: false };
+    opts.cache = 'no-store';
+  } else {
+    opts.cf = { cacheTtl: 600, cacheEverything: true };
+  }
   try {
-    const res = await fetchImpl(url, { signal: ctl ? ctl.signal : undefined, cf: { cacheTtl: 600, cacheEverything: true } });
+    let res;
+    try { res = await fetchImpl(url, opts); } catch (e) {
+      /* 少數執行環境不支援 cache 選項 → 拿掉再試一次（仍有 cacheTtl 0 與快取破壞參數） */
+      if (!opts.cache || !/cache/i.test(String(e && e.message))) throw e;
+      delete opts.cache;
+      res = await fetchImpl(url, opts);
+    }
     const ct = String(res.headers && res.headers.get ? res.headers.get('content-type') || '' : '');
     const body = await res.text();
     if (!res.ok) return { ok: false, status: res.status };
@@ -98,9 +127,10 @@ async function fetchText(url, fetchImpl) {
 }
 
 /** 抓 13 個分頁並整理；fetchImpl 可注入（測試用） */
-export async function loadComplaints(fetchImpl) {
+export async function loadComplaints(fetchImpl, opts) {
   const f = fetchImpl || fetch;
-  const texts = await Promise.all(TABS.map((t) => fetchText(tabUrl(t), f)));
+  const refresh = !!(opts && opts.refresh);
+  const texts = await Promise.all(TABS.map((t) => fetchText(tabUrl(t), f, refresh)));
   const first = texts[0] && texts[0].ok ? texts[0].body : null;
   const tabs = [];
   let scanned = 0;
@@ -151,10 +181,10 @@ export async function handle(request, env, deps) {
   const m = String(request.headers.get('Authorization') || '').match(/^Bearer\s+(\S{8,400})$/);
   if (!m) return reply(401, { ok: false, error: '請先登入工具箱' });
   if (!(await hasScope(m[1], env, d.authFetch))) return reply(403, { ok: false, error: '無權限檢視（僅處長代管案件移轉可用）' });
-  const refresh = new URL(request.url).searchParams.get('refresh') === '1';
+  const refresh = isForce(new URL(request.url).searchParams);
   const now = Date.now();
   if (!refresh && memo && now - memo.at < CACHE_MS) return reply(200, Object.assign({ cached: true }, memo.data));
-  const data = await loadComplaints(d.sheetFetch);
+  const data = await loadComplaints(d.sheetFetch, { refresh });
   if (data.ok) memo = { at: now, data };
   return reply(data.ok ? 200 : 502, data);
 }

@@ -46,6 +46,8 @@
         crm: null,
         crmLoading: false,
         crmError: '',
+        reloadMsg: '',
+        reloadFail: false,
         who: '',
         q: '',
         onlyOpen: false,
@@ -188,7 +190,9 @@
         if (!t) { state.crm = null; state.crmError = '尚未登入'; return; }
         state.crmLoading = true;
         try {
-            var res = await fetch('./api/crm-complaints' + (force ? '?refresh=1' : ''), { headers: { Authorization: 'Bearer ' + t } });
+            /* 重新讀取：後端略過所有快取重抓試算表；瀏覽器端也加破壞參數＋no-store */
+            var res = await fetch('./api/crm-complaints' + (force ? '?refresh=1&_=' + Date.now() : ''),
+                { headers: { Authorization: 'Bearer ' + t }, cache: 'no-store' });
             var data = null;
             try { data = await res.json(); } catch (e) { data = null; }
             if (res.status === 404) { state.crm = null; state.crmError = '顧關表比對功能尚未啟用'; }
@@ -200,6 +204,8 @@
         } finally {
             state.crmLoading = false;
             buildCrmIndex();
+            /* 顧關表通常 1～2 秒就回來，不必等公司系統案件撈完才更新畫面 */
+            if (state.loading) render();
         }
     }
 
@@ -209,7 +215,8 @@
         if (!t) { state.error = '尚未登入，無法讀取案件'; return; }
         var res;
         try {
-            res = await fetch(RPA_BASE + '/api/biz/escrow-cases' + (force ? '?refresh=1' : ''), { headers: { 'X-Skyfun-Session': t } });
+            res = await fetch(RPA_BASE + '/api/biz/escrow-cases' + (force ? '?refresh=1' : ''),
+                force ? { headers: { 'X-Skyfun-Session': t }, cache: 'no-store' } : { headers: { 'X-Skyfun-Session': t } });
         } catch (e) {
             state.error = '連不上公司系統資料服務，目前無資料';
             return;
@@ -265,17 +272,45 @@
         Object.keys(local).forEach(function (k) { state.checks[k] = local[k]; });
     }
 
+    /* 「重新讀取」按鈕：讀取中改字＋disabled 防連點（錯誤頁與工具列的按鈕都套用） */
+    function reloadBtnHtml() {
+        return '<button type="button" class="bze-btn" data-bze="reload"' + (state.loading ? ' disabled aria-busy="true">讀取中…' : '>重新讀取') + '</button>';
+    }
+    function syncReloadButtons() {
+        var root = $('bze-root');
+        if (!root) return;
+        Array.prototype.forEach.call(root.querySelectorAll('[data-bze="reload"]'), function (b) {
+            b.disabled = !!state.loading;
+            b.textContent = state.loading ? '讀取中…' : '重新讀取';
+            if (state.loading) b.setAttribute('aria-busy', 'true'); else b.removeAttribute('aria-busy');
+        });
+    }
+
     async function load(force) {
         if (state.loading) return;
         state.loading = true;
+        if (force) { state.reloadMsg = ''; state.reloadFail = false; }
+        if (token()) state.crmLoading = true; /* 先標記，第一次重畫就能看到「（重新讀取中…）」 */
+        syncReloadButtons();
         render();
         try {
             await Promise.all([loadCases(force), loadChecks(), loadCrm(force)]);
             if (!state.who) state.who = defaultWho();
             else if (!whoValid(state.who)) state.who = defaultWho();
+        } catch (e) {
+            state.error = state.error || ('讀取失敗：' + ((e && e.message) || '未知錯誤'));
         } finally {
             state.loading = false;
+            if (force) {
+                var errs = [];
+                if (state.error) errs.push('公司系統：' + state.error);
+                if (state.crmError) errs.push('顧關表：' + state.crmError);
+                var at = taipeiTime(new Date().toISOString());
+                state.reloadFail = errs.length > 0;
+                state.reloadMsg = errs.length ? '重新讀取失敗（' + at + '）— ' + errs.join('；') : '已重新讀取（' + at + '）';
+            }
             render();
+            syncReloadButtons();
         }
     }
 
@@ -342,14 +377,14 @@
     }
 
     function renderInto(root) {
-        if (state.loading && !state.loadedAt) {
+        if (state.loading && !state.loadedAt && !state.error) {
             root.innerHTML = '<p class="bze-note">讀取公司系統案件中，第一次可能要等 1 分鐘左右…</p>';
             return;
         }
         var html = '';
         if (state.error && !state.cases.length) {
             html += '<p class="bze-warn">' + esc(state.error) + '</p>' +
-                '<div class="bze-bar"><button type="button" class="bze-btn" data-bze="reload">重新讀取</button></div>';
+                '<div class="bze-bar">' + reloadBtnHtml() + '</div>' + reloadMsgHtml();
             root.innerHTML = html;
             return;
         }
@@ -391,7 +426,8 @@
                 Number(state.crm.scanned || 0) + ' 筆，掃到 ' + Number(state.crm.openCount || 0) + ' 筆未結案客訴' +
                 (hitCases ? '；這個範圍有 <b>' + hitCases + '</b> 件案件地址對到未結案客訴' : '；這個範圍沒有案件對到未結案客訴') +
                 (state.crm.partial ? '（部分分頁沒讀到：' + esc((state.crm.tabs || []).filter(function (t) { return !t.ok; }).map(function (t) { return t.tab; }).join('、')) + '）' : '') +
-                (state.crm.fetchedAt ? '　更新：' + esc(taipeiTime(state.crm.fetchedAt)) : '') + '</p>';
+                (state.crm.fetchedAt ? '　顧關表更新：' + esc(taipeiTime(state.crm.fetchedAt)) : '') +
+                (state.crmLoading ? '（重新讀取中…）' : '') + '</p>';
         } else if (state.crmLoading) {
             html += '<p class="bze-crm-sum">顧關表比對讀取中…</p>';
         } else if (state.crmError) {
@@ -411,8 +447,8 @@
             '<label class="bze-chk"><input type="checkbox" data-bze-open' + (state.onlyOpen ? ' checked' : '') + '>只看還有未勾的</label>' +
             '<label class="bze-chk"><input type="checkbox" data-bze-expired' + (state.hideExpired ? ' checked' : '') + '>隱藏已到期</label>' +
             '<button type="button" class="bze-btn" data-bze="csv">下載 CSV</button>' +
-            '<button type="button" class="bze-btn" data-bze="reload">重新讀取</button>' +
-            '</div>';
+            reloadBtnHtml() +
+            '</div>' + reloadMsgHtml();
 
         html += '<p class="bze-sub">公司系統資料更新：' + esc(taipeiTime(state.fetchedAt) || '無資料') +
             '　共 ' + list.length + ' 件' + (state.loading ? '　讀取中…' : '') + '</p>';
@@ -455,6 +491,11 @@
         html += '</tbody></table></div>';
         if (state.flash) html += '<p class="bze-flash">' + esc(state.flash) + '</p>';
         root.innerHTML = html;
+    }
+
+    function reloadMsgHtml() {
+        if (!state.reloadMsg || state.loading) return '';
+        return '<p class="' + (state.reloadFail ? 'bze-warn' : 'bze-note') + ' bze-reload-msg" role="status">' + esc(state.reloadMsg) + '</p>';
     }
 
     function crmBadgeHtml(hits) {
@@ -587,7 +628,10 @@
             var b = e.target.closest('[data-bze]');
             if (!b) return;
             var act = b.getAttribute('data-bze');
-            if (act === 'reload') load(true);
+            if (act === 'reload') {
+                if (state.loading || b.disabled) return; /* 讀取中不重複發請求 */
+                load(true);
+            }
             else if (act === 'csv') downloadCsv();
         });
     }
