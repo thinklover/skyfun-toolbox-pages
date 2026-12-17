@@ -59,7 +59,7 @@ test('深連結、權限、搜尋索引：舊入口 biz-admin-org 轉導業務�
   assert.match(SEARCH_JS, /\{ page: 'biz-admin-org', title: '行政人力名冊', category: '業務主管專區'/);
   assert.match(SEARCH_JS, /page === 'bizsup-guide-exam' \|\| page === 'biz-admin-org'[\s\S]{0,80}canEnterBizSupervisor/);
   assert.match(HTML, /js\/admin-org\.js\?v=20261217-org-loc4/);
-  assert.match(HTML, /css\/admin-zone\.css\?v=20261217-dack1/);
+  assert.match(HTML, /css\/admin-zone\.css\?v=20261217-dack2/);
   assert.match(HTML, /js\/home-search\.js\?v=20261217-org-loc1/);
 });
 
@@ -315,6 +315,33 @@ function makeAckDom(opts) {
   return { w, calls };
 }
 const ackBoxes = (w) => [w.document.querySelector('#admin-org [data-doc-ack]'), w.document.querySelector('#bao-doc [data-doc-ack]')];
+const click = (w, el) => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+function loadPage(w, i) {
+  const img = w.document.querySelector('#dack-modal .dack-page[data-page="' + i + '"] img');
+  Object.defineProperty(img, 'naturalWidth', { configurable: true, value: 1100 });
+  img.dispatchEvent(new w.Event('load'));
+}
+function scrollTo(w, top, opts) {
+  const o = opts || {};
+  const sc = w.document.querySelector('#dack-modal .dack-m-body');
+  Object.defineProperty(sc, 'scrollHeight', { configurable: true, value: o.sh == null ? 16000 : o.sh });
+  Object.defineProperty(sc, 'clientHeight', { configurable: true, value: o.ch == null ? 800 : o.ch });
+  Object.defineProperty(sc, 'scrollTop', { configurable: true, value: top });
+  sc.dispatchEvent(new w.Event('scroll'));
+}
+/* 打開閱讀視窗 → 11 頁載入 → 捲到底 → 勾選 → 送出 */
+async function readAndAck(w, box) {
+  click(w, box.querySelector('[data-dack-act="open"]'));
+  await wait(10);
+  for (let i = 1; i <= 11; i++) loadPage(w, i);
+  scrollTo(w, 15200);
+  const chk = w.document.querySelector('#dack-modal [data-dack-chk]');
+  assert.equal(chk.disabled, false, '捲到底後要解鎖');
+  chk.checked = true;
+  chk.dispatchEvent(new w.Event('change', { bubbles: true }));
+  click(w, w.document.querySelector('#dack-modal [data-dack-act="submit"]'));
+  await wait(40);
+}
 
 test('閱畢知悉：兩處都顯示待確認、進度與未閱名單（只算應閱名單、排除離職者紀錄）、XSS', async () => {
   const { w } = makeAckDom();
@@ -323,8 +350,10 @@ test('閱畢知悉：兩處都顯示待確認、進度與未閱名單（只算�
   assert.ok(boxes[0] && boxes[1], '行政專區（管理辦法卡片下）與業務主管專區都有閱畢區');
   assert.equal(w.document.querySelector('#biz-admin-org [data-doc-ack]'), null, '業務主管專區名冊內不重複');
   for (const b of boxes) {
-    assert.ok(b.querySelector('[data-dack-act="ack"]'));
-    assert.match(b.textContent, /待確認/);
+    assert.ok(b.querySelector('[data-dack-act="open"]'));
+    assert.equal(b.querySelector('[data-dack-act="ack"]'), null, '不能直接按閱畢知悉');
+    assert.equal(b.querySelector('input[type="checkbox"]'), null, '卡片上沒有可直接勾的框');
+    assert.match(b.textContent, /需完整看完 11 頁才可勾選閱畢知悉/);
     assert.match(b.querySelector('.dack-progress').textContent, /已閱 1 \/ 3 人 · 尚有 2 人未閱畢知悉/);
     const unread = b.querySelector('.dack-list--unread').textContent;
     assert.match(unread, /尚未閱畢知悉（2 人）/);
@@ -340,14 +369,14 @@ test('閱畢知悉：兩處都顯示待確認、進度與未閱名單（只算�
 test('閱畢知悉：在業務主管專區按下 → 只寫自己一次、兩處同步顯示已閱與人數；行政專區人力名冊重畫後仍在', async () => {
   const { w, calls } = makeAckDom();
   await wait(40);
-  ackBoxes(w)[1].querySelector('[data-dack-act="ack"]').dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
-  await wait(40);
+  await readAndAck(w, ackBoxes(w)[1]);
   const sets = calls.filter((c) => c[0] === 'toolbox_notice_ack_set');
   assert.equal(sets.length, 1);
   assert.deepEqual(sets[0][1], { p_token: 'tok-test', p_notice_id: 'secretary-policy-1151012' });
   for (const b of ackBoxes(w)) {
     assert.match(b.textContent, /已於 2026\/12\/17 23:30 閱畢知悉/);
     assert.equal(b.querySelector('[data-dack-act="ack"]'), null, '不能重複按');
+    assert.ok(b.querySelector('[data-dack-act="open"]'), '已閱者可再看一次');
     assert.match(b.querySelector('.dack-progress').textContent, /已閱 2 \/ 3 人 · 尚有 1 人未閱畢知悉/);
     assert.doesNotMatch(b.querySelector('.dack-list--unread').textContent, /簡為倢/);
   }
@@ -364,16 +393,15 @@ test('閱畢知悉：資料庫函式未套用時安全降級（按鈕照常、�
   for (const b of ackBoxes(w)) {
     assert.match(b.textContent, /閱畢名單待資料庫更新（尚未套用）/);
     assert.equal(b.querySelector('.dack-progress'), null);
-    assert.ok(b.querySelector('[data-dack-act="ack"]'));
+    assert.ok(b.querySelector('[data-dack-act="open"]'));
   }
-  ackBoxes(w)[0].querySelector('[data-dack-act="ack"]').dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
-  await wait(40);
+  await readAndAck(w, ackBoxes(w)[0]);
   assert.equal(calls.filter((c) => c[0] === 'toolbox_notice_ack_set').length, 1);
   for (const b of ackBoxes(w)) assert.match(b.textContent, /已於 2026\/12\/17 23:30 閱畢知悉/);
 
   const n = makeAckDom({ noLogin: true });
   await wait(30);
-  for (const b of ackBoxes(n.w)) assert.match(b.textContent, /登入工具箱後即可按「閱畢知悉」/);
+  for (const b of ackBoxes(n.w)) assert.match(b.textContent, /登入工具箱後即可閱讀並按「閱畢知悉」/);
   assert.equal(n.calls.filter((c) => c[0].startsWith('toolbox_')).length, 0);
 });
 
@@ -385,9 +413,115 @@ test('閱畢知悉：summarize 只算應閱名單、同一人多筆只算一次�
   assert.equal(s.unread.map((x) => x.name).join(','), 'B');
   assert.equal(w.DocAck._when('2026-12-17T16:05:00Z'), '2026/12/18 00:05');
   assert.equal(w.DocAck.DOC_ID, 'secretary-policy-1151012');
-  assert.match(HTML, /<script src="\.\/js\/doc-ack\.js\?v=20261217-dack1"><\/script>/);
+  assert.match(HTML, /<script src="\.\/js\/doc-ack\.js\?v=20261217-dack2"><\/script>/);
   assert.match(HTML, /pageName === 'administration' \|\| pageName === 'biz-supervisor'\) && window\.DocAck && typeof window\.DocAck\.reload === 'function'/);
   assert.ok(doc.querySelector('#bao-doc [data-doc-ack="secretary-policy-1151012"]'));
+});
+
+test('強制看完：未開視窗不能勾；視窗內未載入完或未捲到第 11 頁底端前勾選與送出都鎖住；捲到底才解鎖', async () => {
+  const { w, calls } = makeAckDom();
+  await wait(40);
+  const box = ackBoxes(w)[1];
+  /* 未開視窗：直接呼叫寫入也不會送 */
+  await w.DocAck._ack();
+  assert.equal(calls.filter((c) => c[0] === 'toolbox_notice_ack_set').length, 0);
+  click(w, box.querySelector('[data-dack-act="open"]'));
+  await wait(10);
+  const m = w.document.getElementById('dack-modal');
+  assert.ok(m, '站內閱讀視窗');
+  assert.equal(m.querySelector('iframe'), null, '不用 PDF iframe');
+  const imgs = m.querySelectorAll('.dack-page img');
+  assert.equal(imgs.length, 11);
+  assert.match(imgs[0].getAttribute('src'), /^\.\/docs\/admin\/secretary-policy-1151012-pages\/page-01\.webp\?v=/);
+  assert.match(imgs[10].getAttribute('src'), /page-11\.webp/);
+  assert.match(m.querySelector('.dack-page').getAttribute('style'), /aspect-ratio:1100 \/ 1424/);
+  assert.match(m.querySelector('.dack-m-pdf').getAttribute('href'), /\.pdf\?v=20261217-11p$/);
+  const chk = () => m.querySelector('[data-dack-chk]');
+  const sub = () => m.querySelector('[data-dack-act="submit"]');
+  assert.equal(chk().disabled, true);
+  assert.equal(sub().disabled, true);
+  assert.match(m.textContent, /目前看到第 1 \/ 11 頁/);
+  /* 圖片都還沒載入：高度為 0 或已在底端都不能解鎖 */
+  scrollTo(w, 0, { sh: 0, ch: 0 });
+  assert.equal(chk().disabled, true, '高度 0 不能誤判到底');
+  scrollTo(w, 15200);
+  assert.equal(chk().disabled, true, '圖片沒載入不能解鎖');
+  assert.match(m.textContent, /載入完成並捲動至第 11 頁最底端後解鎖/);
+  /* 載入 1～10 頁 + 在底端：仍鎖 */
+  for (let i = 1; i <= 10; i++) loadPage(w, i);
+  scrollTo(w, 15200);
+  assert.equal(chk().disabled, true, '第 11 頁沒載入不能解鎖');
+  /* 第 11 頁載入但只捲到中間 */
+  scrollTo(w, 7000);
+  loadPage(w, 11);
+  assert.equal(chk().disabled, true, '沒捲到底不能解鎖');
+  assert.match(m.textContent, /請捲動至第 11 頁最底端後解鎖/);
+  assert.match(m.querySelector('[data-dack-progress]').textContent, /目前看到第 6 \/ 11 頁/);
+  /* 內容比視窗矮（例如圖片高度還不對）不能算到底 */
+  scrollTo(w, 0, { sh: 700, ch: 800 });
+  assert.equal(chk().disabled, true);
+  /* 捲到第 11 頁底端 → 解鎖勾選，但未勾送出仍鎖 */
+  scrollTo(w, 15200);
+  assert.equal(chk().disabled, false);
+  assert.equal(sub().disabled, true, '未勾選不能送出');
+  assert.match(m.querySelector('[data-dack-progress]').textContent, /第 11 \/ 11 頁 · 已看完/);
+  await w.DocAck._ack();
+  assert.equal(calls.filter((c) => c[0] === 'toolbox_notice_ack_set').length, 0, '沒勾不能寫入');
+  /* 往回捲也維持解鎖 */
+  scrollTo(w, 100);
+  assert.equal(chk().disabled, false);
+  chk().checked = true;
+  chk().dispatchEvent(new w.Event('change', { bubbles: true }));
+  assert.equal(sub().disabled, false);
+  click(w, sub());
+  await wait(40);
+  assert.equal(calls.filter((c) => c[0] === 'toolbox_notice_ack_set').length, 1);
+  assert.match(m.querySelector('[data-dack-foot]').textContent, /已於 2026\/12\/17 23:30 閱畢知悉/);
+  for (const b of ackBoxes(w)) assert.match(b.textContent, /已於 2026\/12\/17 23:30 閱畢知悉/);
+  click(w, m.querySelector('[data-dack-act="close"]'));
+  assert.equal(w.document.getElementById('dack-modal'), null);
+  assert.equal(w.document.documentElement.classList.contains('dack-lock'), false);
+});
+
+test('強制看完：關掉重開要重新看到底；已閱者可直接重看、不需再勾', async () => {
+  const { w, calls } = makeAckDom();
+  await wait(40);
+  const box = ackBoxes(w)[0];
+  click(w, box.querySelector('[data-dack-act="open"]'));
+  await wait(10);
+  for (let i = 1; i <= 11; i++) loadPage(w, i);
+  scrollTo(w, 15200);
+  assert.equal(w.document.querySelector('#dack-modal [data-dack-chk]').disabled, false);
+  w.DocAck.close();
+  click(w, box.querySelector('[data-dack-act="open"]'));
+  await wait(10);
+  assert.equal(w.document.querySelector('#dack-modal [data-dack-chk]').disabled, true, '重開要重新看');
+  w.DocAck.close();
+  await readAndAck(w, box);
+  w.DocAck.close();
+  click(w, ackBoxes(w)[1].querySelector('[data-dack-act="open"]'));
+  await wait(10);
+  const m = w.document.getElementById('dack-modal');
+  assert.ok(m.querySelectorAll('.dack-page img').length === 11);
+  assert.equal(m.querySelector('[data-dack-chk]'), null, '已閱者不需再勾');
+  assert.match(m.querySelector('[data-dack-foot]').textContent, /已於 2026\/12\/17 23:30 閱畢知悉/);
+  assert.equal(calls.filter((c) => c[0] === 'toolbox_notice_ack_set').length, 1);
+});
+
+test('頁面圖檔：11 張 WebP、大小合理、放在受登入保護的 /docs 底下', () => {
+  const dir = path.join(WT, 'docs/admin/secretary-policy-1151012-pages');
+  const files = fs.readdirSync(dir).filter((f) => /\.webp$/.test(f)).sort();
+  assert.deepEqual(files.join(','), Array.from({ length: 11 }, (_, i) => 'page-' + String(i + 1).padStart(2, '0') + '.webp').join(','));
+  let total = 0;
+  for (const f of files) {
+    const b = fs.readFileSync(path.join(dir, f));
+    assert.equal(b.subarray(0, 4).toString(), 'RIFF', f);
+    assert.equal(b.subarray(8, 12).toString(), 'WEBP', f);
+    assert.ok(b.length > 20000 && b.length < 300000, f + ' ' + b.length);
+    total += b.length;
+  }
+  assert.ok(total < 2 * 1024 * 1024, String(total));
+  assert.doesNotMatch(ACK_JS, /<iframe/);
 });
 
 test('閱畢知悉 SQL（未套用）：只新增唯讀函式、沿用既有表、應閱名單規則與權限', () => {

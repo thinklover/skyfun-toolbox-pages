@@ -3,11 +3,22 @@
  * - 寫入沿用既有 toolbox_notice_ack_set（只記登入者本人、不重複），自己的狀態用 toolbox_notice_ack_mine
  * - 誰已閱／誰還沒閱：toolbox_doc_ack_status（supabase/pending-doc-ack-20261217，尚未套用時顯示「名單待資料庫更新」）
  * - 畫在所有 [data-doc-ack="<文件代碼>"] 容器；任一邊按下後兩邊一起重畫
+ * - 2026-12-17 T-163（為倢：閱畢知悉要強制看完才可以勾選）：不能直接按；要在站內閱讀視窗看 11 頁圖檔
+ *   （docs/admin/secretary-policy-1151012-pages/page-01.webp～page-11.webp，受登入保護），
+ *   11 頁圖片都載入完成、且捲到第 11 頁最底端後，才解鎖「我已完整閱讀並知悉」勾選，勾選後才能送出。
+ *   不用 PDF iframe（無法偵測捲動），也不依賴外部 CDN。
  */
 (function () {
     'use strict';
 
     var DOC_ID = 'secretary-policy-1151012';
+    var PAGES = 11;
+    var PAGE_W = 1100, PAGE_H = 1424;
+    var PAGE_BASE = './docs/admin/secretary-policy-1151012-pages/page-';
+    var PAGE_VER = '?v=20261217-11p';
+    var PDF_HREF = './docs/admin/%E7%A7%98%E6%9B%B8%E5%8F%8A%E5%B0%88%E6%A1%88%E4%BB%BB%E5%8B%99%E7%AE%A1%E7%90%86%E8%BE%A6%E6%B3%95_1151012%E7%89%88.pdf?v=20261217-11p';
+    var END_SLACK = 6; /* px：捲到底的容許誤差 */
+    var modal = { open: false, el: null, loaded: [], failed: [], retried: false, page: 1, unlocked: false, checked: false, msg: '' };
     var state = { loading: false, loaded: false, mineAt: '', status: null, statusMissing: false, statusError: '', error: '', busy: false };
 
     function esc(s) {
@@ -83,6 +94,8 @@
 
     async function ack() {
         var a = auth();
+        /* 只有閱讀視窗內已捲到底解鎖、且勾選「我已完整閱讀並知悉」才能寫入 */
+        if (!modal.open || !modal.unlocked || !modal.checked) return;
         if (state.busy || state.mineAt || !a || !token()) return;
         state.busy = true;
         state.error = '';
@@ -98,8 +111,157 @@
         } finally {
             state.busy = false;
             paint();
+            paintModal();
         }
     }
+
+    /* ---------- 閱讀視窗 ---------- */
+    function pad2(n) { return String(n).padStart(2, '0'); }
+    function pageSrc(i) { return PAGE_BASE + pad2(i) + '.webp' + PAGE_VER; }
+    function allLoaded() {
+        for (var i = 1; i <= PAGES; i++) if (!modal.loaded[i]) return false;
+        return true;
+    }
+    function scroller() { return modal.el && modal.el.querySelector('.dack-m-body'); }
+
+    /** 判斷是否已捲到第 11 頁最底端：11 頁都載入（避免圖片還沒出來、高度不對就誤判），且內容確實比視窗高並已捲到底 */
+    function evaluate() {
+        var sc = scroller();
+        if (!sc) return;
+        var sh = sc.scrollHeight || 0, ch = sc.clientHeight || 0, st = sc.scrollTop || 0;
+        if (sh > 0 && ch > 0) {
+            var per = sh / PAGES;
+            modal.page = Math.max(1, Math.min(PAGES, Math.ceil((st + ch * 0.5) / per)));
+        }
+        var atEnd = sh > 0 && ch > 0 && sh > ch && (st + ch >= sh - END_SLACK);
+        if (!modal.unlocked && allLoaded() && atEnd) {
+            var last = modal.el.querySelector('.dack-page[data-page="' + PAGES + '"] img');
+            if (last && (last.naturalWidth || 0) > 0) {
+                modal.unlocked = true;
+                modal.page = PAGES;
+            }
+        }
+        paintModal();
+    }
+
+    function modalHtml() {
+        var figs = '';
+        for (var i = 1; i <= PAGES; i++) {
+            figs += '<figure class="dack-page" data-page="' + i + '" style="aspect-ratio:' + PAGE_W + ' / ' + PAGE_H + '">' +
+                '<img alt="秘書及專案任務管理辦法 第 ' + i + ' 頁" data-page="' + i + '" width="' + PAGE_W + '" height="' + PAGE_H + '" decoding="async">' +
+                '<figcaption>第 ' + i + ' / ' + PAGES + ' 頁</figcaption></figure>';
+        }
+        return '<div class="dack-m-box" role="dialog" aria-modal="true" aria-label="秘書及專案任務管理辦法">' +
+            '<div class="dack-m-head"><div class="dack-m-title"><b>秘書及專案任務管理辦法</b><small>115/10/12 版 · 11 頁</small></div>' +
+            '<span class="dack-m-progress" data-dack-progress></span>' +
+            '<a class="dack-m-pdf" href="' + PDF_HREF + '" target="_blank" rel="noopener">另開完整 PDF</a>' +
+            '<button type="button" class="dack-m-close" data-dack-act="close" aria-label="關閉">✕</button></div>' +
+            '<div class="dack-m-body" tabindex="0">' + figs + '<div class="dack-m-end" data-dack-end>— 第 11 頁結束 —</div></div>' +
+            '<div class="dack-m-foot" data-dack-foot></div></div>';
+    }
+
+    function footHtml() {
+        if (state.mineAt) {
+            return '<span class="dack-done">✅ 已於 ' + esc(when(state.mineAt)) + ' 閱畢知悉</span>' +
+                '<button type="button" class="dack-btn dack-btn--ghost" data-dack-act="close">關閉</button>';
+        }
+        var lock = !modal.unlocked;
+        return '<label class="dack-m-chk' + (lock ? ' is-locked' : '') + '"><input type="checkbox" data-dack-chk' + (lock ? ' disabled' : '') +
+            (modal.checked && !lock ? ' checked' : '') + '> 我已完整閱讀並知悉本管理辦法</label>' +
+            '<button type="button" class="dack-btn" data-dack-act="submit"' + (lock || !modal.checked || state.busy ? ' disabled' : '') + '>' +
+            (state.busy ? '送出中…' : '確認送出') + '</button>' +
+            '<span class="dack-m-hint">' + esc(lock
+                ? (allLoaded() ? '請捲動至第 11 頁最底端後解鎖' : '頁面載入中…載入完成並捲動至第 11 頁最底端後解鎖')
+                : (modal.checked ? '可以送出了' : '已看完，請勾選後送出')) + '</span>' +
+            (state.error ? '<span class="dack-err">' + esc(state.error) + '</span>' : '') +
+            (modal.failed.some(Boolean) ? '<span class="dack-err">有頁面載入失敗，請關閉後重新開啟或重新登入</span>' : '');
+    }
+
+    function paintModal() {
+        if (!modal.open || !modal.el) return;
+        var pg = modal.el.querySelector('[data-dack-progress]');
+        if (pg) pg.textContent = '目前看到第 ' + modal.page + ' / ' + PAGES + ' 頁' + (modal.unlocked ? ' · 已看完' : '');
+        var foot = modal.el.querySelector('[data-dack-foot]');
+        var fh = footHtml();
+        if (foot && foot.__html !== fh) { foot.innerHTML = fh; foot.__html = fh; }
+    }
+
+    function onImgLoad(e) {
+        var img = e.target;
+        var i = Number(img.getAttribute('data-page'));
+        if ((img.naturalWidth || 0) > 0) { modal.loaded[i] = true; modal.failed[i] = false; }
+        evaluate();
+    }
+    function onImgError(e) {
+        var img = e.target;
+        var i = Number(img.getAttribute('data-page'));
+        modal.loaded[i] = false;
+        /* cookie 可能剛過期：換一次 /docs cookie 後重抓一次 */
+        if (!modal.retried && window.skyfunDocsSession && typeof window.skyfunDocsSession.ensure === 'function') {
+            modal.retried = true;
+            window.skyfunDocsSession.ensure(true).then(function () {
+                if (!modal.el) return;
+                modal.el.querySelectorAll('.dack-page img').forEach(function (im) {
+                    var k = Number(im.getAttribute('data-page'));
+                    if (!modal.loaded[k]) { im.removeAttribute('src'); im.setAttribute('src', pageSrc(k)); }
+                });
+            });
+        } else modal.failed[i] = true;
+        paintModal();
+    }
+
+    async function openReader() {
+        if (modal.open) return;
+        modal.open = true;
+        modal.loaded = []; modal.failed = []; modal.retried = false; modal.page = 1; modal.checked = false;
+        modal.unlocked = false;
+        var el = document.createElement('div');
+        el.className = 'dack-modal';
+        el.id = 'dack-modal';
+        el.innerHTML = modalHtml();
+        document.body.appendChild(el);
+        modal.el = el;
+        document.documentElement.classList.add('dack-lock');
+        el.addEventListener('click', function (e) {
+            var t = e.target;
+            if (t === el) { closeReader(); return; }
+            var b = t.closest && t.closest('[data-dack-act]');
+            if (!b) return;
+            var act = b.getAttribute('data-dack-act');
+            if (act === 'close') closeReader();
+            else if (act === 'submit') ack();
+        });
+        el.addEventListener('change', function (e) {
+            if (e.target.matches && e.target.matches('[data-dack-chk]')) {
+                modal.checked = !!(modal.unlocked && e.target.checked);
+                paintModal();
+            }
+        });
+        var sc = scroller();
+        sc.addEventListener('scroll', evaluate, { passive: true });
+        paintModal();
+        try {
+            if (window.skyfunDocsSession && typeof window.skyfunDocsSession.ensure === 'function') await window.skyfunDocsSession.ensure(false);
+        } catch (e) { /* 圖片失敗時會再換一次 */ }
+        if (!modal.el) return;
+        modal.el.querySelectorAll('.dack-page img').forEach(function (img) {
+            img.addEventListener('load', onImgLoad);
+            img.addEventListener('error', onImgError);
+            img.setAttribute('src', pageSrc(Number(img.getAttribute('data-page'))));
+        });
+        try { sc.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+    }
+
+    function closeReader() {
+        if (!modal.open) return;
+        modal.open = false;
+        if (modal.el && modal.el.parentNode) modal.el.parentNode.removeChild(modal.el);
+        modal.el = null;
+        modal.unlocked = false;
+        modal.checked = false;
+        document.documentElement.classList.remove('dack-lock');
+    }
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && modal.open) closeReader(); });
 
     function chips(list, withTime) {
         if (!list.length) return '<span class="dack-none">（無）</span>';
@@ -112,13 +274,13 @@
     function html() {
         var h = '<div class="dack-me">';
         if (!token()) {
-            h += '<span class="dack-pending">登入工具箱後即可按「閱畢知悉」</span>';
+            h += '<span class="dack-pending">登入工具箱後即可閱讀並按「閱畢知悉」</span>';
         } else if (state.mineAt) {
-            h += '<span class="dack-done">✅ 已於 ' + esc(when(state.mineAt)) + ' 閱畢知悉</span>';
+            h += '<span class="dack-done">✅ 已於 ' + esc(when(state.mineAt)) + ' 閱畢知悉</span>' +
+                '<button type="button" class="dack-btn dack-btn--ghost" data-dack-act="open">📖 再看一次</button>';
         } else {
-            h += '<button type="button" class="dack-btn" data-dack-act="ack"' + (state.busy || !state.loaded ? ' disabled' : '') + '>' +
-                (state.busy ? '記錄中…' : '✓ 閱畢知悉') + '</button>' +
-                '<span class="dack-pending">⚠️ 待確認：請先開啟 PDF 閱讀後按「閱畢知悉」</span>';
+            h += '<button type="button" class="dack-btn" data-dack-act="open"' + (!state.loaded ? ' disabled' : '') + '>📖 點擊閱讀管理辦法</button>' +
+                '<span class="dack-pending">⚠️ 待確認：需完整看完 11 頁才可勾選閱畢知悉</span>';
         }
         if (state.error) h += '<span class="dack-err">' + esc(state.error) + '</span>';
         h += '</div>';
@@ -147,8 +309,8 @@
             if (!el.__dackBound) {
                 el.__dackBound = true;
                 el.addEventListener('click', function (e) {
-                    var b = e.target.closest && e.target.closest('[data-dack-act="ack"]');
-                    if (b) ack();
+                    var b = e.target.closest && e.target.closest('[data-dack-act="open"]');
+                    if (b && token()) openReader();
                 });
             }
         });
@@ -156,7 +318,7 @@
 
     function reload() { if (!state.busy) load(); }
 
-    window.DocAck = { DOC_ID: DOC_ID, paint: paint, reload: reload, summarize: summarize, _when: when, _state: state };
+    window.DocAck = { DOC_ID: DOC_ID, PAGES: PAGES, paint: paint, reload: reload, summarize: summarize, open: openReader, close: closeReader, _when: when, _state: state, _modal: modal, _evaluate: evaluate, _ack: ack };
     var start = function () { paint(); load(); };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
     else start();
