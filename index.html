@@ -4689,6 +4689,7 @@
 <link rel="stylesheet" href="./css/meeting-scoreboard.css?v=20261123-bonus-rank-mfee1-mfee2-mfee5-mfee6">
 <link rel="stylesheet" href="./css/rentmgr-matchfee.css?v=20261217-rmmf1">
 <link rel="stylesheet" href="./css/admin-scoreboard.css?v=20261214-asb2">
+<link rel="stylesheet" href="./css/subsidy-notices.css?v=20261217-sn2">
 <link rel="stylesheet" href="./css/zone-hub.css?v=20261206-hub1">
 <link rel="stylesheet" href="./css/zone-wide.css?v=20261203-zonewide1">
 <link rel="stylesheet" href="./css/complaint-desk.css?v=20261214-mrg1">
@@ -5384,11 +5385,45 @@
             <button type="button" class="af-fold adz-go-card" id="adz-admin-scoreboard-card" onclick="showPage('admin-scoreboard')">
                 <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">📈</i>行政計分表</span><span class="af-summary-hint">行政同仁每月分數、獎金與加減分</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
             </button>
+
+            <!-- T-159 三百億退件通知（類型只有退件通知、補件通知） -->
+            <button type="button" class="af-fold adz-go-card" id="adz-subsidy-notices-card" onclick="showPage('admin-subsidy-notices')">
+                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">📮</i>三百億退件通知</span><span class="af-summary-hint">退件通知 · 補件通知 · 各縣市件數（LINE 通知對象設定僅管理員可進）</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
+            </button>
             </div>
             <p class="ait-admin-link"><a href="./admin/ai-tingting-dashboard.html" target="_blank" rel="noopener">管理員：AI婷婷對話紀錄後台 →</a></p>
 
             <section class="adz-cal" id="admin-calendar" aria-label="行政行事曆"></section>
             <section class="adz-org" id="admin-org" aria-label="行政組織總覽"></section>
+        </div>
+
+        <!-- 行政專區：三百億退件通知（T-159；js/subsidy-notices.js 進頁時 mount） -->
+        <div id="page-admin-subsidy-notices" class="hidden max-w-5xl mx-auto space-y-4">
+            <button type="button" onclick="showPage('administration')" class="mb-2 btn btn-sm tone-slate-soft">
+                ← 返回行政專區
+            </button>
+            <header class="adz-head">
+                <div>
+                    <p class="adz-kicker">行政專區</p>
+                    <h2 class="adz-title">📮 三百億退件通知</h2>
+                    <p class="adz-sub">三百億租金補貼的退件通知與補件通知；已完成申請且無待處理的案件不列出</p>
+                </div>
+            </header>
+            <div class="sn-wrap" id="sn-root">
+                <p class="sn-mock-banner" id="sn-mock-banner" role="note" hidden>目前為測試範例資料，待郵件掃描服務上線後自動切換即時資料</p>
+                <div class="sn-toolbar">
+                    <p class="sn-synced" id="sn-synced">最後同步：未知</p>
+                    <div class="sn-toolbar-actions">
+                        <label class="sn-sample-toggle"><input type="checkbox" id="sn-sample-toggle"> 檢視範例資料</label>
+                        <button type="button" class="btn btn-sm tone-slate-soft" id="sn-refresh">重新整理</button>
+                    </div>
+                </div>
+                <div class="sn-chips" id="sn-type-chips" role="group" aria-label="類型篩選"></div>
+                <div class="sn-chips" id="sn-county-chips" role="group" aria-label="縣市篩選"></div>
+                <p class="sn-msg" id="sn-msg" role="status" aria-live="polite" hidden></p>
+                <div class="sn-list" id="sn-list"></div>
+                <p class="sn-admin-link"><a href="./admin/subsidy-notify-settings.html" target="_blank" rel="noopener" id="sn-settings-link">LINE 通知對象設定（後台）↗</a><span class="sn-admin-note">僅管理員可進入（簡為倢、邱奕棋、黃怡婷，及行政管理部主管／行政專員組長）</span></p>
+            </div>
         </div>
 
         <!-- 行政專區：星鴻註銷物件申請・解編儀表板 -->
@@ -15564,6 +15599,7 @@
         <script src="./js/meeting-scoreboard.js?v=20261123-bonus-rank-mfee1-mfee2"></script>
         <script src="./js/gm-match-fee.js?v=20261215-mfee5"></script>
         <script src="./js/admin-scoreboard.js?v=20261214-asb2"></script>
+        <script src="./js/subsidy-notices.js?v=20261217-sn2"></script>
         <script src="./js/course-exam-data.js?v=20261118-term-bonus"></script>
         <script src="./js/admin-meeting-exam-data.js?v=20261214-mrg1-admq1-finq1214-finq2-finq3-finq4-fin10"></script>
         <script src="./js/course-exam.js?v=20261116-contract"></script>
@@ -17465,6 +17501,8 @@
             { file: './admin/complaint-desk-dashboard.html?v=20261214-mrg1', title: '客訴處理後台', category: '管理工具', keywords: '客訴 客訴處理 後台 案件 查看 刪除 公會 處長 LINE' },
             { page: 'gm-office', title: '總經理室專區', category: '首頁專區', keywords: '總經理室 總經理 決策 經營 分數 獎金 記分板 媒合費 媒合費表 開發費 媒合 社宅 包租代管 弱勢戶 一般戶 續約 再媒合 業務 電銷 包管費 代管費' },
             { page: 'meeting-scoreboard', title: '會議計分中心', category: '總經理室專區', keywords: '會議 計分 加減分 排行 系統會議 月會 主管 專案 分數 獎金 記分板' },
+            { page: 'admin-subsidy-notices', title: '三百億退件通知', category: '行政專區', keywords: '三百億 300億 租金補貼 退件 退件通知 補件 補件通知 不合格 縣市 郵件 行政' },
+            { file: './admin/subsidy-notify-settings.html', title: '三百億退件通知－LINE 通知對象設定（後台）', category: '管理工具', keywords: '後台 admin 三百億 300億 退件通知 補件通知 LINE 通知對象 縣市 行政 管理員' },
             { page: 'admin-scoreboard', title: '行政計分表', category: '行政專區', keywords: '行政 計分 計分表 記分板 分數 獎金 加減分 排名 行政專員' },
 
             { page: 'admin-qa', title: '行政問答 QA', category: '行政專區', keywords: '行政 問答 QA 提問 回答 點數 關鍵字 搜尋 小組長 檢核' },
@@ -17541,6 +17579,7 @@
             petition: 'page-petition',
             'admin-handover': 'page-admin-handover',
             'admin-object-cancel': 'page-admin-object-cancel',
+            'admin-subsidy-notices': 'page-admin-subsidy-notices',
             'complaint-desk': 'page-complaint-desk',
             'bizsup-guide-exam': 'page-bizsup-guide-exam',
             'biz-receipt-endorse': 'page-biz-receipt-endorse',
@@ -17593,7 +17632,7 @@
             'page-business-income-standards', 'page-business-notary-fee', 'page-business-591-listing', 'page-business-deposit-refund',
             'page-business-bao-deposit-refund', 'page-business-forms', 'page-business-receipt-print', 'page-business-guide-exam', 'page-business-bonus', 'page-business-coverage', 'page-business-toolbox', 'page-biz-mgr-report', 'page-biz-mgr-case-transfer', 'page-business-handover', 'page-business-service-star', 'page-business-system-change', 'page-termination',
             'page-rentmanager', 'page-rentmanager-links', 'page-rentmanager-guide-exam', 'page-rentmanager-crossarea-bonus', 'page-rentmanager-perf', 'page-rentmanager-effective', 'page-rentmanager-matchfee', 'page-rentmanager-line-endorse', 'page-rentmanager-followup', 'page-rentmanager-arrears',
-            'page-announcement', 'page-manager-bonus', 'page-administration', 'page-admin-object-cancel', 'page-hr', 'page-hr-report', 'page-hr-onboard', 'page-hr-resign', 'page-finance', 'page-gm-office', 'page-meeting-scoreboard', 'page-admin-scoreboard', 'page-biz-supervisor', 'page-biz-receipt-endorse', 'page-admin-qa', 'page-ai-tingting', 'page-admin-points', 'page-petition', 'page-complaint-desk', 'page-bizsup-guide-exam', 'page-newbie', 'page-calculator', 'page-rent',
+            'page-announcement', 'page-manager-bonus', 'page-administration', 'page-admin-object-cancel', 'page-admin-subsidy-notices', 'page-hr', 'page-hr-report', 'page-hr-onboard', 'page-hr-resign', 'page-finance', 'page-gm-office', 'page-meeting-scoreboard', 'page-admin-scoreboard', 'page-biz-supervisor', 'page-biz-receipt-endorse', 'page-admin-qa', 'page-ai-tingting', 'page-admin-points', 'page-petition', 'page-complaint-desk', 'page-bizsup-guide-exam', 'page-newbie', 'page-calculator', 'page-rent',
             'page-practice-timeline', 'page-collection-case', 'page-mediation-flow', 'page-equip-dep', 'page-practice-templates', 'page-practice-contacts', 'page-lal-generator', 'page-care-visit-notice'
         ];
 
@@ -17705,6 +17744,7 @@
             'admin-handover': true,
             'admin-object-cancel': true,
             'admin-scoreboard': true,
+            'admin-subsidy-notices': true,
             petition: true
         };
         const BIZ_SUPERVISOR_PAGES = {
@@ -17960,6 +18000,9 @@
             }
             if (pageName === 'bizsup-guide-exam' && window.BizsupGuideExam && typeof window.BizsupGuideExam.mount === 'function') {
                 window.BizsupGuideExam.mount();
+            }
+            if (pageName === 'admin-subsidy-notices' && window.SubsidyNotices && typeof window.SubsidyNotices.mount === 'function') {
+                window.SubsidyNotices.mount();
             }
             if (pageName === 'biz-receipt-endorse' && window.BizReceiptEndorse && typeof window.BizReceiptEndorse.mount === 'function') {
                 window.BizReceiptEndorse.mount();

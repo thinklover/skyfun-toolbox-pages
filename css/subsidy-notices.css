@@ -1,0 +1,50 @@
+/* T-159 行政專區：三百億退件通知 */
+.sn-wrap { display: grid; gap: 0.85rem; }
+.sn-mock-banner {
+  margin: 0; padding: 0.65rem 0.9rem; border-radius: 12px;
+  background: #fef3c7; border: 1px solid #fcd34d; color: #92400e; font-weight: 800; font-size: 0.9rem;
+}
+.sn-mock-banner[hidden] { display: none; }
+.sn-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.sn-synced { margin: 0; color: #475569; font-size: 0.88rem; font-weight: 700; }
+.sn-chips { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+.sn-chip {
+  display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.75rem; border-radius: 999px;
+  border: 1px solid #cbd5e1; background: #fff; color: #334155; font-weight: 800; font-size: 0.85rem; cursor: pointer;
+}
+.sn-chip.is-active { background: #7c3aed; border-color: #7c3aed; color: #fff; }
+.sn-chip-badge {
+  min-width: 1.4rem; padding: 0 0.4rem; border-radius: 999px; background: #ede9fe; color: #5b21b6;
+  font-size: 0.75rem; line-height: 1.35rem; text-align: center;
+}
+.sn-chip.is-active .sn-chip-badge { background: #fff; color: #6d28d9; }
+.sn-msg { margin: 0; color: #475569; font-weight: 700; }
+.sn-msg[hidden] { display: none; }
+.sn-msg--error { color: #b91c1c; }
+.sn-list { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); }
+.sn-empty { margin: 0; color: #64748b; font-weight: 700; grid-column: 1 / -1; }
+.sn-empty-title, .sn-empty-note { margin: 0; }
+.sn-empty-note { margin-top: 0.25rem; font-size: 0.82rem; font-weight: 600; color: #94a3b8; }
+.sn-toolbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.sn-sample-toggle { display: inline-flex; align-items: center; gap: 0.35rem; color: #475569; font-size: 0.85rem; font-weight: 800; cursor: pointer; }
+.sn-type-chip.is-active { background: #0f766e; border-color: #0f766e; color: #fff; }
+.sn-card {
+  background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 0.9rem 1rem;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+}
+.sn-card-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.55rem; }
+.sn-type { padding: 0.15rem 0.6rem; border-radius: 999px; font-size: 0.78rem; font-weight: 900; }
+.sn-type--reject { background: #fee2e2; color: #b91c1c; }
+.sn-type--fix { background: #e0f2fe; color: #0369a1; }
+.sn-county { color: #475569; font-weight: 800; font-size: 0.85rem; }
+.sn-dl { display: grid; gap: 0.3rem; margin: 0; }
+.sn-row { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: 0.5rem; }
+.sn-k { color: #64748b; font-size: 0.78rem; font-weight: 800; }
+.sn-v { margin: 0; color: #0f172a; font-size: 0.88rem; font-weight: 700; word-break: break-word; white-space: pre-wrap; }
+.sn-fix--bad { color: #b91c1c; }
+.sn-fix--ok { color: #047857; }
+.sn-fix--unknown { color: #64748b; }
+.sn-link-a { color: #6d28d9; font-weight: 800; text-decoration: underline; }
+.sn-admin-link { margin: 0.25rem 0 0; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; font-size: 0.85rem; }
+.sn-admin-link a { color: #6d28d9; font-weight: 800; }
+.sn-admin-note { color: #64748b; }

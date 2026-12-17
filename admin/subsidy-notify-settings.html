@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <!-- T-159 三百億退件通知－LINE 通知對象設定：沿用工具箱登入身分（不用共用密碼），伺服器 subsidy_notify_is_admin 判斷管理員 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>三百億退件通知－LINE 通知對象設定 — 星鴻工具箱</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../js/supabase-config.js"></script>
+  <link rel="stylesheet" href="../css/admin-shell.css?v=20261013-1" />
+  <style>
+    .wrap { max-width: 64rem; margin: 0 auto; padding: 1.25rem 1rem 3rem; display: grid; gap: 1rem; }
+    h1 { font-size: 1.3rem; font-weight: 900; margin: 0; }
+    .lead { margin: 0.35rem 0 0; color: #475569; font-size: 0.9rem; }
+    .card { padding: 1rem; }
+    .card h2 { font-size: 1rem; font-weight: 900; margin: 0 0 0.6rem; }
+    .row { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+    .grid { display: grid; gap: 0.6rem; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); }
+    label.f { display: grid; gap: 0.25rem; font-size: 0.82rem; font-weight: 800; color: #334155; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { padding: 0.5rem; border-bottom: 1px solid #e2e8f0; text-align: left; vertical-align: top; }
+    th { color: #64748b; font-size: 0.78rem; }
+    tr.is-off td { color: #94a3b8; }
+    .muted { color: #94a3b8; font-size: 0.75rem; }
+    .btn-xs { padding: 0.2rem 0.55rem; font-size: 0.75rem; }
+    .btn-danger { border-color: #fecaca; color: #b91c1c; }
+    .sns-toggle.is-on { background: #dcfce7; border-color: #86efac; color: #166534; }
+    .sns-toggle.is-off { background: #f1f5f9; color: #64748b; }
+    .sns-ops { white-space: nowrap; }
+    .sns-ops .btn + .btn { margin-left: 0.35rem; }
+    .sns-line code { margin-right: 0.35rem; }
+    .msg { margin: 0.4rem 0 0; font-size: 0.85rem; font-weight: 700; color: #475569; }
+    .msg.is-error { color: #b91c1c; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <h1>📮 三百億退件通知－LINE 通知對象設定</h1>
+      <p class="lead">設定各縣市的「退件通知」「補件通知」要推 LINE 給哪位行政。僅管理員（簡為倢、邱奕棋、黃怡婷，及行政管理部主管／行政專員組長）可使用；賈維斯排程只讀「啟用中」的設定。</p>
+    </header>
+
+    <section class="card" id="gate-panel" role="status" aria-live="polite">
+      <p id="gate-title" style="margin:0;font-weight:900">驗證登入身分中…</p>
+      <p id="gate-msg" class="msg"></p>
+      <p class="row" style="margin:0.5rem 0 0"><a id="gate-home" class="btn" href="../index.html" hidden>立即回工具箱</a></p>
+    </section>
+
+    <div id="main-panel" hidden>
+      <section class="card">
+        <div class="row" style="justify-content:space-between">
+          <h2 style="margin:0">通知對象</h2>
+          <button type="button" class="btn btn-ghost" id="sns-refresh">重新整理</button>
+        </div>
+        <p id="sns-list-msg" class="msg" hidden></p>
+        <div style="overflow-x:auto">
+          <table>
+            <thead><tr><th>縣市</th><th>行政姓名</th><th>LINE userId</th><th>啟用</th><th>更新時間／更新者</th><th>操作</th></tr></thead>
+            <tbody id="sns-tbody"></tbody>
+          </table>
+        </div>
+        <p id="sns-empty" class="msg">尚未設定任何縣市。</p>
+      </section>
+
+      <section class="card">
+        <h2 id="sns-form-title">新增通知對象</h2>
+        <form id="sns-form" autocomplete="off" novalidate>
+          <div class="grid">
+            <label class="f">縣市
+              <input type="text" id="sns-county" list="sns-county-list" maxlength="10" placeholder="例如：臺南市" />
+              <datalist id="sns-county-list"></datalist>
+            </label>
+            <div class="f" role="radiogroup" aria-label="行政人員來源">
+              <span>行政人員來源</span>
+              <span class="row">
+                <label><input type="radio" name="sns-mode" id="sns-mode-staff" value="staff" checked /> 從行政管理部選</label>
+                <label><input type="radio" name="sns-mode" id="sns-mode-manual" value="manual" /> 手動輸入</label>
+              </span>
+            </div>
+            <label class="f" id="sns-staff-row">行政人員
+              <select id="sns-staff"></select>
+            </label>
+            <label class="f">行政姓名
+              <input type="text" id="sns-name" maxlength="40" />
+            </label>
+            <label class="f">LINE userId（可空白）
+              <input type="text" id="sns-line" maxlength="33" placeholder="U 開頭加 32 位小寫十六進位" spellcheck="false" />
+            </label>
+            <label class="f" style="align-self:end"><span><input type="checkbox" id="sns-active-cb" checked /> 啟用</span></label>
+          </div>
+          <p class="row" style="margin:0.75rem 0 0">
+            <button type="submit" class="btn btn-main" id="sns-save">儲存</button>
+            <button type="button" class="btn btn-ghost" id="sns-cancel">清除／取消編輯</button>
+          </p>
+          <p id="sns-form-msg" class="msg" hidden></p>
+        </form>
+      </section>
+    </div>
+  </main>
+  <script src="../js/subsidy-notify-settings.js?v=20261217-sn1"></script>
+</body>
+</html>
