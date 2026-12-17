@@ -203,6 +203,11 @@ async function loginSkyfunHttp(env) {
   return jar;
 }
 
+function personName(value) {
+  if (value && typeof value === 'object') return String(value.name || value.userName || '').trim();
+  return String(value == null ? '' : value).trim();
+}
+
 function slim(r) {
   return {
     id: r.id,
@@ -211,6 +216,7 @@ function slim(r) {
     ft: r.contratFromType || '',
     so: r.salesOffice || '',
     sl: r.sales || '',
+    mg: personName(r.escrowUser),
     city: r.registerCity || '',
     p: r.socialHousingPeriodName || '',
     ls: r.leaseStart || '',
@@ -904,6 +910,51 @@ async function withLock(env, fn) {
   }
 }
 
+/** 契約快照補上代管欄。只在當日管報已做完時跑，不重跑續約與欠款。 */
+async function backfillEscrow(env) {
+  var flag = await kvGet(env, 'mgr-report:backfill-escrow');
+  if (!flag || !flag.token) return { skipped: true, reason: 'no-flag' };
+  return await withLock(env, async function () {
+    var cur = (await kvGet(env, KEY.build)) || null;
+    if (cur && cur.phase && cur.phase !== 'done' && !cur.backfill) return { skipped: true, reason: 'busy' };
+    var build = (cur && cur.backfill && cur.phase === 'contracts') ? cur : {
+      date: taipei(new Date()).key,
+      phase: 'contracts',
+      backfill: true,
+      version: String(Date.now()),
+      page: 1,
+      totalPages: 1,
+      totalCount: 0,
+      partIndex: 0,
+      rowCount: 0,
+      fetchedAt: new Date().toISOString(),
+      fail: 0,
+      touch: {},
+      kpiDone: (cur && cur.kpiDone) || 'ok',
+      leaseRange: leaseRangeForDashboard(env, new Date())
+    };
+    if (!(cur && cur.backfill && cur.phase === 'contracts')) await kvDel(env, KEY.buf);
+    await kvPut(env, KEY.build, build);
+    var jar = await loginSkyfunHttp(env);
+    var guard = 0;
+    while (build.phase === 'contracts' && guard < 12) {
+      guard += 1;
+      await advanceContracts(env, jar, build);
+      await kvPut(env, KEY.build, build);
+    }
+    if (build.phase !== 'contracts') {
+      build.phase = 'done';
+      build.backfill = false;
+      build.kpiDone = build.kpiDone || 'ok';
+      build.date = taipei(new Date()).key;
+      await kvPut(env, KEY.build, build);
+      await kvDel(env, 'mgr-report:backfill-escrow');
+      return { ok: true, done: true, n: build.rowCount || build.totalCount || 0 };
+    }
+    return { ok: true, done: false, page: build.page, totalPages: build.totalPages };
+  });
+}
+
 async function stepJob(env, when, force) {
   if (!env.MGR_REPORT_KV) throw new Error('缺少 KV binding MGR_REPORT_KV');
   var clock = taipei(when);
@@ -1067,7 +1118,7 @@ async function importExtra(env, body) {
   return { ok: true, n: incoming.n, accepted: clean.length, done: !!(body && body.done) };
 }
 
-async function handle(request, env) {
+async function handle(request, env, ctx) {
   var url = new URL(request.url);
   var path = url.pathname.replace(/\/$/, '') || '/';
   if (request.method === 'OPTIONS') return json({ ok: true }, request, env);
@@ -1079,6 +1130,15 @@ async function handle(request, env) {
     var kpiRes = json(Object.assign({ ok: true }, kpiSnap), request, env);
     kpiRes.headers.set('Cache-Control', 'public, max-age=300');
     return kpiRes;
+  }
+  if (request.method === 'POST' && path === '/api/mgr-report/backfill-escrow') {
+    var backfillFlag = await kvGet(env, 'mgr-report:backfill-escrow');
+    var backfillToken = request.headers.get('X-Backfill-Token') || '';
+    if (!backfillFlag || !backfillFlag.token || backfillToken !== backfillFlag.token) {
+      return json({ ok: false, error: '找不到' }, request, env, 404);
+    }
+    var backfillResult = await backfillEscrow(env);
+    return json({ ok: !!(backfillResult && (backfillResult.ok || backfillResult.skipped)), step: backfillResult || null }, request, env);
   }
   if (!path.startsWith('/api/mgr-report')) return json({ ok: false, error: '找不到' }, request, env, 404);
   /* 客訴回報用地址查案件：任何已登入的工具箱使用者（含行政）可查，只回傳五個欄位＋合約類型／狀態／起迄日，不含房東房客姓名。 */
@@ -1238,9 +1298,9 @@ async function statusPayload(env) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     try {
-      return await handle(request, env);
+      return await handle(request, env, ctx);
     } catch (err) {
       console.log(JSON.stringify({ tag: 'mgr-report', phase: 'error', error: String(err && err.message || err) }));
       return json({ ok: false, error: '管報服務暫時失敗' }, request, env, 500);
@@ -1249,6 +1309,12 @@ export default {
   async scheduled(controller, env, ctx) {
     ctx.waitUntil((async function () {
       try {
+        var backfillFlag = await kvGet(env, 'mgr-report:backfill-escrow');
+        if (backfillFlag && backfillFlag.token) {
+          var backfillResult = await backfillEscrow(env);
+          logPhase('backfill', backfillResult || {});
+          return;
+        }
         var when = new Date(controller.scheduledTime || Date.now());
         var forceFlag = await kvGet(env, KEY.force);
         var result = await withLock(env, function () { return stepJob(env, when, !!forceFlag); });

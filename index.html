@@ -12926,6 +12926,9 @@
             </button>
             </div>
             <div class="adz-folds adz-folds--row3">
+            <button type="button" class="af-fold adz-go-card adz-tone-indigo" id="rm-effective-card" onclick="showPage('rentmanager-effective')">
+                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">📍</i>各地區有效件數</span><span class="af-summary-hint">代管欄為公司；包租與轉租同地址算一件</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
+            </button>
             <button type="button" class="af-fold adz-go-card adz-tone-amber" id="rm-matchfee-card" onclick="showPage('rentmanager-matchfee')">
                 <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">💰</i>媒合費可領金額表</span><span class="af-summary-hint">包租開發費、代管媒合費，包管費、代管費每月金額</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
             </button>
@@ -14100,6 +14103,30 @@
                         </a>
                     </div>
                 </div>
+            </div>
+        </div>
+
+        <!-- 租管師專區：各地區有效件數 -->
+        <div id="page-rentmanager-effective" class="hidden max-w-6xl mx-auto space-y-5">
+            <style>
+                #page-rentmanager-effective .rme-note { color: #475569; font-size: 0.92rem; line-height: 1.6; }
+                #page-rentmanager-effective .rme-meta { color: #64748b; font-size: 0.85rem; }
+                #page-rentmanager-effective .rme-region { margin-top: 1.25rem; }
+                #page-rentmanager-effective .rme-region h3 { display: flex; justify-content: space-between; align-items: baseline; font-size: 1.05rem; font-weight: 800; color: #0f172a; margin: 0 0 0.6rem; }
+                #page-rentmanager-effective .rme-region h3 span { color: #b45309; font-size: 0.95rem; }
+                #page-rentmanager-effective .rme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }
+                #page-rentmanager-effective .rme-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 12px 14px; }
+                #page-rentmanager-effective .rme-card span { display: block; color: #64748b; font-size: 0.85rem; }
+                #page-rentmanager-effective .rme-card b { display: block; margin-top: 4px; font-size: 1.45rem; color: #0f172a; }
+                #page-rentmanager-effective .rme-empty { color: #64748b; }
+            </style>
+            <button type="button" onclick="showPage('rentmanager')" class="mb-4 btn btn-sm tone-slate-soft">
+                ← 返回租管師專區
+            </button>
+            <div class="bg-white rounded-[2rem] p-6 border border-slate-200 shadow-lg">
+                <h2 class="text-3xl font-bold text-slate-900 mb-2">📍 各地區有效件數</h2>
+                <p id="rme-meta" class="rme-meta">資料期間：無資料</p>
+                <div id="rme-body"></div>
             </div>
         </div>
 
@@ -15498,6 +15525,7 @@
         <script src="./js/rentmgr-perf-data.js?v=20261207-kpicron1"></script>
         <script src="./js/rentmgr-org.js?v=20261026-org-v5"></script>
         <script src="./js/rentmgr-perf.js?v=20261207-kpicron1"></script>
+        <script src="./js/rentmgr-effective.js?v=20261217-eff4"></script>
         <script src="./js/rentmgr-followup-data.js?v=20261130-novisit"></script>
         <script src="./js/rentmgr-followup.js?v=20261130-term1"></script>
         <script src="./js/rentmgr-arrears.js?v=20261206-rma2"></script>
@@ -17394,6 +17422,7 @@
             { page: 'biz-receipt-endorse', title: '領據照會完成', category: '業務主管專區', keywords: '領款收據 處長 照會 登記表 星鴻 星華 領據照會完成 業務主管' },
             { external: 'https://docs.google.com/spreadsheets/d/1COcpC8UMpiyKOV6Ccgae6xZDSWoqQluJM6ADdwnvfN0/edit?usp=sharing', title: '領款收據處長照會舊表單後台', category: '表單連結 · 業務', keywords: '領款收據 處長 照會 登記表 後台 舊表單' },
             { page: 'rentmanager-perf', title: '租管師績效中心', category: '租管師專區', keywords: '績效中心 kpi 續約 催收 組織人力 各地區 各地區KPI 週報 月報 週月報 租管績效 領先續約 續轉包 不續約 異常轉業 招租中 包租催收 30天 請法務 法務 呆帳' },
+            { page: 'rentmanager-effective', title: '各地區有效件數', category: '租管師專區', keywords: '有效件 已生效 公司件 各縣市 各地區 件數 租管' },
             { page: 'rentmanager-arrears', title: 'AI催收系統（業務支援管理部）', category: '租管師專區', keywords: '催收 AI催收 呆帳 欠租 營運總覽 案件明細 業務支援管理部 遲繳 警示' },
             { page: 'rentmanager-matchfee', title: '媒合費可領金額表', category: '租管師專區', keywords: '媒合費 開發費 包管費 代管費 可領金額 業務 公司 全額 半額 1/4 租管' },
             { page: 'rentmanager-repair-bind', title: '修繕系統綁定率', category: '租管師專區', keywords: '修繕 綁定率 修繕系統 官方LINE 未綁定 租管師 追蹤名單 轉語音' },
@@ -17484,6 +17513,7 @@
             'rentmanager-guide-exam': 'page-rentmanager-guide-exam',
             'rentmanager-crossarea-bonus': 'page-rentmanager-crossarea-bonus',
             'rentmanager-perf': 'page-rentmanager-perf',
+            'rentmanager-effective': 'page-rentmanager-effective',
             'rentmanager-matchfee': 'page-rentmanager-matchfee',
             'rentmanager-line-endorse': 'page-rentmanager-line-endorse',
             'rentmanager-arrears': 'page-rentmanager-arrears',
@@ -17562,7 +17592,7 @@
             'page-business', 'page-business-auto-filing', 'page-business-land-value-tax',
             'page-business-income-standards', 'page-business-notary-fee', 'page-business-591-listing', 'page-business-deposit-refund',
             'page-business-bao-deposit-refund', 'page-business-forms', 'page-business-receipt-print', 'page-business-guide-exam', 'page-business-bonus', 'page-business-coverage', 'page-business-toolbox', 'page-biz-mgr-report', 'page-biz-mgr-case-transfer', 'page-business-handover', 'page-business-service-star', 'page-business-system-change', 'page-termination',
-            'page-rentmanager', 'page-rentmanager-links', 'page-rentmanager-guide-exam', 'page-rentmanager-crossarea-bonus', 'page-rentmanager-perf', 'page-rentmanager-matchfee', 'page-rentmanager-line-endorse', 'page-rentmanager-followup', 'page-rentmanager-arrears',
+            'page-rentmanager', 'page-rentmanager-links', 'page-rentmanager-guide-exam', 'page-rentmanager-crossarea-bonus', 'page-rentmanager-perf', 'page-rentmanager-effective', 'page-rentmanager-matchfee', 'page-rentmanager-line-endorse', 'page-rentmanager-followup', 'page-rentmanager-arrears',
             'page-announcement', 'page-manager-bonus', 'page-administration', 'page-admin-object-cancel', 'page-hr', 'page-hr-report', 'page-hr-onboard', 'page-hr-resign', 'page-finance', 'page-gm-office', 'page-meeting-scoreboard', 'page-admin-scoreboard', 'page-biz-supervisor', 'page-biz-receipt-endorse', 'page-admin-qa', 'page-ai-tingting', 'page-admin-points', 'page-petition', 'page-complaint-desk', 'page-bizsup-guide-exam', 'page-newbie', 'page-calculator', 'page-rent',
             'page-practice-timeline', 'page-collection-case', 'page-mediation-flow', 'page-equip-dep', 'page-practice-templates', 'page-practice-contacts', 'page-lal-generator', 'page-care-visit-notice'
         ];
@@ -17709,6 +17739,7 @@
             'rentmanager-guide-exam': true,
             'rentmanager-crossarea-bonus': true,
             'rentmanager-perf': true,
+            'rentmanager-effective': true,
             'rentmanager-matchfee': true,
             'rentmanager-line-endorse': true,
             'rentmanager-arrears': true,
@@ -17908,6 +17939,9 @@
             }
             if (pageName === 'rentmanager-perf' && window.RentmgrPerf && typeof window.RentmgrPerf.onShow === 'function') {
                 window.RentmgrPerf.onShow();
+            }
+            if (pageName === 'rentmanager-effective' && window.RentmgrEffective && typeof window.RentmgrEffective.mount === 'function') {
+                window.RentmgrEffective.mount();
             }
             if (pageName === 'rentmanager-arrears' && window.RentmgrArrears && typeof window.RentmgrArrears.onShow === 'function') {
                 window.RentmgrArrears.onShow();
