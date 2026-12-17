@@ -10,6 +10,8 @@
  * - 2026-12-18 T-163（為倢：閱畢知悉只要處經理跟區協理）：應閱名單只算 AUDIENCE_TITLES（營業處經理、處經理、營業區協理、區協理）。
  *   應閱者維持強制看完才可勾選、未閱顯示「⚠️ 待確認」；其他看得到這區塊的人（行政、總經理室等）可閱讀與看名單，但不需勾選、不顯示待確認。
  *   資料庫 v2（supabase/pending-doc-ack-20261217）套用前，前端先依名單裡的職稱自行篩選，所以分母一樣只算處經理與區協理。
+ * - 2026-12-18 01:1x（為倢：「陳美睿 蘇崇瑋 許子瑋 張孟提 邱奕澤 林呈錡都拿掉」）：儲備處經理納入應閱；
+ *   排除 EXCLUDE_NAMES 6 人（資料庫寫法：許子緯、張孟緹），與 SQL 的排除名單完全一致。被排除者比照非應閱者（可讀、可看名單、不需勾選）。
  */
 (function () {
     'use strict';
@@ -20,7 +22,9 @@
     var PAGE_BASE = './docs/admin/secretary-policy-1151012-pages/page-';
     var PAGE_VER = '?v=20261217-11p';
     var PDF_HREF = './docs/admin/%E7%A7%98%E6%9B%B8%E5%8F%8A%E5%B0%88%E6%A1%88%E4%BB%BB%E5%8B%99%E7%AE%A1%E7%90%86%E8%BE%A6%E6%B3%95_1151012%E7%89%88.pdf?v=20261217-11p';
-    var AUDIENCE_TITLES = ['營業處經理', '處經理', '營業區協理', '區協理'];
+    var AUDIENCE_TITLES = ['營業處經理', '處經理', '儲備處經理', '營業區協理', '區協理'];
+    /* 為倢指定不列入應閱（與 supabase/pending-doc-ack-20261217/apply.sql 相同） */
+    var EXCLUDE_NAMES = ['陳美睿', '蘇崇瑋', '許子緯', '張孟緹', '邱奕澤', '林呈錡'];
     var END_SLACK = 6; /* px：捲到底的容許誤差 */
     var modal = { open: false, el: null, loaded: [], failed: [], retried: false, page: 1, unlocked: false, checked: false, msg: '' };
     var state = { loading: false, loaded: false, mineAt: '', status: null, statusMissing: false, statusError: '', error: '', busy: false };
@@ -41,23 +45,22 @@
         return t.getUTCFullYear() + '/' + p(t.getUTCMonth() + 1) + '/' + p(t.getUTCDate()) + ' ' + p(t.getUTCHours()) + ':' + p(t.getUTCMinutes());
     }
     function isAudienceTitle(t) { return AUDIENCE_TITLES.indexOf(String(t == null ? '' : t).trim()) >= 0; }
-    function sessionTitle() {
-        try {
-            var u = (auth() && auth().getUser && auth().getUser()) || {};
-            return String(u.jobTitle || u.job_title || '').trim();
-        } catch (e) { return ''; }
+    function isExcludedName(n) { return EXCLUDE_NAMES.indexOf(String(n == null ? '' : n).trim()) >= 0; }
+    function sessionUser() {
+        try { return (auth() && auth().getUser && auth().getUser()) || {}; } catch (e) { return {}; }
     }
+    function sessionTitle() { var u = sessionUser(); return String(u.jobTitle || u.job_title || '').trim(); }
     /** 名單裡的應閱者（處經理、區協理）；名單沒帶職稱的資料（理論上不會）照舊算入 */
     function audienceUsers(status) {
         var users = (status && Array.isArray(status.users)) ? status.users : [];
-        return users.filter(function (u) { return u && (u.title == null || isAudienceTitle(u.title)); });
+        return users.filter(function (u) { return u && !isExcludedName(u.name) && (u.title == null || isAudienceTitle(u.title)); });
     }
     /** 登入者是否需要閱畢知悉：資料庫 v2 回 mustAck 為準；否則看自己在不在篩選後的名單；名單讀不到時用登入資料的職稱 */
     function mustAck() {
         var st = state.status;
         if (st && typeof st.mustAck === 'boolean') return st.mustAck;
         if (st && st.me) return audienceUsers(st).some(function (u) { return u.id === st.me; });
-        return isAudienceTitle(sessionTitle());
+        return isAudienceTitle(sessionTitle()) && !isExcludedName(sessionUser().name);
     }
     function isMissingFn(e, r) {
         var code = (e && e.code) || '';
@@ -190,7 +193,7 @@
                 '<button type="button" class="dack-btn dack-btn--ghost" data-dack-act="close">關閉</button>';
         }
         if (!mustAck()) {
-            return '<span class="dack-m-hint">你不在應閱名單（只限處經理、區協理），可自由閱讀，不需勾選閱畢知悉</span>' +
+            return '<span class="dack-m-hint">你不在本次應閱名單，可自由閱讀，不需勾選閱畢知悉</span>' +
                 '<button type="button" class="dack-btn dack-btn--ghost" data-dack-act="close">關閉</button>';
         }
         var lock = !modal.unlocked;
@@ -314,13 +317,13 @@
                 '<span class="dack-pending">⚠️ 待確認：需完整看完 11 頁才可勾選閱畢知悉</span>';
         } else {
             h += '<button type="button" class="dack-btn dack-btn--ghost" data-dack-act="open">📖 閱讀管理辦法</button>' +
-                '<span class="dack-note">閱畢知悉只限處經理、區協理；你可隨時閱讀並查看下方名單</span>';
+                '<span class="dack-note">你不在本次應閱名單，不需勾選；可隨時閱讀並查看下方名單</span>';
         }
         if (state.error) h += '<span class="dack-err">' + esc(state.error) + '</span>';
         h += '</div>';
         if (state.status) {
             var s = summarize(state.status);
-            h += '<div class="dack-scope">應閱：處經理、區協理（在職）</div>';
+            h += '<div class="dack-scope">應閱：處經理、儲備處經理、區協理（在職，已排除指定名單）</div>';
             h += '<div class="dack-progress' + (s.unread.length ? '' : ' is-done') + '">已閱 <b>' + s.read.length + '</b> / ' + s.total + ' 人 · ' +
                 (s.unread.length ? '尚有 <b>' + s.unread.length + '</b> 人未閱畢知悉' : '全部都已閱畢知悉') + '</div>' +
                 '<div class="dack-list dack-list--unread"><div class="dack-list-title">尚未閱畢知悉（' + s.unread.length + ' 人）</div><div class="dack-chips">' + chips(s.unread, false) + '</div></div>' +
@@ -353,7 +356,7 @@
 
     function reload() { if (!state.busy) load(); }
 
-    window.DocAck = { DOC_ID: DOC_ID, PAGES: PAGES, AUDIENCE_TITLES: AUDIENCE_TITLES, mustAck: mustAck, paint: paint, reload: reload, summarize: summarize, open: openReader, close: closeReader, _when: when, _state: state, _modal: modal, _evaluate: evaluate, _ack: ack };
+    window.DocAck = { DOC_ID: DOC_ID, PAGES: PAGES, AUDIENCE_TITLES: AUDIENCE_TITLES, EXCLUDE_NAMES: EXCLUDE_NAMES, mustAck: mustAck, paint: paint, reload: reload, summarize: summarize, open: openReader, close: closeReader, _when: when, _state: state, _modal: modal, _evaluate: evaluate, _ack: ack };
     var start = function () { paint(); load(); };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
     else start();

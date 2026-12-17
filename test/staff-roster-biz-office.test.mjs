@@ -289,8 +289,10 @@ function makeAckDom(opts) {
     { id: 'u-me', name: '簡為倢', team: '桃一處', title: '營業處經理' },
     { id: 'u-b', name: '<img src=x onerror=alert(1)>', team: '北二處', title: '區協理' },
     { id: 'u-c', name: '王小明', team: '北一處', title: '營業區協理' },
-    /* v1（已套用）名單還會帶行政、儲備處經理；前端要自己篩掉 */
+    /* v1（已套用）名單還會帶行政與為倢指定排除的人；前端要自己篩掉 */
     { id: 'u-adm', name: '行政甲', team: '行政管理部', title: '行政專員' },
+    { id: 'u-ex', name: '林呈錡', team: '北二處', title: '營業處經理' },
+    { id: 'u-ex2', name: '許子緯', team: '', title: '儲備處經理' },
     { id: 'u-rsv', name: '儲備乙', team: '南一處', title: '儲備處經理' }
   ];
   let acks = (o.acks || [{ userId: 'u-b', name: 'B', team: '行政管理部', at: '2026-12-17T10:00:00Z' }, { userId: 'u-gone', name: '已離職', team: '', at: '2026-12-16T10:00:00Z' }]).slice();
@@ -360,9 +362,9 @@ test('閱畢知悉：兩處都顯示待確認、進度與未閱名單（只算�
     assert.equal(b.querySelector('[data-dack-act="ack"]'), null, '不能直接按閱畢知悉');
     assert.equal(b.querySelector('input[type="checkbox"]'), null, '卡片上沒有可直接勾的框');
     assert.match(b.textContent, /需完整看完 11 頁才可勾選閱畢知悉/);
-    assert.match(b.querySelector('.dack-progress').textContent, /已閱 1 \/ 3 人 · 尚有 2 人未閱畢知悉/);
+    assert.match(b.querySelector('.dack-progress').textContent, /已閱 1 \/ 4 人 · 尚有 3 人未閱畢知悉/);
     const unread = b.querySelector('.dack-list--unread').textContent;
-    assert.match(unread, /尚未閱畢知悉（2 人）/);
+    assert.match(unread, /尚未閱畢知悉（3 人）/);
     assert.match(unread, /簡為倢/);
     assert.match(unread, /王小明/);
     assert.equal(b.querySelector('.dack-list--unread').closest('details'), null, '未閱名單預設就看得到');
@@ -383,7 +385,7 @@ test('閱畢知悉：在業務主管專區按下 → 只寫自己一次、兩處
     assert.match(b.textContent, /已於 2026\/12\/17 23:30 閱畢知悉/);
     assert.equal(b.querySelector('[data-dack-act="ack"]'), null, '不能重複按');
     assert.ok(b.querySelector('[data-dack-act="open"]'), '已閱者可再看一次');
-    assert.match(b.querySelector('.dack-progress').textContent, /已閱 2 \/ 3 人 · 尚有 1 人未閱畢知悉/);
+    assert.match(b.querySelector('.dack-progress').textContent, /已閱 2 \/ 4 人 · 尚有 2 人未閱畢知悉/);
     assert.doesNotMatch(b.querySelector('.dack-list--unread').textContent, /簡為倢/);
   }
   /* 行政專區人力名冊重畫（例如存檔）後，閱畢區要補畫回來 */
@@ -413,13 +415,13 @@ test('閱畢知悉：資料庫函式未套用時安全降級（按鈕照常、�
 
 test('閱畢知悉：summarize 只算應閱名單、同一人多筆只算一次；時間格式', () => {
   const { w } = makeAckDom();
-  const s = w.DocAck.summarize({ users: [{ id: 'a', name: 'A', title: '營業處經理' }, { id: 'b', name: 'B', title: '區協理' }, { id: 'c', name: 'C', title: '儲備處經理' }, { id: 'd', name: 'D', title: '行政專員' }, { id: 'e', name: 'E', title: '總經理' }], acks: [{ userId: 'a', at: '2026-01-01T00:00:00Z' }, { userId: 'z', at: '2026-01-01T00:00:00Z' }, { userId: 'a', at: '2026-02-01T00:00:00Z' }] });
+  const s = w.DocAck.summarize({ users: [{ id: 'a', name: 'A', title: '營業處經理' }, { id: 'b', name: 'B', title: '區協理' }, { id: 'c', name: 'C', title: '業務經理' }, { id: 'f', name: '蘇崇瑋', title: '營業區協理' }, { id: 'd', name: 'D', title: '行政專員' }, { id: 'e', name: 'E', title: '總經理' }], acks: [{ userId: 'a', at: '2026-01-01T00:00:00Z' }, { userId: 'z', at: '2026-01-01T00:00:00Z' }, { userId: 'a', at: '2026-02-01T00:00:00Z' }] });
   assert.equal(s.total, 2);
   assert.equal(s.read.map((x) => x.name).join(','), 'A');
   assert.equal(s.unread.map((x) => x.name).join(','), 'B');
   assert.equal(w.DocAck._when('2026-12-17T16:05:00Z'), '2026/12/18 00:05');
   assert.equal(w.DocAck.DOC_ID, 'secretary-policy-1151012');
-  assert.match(HTML, /<script src="\.\/js\/doc-ack\.js\?v=20261218-dack3"><\/script>/);
+  assert.match(HTML, /<script src="\.\/js\/doc-ack\.js\?v=20261218-dack4"><\/script>/);
   assert.match(HTML, /pageName === 'administration' \|\| pageName === 'biz-supervisor'\) && window\.DocAck && typeof window\.DocAck\.reload === 'function'/);
   assert.ok(doc.querySelector('#bao-doc [data-doc-ack="secretary-policy-1151012"]'));
 });
@@ -544,8 +546,15 @@ test('閱畢知悉 SQL（未套用）：只新增唯讀函式、沿用既有表�
   assert.match(code, /<> '工讀生'/);
   /* v2：應閱名單只限處經理、區協理（精確職稱）；可看名單沿用 v1 的行政／業務主管專區規則 */
   const aud = code.match(/create or replace function public\.toolbox_doc_ack_audience\(\)[\s\S]*?\$function\$;/)[0];
-  assert.match(aud, /in \('營業處經理', '處經理', '營業區協理', '區協理'\)/);
-  assert.doesNotMatch(aud, /儲備|行政管理部|總經理室|like '%行政%'/);
+  assert.match(aud, /in \('營業處經理', '處經理', '儲備處經理', '營業區協理', '區協理'\)/);
+  assert.match(aud, /not in \('陳美睿', '蘇崇瑋', '許子緯', '張孟緹', '邱奕澤', '林呈錡'\)/);
+  assert.doesNotMatch(aud, /行政管理部|總經理室|like '%行政%'|儲備營業處經理/);
+  /* 前端與 SQL 排除名單完全一致 */
+  const jsEx = ACK_JS.match(/var EXCLUDE_NAMES = \[([^\]]*)\]/)[1].replace(/\s/g, '');
+  const sqlEx = aud.match(/not in \(([^)]*)\)/)[1].replace(/\s/g, '');
+  assert.equal(jsEx, sqlEx);
+  const jsT = ACK_JS.match(/var AUDIENCE_TITLES = \[([^\]]*)\]/)[1].replace(/\s/g, '');
+  assert.equal(jsT, aud.match(/job_title, ''\)\) in \(([^)]*)\)/)[1].replace(/\s/g, ''));
   const viewer = code.match(/create or replace function public\.toolbox_doc_ack_viewer\(p_uid uuid\)[\s\S]*?\$function\$;/)[0];
   assert.match(viewer, /'行政管理部', '總經理室'/);
   assert.match(viewer, /'營業處經理', '處經理', '儲備處經理', '儲備營業處經理', '營業區協理', '區協理'/);
@@ -579,14 +588,16 @@ test('資料來源不變：只呼叫 admin_org_get／admin_org_user_save，沒�
 });
 
 
-test('只限處經理、區協理：v1 名單帶來的行政、儲備處經理不計入分母與名單', async () => {
+test('應閱＝處經理、儲備處經理、區協理，排除指定 6 人：行政與被排除者不計入分母與名單', async () => {
   const { w } = makeAckDom();
   await wait(40);
   for (const b of ackBoxes(w)) {
-    assert.match(b.querySelector('.dack-progress').textContent, /已閱 1 \/ 3 人 · 尚有 2 人未閱畢知悉/);
-    assert.doesNotMatch(b.textContent, /行政甲|儲備乙/);
-    assert.match(b.textContent, /應閱：處經理、區協理/);
+    assert.match(b.querySelector('.dack-progress').textContent, /已閱 1 \/ 4 人 · 尚有 3 人未閱畢知悉/);
+    assert.match(b.querySelector('.dack-list--unread').textContent, /儲備乙/, '儲備處經理納入');
+    assert.doesNotMatch(b.textContent, /行政甲|林呈錡|許子緯/);
+    assert.match(b.textContent, /應閱：處經理、儲備處經理、區協理（在職，已排除指定名單）/);
   }
+  assert.equal(w.DocAck.EXCLUDE_NAMES.join(','), '陳美睿,蘇崇瑋,許子緯,張孟緹,邱奕澤,林呈錡');
   assert.equal(w.DocAck.mustAck(), true);
 });
 
@@ -596,10 +607,10 @@ test('非應閱者（行政同仁）：不顯示待確認、不強制勾選，�
   assert.equal(w.DocAck.mustAck(), false);
   for (const b of ackBoxes(w)) {
     assert.doesNotMatch(b.textContent, /待確認/);
-    assert.match(b.textContent, /閱畢知悉只限處經理、區協理/);
+    assert.match(b.textContent, /不在本次應閱名單/);
     assert.ok(b.querySelector('[data-dack-act="open"]'), '可以開啟閱讀');
     assert.equal(b.querySelector('[data-dack-act="open"]').disabled, false);
-    assert.match(b.querySelector('.dack-progress').textContent, /已閱 1 \/ 3 人/);
+    assert.match(b.querySelector('.dack-progress').textContent, /已閱 1 \/ 4 人/);
     assert.match(b.querySelector('.dack-list--unread').textContent, /王小明/);
   }
   click(w, ackBoxes(w)[0].querySelector('[data-dack-act="open"]'));
@@ -629,10 +640,31 @@ test('資料庫 v2 的 mustAck 為準；名單函式未套用時用登入職稱�
   await wait(40);
   assert.equal(r.w.DocAck.mustAck(), true);
   assert.match(ackBoxes(r.w)[1].textContent, /⚠️ 待確認/);
-  for (const [title, want] of [['營業處經理', true], ['區協理', true], ['營業區協理', true], ['處經理', true], ['儲備處經理', false], ['行政專員', false], ['總經理', false]]) {
+  for (const [title, want] of [['營業處經理', true], ['區協理', true], ['營業區協理', true], ['處經理', true], ['儲備處經理', true], ['行政專員', false], ['總經理', false]]) {
     const x = makeAckDom({ statusMissing: true, title });
     await wait(40);
     assert.equal(x.w.DocAck.mustAck(), want, title);
     assert.equal(/待確認/.test(ackBoxes(x.w)[0].textContent), want, title + ' 待確認顯示');
+  }
+});
+
+
+test('被排除者（例：林呈錡 營業處經理、陳美睿）：不出現待確認與勾選框，但可閱讀與看名單', async () => {
+  for (const o of [{ me: 'u-ex', myName: '林呈錡', title: '營業處經理' }, { statusMissing: true, myName: '陳美睿', title: '營業處經理' }]) {
+    const { w, calls } = makeAckDom(o);
+    await wait(40);
+    assert.equal(w.DocAck.mustAck(), false, o.myName);
+    for (const b of ackBoxes(w)) {
+      assert.doesNotMatch(b.textContent, /待確認/);
+      assert.ok(b.querySelector('[data-dack-act="open"]'));
+    }
+    if (!o.statusMissing) assert.ok(ackBoxes(w)[0].querySelector('.dack-list--unread'), '可看名單');
+    click(w, ackBoxes(w)[1].querySelector('[data-dack-act="open"]'));
+    await wait(10);
+    const m = w.document.getElementById('dack-modal');
+    assert.ok(m.querySelector('.dack-m-pdf'));
+    assert.equal(m.querySelector('[data-dack-chk]'), null);
+    await w.DocAck._ack();
+    assert.equal(calls.filter((c) => c[0] === 'toolbox_notice_ack_set').length, 0);
   }
 });

@@ -4,7 +4,8 @@
 -- 背景：v1（5ceacba，應閱＝有行政／業務主管專區權限的 81 人）已於 2026-12-17 依「好了套用」套用。
 -- 本檔 v2 只用 create or replace 覆蓋同名函式，可重複執行：
 --   1) toolbox_doc_ack_audience()：應閱名單收斂為在職、真實姓名（排除測試帳號）、非工讀生，
---      且職稱精確為 營業處經理／處經理／營業區協理／區協理（「儲備處經理」不納入，待為倢確認）。
+--      且職稱精確為 營業處經理／處經理／儲備處經理／營業區協理／區協理，
+--      並排除為倢指定 6 人（2026-12-18 01:1x「陳美睿 蘇崇瑋 許子瑋 張孟提 邱奕澤 林呈錡都拿掉」；資料庫寫法 許子緯、張孟緹）。
 --   2) toolbox_doc_ack_viewer(p_uid)：誰可以看已閱／未閱名單＝應閱者，加上原本有行政專區或業務主管專區權限的在職同仁（v1 的規則）。
 --   3) toolbox_doc_ack_status(p_token, p_doc_id)：權限改看 viewer；回應閱名單、閱畢紀錄，另加 mustAck（登入者是否應閱）。
 -- 寫入仍沿用既有 toolbox_notice_ack_set（只記本人、不重複），不建表、不改表、不刪任何閱畢紀錄。
@@ -25,7 +26,8 @@ as $function$
     from public.toolbox_accounts a
    where a.status = 'active'
      and public.toolbox_real_name_ok(trim(coalesce(a.name, '')))
-     and trim(coalesce(a.job_title, '')) in ('營業處經理', '處經理', '營業區協理', '區協理');
+     and trim(coalesce(a.job_title, '')) in ('營業處經理', '處經理', '儲備處經理', '營業區協理', '區協理')
+     and trim(coalesce(a.name, '')) not in ('陳美睿', '蘇崇瑋', '許子緯', '張孟緹', '邱奕澤', '林呈錡');
 $function$;
 
 revoke all on function public.toolbox_doc_ack_audience() from public, anon, authenticated;
