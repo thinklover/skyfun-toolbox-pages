@@ -1,0 +1,191 @@
+/* T-163 行政人力名冊：新版管理辦法 PDF、業務主管專區複製入口、辦公室地點欄位
+ * node --test test/staff-roster-biz-office.test.mjs   （ORG_WT 指定目錄；JSDOM_PATH 指定 jsdom） */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const WT = process.env.ORG_WT || path.join(here, '..');
+const require = createRequire(import.meta.url);
+const { JSDOM } = require(process.env.JSDOM_PATH || 'jsdom');
+const HTML = fs.readFileSync(path.join(WT, 'index.html'), 'utf8');
+const ORG_JS = fs.readFileSync(path.join(WT, 'js/admin-org.js'), 'utf8');
+const SEARCH_JS = fs.readFileSync(path.join(WT, 'js/home-search.js'), 'utf8');
+const PDF_REL = 'docs/admin/秘書及專案任務管理辦法_1151012版.pdf';
+const DOC_HREF = './docs/admin/%E7%A7%98%E6%9B%B8%E5%8F%8A%E5%B0%88%E6%A1%88%E4%BB%BB%E5%8B%99%E7%AE%A1%E7%90%86%E8%BE%A6%E6%B3%95_1151012%E7%89%88.pdf?v=20261217-11p';
+const doc = new JSDOM(HTML).window.document;
+
+test('行政專區原件保留：#admin-org 仍在行政專區頁', () => {
+  const sec = doc.getElementById('admin-org');
+  assert.ok(sec);
+  assert.ok(sec.closest('#page-administration'));
+  assert.equal(sec.hasAttribute('data-org-hide-doc'), false);
+});
+
+test('業務主管專區：卡片、頁面順序（上方管理辦法、下方人力名冊）', () => {
+  const card = doc.getElementById('bz-admin-org-card');
+  assert.ok(card && card.closest('#page-biz-supervisor'));
+  assert.match(card.getAttribute('onclick'), /showPage\('biz-admin-org'\)/);
+  const page = doc.getElementById('page-biz-admin-org');
+  assert.ok(page && page.classList.contains('hidden'));
+  const d = page.querySelector('#bao-doc');
+  const roster = page.querySelector('#biz-admin-org');
+  assert.ok(d && roster);
+  assert.ok(d.compareDocumentPosition(roster) & 4, '管理辦法要在人力名冊上方');
+  assert.ok(roster.hasAttribute('data-org-hide-doc'));
+  assert.equal(page.querySelector('#bao-doc-link').getAttribute('href'), DOC_HREF);
+  assert.match(page.querySelector('#bao-doc-link').textContent, /秘書及專案任務管理辦法[\s\S]*11 頁/);
+});
+
+test('深連結、權限、搜尋索引註冊一致', () => {
+  assert.match(HTML, /'biz-admin-org': 'page-biz-admin-org'/);
+  assert.match(HTML, /const BIZ_SUPERVISOR_PAGES = \{[^}]*'biz-admin-org': true/);
+  assert.match(HTML, /'page-business-toolbox', 'page-biz-admin-org'/);
+  assert.match(HTML, /\{ page: 'biz-admin-org', title: '行政人力名冊', category: '業務主管專區'/);
+  assert.match(SEARCH_JS, /\{ page: 'biz-admin-org', title: '行政人力名冊', category: '業務主管專區'/);
+  assert.match(SEARCH_JS, /page === 'bizsup-guide-exam' \|\| page === 'biz-admin-org'[\s\S]{0,80}canEnterBizSupervisor/);
+  assert.match(HTML, /js\/admin-org\.js\?v=20261217-org-loc1/);
+  assert.match(HTML, /css\/admin-zone\.css\?v=20261217-org-loc1/);
+  assert.match(HTML, /js\/home-search\.js\?v=20261217-org-loc1/);
+});
+
+test('新版 PDF：檔案存在、11 頁、連結一致', () => {
+  const buf = fs.readFileSync(path.join(WT, PDF_REL));
+  assert.equal(buf.subarray(0, 5).toString(), '%PDF-');
+  assert.ok(buf.length > 250000, String(buf.length));
+  const src = process.env.ORG_PDF_SRC;
+  if (src && fs.existsSync(src)) {
+    const h = (b) => crypto.createHash('sha256').update(b).digest('hex');
+    assert.equal(h(buf), h(fs.readFileSync(src)));
+  }
+  assert.ok(ORG_JS.includes("const DOC_HREF = '" + DOC_HREF + "'"));
+  assert.equal(decodeURIComponent(DOC_HREF.split('?')[0].slice(2)), PDF_REL);
+  assert.match(ORG_JS, /115\/10\/12 版 · 11 頁/);
+});
+
+/* ---- 行為 ---- */
+function makeDom(opts) {
+  const o = opts || {};
+  const dom = new JSDOM('<!doctype html><section class="adz-org" id="admin-org"></section><div id="page-biz-admin-org"><section class="adz-org" id="biz-admin-org" data-org-hide-doc></section></div>', { runScripts: 'outside-only' });
+  const w = dom.window;
+  const calls = [];
+  const data = o.data || {
+    title: '行政管理部｜測試',
+    lead: [{ role: '協理', name: '甲' }],
+    groups: [{ name: '北區', lead: '乙', people: [
+      { status: '在職', name: '王小明', dept: '桃園', joined: '115年10月01日', office: '桃一處', deputy: '李', officeLocation: '桃園辦公室' },
+      { status: '在職', name: '<img src=x onerror=alert(1)>', dept: '台北', joined: '115年01月', office: '北一處', deputy: '', officeLocation: '<script>alert(2)<\/script>' },
+      { status: '在職', name: '陳大華', dept: '新北', joined: '114年05月', office: '新一處', deputy: '', extraKeep: 'K' }
+    ] }],
+    note: 'n'
+  };
+  w.skyfunAuth = {
+    getToken: () => 'tok-test',
+    rpc: async (name, args) => {
+      calls.push([name, JSON.parse(JSON.stringify(args))]);
+      if (name === 'admin_org_get') return { ok: true, data: JSON.parse(JSON.stringify(data)), updatedAt: '2026-12-17T00:00:00Z', canEdit: o.canEdit !== false };
+      if (name === 'admin_org_user_save') return o.saveReply || { ok: true, updatedAt: '2026-12-17T01:00:00Z' };
+      return null;
+    }
+  };
+  w.confirm = () => true;
+  w.eval(ORG_JS);
+  return { w, calls };
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms || 20));
+const rowsOf = (root) => Array.from(root.querySelectorAll('tr[data-org-row]'));
+
+test('兩邊都顯示「辦公室地點」欄與值；業務主管專區不重複附件；XSS 不執行', async () => {
+  const { w } = makeDom();
+  await wait(30);
+  for (const id of ['admin-org', 'biz-admin-org']) {
+    const root = w.document.getElementById(id);
+    const ths = Array.from(root.querySelectorAll('th')).map((t) => t.textContent);
+    assert.equal(ths[ths.length - 1], '辦公室地點', id);
+    assert.match(root.textContent, /桃園辦公室/);
+    assert.match(root.textContent, /未填/);
+    assert.equal(root.querySelector('img'), null);
+    assert.equal(root.querySelector('script'), null);
+    assert.match(root.textContent, /<script>alert\(2\)<\/script>/);
+  }
+  assert.equal(w.document.querySelector('#admin-org .ado2-doc').getAttribute('href'), DOC_HREF);
+  assert.equal(w.document.querySelector('#biz-admin-org .ado2-doc'), null);
+});
+
+test('業務主管專區點選人員 → 只在該邊出現表單，改辦公室地點並儲存，兩邊同步、其他欄位保留', async () => {
+  const { w, calls } = makeDom();
+  await wait(30);
+  const biz = w.document.getElementById('biz-admin-org');
+  const adm = w.document.getElementById('admin-org');
+  const target = rowsOf(biz).find((r) => r.textContent.includes('陳大華'));
+  target.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+  assert.ok(biz.querySelector('[data-org-form]'));
+  assert.equal(adm.querySelector('[data-org-form]'), null);
+  const inp = biz.querySelector('[data-org-form] [data-f="officeLocation"]');
+  assert.ok(inp);
+  inp.value = '  新北板橋辦公室 ';
+  biz.querySelector('[data-org-act="save"]').dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+  await wait(30);
+  const save = calls.find((c) => c[0] === 'admin_org_user_save');
+  assert.ok(save);
+  const people = save[1].p_data.groups[0].people;
+  const p = people.find((x) => x.name === '陳大華');
+  assert.equal(p.officeLocation, '新北板橋辦公室');
+  assert.equal(p.office, '新一處');
+  assert.equal(p.joined, '114年05月');
+  assert.equal(people.find((x) => x.name === '王小明').officeLocation, '桃園辦公室');
+  assert.equal(people.find((x) => x.name === '王小明').joined, '115年10月01日');
+  assert.equal(save[1].p_updated_at, '2026-12-17T00:00:00Z');
+  assert.equal(save[1].p_leave, null);
+  assert.match(adm.textContent, /新北板橋辦公室/);
+  assert.match(biz.textContent, /新北板橋辦公室/);
+  assert.equal(biz.querySelector('[data-org-form]'), null);
+});
+
+test('行政專區編輯也能改；超過 40 字擋下；儲存失敗顯示原因', async () => {
+  const ctx = makeDom({ saveReply: { ok: false, error: '組織圖剛被其他人改過，請重新整理後再改' } });
+  await wait(30);
+  const adm = ctx.w.document.getElementById('admin-org');
+  rowsOf(adm)[0].dispatchEvent(new ctx.w.MouseEvent('click', { bubbles: true }));
+  const inp = adm.querySelector('[data-f="officeLocation"]');
+  assert.ok(inp);
+  inp.value = '很'.repeat(41);
+  adm.querySelector('[data-org-act="save"]').dispatchEvent(new ctx.w.MouseEvent('click', { bubbles: true }));
+  await wait(20);
+  assert.match(adm.textContent, /辦公室地點最多 40 字/);
+  assert.equal(ctx.calls.filter((c) => c[0] === 'admin_org_user_save').length, 0);
+  adm.querySelector('[data-f="officeLocation"]').value = '桃園二館';
+  adm.querySelector('[data-org-act="save"]').dispatchEvent(new ctx.w.MouseEvent('click', { bubbles: true }));
+  await wait(30);
+  assert.match(adm.textContent, /組織圖剛被其他人改過/);
+});
+
+test('新增待補可填辦公室地點；沒有編輯權限時不能點選', async () => {
+  const ctx = makeDom();
+  await wait(30);
+  const biz = ctx.w.document.getElementById('biz-admin-org');
+  biz.querySelector('[data-org-act="add"]').dispatchEvent(new ctx.w.MouseEvent('click', { bubbles: true }));
+  biz.querySelector('[data-f="office"]').value = '桃二處';
+  biz.querySelector('[data-f="officeLocation"]').value = '桃園辦公室';
+  biz.querySelector('[data-org-act="save"]').dispatchEvent(new ctx.w.MouseEvent('click', { bubbles: true }));
+  await wait(30);
+  const save = ctx.calls.find((c) => c[0] === 'admin_org_user_save');
+  const added = save[1].p_data.groups[0].people.slice(-1)[0];
+  assert.deepEqual([added.status, added.office, added.officeLocation], ['待補', '桃二處', '桃園辦公室']);
+
+  const ro = makeDom({ canEdit: false });
+  await wait(30);
+  assert.equal(rowsOf(ro.w.document.getElementById('biz-admin-org')).length, 0);
+  assert.match(ro.w.document.getElementById('biz-admin-org').textContent, /桃園辦公室/);
+});
+
+test('資料來源不變：只呼叫 admin_org_get／admin_org_user_save，沒有混入顧關表', () => {
+  const rpcs = Array.from(ORG_JS.matchAll(/rpc\('([a-z_]+)'/g)).map((m) => m[1]);
+  assert.deepEqual([...new Set(rpcs)].sort(), ['admin_org_get', 'admin_org_user_save']);
+  assert.equal(/1bWcgE1Fm_W2BKLqbwvhmEmQId5vJ1FWvMwZMb1QrqD4|顧關表|crm-complaints/.test(ORG_JS), false);
+  assert.equal(fs.existsSync(path.join(WT, 'supabase/pending-staff-office-location-20261217')), false, '不需改資料庫 SQL');
+});

@@ -1128,3 +1128,11 @@
 .amt-lex-flag.is-ok { color: #047857; }
 .amt-lex-flag.is-bad { color: #b91c1c; }
 
+
+/* T-163 人力名冊：辦公室地點欄＋業務主管專區「行政人力名冊」頁 */
+.ado2-table td.ado2-loc { white-space: normal; min-width: 5.5rem; max-width: 9rem; }
+.ado2-dim { color: #b3b8c0; font-weight: 500; }
+.bao-doc { --og-ink: #142238; --og-gold: #c3a165; background: #fff; border: 1px solid #ece6da; border-radius: 1.1rem; padding: 1rem 1.1rem 1.1rem; }
+.bao-title { margin: 0; font-size: 1.5rem; font-weight: 800; color: #142238; }
+.bao-lead { margin: .3rem 0 .8rem; font-size: .88rem; color: #64748b; }
+.bao-doc .bao-doc-link { display: inline-flex; max-width: 100%; }

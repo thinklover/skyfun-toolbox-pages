@@ -4667,7 +4667,7 @@
 <link rel="stylesheet" href="./css/admin-points.css?v=20261214-mrg1-office1">
 <link rel="stylesheet" href="./css/spot-audit-log.css?v=20261214-mrg1">
 <link rel="stylesheet" href="./css/auto-filing.css?v=20261214-mrg1">
-<link rel="stylesheet" href="./css/admin-zone.css?v=20261203-zone3-admq1-admq1214">
+<link rel="stylesheet" href="./css/admin-zone.css?v=20261217-org-loc1">
 <link rel="stylesheet" href="./css/biz-case-transfer.css?v=20261210-addr2">
         <link rel="stylesheet" href="./css/rentmgr-followup.css?v=20261130-term1">
         <link rel="stylesheet" href="./css/rentmgr-arrears.css?v=20261206-rma1">
@@ -8414,6 +8414,10 @@
 
             <button type="button" class="af-fold adz-go-card adz-tone-violet" id="bz-guide-exam-card" onclick="showPage('bizsup-guide-exam')">
                 <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">📝</i>執行要點考試</span><span class="af-summary-hint">196 題全考、補考到過、成績公開</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
+            </button>
+
+            <button type="button" class="af-fold adz-go-card adz-tone-amber" id="bz-admin-org-card" onclick="showPage('biz-admin-org')">
+                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">👥</i>行政人力名冊</span><span class="af-summary-hint">秘書及專案任務管理辦法＋全台行政人力、辦公室地點</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
             </button>
 
             <button type="button" class="af-fold adz-go-card adz-tone-violet" id="bz-toolbox-card" onclick="showPage('business-toolbox')">
@@ -12360,6 +12364,25 @@
             </div>
         </div>
 
+        <!-- 業務主管專區：行政人力名冊（T-163：與行政專區「行政組織總覽」共用同一份資料；上方管理辦法、下方人力名冊） -->
+        <div id="page-biz-admin-org" class="hidden max-w-7xl mx-auto space-y-4">
+            <button type="button" onclick="showPage('biz-supervisor')" class="mb-2 btn btn-sm tone-slate-soft">
+                ← 返回業務主管專區
+            </button>
+            <section class="bao-doc" id="bao-doc" aria-label="秘書及專案任務管理辦法">
+                <h2 class="bao-title">👥 行政人力名冊</h2>
+                <p class="bao-lead">先看「秘書及專案任務管理辦法」，下方是全台行政人力配置與辦公室地點（與行政專區同一份資料，兩邊同步）。</p>
+                <a class="ado2-doc bao-doc-link" id="bao-doc-link" href="./docs/admin/%E7%A7%98%E6%9B%B8%E5%8F%8A%E5%B0%88%E6%A1%88%E4%BB%BB%E5%8B%99%E7%AE%A1%E7%90%86%E8%BE%A6%E6%B3%95_1151012%E7%89%88.pdf?v=20261217-11p" target="_blank" rel="noopener" title="開啟 PDF">
+                    <span class="ado2-doc-mark">PDF</span>
+                    <span class="ado2-doc-body">
+                        <strong>秘書及專案任務管理辦法</strong>
+                        <small>115/10/12 版 · 11 頁 · 點擊開啟</small>
+                    </span>
+                </a>
+            </section>
+            <section class="adz-org" id="biz-admin-org" data-org-hide-doc aria-label="行政人力名冊"></section>
+        </div>
+
         <!-- 業務主管專區：誠實險 -->
         <div id="page-business-coverage" class="hidden max-w-7xl mx-auto space-y-4">
             <button type="button" onclick="showPage('biz-supervisor')" class="mb-2 btn btn-sm tone-slate-soft">
@@ -15612,7 +15635,7 @@
         <script src="./js/admin-cancel-form.js?v=20261214-mrg1"></script>
         <script src="./js/admin-calendar-sheet.js?v=20261011-1"></script>
         <script src="./js/admin-calendar.js?v=20261011-5"></script>
-        <script src="./js/admin-org.js?v=20261214-mrg1"></script>
+        <script src="./js/admin-org.js?v=20261217-org-loc1"></script>
         <script src="./js/admin-meeting.js?v=20261214-mrg1-office1-admq1-admq1214-finq1214-fin10"></script>
     <script src="./js/petition.js?v=20261018-35"></script>
         <script src="./js/receipt-endorsement-form.js?v=20261125-1to1b"></script>
@@ -17390,6 +17413,7 @@
             { page: 'business-bonus', title: '業務獎金辦法', category: '業務專區', keywords: '獎金 獎金辦法 高專 星財補 點獎金 激勵 婚育 知悉 儀表板 媒合費 代管費 簽呈 公告 通知 公司 第9 第10 第11 業績月 1150824 服務之星 獎勵 1151120' },
             { page: 'business-coverage', title: '誠實險', category: '業務主管專區', keywords: '誠實險 誠信險 投保率 未投保 電訪 處長 分機 新媒合' },
             { page: 'business-toolbox', title: '工具箱綁定', category: '業務主管專區', keywords: '工具箱 綁定率 未綁定 正職 兼職 營業處' },
+            { page: 'biz-admin-org', title: '行政人力名冊', category: '業務主管專區', keywords: '行政人力名冊 人力名冊 行政組織 人力配置 秘書 秘書及專案任務管理辦法 管理辦法 辦公室地點 待補 代理人 到職' },
             { page: 'biz-mgr-case-transfer', title: '處長代管案件移轉', category: '業務主管專區', keywords: '處長 代管 案件 移轉 移交 承接 自管 租管部 離職 1000 代管費 獎金 提前續約率 面訪 營業處經理 客服專區' },
             { page: 'biz-mgr-report', title: '社宅管報儀表板', category: '業務主管專區', keywords: '管報 儀表板 業績 包租率 政策戶 新件 續約 應收帳款' },
             { file: './admin/coverage-list-dashboard.html', title: '誠實險名單後台', category: '管理工具', keywords: '後台 誠實險 名單 投保 未產件 代管 覆寫 復原' },
@@ -17480,7 +17504,7 @@
             { external: 'https://www.etax.nat.gov.tw/etwmain/etw113w1/address/query', title: '營登查詢系統', category: '外部連結', keywords: '營登 營業登記' },
         ];
         </script>
-        <script src="./js/home-search.js?v=20261214-mrg1-zmui1-csent1-cstools1"></script>
+        <script src="./js/home-search.js?v=20261217-org-loc1"></script>
         <script>
         const PAGE_ROUTE_MAP = {
             landlord: 'page-landlord',
@@ -17505,6 +17529,7 @@
             'business-bonus': 'page-business-bonus',
             'business-coverage': 'page-business-coverage',
             'business-toolbox': 'page-business-toolbox',
+            'biz-admin-org': 'page-biz-admin-org',
             'biz-mgr-report': 'page-biz-mgr-report',
             'biz-mgr-case-transfer': 'page-biz-mgr-case-transfer',
             termination: 'page-termination',
@@ -17591,7 +17616,7 @@
             'page-newbie-roadmap', 'page-newbie-glossary', 'page-newbie-screening', 'page-newbie-quest', 'page-newbie-subsidy', 'page-newbie-transcript',
             'page-business', 'page-business-auto-filing', 'page-business-land-value-tax',
             'page-business-income-standards', 'page-business-notary-fee', 'page-business-591-listing', 'page-business-deposit-refund',
-            'page-business-bao-deposit-refund', 'page-business-forms', 'page-business-receipt-print', 'page-business-guide-exam', 'page-business-bonus', 'page-business-coverage', 'page-business-toolbox', 'page-biz-mgr-report', 'page-biz-mgr-case-transfer', 'page-business-handover', 'page-business-service-star', 'page-business-system-change', 'page-termination',
+            'page-business-bao-deposit-refund', 'page-business-forms', 'page-business-receipt-print', 'page-business-guide-exam', 'page-business-bonus', 'page-business-coverage', 'page-business-toolbox', 'page-biz-admin-org', 'page-biz-mgr-report', 'page-biz-mgr-case-transfer', 'page-business-handover', 'page-business-service-star', 'page-business-system-change', 'page-termination',
             'page-rentmanager', 'page-rentmanager-links', 'page-rentmanager-guide-exam', 'page-rentmanager-crossarea-bonus', 'page-rentmanager-perf', 'page-rentmanager-effective', 'page-rentmanager-matchfee', 'page-rentmanager-line-endorse', 'page-rentmanager-followup', 'page-rentmanager-arrears',
             'page-announcement', 'page-manager-bonus', 'page-administration', 'page-admin-object-cancel', 'page-hr', 'page-hr-report', 'page-hr-onboard', 'page-hr-resign', 'page-finance', 'page-gm-office', 'page-meeting-scoreboard', 'page-admin-scoreboard', 'page-biz-supervisor', 'page-biz-receipt-endorse', 'page-admin-qa', 'page-ai-tingting', 'page-admin-points', 'page-petition', 'page-complaint-desk', 'page-bizsup-guide-exam', 'page-newbie', 'page-calculator', 'page-rent',
             'page-practice-timeline', 'page-collection-case', 'page-mediation-flow', 'page-equip-dep', 'page-practice-templates', 'page-practice-contacts', 'page-lal-generator', 'page-care-visit-notice'
@@ -17711,6 +17736,7 @@
             'biz-supervisor': true,
             'business-coverage': true,
             'business-toolbox': true,
+            'biz-admin-org': true,
             'biz-mgr-report': true,
             'biz-mgr-case-transfer': true,
             'manager-bonus': true,

@@ -2,9 +2,15 @@
  * 行政專區 › 全台行政組織與人力配置（放在行政行事曆下面）
  * 資料存在 Supabase（admin_org_chart），後台「組織圖」可以改；讀不到時用下面的預設內容。
  * 營業處填「工讀生」的列算工讀生（另計）；狀態「待補」是待補職缺。
+ * 2026-12-17 T-163：同一份資料同時畫在行政專區（#admin-org）與業務主管專區「行政人力名冊」頁（#biz-admin-org）；
+ *   新增「辦公室地點」（people[].officeLocation，存在同一份 admin_org_chart JSONB，不需改資料庫），點人員那一列即可編輯。
+ *   附件「秘書及專案任務管理辦法」換成 115/10/12 正式版（11 頁），網址加版本參數避免舊快取。
  */
 (function () {
     const P = (status, name, dept, joined, office, deputy) => ({ status, name, dept, joined, office, deputy: deputy || '' });
+    const ROOT_IDS = ['admin-org', 'biz-admin-org'];
+    const DOC_HREF = './docs/admin/%E7%A7%98%E6%9B%B8%E5%8F%8A%E5%B0%88%E6%A1%88%E4%BB%BB%E5%8B%99%E7%AE%A1%E7%90%86%E8%BE%A6%E6%B3%95_1151012%E7%89%88.pdf?v=20261217-11p';
+    const DOC_LABEL = '115/10/12 版 · 11 頁 · 點擊開啟';
     const DEFAULT = {
         title: '行政管理部｜全台行政組織與人力配置',
         lead: [
@@ -139,11 +145,12 @@
     }
 
     const view = { data: null, updatedAt: null, canEdit: false, edit: null, busy: false, msg: '' };
+    let curRoot = 'admin-org'; /* 正在畫哪一個區塊；編輯表單只出現在點選的那一邊 */
 
     function row(p, gi, i) {
         const open = isOpen(p);
         const intern = isIntern(p);
-        const editing = view.edit && view.edit.g === gi && view.edit.i === i;
+        const editing = view.edit && view.edit.root === curRoot && view.edit.g === gi && view.edit.i === i;
         return `<tr class="${open ? 'is-open' : intern ? 'is-intern' : ''}${view.canEdit ? ' is-editable' : ''}${editing ? ' is-editing' : ''}"${view.canEdit ? ` data-org-row data-g="${gi}" data-i="${i}" title="點一下修改"` : ''}>
             <td class="ado2-st">${esc(p.status || '在職')}</td>
             <td class="ado2-name">${esc(p.name || (open ? '' : '—'))}</td>
@@ -151,6 +158,7 @@
             <td${p.joined ? ` title="到職日 ${esc(joinedFull(p.joined))}"` : ''}>${esc(joinedMonth(p.joined))}</td>
             <td>${esc(p.office)}</td>
             <td>${esc(p.deputy)}</td>
+            <td class="ado2-loc">${p.officeLocation ? esc(p.officeLocation) : '<span class="ado2-dim">未填</span>'}</td>
         </tr>${editing ? editRow(p) : ''}`;
     }
 
@@ -165,7 +173,7 @@
         const status = view.edit.status || p.status || '在職';
         const field = (k, label, ph) => `<label><span>${label}</span><input type="text" data-f="${k}" value="${esc(p[k])}" maxlength="40"${ph ? ` placeholder="${ph}"` : ''} /></label>`;
         const options = (isNew ? ['待補', '在職'] : ['在職', '離職', '待補']).map((s) => `<option${s === status ? ' selected' : ''}>${s}</option>`).join('');
-        return `<tr class="ado2-edit"><td colspan="6"><div class="ado2-form" data-org-form>
+        return `<tr class="ado2-edit"><td colspan="7"><div class="ado2-form" data-org-form>
             <label><span>狀態</span><select data-f="status">${options}</select></label>
             ${status === '離職' ? `<label class="ado2-leave"><span>離職日 <em>*</em></span><input type="date" data-f="leaveDate" value="${esc(view.edit.leaveDate || '')}" /></label>` : ''}
             ${status === '在職' ? field('name', '姓名／職稱') : ''}
@@ -173,6 +181,7 @@
             ${status === '在職' ? joinedField(p.joined) : ''}
             ${field('office', '營業處', '例如 中一處')}
             ${status === '在職' ? field('deputy', '代理人') : ''}
+            ${field('officeLocation', '辦公室地點', '例如 桃園辦公室（中正路）')}
             ${status === '離職' ? '<p class="ado2-form-hint">儲存後會在後台記錄離職日，這一列轉成「待補」，並把人力明細改成離職（點數表不再列出）；也會自動停用他的工具箱帳號並強制登出（若之後復職，需到後台帳號管理手動重新啟用）。</p>' : ''}
             <div class="ado2-form-btns">
                 <button type="button" class="ado2-btn ado2-btn--main" data-org-act="save"${view.busy ? ' disabled' : ''}>${view.busy ? '儲存中…' : '儲存'}</button>
@@ -185,7 +194,7 @@
 
     function group(g, gi) {
         const s = stats(g);
-        const isNewHere = view.edit && view.edit.g === gi && view.edit.i === -1;
+        const isNewHere = view.edit && view.edit.root === curRoot && view.edit.g === gi && view.edit.i === -1;
         const body = sortedPeople(g.people).map(({ p, i }) => row(p, gi, i)).join('');
         return `<section class="ado2-group">
             <header class="ado2-group-head">${esc(g.name)}｜${esc(g.lead || '待補')}</header>
@@ -194,30 +203,30 @@
                 <small>工讀生 ${s.intern} 人（另計）</small>
             </div>
             <div class="ado2-table-wrap"><table class="ado2-table">
-                <thead><tr><th>狀態</th><th>姓名／職稱</th><th>部別</th><th>到職日</th><th>營業處</th><th>代理人</th></tr></thead>
-                <tbody>${body || (isNewHere ? '' : '<tr><td colspan="6" class="ado2-empty">尚無人員</td></tr>')}${isNewHere ? editRow(view.edit.draft) : ''}</tbody>
+                <thead><tr><th>狀態</th><th>姓名／職稱</th><th>部別</th><th>到職日</th><th>營業處</th><th>代理人</th><th>辦公室地點</th></tr></thead>
+                <tbody>${body || (isNewHere ? '' : '<tr><td colspan="7" class="ado2-empty">尚無人員</td></tr>')}${isNewHere ? editRow(view.edit.draft) : ''}</tbody>
             </table></div>
             ${view.canEdit && !isNewHere ? `<button type="button" class="ado2-add" data-org-act="add" data-g="${gi}">＋ 新增待補</button>` : ''}
         </section>`;
     }
 
-    function html(data) {
+    function html(data, opts) {
+        const o = opts || {};
         const d = data && Array.isArray(data.groups) ? data : DEFAULT;
         const leads = (d.lead || []).map((l, i) => {
             const vacant = isVacantName(l.name);
             return `<div class="ado2-lead ado2-lead--${i % 3}${vacant ? ' is-vacant' : ''}">${esc(l.role)}｜${esc(vacant ? '待補' : l.name)}</div>`;
         }).join('');
-        const docHref = './docs/admin/%E7%A7%98%E6%9B%B8%E5%8F%8A%E5%B0%88%E6%A1%88%E4%BB%BB%E5%8B%99%E7%AE%A1%E7%90%86%E8%BE%A6%E6%B3%95_1151012%E7%89%88.pdf';
         return `<div class="ado2-title">${esc(d.title || DEFAULT.title)}</div>
             <div class="ado2-head">
                 <div class="ado2-leads">${leads}</div>
-                <a class="ado2-doc" href="${docHref}" target="_blank" rel="noopener" title="開啟 PDF">
+                ${o.hideDoc ? '' : `<a class="ado2-doc" href="${DOC_HREF}" target="_blank" rel="noopener" title="開啟 PDF">
                     <span class="ado2-doc-mark">PDF</span>
                     <span class="ado2-doc-body">
                         <strong>秘書及專案任務管理辦法</strong>
-                        <small>115/10/12 版 · 點擊開啟</small>
+                        <small>${DOC_LABEL}</small>
                     </span>
-                </a>
+                </a>`}
             </div>
             ${view.canEdit ? '<p class="ado2-edit-tip">✏️ 你可以修改組織圖：點人員那一列就能改；離職會記離職日並轉成待補，儲存後會自動停用他的工具箱帳號並強制登出（若之後復職，需到後台帳號管理手動重新啟用）。</p>' : ''}
             <div class="ado2-groups">${d.groups.map(group).join('')}</div>
@@ -225,21 +234,25 @@
     }
 
     function render(data) {
-        const root = document.getElementById('admin-org');
-        if (!root) return;
         if (data !== undefined) view.data = data;
-        root.classList.add('ado2');
-        root.innerHTML = html(view.data);
-        if (!root.dataset.bound) {
-            root.dataset.bound = '1';
-            root.addEventListener('click', onClick);
-            root.addEventListener('change', onChange);
-        }
+        ROOT_IDS.forEach((id) => {
+            const root = document.getElementById(id);
+            if (!root) return;
+            curRoot = id;
+            root.classList.add('ado2');
+            root.innerHTML = html(view.data, { hideDoc: root.hasAttribute('data-org-hide-doc') });
+            if (!root.dataset.bound) {
+                root.dataset.bound = '1';
+                root.addEventListener('click', onClick);
+                root.addEventListener('change', onChange);
+            }
+        });
+        curRoot = 'admin-org';
     }
 
     /** 把表單目前的值收進 view.edit，重畫時不會遺失 */
     function collect() {
-        const form = document.querySelector('#admin-org [data-org-form]');
+        const form = view.edit && document.querySelector('#' + (view.edit.root || 'admin-org') + ' [data-org-form]');
         if (!form || !view.edit) return;
         form.querySelectorAll('[data-f]').forEach((el) => {
             const k = el.dataset.f;
@@ -260,12 +273,13 @@
     }
 
     function onClick(e) {
+        const rootId = (e.currentTarget && e.currentTarget.id) || 'admin-org';
         const act = e.target.closest('[data-org-act]');
         if (act) {
             const a = act.dataset.orgAct;
             if (!view.data) return;
             if (a === 'add') {
-                view.edit = { g: +act.dataset.g, i: -1, status: '待補', draft: { status: '待補', name: '', dept: '', joined: '', office: '', deputy: '' } };
+                view.edit = { root: rootId, g: +act.dataset.g, i: -1, status: '待補', draft: { status: '待補', name: '', dept: '', joined: '', office: '', deputy: '', officeLocation: '' } };
                 view.msg = '';
                 render();
             } else if (a === 'cancel') {
@@ -280,10 +294,10 @@
         if (!tr || !view.canEdit || !view.data) return;
         const g = +tr.dataset.g;
         const i = +tr.dataset.i;
-        if (view.edit && view.edit.g === g && view.edit.i === i) view.edit = null;
+        if (view.edit && view.edit.root === rootId && view.edit.g === g && view.edit.i === i) view.edit = null;
         else {
             const p = view.data.groups[g].people[i];
-            view.edit = { g, i, status: p.status || '在職', draft: { ...p } };
+            view.edit = { root: rootId, g, i, status: p.status || '在職', draft: { ...p } };
         }
         view.msg = '';
         render();
@@ -324,15 +338,16 @@
         if (status === '離職') {
             if (!view.edit.leaveDate) return fail('請填離職日');
             leave = { name: old.name, group: next.groups[g].name, dept: draft.dept, office: draft.office, joined: old.joined, date: view.edit.leaveDate };
-            rowData = { status: '待補', name: '', dept: draft.dept, joined: '', office: draft.office, deputy: '' };
+            rowData = { status: '待補', name: '', dept: draft.dept, joined: '', office: draft.office, deputy: '', officeLocation: draft.officeLocation || '' };
         } else if (status === '待補') {
             if (!draft.office) return fail('請填營業處');
-            rowData = { status: '待補', name: '', dept: draft.dept, joined: '', office: draft.office, deputy: '' };
+            rowData = { status: '待補', name: '', dept: draft.dept, joined: '', office: draft.office, deputy: '', officeLocation: draft.officeLocation || '' };
         } else {
             if (!draft.name) return fail('請填姓名');
-            rowData = { status: '在職', name: draft.name, dept: draft.dept, joined: draft.joined, office: draft.office, deputy: draft.deputy };
+            rowData = { status: '在職', name: draft.name, dept: draft.dept, joined: draft.joined, office: draft.office, deputy: draft.deputy, officeLocation: draft.officeLocation || '' };
         }
         if (old && old.status !== '待補' && status === '待補') return fail('在職人員離開請選「離職」並填離職日');
+        if (String(rowData.officeLocation || '').length > 40) return fail('辦公室地點最多 40 字');
         if (i >= 0) people[i] = rowData;
         else people.push(rowData);
         commit(next, leave);
@@ -365,7 +380,7 @@
         }
     }
 
-    window.AdminOrg = { DEFAULT, html, stats, isOpen, isIntern, sortedPeople };
+    window.AdminOrg = { DEFAULT, html, stats, isOpen, isIntern, sortedPeople, DOC_HREF, render: () => render() };
     const start = () => {
         render(null);
         load();
