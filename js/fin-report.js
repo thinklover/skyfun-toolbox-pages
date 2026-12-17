@@ -123,19 +123,22 @@
   const PAY_ORIGIN_DOCS = [PAY_REMIT, PAY_CANCEL, PAY_OVERPAY];
   const PAY_TX_DATE = [PAY_CORRECT];
   /**
-   * 12/16 處長：退匯申請（代管退匯、尚未成案的退匯…不一定有公司系統案件）不查公司資料。
-   * 列在這裡的項目：不顯示「查公司資料」、不自動帶入／選租期／比對，地址與房東、房客改手填；
-   * 送出時帶一份「略過比對」的誠實紀錄（companyCompare.skipped=true、fields 空物件）。要增減項目只改這個陣列。
+   * T-155（12/17 處長最終版）：「社宅租金及款項處理」（ISSUE_PAY，補匯／退款／更正）整個大類「可以查也可以手填」。
+   * - 一選大類就生效，不等選細項（4 個細項全部適用，含租金補匯款/重匯款申請）。
+   * - 「查公司資料」按鈕照常顯示，有進公司系統的案件可自動帶入；代管或尚未成案查不到 → 直接手填，不擋下一步／送出。
+   * - 送出時：有查且比對全部相符 → 送真實比對結果；其餘（沒查、查不到、查完又改、有不符）→ 送「略過比對」誠實紀錄
+   *   （companyCompare.skipped=true、fields 空物件，見 buildSkippedCompanyCompare／payCompanyComparePayload）。
+   * 取代 12/16 的 PAY_NO_COMPANY_LOOKUP（三個退匯細項隱藏查詢按鈕、PAY_REMIT 強制查）。
    */
-  /* 12/17 處長 00:25 核准：房東/房客匯款錯誤更正申請也加入，目前只剩「租金補匯款/重匯款申請」照舊要查 */
-  const PAY_NO_COMPANY_LOOKUP = [PAY_CANCEL, PAY_OVERPAY, PAY_CORRECT];
-  const PAY_NO_LOOKUP_REASON = '退匯免查公司系統（手填）';
-  function isPayNoCompanyLookup(issue, payItem) {
-    return issue === ISSUE_PAY && PAY_NO_COMPANY_LOOKUP.indexOf(String(payItem == null ? '' : payItem)) >= 0;
+  const PAY_SKIP_PREFIX = '補匯／退款／更正：';
+  const PAY_LOOKUP_HINT = '可點「查公司資料」自動帶入，若為代管或尚未成案查不到，可直接手填。';
+  /** 查公司資料「可選」（不強制）的大類：目前只有 ISSUE_PAY */
+  function payLookupOptional(issue) {
+    return issue === ISSUE_PAY;
   }
-  /** 表單目前選的是不是退匯（免查公司系統）項目 */
-  function payNoLookupActive() {
-    return isPayNoCompanyLookup(checked('fin-issue'), checked('fin-pay-item'));
+  /** 表單目前選的大類是否為「查公司資料可選」 */
+  function payLookupOptionalActive() {
+    return payLookupOptional(checked('fin-issue'));
   }
 
   const PKG_NEW = '新媒合申請';
@@ -318,6 +321,9 @@
     companySnapshot: null,
     companyCompare: null,
     cmpAddrNoMatch: null,
+    /* T-155：ISSUE_PAY 略過比對原因用（查過又改欄位／查不到） */
+    cmpStale: false,
+    payLookupMissed: false,
     cmpBusy: false,
     pendingSubmit: null,
     suppOrigin: null,
@@ -1683,31 +1689,75 @@
     return ['landlord', 'tenant'];
   }
 
-  /** payItem 省略時讀表單目前所選（社宅租金及款項處理的退匯項目不比對公司系統，見 PAY_NO_COMPANY_LOOKUP） */
-  function needsCompanyCompare(issue, payItem) {
+  /**
+   * 是否「強制」查公司資料並比對（未查／不符會擋送出）。
+   * T-155：ISSUE_PAY 查詢可選 → 不強制（回 false）；第二個參數 payItem 保留相容，已不影響結果。
+   */
+  function needsCompanyCompare(issue) {
     if (!issue || issue === ISSUE_OFFICE) return false;
-    if (issue === ISSUE_PAY && isPayNoCompanyLookup(issue, payItem === undefined ? checked('fin-pay-item') : payItem)) return false;
+    if (payLookupOptional(issue)) return false;
     return true;
   }
 
+  /** 可以（但不一定要）跑公司系統比對：強制比對的大類＋查詢可選的 ISSUE_PAY */
+  function canCompanyCompare(issue) {
+    return needsCompanyCompare(issue) || payLookupOptional(issue);
+  }
+
   /**
-   * 12/16 退匯項目送出用的比對紀錄：誠實標明「略過」，不寫任何「已比對相符」的欄位值（fields 為空物件）。
-   * allOk／fullyMatched=true 只是讓現行 fin_report_submit（非商辦部一律要 companyCompare 且 allOk）放行；
-   * 後端放寬見 supabase/pending-fin-refund-nocompare-20261216。
+   * 「略過比對」紀錄：誠實標明 skipped，不寫任何「已比對相符」的欄位值（fields 為空物件）。
+   * allOk／fullyMatched=true 只是讓現行 fin_report_submit（非商辦部一律要 comparedAt 且 allOk；fields 空不逐欄檢查）放行。
    */
-  function buildSkippedCompanyCompare(address) {
+  function buildSkippedCompanyCompare(address, reason) {
     const me = sessionUser();
     return {
       comparedAt: new Date().toISOString(),
       comparedBy: String(me.name || me.username || '').trim(),
       address: String(address || '').trim(),
       skipped: true,
-      skippedReason: PAY_NO_LOOKUP_REASON,
+      skippedReason: String(reason || (PAY_SKIP_PREFIX + '未查公司資料，手填')),
       fields: {},
       fullyMatched: true,
       allOk: true,
       systemDataPendingFix: false
     };
+  }
+
+  /**
+   * T-155：ISSUE_PAY 送出用的 companyCompare。
+   * 只有「有查、比對結果仍有效（地址沒變、欄位沒改）且全部相符」才送真實比對結果；其餘一律送略過紀錄，不偽造相符。
+   */
+  function payCompareVerdict(address) {
+    const addr = String(address || '').trim();
+    const cc = state.companyCompare;
+    if (cc && !cc.skipped) {
+      const cmp = CMP();
+      const addrSame = !cc.address || finSameAddress(cc.address, addr);
+      const fields = gateFields();
+      const sum = cmp && Object.keys(fields).length ? cmp.summarize(fields, {}) : null;
+      if (addrSame && sum && sum.fullyMatched && cc.allOk !== false) return { real: true };
+      return {
+        real: false,
+        reason: !addrSame
+          ? PAY_SKIP_PREFIX + '查詢後地址已變更，改手填'
+          : PAY_SKIP_PREFIX + '與公司系統不符，改手填'
+      };
+    }
+    if (state.cmpStale) return { real: false, reason: PAY_SKIP_PREFIX + '查詢後欄位已修改（比對失效），改手填' };
+    if (state.cmpAddrNoMatch || state.payLookupMissed) return { real: false, reason: PAY_SKIP_PREFIX + '公司系統查無資料，手填' };
+    return { real: false, reason: PAY_SKIP_PREFIX + '未查公司資料，手填' };
+  }
+
+  function payCompanyComparePayload(address) {
+    const v = payCompareVerdict(address);
+    if (v.real) {
+      const out = buildCompanyComparePayload({ fullyMatched: true, systemDataPendingFix: false, overrides: {}, acks: Object.assign({}, state.inlineAck) });
+      if (out) {
+        out.reverifiedAt = new Date().toISOString();
+        return out;
+      }
+    }
+    return buildSkippedCompanyCompare(address, v.reason);
   }
 
   function collectUserCmpFields() {
@@ -1734,9 +1784,11 @@
   }
 
   function resetCompanyCompare(reason) {
+    /* T-155：查過又改欄位 → 記下「比對失效」，ISSUE_PAY 送出時據此寫略過原因 */
+    if (reason && state.companyCompare) state.cmpStale = true;
     state.companyCompare = null;
-    /* 12/16 退匯項目不比對公司系統：不顯示「請重新查公司資料」之類的提示 */
-    if (reason && !payNoLookupActive()) setCmpStatus(reason, true);
+    /* ISSUE_PAY 查詢可選：不顯示「請重新查公司資料」之類的紅字（改了就當手填） */
+    if (reason && !payLookupOptionalActive()) setCmpStatus(reason, true);
     else setCmpStatus('');
     syncSubmitEnabled();
   }
@@ -1798,7 +1850,9 @@
     const modal = $('fin-check-modal');
     if (!body || !modal) return;
     const values = collectChecklistValues(ctx.issueType);
-    const fields = (state.companyCompare && state.companyCompare.fields) || {};
+    /* T-155：ISSUE_PAY 手填（沒查／查不到／查完又改／有不符）→ 不顯示「與系統相符／不符」標記 */
+    const payManual = payLookupOptional(ctx.issueType) && !payCompareVerdict(values.address).real;
+    const fields = payManual ? {} : ((state.companyCompare && state.companyCompare.fields) || {});
     body.innerHTML = checklistKeysForIssue(ctx.issueType).map((key) => {
       const label = esc(cmpFieldLabel(key));
       const shown = esc(String(values[key] || '（空白）'));
@@ -2102,9 +2156,9 @@
 
   function shouldShowInlineCheck() {
     const issue = checked('fin-issue');
-    /* 12/16 退匯項目：不比對公司系統，但檢核表仍顯示（只留「管理費是否入公司應收帳款」，略過三項「與系統相符」） */
-    if (payNoLookupActive()) {
-      return !!(val('fin-address') || val('fin-landlord') || val('fin-tenant'));
+    /* T-155 ISSUE_PAY 查詢可選：檢核表只留「管理費是否入公司應收帳款」，不強制三項「與系統相符」 */
+    if (payLookupOptional(issue)) {
+      return !!(state.companySnapshot || state.companyCompare || val('fin-address') || val('fin-landlord') || val('fin-tenant'));
     }
     if (!needsCompanyCompare(issue)) return false;
     if (state.companySnapshot || state.companyCompare) return true;
@@ -2115,7 +2169,7 @@
   function inlineCheckMissing() {
     if (!shouldShowInlineCheck()) return '';
     const a = state.inlineAck || {};
-    if (!payNoLookupActive()) {
+    if (!payLookupOptionalActive()) {
       if (!a.lease) return '請先在本頁最下方檢核表確認「紙本租期是否與系統相符」';
       if (!a.deposit) return '請先在本頁最下方檢核表確認「紙本押租金是否與系統相符」';
       if (!a.managementFee) return '請先在本頁最下方檢核表確認「紙本管理費是否與系統相符」';
@@ -2127,7 +2181,7 @@
   function inlineCheckNextMessage() {
     const m = inlineCheckMissing();
     if (!m) return '';
-    return m + (payNoLookupActive() ? '。確認後才能按下一步。' : '。四項都確認後才能按下一步。');
+    return m + (payLookupOptionalActive() ? '。確認後才能按下一步。' : '。四項都確認後才能按下一步。');
   }
 
   function paperPrefix(label) {
@@ -2144,12 +2198,13 @@
     }
     root.hidden = false;
     const ack = state.inlineAck || (state.inlineAck = { lease: false, deposit: false, managementFee: false, mgmtInAr: false });
-    const noLookup = payNoLookupActive();
-    const hints = noLookup
-      ? { mgmtInAr: PAY_NO_LOOKUP_REASON.replace(/（手填）$/, '') + '，請自行選擇是或否' }
+    const noLookup = payLookupOptionalActive();
+    /* ISSUE_PAY：有查到公司資料就沿用系統提示，沒查／查不到就請自行選擇 */
+    const hints = noLookup && !state.companySnapshot && !state.companyCompare
+      ? { mgmtInAr: '未查公司資料（手填），請自行選擇是或否' }
       : companyHintParts();
     const yn = collectMgmtInCompany();
-    /* 12/16 退匯項目：略過三項「與系統相符」（沒有查公司系統，無從比對） */
+    /* T-155 ISSUE_PAY：不強制三項「與系統相符」（可能是手填，無從比對） */
     const rows = noLookup ? [] : [
       { key: 'lease', label: '租期是否與系統相符', hint: hints.lease },
       { key: 'deposit', label: '押租金是否與系統相符', hint: hints.deposit },
@@ -2158,7 +2213,7 @@
     root.innerHTML =
       '<h3 class="fin-inline-check-title">檢核表</h3>' +
       (noLookup
-        ? '<p class="fin-inline-check-lead">退匯申請免查公司系統（地址、房東、房客手填），不需勾選「與系統相符」；請確認下列項目後才能按下一步。</p>'
+        ? '<p class="fin-inline-check-lead">補匯／退款／更正可查公司資料帶入，也可直接手填，不需勾選「與系統相符」；請確認下列項目後才能按下一步。</p>'
         : '<p class="fin-inline-check-lead">請逐項對照公司系統後點擊打勾確認。四項都確認後才能按下一步。</p>') +
       '<div class="fin-ack-list">' +
       rows.map((r) => {
@@ -2555,7 +2610,6 @@
   async function loadLeasesForAddress(address) {
     const addr = String(address || '').trim();
     if (!addr) return;
-    if (payNoLookupActive()) return; /* 12/16 退匯項目不查公司資料 */
     clearLeasePick();
     setLookupStatus('載入公司案件中…');
     resetCompanyCompare();
@@ -2568,12 +2622,18 @@
         markAddressNoMatch(addr, ex.excludedCount);
         syncSubmitEnabled();
       }
+      if (payLookupOptionalActive()) state.payLookupMissed = true;
       throw ex;
     }
     state.companySnapshot = snap;
     const options = buildLeaseOptions(snap);
     if (!options.length) {
       clearLeasePick();
+      if (payLookupOptionalActive()) {
+        state.payLookupMissed = true;
+        setLookupStatus('此地址查無有效租期，可直接手填。', true);
+        return;
+      }
       setLookupStatus('此地址查無有效租期，請改以人工填寫後按「重新核對系統」。', true);
       return;
     }
@@ -2631,7 +2691,7 @@
     }
     if (state.cmpBusy) return;
     const issue = checked('fin-issue');
-    if (!needsCompanyCompare(issue)) {
+    if (!canCompanyCompare(issue)) {
       setCmpStatus('此表單類型不需比對公司系統');
       syncSubmitEnabled();
       return;
@@ -2675,6 +2735,8 @@
         return;
       }
       state.cmpAddrNoMatch = null;
+      state.cmpStale = false;
+      state.payLookupMissed = false;
       const me = sessionUser();
       const sum = cmp.summarize(result.fields, {});
       state.companyCompare = {
@@ -2707,6 +2769,14 @@
           renderInlineCheck();
         } else if (depOnly) {
           setCmpStatus('公司系統查無押金：請在最下方檢核表勾選「紙本押租金是否與系統相符」確認後再送出', true);
+          renderInlineCheck();
+        } else if (payLookupOptional(issue)) {
+          /* T-155 ISSUE_PAY：不符不擋，送出時記為「與公司系統不符，改手填」 */
+          setCmpStatus(
+            (bad ? ('「' + cmpFieldLabel(bad.key) + '」與公司系統不符') : '尚有欄位與公司系統不符') +
+            '；可修正後再查，或確認手填內容無誤直接送出（將記錄為未比對、手填）',
+            true
+          );
           renderInlineCheck();
         } else setCmpStatus(
           bad
@@ -2836,8 +2906,6 @@
 
   async function lookupCompanyByAddress() {
     if (state.addrLooking) return;
-    /* 12/16 退匯項目不查公司資料（按 Enter 也不查） */
-    if (payNoLookupActive()) return;
     // 包租金流：地址旁必須先選「這次要查哪種約」（新約／舊約）
     if (checked('fin-issue') === ISSUE_PKG && !hideCompanyAddrFields() && !checked('fin-lookup-mode')) {
       setLookupStatus('請先在地址上方選「這次要查哪種約」（新約＝續約／新媒合；舊約＝到期點交／解約）', true);
@@ -2891,6 +2959,7 @@
       }
       if (!addresses.length && firstErr) throw firstErr;
       if (!addresses.length) {
+        if (payLookupOptionalActive()) state.payLookupMissed = true;
         setLookupStatus('查無相符地址，請確認關鍵字，或改以人工填寫。', true);
         return;
       }
@@ -2909,6 +2978,7 @@
     } catch (ex) {
       clearAddrPick();
       clearLeasePick();
+      if (payLookupOptionalActive()) state.payLookupMissed = true;
       const msg = ex.message || String(ex);
       setLookupStatus(/查無|失敗|錯誤/.test(msg)
         ? (msg.replace(/。?$/, '') + (/人工/.test(msg) ? '' : '。查不到時請人工填寫。'))
@@ -3311,10 +3381,11 @@
 
   function renderCompanyCompareHtml(cmp) {
     if (!cmp || typeof cmp !== 'object') return '';
-    /* 12/16 退匯項目：略過比對（skipped），只顯示一行說明 */
+    /* 略過比對（skipped）：顯示略過原因（T-155 起寫 skippedReason；舊件沒有就沿用舊文字） */
     if (cmp.skipped === true || String(cmp.skipped) === 'true') {
+      const why = String(cmp.skippedReason || '').trim() || '退匯免查公司系統';
       return '<div class="fin-cmp-dual fin-cmp-skipped"><span class="fin-case-files-title">公司系統比對</span>' +
-        '<span class="fin-cmp-summary">退匯免查公司系統</span></div>';
+        '<span class="fin-cmp-summary">' + esc(why) + '</span></div>';
     }
     const fields = cmp.fields && typeof cmp.fields === 'object' ? cmp.fields : {};
     const keys = Object.keys(fields);
@@ -6197,25 +6268,17 @@
 
   function hideCompanyAddrFields() {
     const issue = checked('fin-issue');
-    return issue === ISSUE_OFFICE || issue === ISSUE_GEN || payNoLookupActive();
+    return issue === ISSUE_OFFICE || issue === ISSUE_GEN;
   }
 
   function placeSharedPropertyFields() {
     const isOffice = checked('fin-issue') === ISSUE_OFFICE;
     const isGen = checked('fin-issue') === ISSUE_GEN;
-    /* 12/16 退匯項目（PAY_NO_COMPANY_LOOKUP）：比照一般宅，不查公司資料、全部手填 */
-    const isRefund = payNoLookupActive();
-    const manual = isGen || isRefund;
+    /* T-155 ISSUE_PAY：查公司資料按鈕照常顯示（可查可手填），不清掉已查到的資料 */
+    const isPayOpt = payLookupOptionalActive();
+    const manual = isGen;
     const hideAddr = isOffice;
     const hideLookup = hideAddr || manual;
-    if (isRefund) {
-      /* 切到退匯項目前若查過公司資料：快照／比對結果不再使用（送出時另帶 skipped 紀錄） */
-      state.companySnapshot = null;
-      state.companyCompare = null;
-      state.cmpAddrNoMatch = null;
-      setLookupStatus('');
-      setCmpStatus('');
-    }
     const officeBlock = $('fin-office-block');
     const addrBlock = $('fin-address-block');
     const addrHint = $('fin-addr-hint');
@@ -6227,14 +6290,15 @@
     const names = $('fin-party-names');
     if (officeBlock) officeBlock.hidden = !!isOffice;
     if (addrBlock) addrBlock.hidden = !!hideAddr;
-    if (addrGuide) addrGuide.hidden = !!hideLookup;
+    /* 導引第①步是包租金流「新約／舊約」，ISSUE_PAY 改用下方提示 */
+    if (addrGuide) addrGuide.hidden = !!(hideLookup || isPayOpt);
     if (addrHint) {
       if (isGen) {
         addrHint.hidden = false;
         addrHint.textContent = '一般宅請直接手填物件地址與房東／房客姓名；送出前請在最下方檢核表逐項確認。';
-      } else if (isRefund) {
+      } else if (isPayOpt) {
         addrHint.hidden = false;
-        addrHint.textContent = '退匯申請免查公司系統（可能是代管退匯或尚未成案）：請直接手填物件地址與房東／房客姓名。';
+        addrHint.textContent = PAY_LOOKUP_HINT;
       } else {
         addrHint.hidden = true;
       }
@@ -6243,9 +6307,9 @@
     if (addrInput) {
       addrInput.placeholder = manual
         ? '請手填物件地址'
-        : '輸入地址後按查公司資料';
+        : (isPayOpt ? '輸入地址後可按查公司資料，或直接手填' : '輸入地址後按查公司資料');
     }
-    const autoPh = '按「查公司資料」後自動帶入';
+    const autoPh = isPayOpt ? '可按「查公司資料」帶入，或直接手填' : '按「查公司資料」後自動帶入';
     if (!hideLookup) {
       ['fin-landlord', 'fin-tenant', 'fin-cmp-rent', 'fin-cmp-mgmt', 'fin-cmp-deposit'].forEach((id) => {
         const el = $(id);
@@ -7816,8 +7880,7 @@
 
   async function confirmCheckModalSubmit() {
     if (state.busy || !state.pendingSubmit) return;
-    const pendPayItem = (state.pendingSubmit.payload && state.pendingSubmit.payload.payItem) || '';
-    const gate = needsCompanyCompare(state.pendingSubmit.issueType, pendPayItem)
+    const gate = needsCompanyCompare(state.pendingSubmit.issueType)
       ? evaluateCompareGate(true)
       : { ok: true, acks: readModalAcks(), fullyMatched: true, systemDataPendingFix: false };
     if (!gate.ok) {
@@ -7826,7 +7889,7 @@
       return;
     }
     const ctx = state.pendingSubmit;
-    if (needsCompanyCompare(ctx.issueType, pendPayItem)) {
+    if (needsCompanyCompare(ctx.issueType)) {
       ctx.payload.companyCompare = buildCompanyComparePayload(gate);
       ctx.payload.systemDataPendingFix = false;
       if (ctx.payload.companyCompare) {
@@ -7840,9 +7903,9 @@
   async function doActualSubmit(ctx) {
     if (!ctx || state.busy) return;
     const { fullName, office, issueType, payload } = ctx;
-    /* 12/16 退匯項目（PAY_NO_COMPANY_LOOKUP）：不查公司系統 → 一律換成「略過比對」紀錄（不沿用任何舊比對結果） */
-    if (isPayNoCompanyLookup(issueType, payload && payload.payItem)) {
-      payload.companyCompare = buildSkippedCompanyCompare(payload.address || val('fin-address'));
+    /* T-155 ISSUE_PAY（任何細項）：有查且全部相符 → 真實比對結果；其餘 → 「略過比對」誠實紀錄（見 payCompanyComparePayload） */
+    if (payLookupOptional(issueType)) {
+      payload.companyCompare = payCompanyComparePayload(payload.address || val('fin-address'));
       payload.systemDataPendingFix = false;
     }
     state.busy = true;
@@ -8039,8 +8102,8 @@
         resetCompanyCompare('欄位已變更，送出時會再核對公司系統');
         maybeResetAckFromField(e.target);
       }
-      /* 12/16 退匯項目手填：地址／房東／房客一有內容就顯示檢核表（只在顯示狀態改變時重畫） */
-      if (payNoLookupActive() && e.target.matches('#fin-address, #fin-landlord, #fin-tenant')) {
+      /* T-155 ISSUE_PAY 可手填：地址／房東／房客一有內容就顯示檢核表（只在顯示狀態改變時重畫） */
+      if (payLookupOptionalActive() && e.target.matches('#fin-address, #fin-landlord, #fin-tenant')) {
         const box = $('fin-inline-check');
         if (box && box.hidden === shouldShowInlineCheck()) renderInlineCheck();
       }
@@ -8201,7 +8264,8 @@
       if (err) { setMsg(err, 'err'); return; }
 
       const ctx = { fullName, office, issueType, payload };
-      if (needsCompanyCompare(issueType, payload.payItem || '')) {
+      /* ISSUE_PAY 不強制比對：走下面的檢核表＋doActualSubmit（companyCompare 由 payCompanyComparePayload 決定） */
+      if (needsCompanyCompare(issueType)) {
         const btn = $('fin-submit');
         if (btn) { btn.disabled = true; btn.textContent = '核對中…'; }
         try {
@@ -8258,6 +8322,8 @@
     state.suppOrigin = null;
     state.suppCandidates = [];
     resetCompanyCompare();
+    state.cmpStale = false;
+    state.payLookupMissed = false;
     state.arChoice = '';
     state.receivable = [];
     resetInlineAcks();
