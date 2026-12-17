@@ -34,6 +34,8 @@
   var PH_DEFAULT = '請描述您的建議或遇到的問題…';
   var PH_BUG = '請描述操作步驟、看到的錯誤訊息與期待的結果…';
   var PH_SUGGESTION = '想改善哪裡？期待的效果是…';
+  var PH_WISH = '想要什麼新功能？告訴我們你的點子（不一定做得到，但我們會看）…';
+  var MSG_WISH_NOT_READY = '「許願功能」尚未開放（後端更新後啟用），請先選「優化建議」送出';
   var MSG_NOT_READY = '意見回饋功能尚未啟用（後端更新中），請稍後再試';
   var MSG_UNAVAILABLE = '意見回饋功能暫時無法使用';
   var MSG_TYPE = '只接受 JPG、PNG、WEBP、GIF';
@@ -160,7 +162,7 @@
     var htxt = el('div', 'tbfb-head-text');
     var h = el('h2', 'tbfb-title', '意見回饋');
     h.id = titleId;
-    var sub = el('p', 'tbfb-sub', '歡迎提出優化建議或回報 BUG，我們會儘快處理');
+    var sub = el('p', 'tbfb-sub', '歡迎提出優化建議、回報 BUG 或許願新功能，我們會儘快處理');
     sub.id = descId;
     htxt.appendChild(h);
     htxt.appendChild(sub);
@@ -186,7 +188,7 @@
     kinds.setAttribute('role', 'group');
     kinds.setAttribute('aria-labelledby', kindLabelId);
     u.kindBtns = {};
-    [['suggestion', '💡', '優化建議'], ['bug', '🐛', 'BUG 回報']].forEach(function (k) {
+    [['suggestion', '💡', '優化建議'], ['bug', '🐛', 'BUG 回報'], ['wish', '✨', '許願功能（不一定成功）']].forEach(function (k) {
       var b = el('button', 'tbfb-kind tbfb-kind--' + k[0]);
       b.type = 'button';
       b.setAttribute('aria-pressed', 'false');
@@ -339,7 +341,7 @@
       ui.kindBtns[key].setAttribute('aria-pressed', on ? 'true' : 'false');
       ui.kindBtns[key].classList.toggle('is-on', on);
     });
-    ui.content.placeholder = k === 'bug' ? PH_BUG : k === 'suggestion' ? PH_SUGGESTION : PH_DEFAULT;
+    ui.content.placeholder = k === 'bug' ? PH_BUG : k === 'suggestion' ? PH_SUGGESTION : k === 'wish' ? PH_WISH : PH_DEFAULT;
     if (ui.msg.textContent === '請選擇類型') showMsg('');
   }
 
@@ -637,7 +639,8 @@
       try { ui.doneClose.focus(); } catch (_) { /* ignore */ }
     }).catch(function (err) {
       setBusy(false);
-      var msg = isMissingRpc(err) ? MSG_NOT_READY : String((err && err.message) || '送出失敗，請稍後再試');
+      var raw = String((err && err.message) || '送出失敗，請稍後再試');
+      var msg = isMissingRpc(err) ? MSG_NOT_READY : (kind === 'wish' && /請選擇類型|kind_check/.test(raw) ? MSG_WISH_NOT_READY : raw);
       showMsg(msg);
     });
   }
@@ -646,7 +649,7 @@
   function bindFab(fab) {
     if (!fab || fab.getAttribute('data-tbfb') === '1') return;
     fab.setAttribute('data-tbfb', '1');
-    fab.setAttribute('title', '提出優化建議或回報 BUG');
+    fab.setAttribute('title', '提出優化建議、回報 BUG 或許願新功能');
     fab.setAttribute('aria-haspopup', 'dialog');
     fab.addEventListener('click', function (e) {
       e.preventDefault();   // 不再導向舊的 Google 表單

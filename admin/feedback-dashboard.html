@@ -24,14 +24,14 @@
     .stat.on { background: #f0fdfa; border-color: #0d9488; box-shadow: inset 0 0 0 1px #0d9488; }
     .stat:focus-visible { outline: 2px solid #0d9488; outline-offset: 2px; }
     .stat-open b { color: #c2410c; } .stat-in_progress b { color: #1d4ed8; } .stat-resolved b { color: #047857; } .stat-wontfix b { color: #64748b; }
-    .stat-suggestion b { color: #1d4ed8; } .stat-bug b { color: #be123c; }
+    .stat-suggestion b { color: #1d4ed8; } .stat-bug b { color: #be123c; } .stat-wish b { color: #6d28d9; }
     .list { display: flex; flex-direction: column; gap: 0.8rem; margin-top: 0.6rem; }
     .fb { border: 1px solid #e2e8f0; border-radius: 0.9rem; padding: 0.85rem 1rem; background: #fff; }
     .fb.is-dirty { border-color: #f59e0b; box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.15); }
     .fb-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.5rem; }
     .fb-id { font-weight: 900; color: #0f172a; font-variant-numeric: tabular-nums; }
     .tag { font-size: 0.72rem; font-weight: 800; padding: 0.12rem 0.5rem; border-radius: 999px; white-space: nowrap; border: 1px solid transparent; }
-    .k-suggestion { background: #dbeafe; color: #1d4ed8; } .k-bug { background: #ffe4e6; color: #be123c; }
+    .k-suggestion { background: #dbeafe; color: #1d4ed8; } .k-bug { background: #ffe4e6; color: #be123c; } .k-wish { background: #ede9fe; color: #6d28d9; }
     .s-open { background: #ffedd5; color: #c2410c; } .s-in_progress { background: #dbeafe; color: #1d4ed8; }
     .s-resolved { background: #d1fae5; color: #047857; } .s-wontfix { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
     .area { background: #f0fdfa; color: #0f766e; }
@@ -96,7 +96,7 @@
       <span class="grand" id="grand" hidden></span>
       <a class="back" href="../index.html">← 回工具箱</a>
     </div>
-    <p class="lead">同仁從工具箱右下「💬 意見回饋」送出的優化建議與 BUG 回報。可改狀態、寫備註、看截圖。</p>
+    <p class="lead">同仁從工具箱右下「💬 意見回饋」送出的優化建議、BUG 回報與許願功能。可改狀態、寫回覆（儲存時會 LINE 通知填寫人）、看截圖。</p>
   </header>
 
   <section class="card" id="login-panel" style="max-width: 36rem">
@@ -115,7 +115,7 @@
       <div class="stats" id="stats" role="group" aria-label="快速篩選"></div>
       <div class="bar" style="margin-top:.9rem">
         <div><label for="f-kind">類型</label><select id="f-kind">
-          <option value="">全部</option><option value="suggestion">優化建議</option><option value="bug">BUG</option>
+          <option value="">全部</option><option value="suggestion">優化建議</option><option value="bug">BUG</option><option value="wish">許願功能</option>
         </select></div>
         <div><label for="f-status">狀態</label><select id="f-status">
           <option value="">全部</option><option value="open">待處理</option><option value="in_progress">處理中</option>
@@ -176,8 +176,8 @@
       var IMG_PATH_RE = /^(u\/[0-9a-f-]{36}|anon)\/[0-9a-f-]{36}\.(jpg|png|webp|gif)$/;
       var NEED_EDIT = '需要修改密碼';
       var MSG_NOT_APPLIED = '資料庫尚未套用意見回饋功能（pending SQL 未套用）';
-      var KIND = { suggestion: '優化建議', bug: 'BUG' };
-      var KIND_ICON = { suggestion: '💡 優化建議', bug: '🐛 BUG' };
+      var KIND = { suggestion: '優化建議', bug: 'BUG', wish: '許願功能' };
+      var KIND_ICON = { suggestion: '💡 優化建議', bug: '🐛 BUG', wish: '✨ 許願功能' };
       var STATUS = { open: '待處理', in_progress: '處理中', resolved: '已完成', wontfix: '暫不處理' };
       var AREA = {
         finance: '財會專區', admin: '行政專區', business: '業務專區', rentmgr: '租管師專區', manager: '主管專區',
@@ -373,7 +373,8 @@
           ['resolved', '已完成', cnt(base, 'status', 'resolved'), c.status === 'resolved'],
           ['wontfix', '暫不處理', cnt(base, 'status', 'wontfix'), c.status === 'wontfix'],
           ['suggestion', '💡 優化建議', cnt(baseK, 'kind', 'suggestion'), c.kind === 'suggestion'],
-          ['bug', '🐛 BUG', cnt(baseK, 'kind', 'bug'), c.kind === 'bug']
+          ['bug', '🐛 BUG', cnt(baseK, 'kind', 'bug'), c.kind === 'bug'],
+          ['wish', '✨ 許願功能', cnt(baseK, 'kind', 'wish'), c.kind === 'wish']
         ];
         var box = $('stats');
         box.textContent = '';
@@ -473,13 +474,13 @@
         sWrap.appendChild(sl);
         sWrap.appendChild(sel);
         var nWrap = el('div');
-        var nl = el('label', null, '管理員備註');
+        var nl = el('label', null, '管理員回覆（儲存時會 LINE 通知填寫人）');
         nl.htmlFor = nId;
         var note = el('textarea', 'fb-note');
         note.id = nId;
         note.maxLength = 2000;
         note.rows = 2;
-        note.placeholder = '處理說明（只有後台看得到）';
+        note.placeholder = '寫給填寫人的回覆；有綁定 LINE 會收到通知，沒綁定就只存檔';
         note.value = String(r.adminNote || '');
         nWrap.appendChild(nl);
         nWrap.appendChild(note);
@@ -540,20 +541,56 @@
       }
 
       // ---------- 儲存 ----------
+      // ---------- 回覆通知（T-161）：儲存後由伺服端查填寫人 LINE 綁定並推播；測試站只預覽不推播 ----------
+      var PROD_HOST = 'toolbox.skyfunsystem.com';
+      function isTestSite() {
+        var h = '';
+        try { h = String(window.location.hostname || '').toLowerCase(); } catch (_) { /* ignore */ }
+        return h !== PROD_HOST;
+      }
+      function replyNoticeText(res, err) {
+        if (err) return isMissingRpc(err) ? '已儲存（回覆通知需資料庫更新後啟用）' : '已儲存，但 LINE 通知失敗：' + errText(err);
+        if (!res || !res.ok) return '已儲存，但 LINE 通知失敗：' + String((res && res.error) || '未知錯誤');
+        if (res.test_mode) {
+          return res.bound
+            ? '已儲存。測試模式：偵測到填寫人已綁定 LINE，預覽將發送通知（未實際推播）'
+            : '已儲存。測試模式：填寫人未綁定 LINE，略過通知';
+        }
+        if (res.sent) return '已儲存，並已 LINE 通知填寫人';
+        if (res.reason === 'not_bound') return '已儲存（填寫人未綁定 LINE，略過通知）';
+        if (res.reason === 'empty_reply') return '已儲存（回覆是空的，不通知）';
+        return '已儲存，但 LINE 通知沒有送出' + (res.error ? '：' + String(res.error) : '');
+      }
+      function replyChanged(oldNote, newNote) {
+        var n = String(newNote == null ? '' : newNote).trim();
+        return n !== '' && n !== String(oldNote == null ? '' : oldNote).trim();
+      }
+
+      // ---------- 儲存 ----------
       function saveRow(id, card, sel, note, btn, smsg) {
         btn.disabled = true;
         smsg.className = 'fb-save-msg';
         smsg.textContent = '儲存中…';
+        var prev = rows.find(function (r) { return r.id === id; });
+        var want = replyChanged(prev ? prev.adminNote : '', note.value);
+        var notice = '已儲存';
         rpc('toolbox_feedback_admin_update', { p_secret: secret, p_id: id, p_status: sel.value, p_admin_note: note.value }).then(function (d) {
           if (!d || !d.ok) {
             var m = (d && d.error) || '儲存失敗';
             btn.disabled = false;
             smsg.className = 'fb-save-msg err';
             smsg.textContent = m === NEED_EDIT ? '已取消（需要修改密碼）' : m;
-            return;
+            return null;
           }
           var i = rows.findIndex(function (r) { return r.id === id; });
           if (i >= 0 && d.row) rows[i] = d.row;
+          if (!want) return { d: d };
+          smsg.textContent = '已儲存，通知填寫人中…';
+          return rpc('toolbox_feedback_admin_notify_reply', { p_secret: secret, p_id: id, p_test: isTestSite() })
+            .then(function (res) { notice = replyNoticeText(res, null); return { d: d }; },
+                  function (err) { notice = replyNoticeText(null, err); return { d: d }; });
+        }).then(function (x) {
+          if (!x) return;
           card.classList.remove('is-dirty');
           delete cardEls[id];
           render();
@@ -561,10 +598,10 @@
           if (fresh) {
             var m2 = fresh.querySelector('.fb-save-msg');
             m2.className = 'fb-save-msg ok';
-            m2.textContent = '已儲存';
+            m2.textContent = notice;
             try { fresh.querySelector('.fb-save').focus(); } catch (_) { /* ignore */ }
           } else {
-            toast('已儲存 #' + id);
+            toast(notice + ' #' + id);
           }
         }).catch(function (err) {
           btn.disabled = false;
@@ -664,7 +701,7 @@
         if (!b) return;
         var k = b.getAttribute('data-stat');
         if (k === 'all') { $('f-status').value = ''; $('f-kind').value = ''; }
-        else if (k === 'suggestion' || k === 'bug') $('f-kind').value = $('f-kind').value === k ? '' : k;
+        else if (k === 'suggestion' || k === 'bug' || k === 'wish') $('f-kind').value = $('f-kind').value === k ? '' : k;
         else $('f-status').value = $('f-status').value === k ? '' : k;
         render();
       });
