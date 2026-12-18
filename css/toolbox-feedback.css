@@ -108,6 +108,10 @@ html.tbfb-lock, html.tbfb-lock body { overflow: hidden; }
 .tbfb-kind-ico { font-size: 1.25rem; line-height: 1; }
 .tbfb-kind:hover { border-color: #5eead4; background: #f0fdfa; }
 .tbfb-kind.is-on, .tbfb-kind[aria-pressed="true"] { border-color: #0d9488; background: #0ea590; color: #fff; box-shadow: 0 6px 16px rgba(13, 148, 136, 0.28); }
+.tbfb-kind--wish { grid-column: 1 / -1; }
+.tbfb-kind--wish.is-on, .tbfb-kind--wish[aria-pressed="true"] { border-color: #7c3aed; background: #7c3aed; box-shadow: 0 6px 16px rgba(124, 58, 237, 0.25); }
+.tbfb-kind--wish:hover { border-color: #c4b5fd; background: #f5f3ff; }
+.tbfb-kind--wish.is-on:hover, .tbfb-kind--wish[aria-pressed="true"]:hover { background: #7c3aed; }
 .tbfb-kind--bug.is-on, .tbfb-kind--bug[aria-pressed="true"] { border-color: #e11d48; background: #e11d48; box-shadow: 0 6px 16px rgba(225, 29, 72, 0.25); }
 
 .tbfb-select, .tbfb-textarea, .tbfb-input {
