@@ -317,12 +317,38 @@
 #page-biz-mgr-case-transfer .bze-table td.bze-tools-cell { text-align: right; white-space: nowrap; width: 1%; padding: .3rem .3rem; }
 #page-biz-mgr-case-transfer .bze-cs-btn { padding: .15rem .4rem; font-size: .7rem; line-height: 1.3; border-radius: .45rem; white-space: nowrap; }
 #page-biz-mgr-case-transfer .bze-cs-btn:disabled,
-#page-biz-mgr-case-transfer .bze-cs-btn[aria-disabled="true"] { background: #f1f5f9; color: #94a3b8; border-color: #e2e8f0; opacity: 1; cursor: not-allowed; pointer-events: none; filter: grayscale(1); }
+#page-biz-mgr-case-transfer .bze-cs-btn[aria-disabled="true"] { background: #f1f5f9; color: #94a3b8; border-color: #e2e8f0; opacity: 1; cursor: not-allowed; filter: grayscale(1); }
 #page-biz-mgr-case-transfer .bze-bar { flex-wrap: wrap; gap: .45rem .6rem; max-width: 100%; }
 #page-biz-mgr-case-transfer .bze-bar .bze-grow { flex: 1 1 9rem; min-width: 0; }
 #page-biz-mgr-case-transfer .bze-bar .bze-grow input[type=search] { min-width: 8rem; width: 100%; box-sizing: border-box; }
 #page-biz-mgr-case-transfer .bze-bar .bze-field select { min-width: 0; max-width: 100%; }
 #page-biz-mgr-case-transfer .bze-bar .bze-chk { flex: none; white-space: nowrap; }
+
+/* 2026-12-18 expand4：轉客服啟用＋複選框欄＋批次轉客服＋展開區備註；1200px（含全部處長）不水平溢位
+ * 停用的「轉客服」只靠 HTML disabled＋cursor: not-allowed，不關閉滑鼠事件（保留 hover title） */
+#page-biz-mgr-case-transfer .bze-table th.bze-th-sel,
+#page-biz-mgr-case-transfer .bze-table td.bze-selcell { width: 1.5rem; min-width: 1.5rem; padding: .3rem .1rem .3rem .3rem; text-align: center; }
+#page-biz-mgr-case-transfer .bze-th-sel input,
+#page-biz-mgr-case-transfer .bze-selcell input { width: 1rem; height: 1rem; margin: 0; accent-color: #1b2a49; cursor: pointer; display: block; }
+#page-biz-mgr-case-transfer .bze-th-sel input:disabled,
+#page-biz-mgr-case-transfer .bze-selcell input:disabled { cursor: not-allowed; opacity: .35; }
+#page-biz-mgr-case-transfer .bze-cs-btn--on { background: #1b2a49; color: #fff; border-color: #1b2a49; }
+#page-biz-mgr-case-transfer .bze-cs-btn--on:hover { background: #243a63; }
+#page-biz-mgr-case-transfer .bze-tag--cs { background: #dbeafe; color: #1e40af; font-size: .68rem; padding: .15rem .4rem; cursor: help; }
+#page-biz-mgr-case-transfer .bze-tag--note { margin-left: .25rem; background: #ede9fe; color: #5b21b6; font-size: .66rem; padding: .05rem .35rem; cursor: help; vertical-align: middle; }
+#page-biz-mgr-case-transfer .bze-subbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem .6rem; }
+#page-biz-mgr-case-transfer .bze-batch-btn { padding: .2rem .6rem; font-size: .75rem; line-height: 1.3; white-space: nowrap; }
+#page-biz-mgr-case-transfer .bze-batch-btn:not(:disabled) { background: #1b2a49; color: #fff; border-color: #1b2a49; }
+#page-biz-mgr-case-transfer .bze-batch-btn:disabled { cursor: not-allowed; }
+#page-biz-mgr-case-transfer .bze-note-row { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; margin-top: .45rem; max-width: 100%; }
+#page-biz-mgr-case-transfer .bze-note-label { font-size: .84rem; font-weight: 700; color: #475569; white-space: nowrap; }
+#page-biz-mgr-case-transfer .bze-note-input { flex: 1 1 14rem; min-width: 0; max-width: 32rem; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: .5rem; padding: .3rem .5rem; font-size: .86rem; color: #1f2937; background: #fff; }
+#page-biz-mgr-case-transfer .bze-note-input:disabled { background: #f1f5f9; cursor: not-allowed; }
+#page-biz-mgr-case-transfer .bze-note-save { padding: .2rem .55rem; font-size: .75rem; white-space: nowrap; }
+#page-biz-mgr-case-transfer .bze-note-save:disabled { cursor: not-allowed; }
+#page-biz-mgr-case-transfer .bze-note-msg { font-size: .78rem; font-weight: 700; color: #047857; }
+#page-biz-mgr-case-transfer .bze-note-msg--err { color: #b91c1c; }
+#page-biz-mgr-case-transfer .bze-flash--ok { color: #047857; }
 @media (max-width: 640px) {
     #page-biz-mgr-case-transfer .bze-detail > td { padding-left: .6rem; }
     #page-biz-mgr-case-transfer .bze-dchk { white-space: normal; }
@@ -330,6 +356,8 @@
 @media print {
     #page-biz-mgr-case-transfer .bze-tools { display: none; }
     #page-biz-mgr-case-transfer .bze-cs-btn { display: none; }
+    #page-biz-mgr-case-transfer .bze-batch-btn,
+    #page-biz-mgr-case-transfer .bze-note-save { display: none; }
     #page-biz-mgr-case-transfer .bze-addr-btn { padding: 0; color: #1f2937; }
     #page-biz-mgr-case-transfer .bze-detail { break-inside: avoid; }
     #page-biz-mgr-case-transfer .bze-detail > td,
