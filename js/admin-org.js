@@ -5,6 +5,9 @@
  * 2026-12-17 T-163：同一份資料同時畫在行政專區（#admin-org）與業務主管專區頁面下方直接展開的「行政人力名冊」（#biz-admin-org）；
  *   新增「辦公室地點」（people[].officeLocation，存在同一份 admin_org_chart JSONB，不需改資料庫），點人員那一列即可編輯。
  *   附件「秘書及專案任務管理辦法」換成 115/10/12 正式版（11 頁），網址加版本參數避免舊快取。
+ * 2026-12-18 處長 為倢：業務主管專區（#biz-admin-org）凡是進得來的人（skyfunAuth.canEnterBizSupervisor()），
+ *   點人員那一列可以改「代理人」與「辦公室地點」兩欄（有限編輯模式），存檔走新的 RPC admin_org_biz_save_proxy_office
+ *   （伺服器端會再比對，只允許這兩欄有差異）。原本的組織圖編輯者（canEdit）兩邊照舊全欄可改；行政專區（#admin-org）不變。
  */
 (function () {
     const P = (status, name, dept, joined, office, deputy) => ({ status, name, dept, joined, office, deputy: deputy || '' });
@@ -146,12 +149,32 @@
 
     const view = { data: null, updatedAt: null, canEdit: false, edit: null, busy: false, msg: '' };
     let curRoot = 'admin-org'; /* 正在畫哪一個區塊；編輯表單只出現在點選的那一邊 */
+    const BIZ_ROOT = 'biz-admin-org';
+    const MAX_TEXT = 40;
+
+    /** 進得來業務主管專區？（js/toolbox-auth.js 匯出；函式不存在或出錯都當作沒有） */
+    function canEnterBiz() {
+        try {
+            const fn = window.skyfunAuth && window.skyfunAuth.canEnterBizSupervisor;
+            return typeof fn === 'function' ? !!fn() : false;
+        } catch {
+            return false;
+        }
+    }
+
+    /** 這一區的編輯模式：'full'＝組織圖編輯者全欄可改；'limited'＝業務主管專區只能改代理人／辦公室地點；null＝唯讀 */
+    function editMode(rootId) {
+        if (view.canEdit) return 'full';
+        if (rootId === BIZ_ROOT && canEnterBiz()) return 'limited';
+        return null;
+    }
 
     function row(p, gi, i) {
         const open = isOpen(p);
         const intern = isIntern(p);
         const editing = view.edit && view.edit.root === curRoot && view.edit.g === gi && view.edit.i === i;
-        return `<tr class="${open ? 'is-open' : intern ? 'is-intern' : ''}${view.canEdit ? ' is-editable' : ''}${editing ? ' is-editing' : ''}"${view.canEdit ? ` data-org-row data-g="${gi}" data-i="${i}" title="點一下修改"` : ''}>
+        const can = !!editMode(curRoot);
+        return `<tr class="${open ? 'is-open' : intern ? 'is-intern' : ''}${can ? ' is-editable' : ''}${editing ? ' is-editing' : ''}"${can ? ` data-org-row data-g="${gi}" data-i="${i}" title="點一下修改"` : ''}>
             <td class="ado2-st">${esc(p.status || '在職')}</td>
             <td class="ado2-name">${esc(p.name || (open ? '' : '—'))}</td>
             <td>${esc(p.dept)}</td>
@@ -168,7 +191,30 @@
         return `<label><span>到職日</span><input type="date" data-f="joinedDate" value="${iso}" />${hint}</label>`;
     }
 
+    /** 有限編輯（業務主管專區）：只有代理人（在職列）與辦公室地點可輸入，其他欄位只顯示文字；沒有狀態下拉、刪除待補 */
+    function limitedEditRow(p) {
+        const open = isOpen(p);
+        const d = view.edit.draft;
+        const ro = (label, val) => `<label class="ado2-ro"><span>${label}</span><span class="ado2-ro-val" style="padding:0.32rem 0;font-size:0.8rem;font-weight:600;color:var(--og-ink);">${val ? esc(val) : '—'}</span></label>`;
+        const input = (k, label, ph) => `<label><span>${label}</span><input type="text" data-f="${k}" value="${esc(d[k])}" maxlength="${MAX_TEXT}"${ph ? ` placeholder="${ph}"` : ''} /></label>`;
+        return `<tr class="ado2-edit"><td colspan="7"><div class="ado2-form" data-org-form data-org-limited>
+            ${ro('狀態', p.status || '在職')}
+            ${open ? '' : ro('姓名／職稱', p.name)}
+            ${ro('部別', p.dept)}
+            ${open ? '' : ro('到職日', joinedFull(p.joined))}
+            ${ro('營業處', p.office)}
+            ${open ? '' : input('deputy', '代理人')}
+            ${input('officeLocation', '辦公室地點', '例如 桃園辦公室（中正路）')}
+            <div class="ado2-form-btns">
+                <button type="button" class="ado2-btn ado2-btn--main" data-org-act="save"${view.busy ? ' disabled' : ''}>${view.busy ? '儲存中…' : '儲存'}</button>
+                <button type="button" class="ado2-btn" data-org-act="cancel">取消</button>
+                ${view.msg ? `<span class="ado2-form-msg">${esc(view.msg)}</span>` : ''}
+            </div>
+        </div></td></tr>`;
+    }
+
     function editRow(p) {
+        if (view.edit.limited) return limitedEditRow(p);
         const isNew = view.edit.i === -1;
         const status = view.edit.status || p.status || '在職';
         const field = (k, label, ph) => `<label><span>${label}</span><input type="text" data-f="${k}" value="${esc(p[k])}" maxlength="40"${ph ? ` placeholder="${ph}"` : ''} /></label>`;
@@ -229,7 +275,8 @@
                 </a>`}
             </div>
             ${o.hideDoc ? '' : '<div class="ado2-ack" data-doc-ack="secretary-policy-1151012"></div>'}
-            ${view.canEdit ? '<p class="ado2-edit-tip">✏️ 你可以修改組織圖：點人員那一列就能改；離職會記離職日並轉成待補，儲存後會自動停用他的工具箱帳號並強制登出（若之後復職，需到後台帳號管理手動重新啟用）。</p>' : ''}
+            ${editMode(curRoot) === 'full' ? '<p class="ado2-edit-tip">✏️ 你可以修改組織圖：點人員那一列就能改；離職會記離職日並轉成待補，儲存後會自動停用他的工具箱帳號並強制登出（若之後復職，需到後台帳號管理手動重新啟用）。</p>' : ''}
+            ${editMode(curRoot) === 'limited' ? '<p class="ado2-edit-tip">✏️ 你可以修改代理人與辦公室地點：點人員那一列就能改。</p>' : ''}
             <div class="ado2-groups">${d.groups.map(group).join('')}</div>
             ${d.note ? `<p class="ado2-note">${esc(d.note)}</p>` : ''}`;
     }
@@ -282,6 +329,7 @@
             const a = act.dataset.orgAct;
             if (!view.data) return;
             if (a === 'add') {
+                if (!view.canEdit) return; /* 新增待補只開放組織圖編輯者 */
                 view.edit = { root: rootId, g: +act.dataset.g, i: -1, status: '待補', draft: { status: '待補', name: '', dept: '', joined: '', office: '', deputy: '', officeLocation: '' } };
                 view.msg = '';
                 render();
@@ -289,18 +337,21 @@
                 view.edit = null;
                 render();
             } else if (a === 'save') save();
-            else if (a === 'delete') remove();
+            else if (a === 'delete') {
+                if (view.canEdit && view.edit && !view.edit.limited) remove(); /* 刪除待補只開放組織圖編輯者 */
+            }
             return;
         }
         if (e.target.closest('[data-org-form]')) return;
         const tr = e.target.closest('[data-org-row]');
-        if (!tr || !view.canEdit || !view.data) return;
+        const mode = editMode(rootId);
+        if (!tr || !mode || !view.data) return;
         const g = +tr.dataset.g;
         const i = +tr.dataset.i;
         if (view.edit && view.edit.root === rootId && view.edit.g === g && view.edit.i === i) view.edit = null;
         else {
             const p = view.data.groups[g].people[i];
-            view.edit = { root: rootId, g, i, status: p.status || '在職', draft: { ...p } };
+            view.edit = { root: rootId, g, i, status: p.status || '在職', draft: { ...p }, limited: mode === 'limited' };
         }
         view.msg = '';
         render();
@@ -329,8 +380,50 @@
         }
     }
 
+    /** 新 RPC 在資料庫還沒建立（PostgREST 找不到函式） */
+    function isMissingRpc(err) {
+        const code = String((err && (err.code || err.status)) || '');
+        const msg = String((err && (err.message || err.error)) || err || '');
+        return code === 'PGRST202' || code === '404' || code === '42883' ||
+            /could not find the function|schema cache|function .* does not exist|\b404\b/i.test(msg);
+    }
+    const MISSING_MSG = '此功能的資料庫更新尚未套用，暫時無法儲存';
+
+    /** 有限編輯存檔：深拷貝目前資料，只換該列的 deputy（在職列）與 officeLocation，其餘一律不動；不帶 p_leave */
+    async function saveLimited() {
+        collect();
+        const { g, i, draft } = view.edit;
+        const next = JSON.parse(JSON.stringify(view.data));
+        const p = next.groups && next.groups[g] && next.groups[g].people && next.groups[g].people[i];
+        if (!p) return fail('找不到這一列，請重新整理後再改');
+        const loc = String(draft.officeLocation || '').trim();
+        const dep = String(draft.deputy || '').trim();
+        if (loc.length > MAX_TEXT) return fail(`辦公室地點最多 ${MAX_TEXT} 字`);
+        if (!isOpen(p) && dep.length > MAX_TEXT) return fail(`代理人最多 ${MAX_TEXT} 字`);
+        if (!isOpen(p)) p.deputy = dep;
+        p.officeLocation = loc;
+        const auth = window.skyfunAuth;
+        view.busy = true;
+        view.msg = '';
+        render();
+        try {
+            const res = await auth.rpc('admin_org_biz_save_proxy_office', { p_token: auth.getToken(), p_data: next, p_updated_at: view.updatedAt });
+            view.busy = false;
+            /* 回傳空值多半是函式不存在被代理層吃掉；寧可報錯也不能假裝成功 */
+            if (res == null) return fail(MISSING_MSG);
+            if (!res.ok) return fail(isMissingRpc(res.error) ? MISSING_MSG : (res.error || '儲存失敗'));
+            view.updatedAt = res.updatedAt;
+            view.edit = null;
+            render(next); /* 兩邊（行政專區、業務主管專區）同時重畫 */
+        } catch (err) {
+            view.busy = false;
+            fail(isMissingRpc(err) ? MISSING_MSG : (err?.message || '儲存失敗，請稍後再試'));
+        }
+    }
+
     function save() {
         if (view.busy || !view.edit) return;
+        if (view.edit.limited) return saveLimited();
         collect();
         const { g, i, status, draft } = view.edit;
         const next = JSON.parse(JSON.stringify(view.data));

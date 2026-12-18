@@ -58,7 +58,7 @@ test('深連結、權限、搜尋索引：舊入口 biz-admin-org 轉導業務�
   assert.match(HTML, /\{ page: 'biz-admin-org', title: '行政人力名冊', category: '業務主管專區'/);
   assert.match(SEARCH_JS, /\{ page: 'biz-admin-org', title: '行政人力名冊', category: '業務主管專區'/);
   assert.match(SEARCH_JS, /page === 'bizsup-guide-exam' \|\| page === 'biz-admin-org'[\s\S]{0,80}canEnterBizSupervisor/);
-  assert.match(HTML, /js\/admin-org\.js\?v=20261217-org-loc4/);
+  assert.match(HTML, /js\/admin-org\.js\?v=20261218-bizorg1/);
   assert.match(HTML, /css\/admin-zone\.css\?v=20261218-bizlayout1/);
   assert.match(HTML, /js\/home-search\.js\?v=20261217-org-loc1/);
 });
@@ -663,9 +663,9 @@ test('閱畢知悉 SQL（未套用）：只新增唯讀函式、沿用既有表�
   assert.doesNotMatch(A + R, /lockdown-legacy-secret/);
 });
 
-test('資料來源不變：只呼叫 admin_org_get／admin_org_user_save，沒有混入顧關表', () => {
+test('資料來源不變：只呼叫 admin_org_get／admin_org_user_save／admin_org_biz_save_proxy_office，沒有混入顧關表', () => {
   const rpcs = Array.from(ORG_JS.matchAll(/rpc\('([a-z_]+)'/g)).map((m) => m[1]);
-  assert.deepEqual([...new Set(rpcs)].sort(), ['admin_org_get', 'admin_org_user_save']);
+  assert.deepEqual([...new Set(rpcs)].sort(), ['admin_org_biz_save_proxy_office', 'admin_org_get', 'admin_org_user_save']);
   assert.equal(/1bWcgE1Fm_W2BKLqbwvhmEmQId5vJ1FWvMwZMb1QrqD4|顧關表|crm-complaints/.test(ORG_JS), false);
   assert.equal(fs.existsSync(path.join(WT, 'supabase/pending-staff-office-location-20261217')), false, '不需改資料庫 SQL');
 });
