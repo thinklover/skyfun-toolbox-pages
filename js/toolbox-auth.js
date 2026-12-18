@@ -923,6 +923,21 @@
   /** 行政專區個人白名單（處長 2026-12-14 要求開給曹心彤） */
   const ADMIN_ZONE_EXTRA_NAMES = ['曹心彤'];
 
+  /**
+   * 處長 為倢 2026-12-18：趙韋竣、陳佩嬋、陳志誠 權限比照營業處經理。
+   * （趙韋竣在系統內職稱空白，陳佩嬋、陳志誠為儲備處經理；系統正確姓名為「趙韋竣」，非「趙偉俊」）
+   */
+  const MANAGER_EQUIV_NAMES = new Set(['趙韋竣', '陳佩嬋', '陳志誠']);
+
+  /** 營業處經理（含處經理、儲備處經理、儲備營業處經理）或比照營業處經理的個人名單；工讀生一律不算 */
+  function isBranchManagerOrEquiv(me) {
+    const u = me || session?.supabaseUser || session?.user || {};
+    const title = String(u.jobTitle || u.job_title || '').trim();
+    if (title === '工讀生') return false;
+    if (title === '營業處經理' || title === '處經理' || title === '儲備處經理' || title === '儲備營業處經理') return true;
+    return MANAGER_EQUIV_NAMES.has(String(u.name || '').trim());
+  }
+
   function hasFullToolboxAccess() {
     const u = session?.supabaseUser || session?.user || {};
     return FULL_ACCESS_NAMES.has(String(u.name || '').trim());
@@ -944,7 +959,7 @@
     const title = String(u.jobTitle || u.job_title || '').trim();
     if (title === '工讀生') return false;
     if (team === '行政管理部' || team === '總經理室') return true;
-    if (title === '營業處經理' || title === '儲備處經理' || title === '儲備營業處經理') return true;
+    if (isBranchManagerOrEquiv(u)) return true;
     if (title === '營業區協理' || title === '區協理') return true;
     if (title.indexOf('行政') >= 0) return true;
     return false;
@@ -958,8 +973,7 @@
     const title = String(u.jobTitle || u.job_title || '').trim();
     if (title === '工讀生') return false;
     if (team === '總經理室') return true;
-    if (title === '儲備處經理' || title === '儲備營業處經理') return true;
-    if (title === '營業處經理') return true;
+    if (isBranchManagerOrEquiv(u)) return true;
     if (title === '營業區協理' || title === '區協理') return true;
     return false;
   }
@@ -976,7 +990,7 @@
     return me || session?.supabaseUser || session?.user || {};
   }
 
-  /** 會議計分：看全部。與 SQL msb_can_view_all 同一套條件。不含姓名白名單。 */
+  /** 會議計分：看全部。與 SQL msb_can_view_all 同一套條件；另含比照營業處經理的個人名單（MANAGER_EQUIV_NAMES）。 */
   function canViewAllScores(me) {
     const u = scoreUser(me);
     const team = String(u.team || '').trim();
@@ -984,8 +998,7 @@
     if (title === '工讀生') return false;
     if (team === '總經理室') return true;
     if (title === '營業區協理' || title === '區協理') return true;
-    if (title === '營業處經理' || title === '處經理') return true;
-    if (title === '儲備處經理' || title === '儲備營業處經理') return true;
+    if (isBranchManagerOrEquiv(u)) return true;
     if ((team === '行政管理部' || team === '財務部') && BACK_OFFICE_MANAGER_TITLES.indexOf(title) >= 0) return true;
     return false;
   }
@@ -1026,10 +1039,14 @@
     return canEnterFinanceHr();
   }
 
-  /** 財會專區：既有財會／人資名單，再加上商辦部（只為填商辦表單，不開人資專區） */
+  /**
+   * 財會專區：既有財會／人資名單，再加上商辦部（只為填商辦表單，不開人資專區），
+   * 以及營業處經理／儲備處經理與比照名單（處長 2026-12-18：看自己營業處的案件；不開人資專區）
+   */
   function canEnterFinanceZone() {
     if (canEnterFinanceHr()) return true;
     const u = session?.supabaseUser || session?.user || {};
+    if (isBranchManagerOrEquiv(u)) return true;
     const team = String(u.team || '').trim();
     return team === '商辦部';
   }
@@ -1045,8 +1062,7 @@
     if (team === '租賃管理部') return true;
     if (team === '行政管理部' || team === '總經理室') return true;
     if (title.indexOf('行政') >= 0) return true;
-    if (title === '儲備處經理' || title === '儲備營業處經理') return true;
-    if (title === '營業處經理') return true;
+    if (isBranchManagerOrEquiv(u)) return true;
     if (title === '營業區協理' || title === '區協理') return true;
     return false;
   }
@@ -1424,6 +1440,7 @@
     canEnterRentmanagerZone,
     canViewAllScores,
     canEditScores,
+    isBranchManagerOrEquiv,
     hasFullToolboxAccess,
     hasZonesExceptGmBizSupAccess,
     getProfile: () => null,

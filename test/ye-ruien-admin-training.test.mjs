@@ -141,6 +141,8 @@ test('一般業務仍被擋在行政專區外（行政績效中心屬行政專�
     AUTH.match(/function hasZonesExceptGmBizSupAccess\(\) \{[\s\S]*?\n  \}/)[0] + '\n' +
     AUTH.match(/const FULL_ACCESS_NAMES = [^\n]*/)[0] + '\n' + AUTH.match(/const ZONES_EXCEPT_GM_BIZSUP_NAMES = [^\n]*/)[0] + '\n' +
     AUTH.match(/const ADMIN_ZONE_EXTRA_NAMES = [^\n]*/)[0] + '\n' +
+    AUTH.match(/const MANAGER_EQUIV_NAMES = [^\n]*/)[0] + '\n' +
+    AUTH.match(/function isBranchManagerOrEquiv\(me\) \{[\s\S]*?\n  \}/)[0] + '\n' +
     AUTH.match(/function canEnterAdminZone\(\) \{[\s\S]*?\n  \}/)[0] + '\nreturn canEnterAdminZone();');
   assert.equal(fn({ user: { name: '葉芮恩', team: '南一處', jobTitle: '營業區協理' } }), true);
   assert.equal(fn({ user: { name: '某業務', team: '南一處', jobTitle: '業務專員' } }), false);

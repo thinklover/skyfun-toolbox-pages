@@ -185,6 +185,8 @@ const FULL_ACCESS_NAMES = ['簡為倢', '邱奕棋', '黃怡婷', '陳柏勳'];
 const ZONES_EXCEPT_GM_BIZSUP_NAMES = ['賴言甫'];
 /** toolbox-auth.js ADMIN_ZONE_EXTRA_NAMES：行政專區個人白名單 */
 const ADMIN_ZONE_EXTRA_NAMES = ['曹心彤'];
+/** toolbox-auth.js MANAGER_EQUIV_NAMES：比照營業處經理（處長 2026-12-18；職稱非工讀生） */
+const MANAGER_EQUIV_NAMES = ['趙韋竣', '陳佩嬋', '陳志誠'];
 
 /** user 為 toolbox_me 回傳的 data.user（前端 session.supabaseUser 即此物件） */
 export function canEnterAdminZone(user) {
@@ -197,7 +199,9 @@ export function canEnterAdminZone(user) {
   const title = String(u.jobTitle || u.job_title || '').trim();
   if (title === '工讀生') return false;
   if (team === '行政管理部' || team === '總經理室') return true;
-  if (title === '營業處經理' || title === '儲備處經理' || title === '儲備營業處經理') return true;
+  /* 與 toolbox-auth.js isBranchManagerOrEquiv() 相同 */
+  if (title === '營業處經理' || title === '處經理' || title === '儲備處經理' || title === '儲備營業處經理') return true;
+  if (MANAGER_EQUIV_NAMES.includes(name)) return true;
   if (title === '營業區協理' || title === '區協理') return true;
   if (title.indexOf('行政') >= 0) return true;
   return false;
