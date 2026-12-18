@@ -504,7 +504,7 @@ test('閱畢知悉：summarize 只算應閱名單、同一人多筆只算一次�
   assert.equal(s.unread.map((x) => x.name).join(','), 'B');
   assert.equal(w.DocAck._when('2026-12-17T16:05:00Z'), '2026/12/18 00:05');
   assert.equal(w.DocAck.DOC_ID, 'secretary-policy-1151012');
-  assert.match(HTML, /<script src="\.\/js\/doc-ack\.js\?v=20261218-dack4"><\/script>/);
+  assert.match(HTML, /<script src="\.\/js\/doc-ack\.js\?v=20261218-finmgr1"><\/script>/);
   assert.match(HTML, /pageName === 'administration' \|\| pageName === 'biz-supervisor'\) && window\.DocAck && typeof window\.DocAck\.reload === 'function'/);
   assert.ok(doc.querySelector('#bao-doc [data-doc-ack="secretary-policy-1151012"]'));
 });

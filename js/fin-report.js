@@ -3265,6 +3265,7 @@
       viaProxy: !!r.viaProxy,
       viaArea: !!r.viaArea,
       viaMember: !!r.viaMember,
+      viaOffice: !!r.viaOffice,
       inArea: r.inArea === undefined ? undefined : !!r.inArea,
       caseArea: String(r.caseArea || '').trim(),
       canHandle: !!r.canHandle
@@ -3285,7 +3286,7 @@
     if (key === 'area') return r.inArea === undefined ? !!r.viaArea : !!r.inArea;
     if (key === 'member') return !!r.viaMember;
     if (key === 'proxy') return !!r.viaProxy;
-    if (key === 'own') return !r.viaMember && !r.viaProxy && !r.viaArea;
+    if (key === 'own') return !r.viaMember && !r.viaProxy && !r.viaArea && !r.viaOffice;
     return true;
   }
 
@@ -4314,12 +4315,13 @@
 
   /**
    * 已退回案件能不能「修改／補件」（只決定顯示按鈕；伺服器 fin_report_can_edit_rejected 會再驗）：
-   * 填寫人本人、代理人（viaProxy）、組長（viaMember）可以；管轄地區（viaArea）只能看。
+   * 填寫人本人、代理人（viaProxy）、組長（viaMember）可以；管轄地區（viaArea）、本營業處（viaOffice，營業處長看本處同仁）只能看。
    * 財務全看者（list_for_finance 不標 via 旗標）只有本人的案件可以。
    */
   function canEditRejected(r) {
     if (!r || String(r.status || '') !== 'rejected') return false;
     if (r.viaArea) return false;
+    if (r.viaOffice) return false;
     if (r.viaProxy || r.viaMember) return true;
     if (state.mineAll && !state.leaderHandle) return nameMatches(r.userName);
     return true;
@@ -4376,10 +4378,11 @@
 
   /**
    * 能不能按「暫停止付」（只決定顯示按鈕；後端只認 fin_reports.user_id＝呼叫者）：
-   * 止付通知、待處理（submitted／resubmitted）、尚未暫停、填寫人本人。代理人／組員／管轄地區只能看。
+   * 止付通知、待處理（submitted／resubmitted）、尚未暫停、填寫人本人。代理人／組員／管轄地區／本營業處只能看。
    */
   function canPauseStop(r) {
     if (!r) return false;
+    if (r.viaOffice) return false;
     if (String(r.issueType || '').trim() !== ISSUE_STOP) return false;
     const st = String(r.status || 'submitted');
     if (st !== 'submitted' && st !== 'resubmitted') return false;
@@ -4791,8 +4794,8 @@
       const heading = [caseItemDisplay(r), caseClientDisplay(r)].filter(Boolean).join('・') || '案件';
       const pendingFix = !!(r.payload && (r.payload.systemDataPendingFix || (r.payload.companyCompare && r.payload.companyCompare.systemDataPendingFix)));
       const fixBadge = pendingFix ? '<span class="fin-fix-badge">系統資料待更正</span>' : '';
-      const who = (state.mineAll || r.viaProxy || r.viaArea || r.viaMember) && r.userName
-        ? '<div class="fin-detail-who">填寫人：' + esc(r.userName) + (r.viaProxy ? '（你是代理人）' : (r.viaMember ? '（你的組員）' : (r.viaArea ? '（管轄地區）' : ''))) + '</div>'
+      const who = (state.mineAll || r.viaProxy || r.viaArea || r.viaMember || r.viaOffice) && r.userName
+        ? '<div class="fin-detail-who">填寫人：' + esc(r.userName) + (r.viaProxy ? '（你是代理人）' : (r.viaMember ? '（你的組員）' : (r.viaArea ? '（管轄地區）' : (r.viaOffice ? '（本營業處）' : '')))) + '</div>'
         : '';
       const type = r.issueType
         ? '<div class="fin-detail-type">' + esc(r.issueType) + '</div>'
@@ -5317,6 +5320,7 @@
       mapped.viaProxy = mapped.viaProxy || !!old.viaProxy;
       mapped.viaArea = mapped.viaArea || !!old.viaArea;
       mapped.viaMember = mapped.viaMember || !!old.viaMember;
+      mapped.viaOffice = mapped.viaOffice || !!old.viaOffice;
       if (mapped.inArea === undefined) mapped.inArea = old.inArea;
       if (!mapped.caseArea) mapped.caseArea = old.caseArea || '';
       mapped.canHandle = mapped.canHandle || !!old.canHandle;
