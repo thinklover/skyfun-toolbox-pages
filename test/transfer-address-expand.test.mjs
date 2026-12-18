@@ -83,7 +83,7 @@ test('收合主列：只顯示指定欄位＋「未勾選」＋「客服已確�
   assert.doesNotMatch(r1.textContent, /可移交/);
   /* 未勾選欄在「客服已確認完成」左邊 */
   assert.equal(r1.querySelector('.bze-leftcell').nextElementSibling, r1.querySelector('.bze-chkcell'));
-  assert.equal(r1.querySelector('.bze-leftcell').textContent, '缺 6 項');
+  assert.equal(r1.querySelector('.bze-leftcell').textContent, '缺 5 項', '不含客服已確認完成');
   /* 地址按鈕 */
   const b = toggleBtn(root, 'k1');
   assert.equal(b.tagName, 'BUTTON');
@@ -117,7 +117,7 @@ test('點地址：在該列正下方插入展開列，列出其餘 5 個勾選�
   const fields = Array.from(d.querySelectorAll('input[type=checkbox]')).map((i) => i.getAttribute('data-bze-field'));
   assert.deepEqual(fields, INNER);
   for (const t of ['客服已在小群', '修繕／保險／公證費已申請完畢', '房客無呆帳', '房客有領取300億', '此案件無客訴']) assert.match(d.textContent, new RegExp(t));
-  assert.match(d.querySelector('.bze-detail-status').textContent, /狀態：缺 6 項/);
+  assert.match(d.querySelector('.bze-detail-status').textContent, /狀態：缺 5 項/);
   assert.equal(toggleBtn(root, 'k1').getAttribute('aria-expanded'), 'true');
   assert.match(toggleBtn(root, 'k1').textContent, /^▾/);
   /* 標籤包住勾選框（點文字也能勾） */
@@ -157,7 +157,7 @@ test('在展開區勾選：呼叫 escrow_handover_set，勾選後仍保持展開
   const d = detailRow(root, 'k2');
   assert.ok(d, '勾選後仍展開');
   assert.equal(d.querySelector('input[data-bze-field="arrears"]').checked, true);
-  assert.match(d.querySelector('.bze-detail-status').textContent, /缺 5 項/);
+  assert.match(d.querySelector('.bze-detail-status').textContent, /缺 4 項/);
   /* 主列 confirm 勾選同樣會存 */
   const cf = mainRow(root, 'k2').querySelector('input[data-bze-field="confirm"]');
   cf.checked = true;
@@ -288,9 +288,9 @@ test('CSS：展開區可換行、表格可橫向捲動、列印隱藏按鈕；�
   assert.match(css, /\.bze-addr-btn \{[^}]*cursor: pointer/);
   assert.match(css, /@media print \{[^@]*\.bze-tools \{ display: none; \}/);
   const html = fs.readFileSync(path.join(WT, 'index.html'), 'utf8');
-  assert.match(html, /js\/biz-escrow-handover\.js\?v=20261218-expand2/);
-  assert.match(html, /css\/biz-case-transfer\.css\?v=20261218-expand2/);
-  assert.doesNotMatch(html, /20261218-expand1/);
+  assert.match(html, /js\/biz-escrow-handover\.js\?v=20261218-expand3/);
+  assert.match(html, /css\/biz-case-transfer\.css\?v=20261218-expand3/);
+  assert.doesNotMatch(html, /20261218-expand[12]/);
 });
 
 /* ---------- 2026-12-18 追加：未勾選欄、收緊版面、點地址檢查 ---------- */
@@ -301,14 +301,17 @@ async function check(ctx, input, value) {
   await wait(40);
 }
 
-test('未勾選欄：表頭 title 說明含客服已確認完成；數字含主列外的 confirm', async () => {
+test('未勾選欄：表頭 title 說明只算展開區 5 項（不含客服已確認完成）；confirm 已勾但展開區缺項仍計入', async () => {
   const items = [{ caseKey: 'k1', manager: '處長丁', group: true, apply: true, arrears: false, subsidy300: false, noComplaint: false, confirm: true }];
   const { root } = await boot({ cases: CASES, items });
   const th = Array.from(root.querySelectorAll('thead th')).find((t) => t.textContent.trim() === '未勾選');
   assert.ok(th.classList.contains('bze-th-left'));
-  assert.equal(th.getAttribute('title'), '全部 6 項勾選中尚未勾選的數量（含客服已確認完成）');
-  assert.equal(leftOf(root, 'k1'), '缺 3 項', '勾了 group／apply／confirm 共 3 項');
-  assert.equal(leftOf(root, 'k2'), '缺 6 項');
+  assert.equal(th.getAttribute('title'), '展開區 5 項檢核中尚未勾選的數量（不含客服已確認完成）');
+  assert.equal(leftOf(root, 'k1'), '缺 3 項', '展開區勾了 group／apply，confirm 不算');
+  assert.ok(!mainRow(root, 'k1').classList.contains('bze-done'), 'confirm 已勾但展開區缺項 → 不是完成底色');
+  toggleBtn(root, 'k1').click();
+  assert.match(detailRow(root, 'k1').querySelector('.bze-detail-status').textContent, /狀態：缺 3 項/);
+  assert.equal(leftOf(root, 'k2'), '缺 5 項');
   assert.ok(mainRow(root, 'k2').querySelector('.bze-leftcell .bze-tag:not(.bze-tag--ok)'));
 });
 
@@ -321,8 +324,8 @@ test('未勾選欄：主列與展開區勾選／取消後即時更新，0 項顯
   };
   const ctx = await boot({ cases: CASES, setReply });
   const { root } = ctx;
-  assert.equal(leftOf(root, 'k2'), '缺 6 項');
-  /* 主列 confirm */
+  assert.equal(leftOf(root, 'k2'), '缺 5 項');
+  /* 主列 confirm：不計入缺幾項，數字不變 */
   await check(ctx, mainRow(root, 'k2').querySelector('input[data-bze-field="confirm"]'), true);
   assert.equal(leftOf(root, 'k2'), '缺 5 項');
   /* 展開區其餘 5 項 */
@@ -336,16 +339,23 @@ test('未勾選欄：主列與展開區勾選／取消後即時更新，0 項顯
   await check(ctx, detailRow(root, 'k2').querySelector('input[data-bze-field="arrears"]'), false);
   assert.equal(leftOf(root, 'k2'), '缺 1 項');
   assert.match(detailRow(root, 'k2').querySelector('.bze-detail-status').textContent, /缺 1 項/, '與展開區狀態一致');
-  assert.equal(leftOf(root, 'k1'), '缺 6 項', '其他列不受影響');
+  assert.equal(leftOf(root, 'k1'), '缺 5 項', '其他列不受影響');
 });
 
-test('未勾選欄：資料庫缺 c_no_complaint 時沿用 activeFields（共 5 項）', async () => {
-  const items = [{ caseKey: 'k1', manager: '處長丁', group: true, apply: true, arrears: true, subsidy300: true, confirm: true }];
+test('未勾選欄：資料庫缺 c_no_complaint 時只算 4 項（不含客服已確認完成）', async () => {
+  const items = [
+    { caseKey: 'k1', manager: '處長丁', group: true, apply: true, arrears: true, subsidy300: true, confirm: false },
+    { caseKey: 'k2', manager: '處長丁', group: true, confirm: true }
+  ];
   const { root } = await boot({ cases: CASES, items });
-  assert.equal(mainRow(root, 'k1').querySelector('.bze-leftcell .bze-tag--ok').textContent, '全數完成');
-  assert.equal(leftOf(root, 'k2'), '缺 5 項');
+  assert.equal(mainRow(root, 'k1').querySelector('.bze-leftcell .bze-tag--ok').textContent, '全數完成', '4 項全勾、confirm 未勾 → 全數完成');
+  assert.ok(mainRow(root, 'k1').classList.contains('bze-done'));
+  assert.equal(leftOf(root, 'k2'), '缺 3 項', 'confirm 已勾不抵缺項');
   const th = root.querySelector('thead th.bze-th-left');
-  assert.match(th.getAttribute('title'), /全部 5 項.*含客服已確認完成/);
+  assert.equal(th.getAttribute('title'), '展開區 4 項檢核中尚未勾選的數量（不含客服已確認完成）');
+  assert.match(root.querySelector('.bze-stats').textContent, /四項都勾完，可移交/);
+  toggleBtn(root, 'k1').click();
+  assert.match(detailRow(root, 'k1').querySelector('.bze-detail-status').textContent, /可移交/);
 });
 
 test('點地址（模擬 pointerdown／mousedown／focus／mouseup／click）：第 5 列插入展開列、再點收合、點箭頭也可，無錯誤', async () => {
@@ -409,4 +419,107 @@ test('契約期間儲存格：起訖日各自不斷行，中間可換行', async
   assert.equal(td.querySelectorAll('span.bze-nowrap').length, 2);
   assert.ok(td.querySelector('wbr'));
   assert.equal(td.textContent.replace(/\s+/g, ' ').trim(), '115/01/01 ～ 116/01/01');
+});
+
+/* ---------- 2026-12-18 expand3：客服已確認完成不計入缺幾項、停用的「轉客服」、篩選列不切邊 ---------- */
+const ALL_INNER = { group: true, apply: true, arrears: true, subsidy300: true, noComplaint: true };
+
+test('expand3：confirm 未勾但展開區 5 項全勾 → 主列「全數完成」、完成底色、展開區「可移交」、統計五項、CSV 可移交', async () => {
+  const items = [Object.assign({ caseKey: 'k1', manager: '處長丁', confirm: false }, ALL_INNER)];
+  const { root, w } = await boot({ cases: CASES, items });
+  const tag = mainRow(root, 'k1').querySelector('.bze-leftcell .bze-tag');
+  assert.equal(tag.textContent, '全數完成');
+  assert.ok(tag.classList.contains('bze-tag--ok'));
+  assert.ok(mainRow(root, 'k1').classList.contains('bze-done'));
+  assert.equal(mainRow(root, 'k1').querySelector('input[data-bze-field="confirm"]').checked, false);
+  toggleBtn(root, 'k1').click();
+  assert.match(detailRow(root, 'k1').querySelector('.bze-detail-status').textContent, /狀態：可移交/);
+  assert.ok(detailRow(root, 'k1').classList.contains('bze-done'));
+  const stats = root.querySelector('.bze-stats').textContent;
+  assert.match(stats, /1五項都勾完，可移交/);
+  assert.match(stats, /1還有未勾/);
+  assert.doesNotMatch(stats, /六項/);
+  /* CSV 狀態欄 */
+  let blobText = null;
+  const OrigBlob = w.Blob;
+  w.Blob = function (parts) { blobText = parts.join(''); return new OrigBlob(parts); };
+  const orig = w.HTMLAnchorElement.prototype.click;
+  w.HTMLAnchorElement.prototype.click = function () {};
+  root.querySelector('[data-bze="csv"]').click();
+  w.HTMLAnchorElement.prototype.click = orig;
+  w.Blob = OrigBlob;
+  const lines = blobText.replace(/^﻿/, '').split('\r\n');
+  assert.match(lines[1], /"可移交"/, 'k1：confirm 未勾仍可移交');
+  assert.match(lines[2], /"缺 5 項"/, 'k2：只算 5 項');
+});
+
+test('expand3：「只看還有未勾的」只看展開區檢核項', async () => {
+  const items = [
+    Object.assign({ caseKey: 'k1', manager: '處長丁', confirm: false }, ALL_INNER),
+    { caseKey: 'k2', manager: '處長丁', group: true, apply: true, arrears: true, subsidy300: true, noComplaint: false, confirm: true }
+  ];
+  const { root, w } = await boot({ cases: CASES, items });
+  const open = root.querySelector('[data-bze-open]');
+  open.checked = true;
+  open.dispatchEvent(new w.Event('change', { bubbles: true }));
+  const keys = Array.from(root.querySelectorAll('[data-bze-toggle]')).map((b) => b.getAttribute('data-bze-toggle'));
+  assert.deepEqual(keys, ['k2'], 'k1 展開區全勾（confirm 未勾）被濾掉；k2 confirm 已勾但缺無客訴仍顯示');
+  assert.equal(leftOf(root, 'k2'), '缺 1 項');
+});
+
+test('expand3：每列最右側有停用的「轉客服」按鈕，沒有串接動作', async () => {
+  const ctx = await boot({ cases: CASES });
+  const { root } = ctx;
+  const rows = Array.from(root.querySelectorAll('tr.bze-row'));
+  assert.equal(rows.length, 2);
+  for (const r of rows) {
+    const cell = r.lastElementChild;
+    assert.ok(cell.classList.contains('bze-tools-cell'));
+    const b = cell.querySelector('button');
+    assert.ok(b);
+    assert.equal(b.textContent, '轉客服');
+    assert.equal(b.getAttribute('type'), 'button');
+    assert.ok(b.classList.contains('bze-btn') && b.classList.contains('bze-cs-btn'));
+    assert.equal(b.disabled, true);
+    assert.equal(b.getAttribute('aria-disabled'), 'true');
+    assert.equal(b.getAttribute('title'), '目前尚未開放');
+    assert.equal(b.hasAttribute('data-bze'), false, '沒有串接任何動作');
+  }
+  const lastTh = Array.from(root.querySelectorAll('thead th')).pop();
+  assert.ok(lastTh.classList.contains('bze-th-tools'), '表頭按鈕欄就是這一欄');
+  const before = ctx.calls.length;
+  rows[0].querySelector('.bze-cs-btn').click();
+  await wait(20);
+  assert.equal(ctx.calls.length, before, '點了也不會發請求');
+  toggleBtn(root, 'k1').click();
+  assert.equal(detailRow(root, 'k1').querySelector('.bze-cs-btn'), null, '展開列不放按鈕');
+});
+
+test('expand3 CSS：「轉客服」停用灰階不可點且小；篩選列可換行、搜尋框縮小、勾選標籤不換行；快取字串 expand3', () => {
+  const css = fs.readFileSync(path.join(WT, 'css/biz-case-transfer.css'), 'utf8');
+  const block = css.slice(css.indexOf('expand3'));
+  assert.ok(css.indexOf('expand3') > 0);
+  assert.match(block, /\.bze-cs-btn \{[^}]*font-size: \.7rem;[^}]*white-space: nowrap/);
+  assert.match(block, /\.bze-cs-btn:disabled,[^{]*\{[^}]*color: #94a3b8;[^}]*cursor: not-allowed;[^}]*pointer-events: none;[^}]*grayscale/);
+  assert.match(block, /td\.bze-tools-cell \{[^}]*white-space: nowrap/);
+  assert.match(block, /\.bze-bar \{[^}]*flex-wrap: wrap/);
+  assert.match(block, /\.bze-bar \.bze-grow \{[^}]*flex: 1 1 9rem;[^}]*min-width: 0/);
+  assert.match(block, /\.bze-bar \.bze-grow input\[type=search\] \{[^}]*min-width: 8rem/);
+  assert.match(block, /\.bze-bar \.bze-chk \{[^}]*white-space: nowrap/);
+  assert.match(css, /@media print \{[^@]*\.bze-cs-btn \{ display: none; \}/);
+  const mins = Array.from(css.matchAll(/\.bze-table \{[^}]*min-width: ([\d.]+)rem/g)).map((m) => Number(m[1]));
+  assert.equal(mins[mins.length - 1], 40, '表格最小寬度沒有變大');
+  const html = fs.readFileSync(path.join(WT, 'index.html'), 'utf8');
+  assert.match(html, /js\/biz-escrow-handover\.js\?v=20261218-expand3/);
+  assert.match(html, /css\/biz-case-transfer\.css\?v=20261218-expand3/);
+  assert.doesNotMatch(html, /20261218-expand2/);
+});
+
+test('expand3：口徑一致——都走 innerFields／innerDoneCount，不改勾選儲存', () => {
+  assert.match(JS, /function innerFields\(\)[\s\S]*?f\.key !== 'confirm'/);
+  assert.match(JS, /function innerDoneCount\(c\)/);
+  assert.match(JS, /state\.onlyOpen && innerLeft\(c\) <= 0/);
+  assert.match(JS, /innerLeft\(c\) <= 0 \? '可移交'/);
+  assert.doesNotMatch(JS, /doneCount\(c\) === /);
+  assert.match(JS, /FIELDS\.forEach\(function \(f\) \{ local\[caseKey\]\[f\.key\] = !!next\[f\.key\]; \}\);/, 'toggle 仍存全部 6 欄');
 });

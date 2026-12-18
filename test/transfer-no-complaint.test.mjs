@@ -196,7 +196,8 @@ test('畫面：新欄位、未結案客訴警示、多筆摘要、XSS、統計�
   const sum = root.querySelector('.bze-crm-sum').textContent;
   assert.match(sum, /共比對 12978 筆，掃到 3 筆未結案客訴/);
   assert.match(sum, /有 1 件案件地址對到未結案客訴/);
-  assert.match(root.textContent, /六項都勾完/);
+  assert.match(root.textContent, /五項都勾完/); /* expand3：不含客服已確認完成 */
+  assert.doesNotMatch(root.textContent, /六項都勾完/);
 });
 
 test('前端顧關表請求指向 Worker skyfun-toolbox-api（不再走同源 ./api）', async () => {
@@ -218,7 +219,7 @@ test('勾選：有客訴要先確認，取消就不存；資料庫未加欄位�
   await wait(60);
   const root = ctx.w.document.getElementById('bze-root');
   assert.match(root.textContent, /此案件無客訴」欄位尚未啟用/);
-  assert.match(root.textContent, /五項都勾完/);
+  assert.match(root.textContent, /四項都勾完/); /* 缺 c_no_complaint 且不含客服已確認完成 */
   expandAll(root);
   let cb = root.querySelector('.bze-chkcell--alert input');
   cb.checked = true;
@@ -252,8 +253,8 @@ test('列印樣式與快取字串', () => {
   const css = fs.readFileSync(path.join(WT, 'css/biz-case-transfer.css'), 'utf8');
   assert.match(css, /@media print[\s\S]*bze-crm-badge[\s\S]*print-color-adjust: exact/);
   const html = fs.readFileSync(path.join(WT, 'index.html'), 'utf8');
-  assert.match(html, /biz-escrow-handover\.js\?v=20261218-expand2/);
-  assert.match(html, /biz-case-transfer\.css\?v=20261218-expand2/);
+  assert.match(html, /biz-escrow-handover\.js\?v=20261218-expand3/);
+  assert.match(html, /biz-case-transfer\.css\?v=20261218-expand3/);
   assert.match(html, /此案件無客訴/);
 });
 

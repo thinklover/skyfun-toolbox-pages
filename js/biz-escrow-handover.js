@@ -10,7 +10,10 @@
  * 函式還沒套用時，勾選只暫存在這台電腦並明確標示。抓不到案件就顯示「無資料」，不補數字。
  * 2026-12-18 版面：主列只留基本欄位＋「客服已確認完成」勾選框；點「租賃地址」在該列下方展開其餘勾選項目與狀態；
  * 「下載 CSV」「重新讀取」移到表頭最後一欄（清單為空時放在訊息旁）。
- * 2026-12-18 追加：主列加「未勾選」欄（全部啟用勾選項目中未勾的數量，含客服已確認完成；0 項顯示「全數完成」）。 */
+ * 2026-12-18 追加：主列加「未勾選」欄（0 項顯示「全數完成」）。
+ * 2026-12-18 expand3（處長 為倢）：「客服已確認完成」不計入缺幾項——未勾選欄、展開區狀態、完成底色、「只看還有未勾的」、
+ * 上方統計、CSV 狀態一律只算展開區的檢核項（innerFields／innerDoneCount；缺 c_no_complaint 時 4 項）。
+ * 每列最右側先放一顆停用的「轉客服」按鈕（目前尚未開放，沒有串接任何動作）。 */
 (function (global) {
     'use strict';
 
@@ -30,7 +33,11 @@
     function activeFields() {
         return FIELDS.filter(function (f) { return !(f.key === 'noComplaint' && state.dbOn && state.noComplaintMissing); });
     }
-    function totalOf() { return activeFields().length; }
+    /* 展開區的檢核項（排除「客服已確認完成」）：缺幾項／可移交／完成底色／篩選／統計／CSV 狀態都用這一組 */
+    function innerFields() {
+        return activeFields().filter(function (f) { return f.key !== 'confirm'; });
+    }
+    function innerTotal() { return innerFields().length; }
 
     var state = {
         loading: false,
@@ -109,10 +116,12 @@
     function checkOf(c) {
         return state.checks[c.caseKey] || blankCheck();
     }
-    function doneCount(c) {
+    /* 展開區檢核項已勾數（不含客服已確認完成） */
+    function innerDoneCount(c) {
         var k = checkOf(c);
-        return activeFields().reduce(function (n, f) { return n + (k[f.key] ? 1 : 0); }, 0);
+        return innerFields().reduce(function (n, f) { return n + (k[f.key] ? 1 : 0); }, 0);
     }
+    function innerLeft(c) { return innerTotal() - innerDoneCount(c); }
 
     /* ---------- 地址比對（顧關表） ---------- */
     function cnToNum(t) {
@@ -346,7 +355,7 @@
     function visibleList() {
         var q = state.q.trim().toLowerCase();
         return baseList().filter(function (c) {
-            if (state.onlyOpen && doneCount(c) === totalOf()) return false;
+            if (state.onlyOpen && innerLeft(c) <= 0) return false;
             if (state.hideExpired && c.expired) return false;
             if (!q) return true;
             return [c.address, c.landlordName, c.tenantName, c.manager, c.office, (c.matchNos || []).join(' ')]
@@ -405,8 +414,8 @@
 
         var base = baseList();
         var list = visibleList();
-        var TOTAL = totalOf();
-        var full = base.filter(function (c) { return doneCount(c) === TOTAL; }).length;
+        var TOTAL = innerTotal(); /* 只算展開區檢核項（不含客服已確認完成） */
+        var full = base.filter(function (c) { return innerLeft(c) <= 0; }).length;
         var hitMap = {};
         var hitCases = 0;
         base.forEach(function (c) { var h = crmHitsOf(c); hitMap[c.caseKey] = h; if (h.length) hitCases++; });
@@ -414,7 +423,7 @@
 
         html += '<div class="bze-stats">' +
             stat('案件數', base.length, '') +
-            stat((TOTAL === 6 ? '六' : TOTAL === 5 ? '五' : String(TOTAL)) + '項都勾完，可移交', full, 'ok') +
+            stat((TOTAL === 5 ? '五' : TOTAL === 4 ? '四' : String(TOTAL)) + '項都勾完，可移交', full, 'ok') +
             stat('還有未勾', base.length - full, base.length - full ? 'warn' : '') +
             stat('契約已到期', expired, expired ? 'warn' : '') +
             '</div>';
@@ -482,16 +491,16 @@
         html += '<div class="bze-scroll"><table class="bze-table"><thead><tr><th>#</th>' +
             (showMgr ? '<th>處別</th><th>處長</th>' : '') +
             '<th>租賃地址</th><th>類型</th><th>房東</th><th>房客</th><th>契約期間</th>' +
-            '<th class="bze-th-left" title="全部 ' + TOTAL + ' 項勾選中尚未勾選的數量（含客服已確認完成）">未勾選</th>' +
+            '<th class="bze-th-left" title="展開區 ' + TOTAL + ' 項檢核中尚未勾選的數量（不含客服已確認完成）">未勾選</th>' +
             '<th class="bze-th-chk">' + (CONFIRM.thHtml || esc(CONFIRM.label)) + '</th>' +
             '<th class="bze-th-tools">' + toolsHtml() + '</th></tr></thead><tbody>';
         list.forEach(function (c, idx) {
             var k = checkOf(c);
-            var n = doneCount(c);
+            var left = innerLeft(c); /* 不含客服已確認完成 */
             var can = state.all || c.manager === state.me;
             var open = !!state.expanded[c.caseKey];
             var hitN = (hitMap[c.caseKey] || []).length;
-            html += '<tr class="bze-row' + (n === TOTAL ? ' bze-done' : '') + (open ? ' bze-row--open' : '') + '">' +
+            html += '<tr class="bze-row' + (left <= 0 ? ' bze-done' : '') + (open ? ' bze-row--open' : '') + '">' +
                 '<td class="bze-nowrap">' + (idx + 1) + '</td>' +
                 (showMgr ? '<td class="bze-nowrap">' + esc(canon(c.office)) + '</td><td class="bze-nowrap">' + esc(c.manager) + '</td>' : '') +
                 '<td class="bze-addr"><button type="button" class="bze-addr-btn" data-bze-toggle="' + esc(c.caseKey) + '" aria-expanded="' + open + '"' +
@@ -503,14 +512,14 @@
                 /* 契約期間：可在「～」處換行，日期本身不斷開 */
                 '<td class="bze-lease bze-text"><span class="bze-nowrap">' + esc(roc(c.leaseStart) || '—') + ' ～</span><wbr> <span class="bze-nowrap">' + esc(roc(c.leaseEnd) || '—') + '</span>' +
                 (c.expired ? ' <span class="bze-tag bze-tag--warn">已到期</span>' : '') + '</td>' +
-                /* 未勾選：與展開區「狀態」同一套計算（activeFields，含客服已確認完成） */
-                '<td class="bze-leftcell">' + leftBadgeHtml(TOTAL - n) + '</td>' +
+                /* 未勾選：與展開區「狀態」同一套計算（innerFields，不含客服已確認完成） */
+                '<td class="bze-leftcell">' + leftBadgeHtml(left) + '</td>' +
                 '<td class="bze-chkcell">' + chkInput(c, CONFIRM, k, can, 0) + '</td>' +
-                '<td class="bze-tools-cell"></td>' +
+                '<td class="bze-tools-cell">' + csBtnHtml() + '</td>' +
                 '</tr>';
             if (!open) return;
             /* 展開列：插在該列正下方，橫跨整列；列出其餘勾選項目與狀態 */
-            html += '<tr class="bze-detail' + (n === TOTAL ? ' bze-done' : '') + '" data-bze-detail="' + esc(c.caseKey) + '"><td colspan="' + colCount + '">' +
+            html += '<tr class="bze-detail' + (left <= 0 ? ' bze-done' : '') + '" data-bze-detail="' + esc(c.caseKey) + '"><td colspan="' + colCount + '">' +
                 '<div class="bze-detail-grid">' +
                 INNER.map(function (f) {
                     var hits = f.key === 'noComplaint' ? hitN : 0;
@@ -519,12 +528,17 @@
                         '<span class="bze-dchk-label">' + esc(f.label) + '</span>' +
                         (hits ? '<span class="bze-chk-alert">有客訴</span>' : '') + '</label>';
                 }).join('') +
-                '<span class="bze-detail-status">狀態：' + (n === TOTAL ? '<span class="bze-tag bze-tag--ok">可移交</span>' : '<span class="bze-tag">缺 ' + (TOTAL - n) + ' 項</span>') + '</span>' +
+                '<span class="bze-detail-status">狀態：' + (left <= 0 ? '<span class="bze-tag bze-tag--ok">可移交</span>' : '<span class="bze-tag">缺 ' + left + ' 項</span>') + '</span>' +
                 '</div></td></tr>';
         });
         html += '</tbody></table></div>';
         if (state.flash) html += '<p class="bze-flash">' + esc(state.flash) + '</p>';
         root.innerHTML = html;
+    }
+
+    /* 每列最右側的「轉客服」：先顯示但停用（目前尚未開放，沒有串接任何動作） */
+    function csBtnHtml() {
+        return '<button type="button" class="bze-btn bze-cs-btn" disabled title="目前尚未開放" aria-disabled="true">轉客服</button>';
     }
 
     /* 主列「未勾選」徽章：0 項＝全數完成（綠），否則「缺 N 項」 */
@@ -609,7 +623,6 @@
     function csvCell(v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }
     function downloadCsv() {
         var list = visibleList();
-        var TOTAL = totalOf();
         var rows = [['處別', '處長', '類型', '租賃地址', '房東', '房客', '起租日', '迄日', '媒合編號']
             .concat(FIELDS.map(function (f) { return f.label; })).concat(['狀態', '顧關表未結案客訴'])];
         list.forEach(function (c) {
@@ -618,7 +631,7 @@
             rows.push([canon(c.office), c.manager, c.kind, c.address, c.landlordName, c.tenantName,
                 roc(c.leaseStart), roc(c.leaseEnd), (c.matchNos || []).join(' ')]
                 .concat(FIELDS.map(function (f) { return k[f.key] ? '是' : '否'; }))
-                .concat([doneCount(c) === TOTAL ? '可移交' : '缺 ' + (TOTAL - doneCount(c)) + ' 項',
+                .concat([innerLeft(c) <= 0 ? '可移交' : '缺 ' + innerLeft(c) + ' 項', /* 不含客服已確認完成 */
                     state.crm ? (hits.length ? hits.length + ' 筆：' + hits.map(function (h) {
                         var it = h.item || {};
                         return (h.kind === 'nofloor' ? '[疑似同棟]' : '') + [it.date, it.category, it.level].filter(Boolean).join(' ');
