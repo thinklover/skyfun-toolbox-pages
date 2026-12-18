@@ -7,7 +7,9 @@
  * 「此案件無客訴」（2026-12-17 T-162 新增）需資料庫新欄位 c_no_complaint（supabase/pending-escrow-no-complaint-20261217/）；
  * 尚未套用時這一欄不計入「可移交」、勾了會還原並提示。同時以 Worker skyfun-toolbox-api 的 /api/crm-complaints 讀「2026業務顧關表」未結案客訴，
  * 用地址（臺／台、全半形、空白、國字數字、樓層）比對；有未結案客訴就在地址下方標紅色警示，且「此案件無客訴」勾選前會再確認。
- * 函式還沒套用時，勾選只暫存在這台電腦並明確標示。抓不到案件就顯示「無資料」，不補數字。 */
+ * 函式還沒套用時，勾選只暫存在這台電腦並明確標示。抓不到案件就顯示「無資料」，不補數字。
+ * 2026-12-18 版面：主列只留基本欄位＋「客服已確認完成」勾選框；點「租賃地址」在該列下方展開其餘勾選項目與狀態；
+ * 「下載 CSV」「重新讀取」移到表頭最後一欄（清單為空時放在訊息旁）。 */
 (function (global) {
     'use strict';
 
@@ -54,6 +56,7 @@
         q: '',
         onlyOpen: false,
         hideExpired: false,
+        expanded: {}, /* 點地址展開的列（caseKey → true），重畫後仍保持展開 */
         flash: ''
     };
 
@@ -274,9 +277,13 @@
         Object.keys(local).forEach(function (k) { state.checks[k] = local[k]; });
     }
 
-    /* 「重新讀取」按鈕：讀取中改字＋disabled 防連點（錯誤頁與工具列的按鈕都套用） */
+    /* 「重新讀取」按鈕：讀取中改字＋disabled 防連點（錯誤頁、表頭、空清單旁的按鈕都套用） */
     function reloadBtnHtml() {
         return '<button type="button" class="bze-btn" data-bze="reload"' + (state.loading ? ' disabled aria-busy="true">讀取中…' : '>重新讀取') + '</button>';
+    }
+    /* 表頭最後一欄（或空清單訊息旁）的「下載 CSV」＋「重新讀取」小按鈕 */
+    function toolsHtml() {
+        return '<div class="bze-tools"><button type="button" class="bze-btn" data-bze="csv">下載 CSV</button>' + reloadBtnHtml() + '</div>';
     }
     function syncReloadButtons() {
         var root = $('bze-root');
@@ -448,47 +455,67 @@
         html += '<label class="bze-field bze-grow">搜尋<input type="search" data-bze-q placeholder="地址、房東、房客、處長" value="' + esc(state.q) + '"></label>' +
             '<label class="bze-chk"><input type="checkbox" data-bze-open' + (state.onlyOpen ? ' checked' : '') + '>只看還有未勾的</label>' +
             '<label class="bze-chk"><input type="checkbox" data-bze-expired' + (state.hideExpired ? ' checked' : '') + '>隱藏已到期</label>' +
-            '<button type="button" class="bze-btn" data-bze="csv">下載 CSV</button>' +
-            reloadBtnHtml() +
-            '</div>' + reloadMsgHtml();
+            '</div>' + reloadMsgHtml(); /* 「下載 CSV」「重新讀取」已移到表頭最後一欄 */
 
         html += '<p class="bze-sub">公司系統資料更新：' + esc(taipeiTime(state.fetchedAt) || '無資料') +
             '　共 ' + list.length + ' 件' + (state.loading ? '　讀取中…' : '') + '</p>';
 
         if (!list.length) {
-            html += '<p class="bze-note">' + (base.length ? '沒有符合條件的案件。' : '這個範圍沒有案件（無資料）。') + '</p>';
+            /* 沒有表格時，兩個按鈕放在空清單訊息旁 */
+            html += '<div class="bze-empty"><p class="bze-note">' + (base.length ? '沒有符合條件的案件。' : '這個範圍沒有案件（無資料）。') + '</p>' +
+                toolsHtml() + '</div>';
             root.innerHTML = html;
             return;
         }
 
         var showMgr = state.who === 'all';
+        var CONFIRM = FIELDS.filter(function (f) { return f.key === 'confirm'; })[0];
+        var INNER = FIELDS.filter(function (f) { return f.key !== 'confirm'; }); /* 展開區裡的勾選項目 */
+        var colCount = 1 + (showMgr ? 2 : 0) + 5 + 1 + 1;
+        /* 一個勾選框（主列 confirm 與展開區共用）：屬性與原本相同，change 事件／客訴確認／儲存照舊 */
+        function chkInput(c, f, k, can, hits) {
+            return '<input type="checkbox" data-bze-case="' + esc(c.caseKey) + '" data-bze-mgr="' + esc(c.manager) +
+                '" data-bze-field="' + f.key + '"' + (hits ? ' data-bze-hits="' + hits + '"' : '') + ' aria-label="' + esc(f.label) + '"' +
+                (k[f.key] ? ' checked' : '') + (can ? '' : ' disabled') + '>';
+        }
         html += '<div class="bze-scroll"><table class="bze-table"><thead><tr><th>#</th>' +
             (showMgr ? '<th>處別</th><th>處長</th>' : '') +
             '<th>租賃地址</th><th>類型</th><th>房東</th><th>房客</th><th>契約期間</th>' +
-            FIELDS.map(function (f) { return '<th class="bze-th-chk">' + (f.thHtml || esc(f.label)) + '</th>'; }).join('') +
-            '<th>狀態</th></tr></thead><tbody>';
+            '<th class="bze-th-chk">' + (CONFIRM.thHtml || esc(CONFIRM.label)) + '</th>' +
+            '<th class="bze-th-tools">' + toolsHtml() + '</th></tr></thead><tbody>';
         list.forEach(function (c, idx) {
             var k = checkOf(c);
             var n = doneCount(c);
             var can = state.all || c.manager === state.me;
-            html += '<tr class="' + (n === TOTAL ? 'bze-done' : '') + '">' +
+            var open = !!state.expanded[c.caseKey];
+            var hitN = (hitMap[c.caseKey] || []).length;
+            html += '<tr class="bze-row' + (n === TOTAL ? ' bze-done' : '') + (open ? ' bze-row--open' : '') + '">' +
                 '<td class="bze-nowrap">' + (idx + 1) + '</td>' +
                 (showMgr ? '<td class="bze-nowrap">' + esc(canon(c.office)) + '</td><td class="bze-nowrap">' + esc(c.manager) + '</td>' : '') +
-                '<td class="bze-addr">' + esc(c.address) + crmBadgeHtml(hitMap[c.caseKey] || []) + '</td>' +
+                '<td class="bze-addr"><button type="button" class="bze-addr-btn" data-bze-toggle="' + esc(c.caseKey) + '" aria-expanded="' + open + '"' +
+                ' title="點一下展開／收合勾選項目"><span class="bze-caret" aria-hidden="true">' + (open ? '▾' : '▸') + '</span>' + esc(c.address) + '</button>' +
+                crmBadgeHtml(hitMap[c.caseKey] || []) + '</td>' +
                 '<td class="bze-nowrap bze-text">' + esc(c.kind) + '</td>' +
                 '<td class="bze-name">' + (esc(c.landlordName) || '<span class="bze-dim">無資料</span>') + '</td>' +
                 '<td class="bze-name">' + (esc(c.tenantName) || '<span class="bze-dim">無資料</span>') + '</td>' +
                 '<td class="bze-nowrap bze-text">' + esc(roc(c.leaseStart) || '—') + ' ～ ' + esc(roc(c.leaseEnd) || '—') +
                 (c.expired ? ' <span class="bze-tag bze-tag--warn">已到期</span>' : '') + '</td>' +
-                FIELDS.map(function (f) {
-                    var hits = f.key === 'noComplaint' ? (hitMap[c.caseKey] || []).length : 0;
-                    return '<td class="bze-chkcell' + (hits ? ' bze-chkcell--alert' : '') + '"' +
-                        (hits ? ' title="顧關表有 ' + hits + ' 筆未結案客訴"' : '') + '><input type="checkbox" data-bze-case="' + esc(c.caseKey) + '" data-bze-mgr="' + esc(c.manager) +
-                        '" data-bze-field="' + f.key + '"' + (hits ? ' data-bze-hits="' + hits + '"' : '') + ' aria-label="' + esc(f.label) + '"' + (k[f.key] ? ' checked' : '') + (can ? '' : ' disabled') + '>' +
-                        (hits ? '<span class="bze-chk-alert">有客訴</span>' : '') + '</td>';
-                }).join('') +
-                '<td>' + (n === TOTAL ? '<span class="bze-tag bze-tag--ok">可移交</span>' : '<span class="bze-tag">缺 ' + (TOTAL - n) + ' 項</span>') + '</td>' +
+                '<td class="bze-chkcell">' + chkInput(c, CONFIRM, k, can, 0) + '</td>' +
+                '<td class="bze-tools-cell"></td>' +
                 '</tr>';
+            if (!open) return;
+            /* 展開列：插在該列正下方，橫跨整列；列出其餘勾選項目與狀態 */
+            html += '<tr class="bze-detail' + (n === TOTAL ? ' bze-done' : '') + '" data-bze-detail="' + esc(c.caseKey) + '"><td colspan="' + colCount + '">' +
+                '<div class="bze-detail-grid">' +
+                INNER.map(function (f) {
+                    var hits = f.key === 'noComplaint' ? hitN : 0;
+                    return '<label class="bze-dchk' + (hits ? ' bze-chkcell--alert' : '') + '"' +
+                        (hits ? ' title="顧關表有 ' + hits + ' 筆未結案客訴"' : '') + '>' + chkInput(c, f, k, can, hits) +
+                        '<span class="bze-dchk-label">' + esc(f.label) + '</span>' +
+                        (hits ? '<span class="bze-chk-alert">有客訴</span>' : '') + '</label>';
+                }).join('') +
+                '<span class="bze-detail-status">狀態：' + (n === TOTAL ? '<span class="bze-tag bze-tag--ok">可移交</span>' : '<span class="bze-tag">缺 ' + (TOTAL - n) + ' 項</span>') + '</span>' +
+                '</div></td></tr>';
         });
         html += '</tbody></table></div>';
         if (state.flash) html += '<p class="bze-flash">' + esc(state.flash) + '</p>';
@@ -627,6 +654,19 @@
             }
         });
         root.addEventListener('click', function (e) {
+            /* 點租賃地址：展開／收合該列的勾選項目（button 本身支援 Enter／Space） */
+            var tg = e.target.closest('[data-bze-toggle]');
+            if (tg) {
+                var key = tg.getAttribute('data-bze-toggle');
+                if (state.expanded[key]) delete state.expanded[key]; else state.expanded[key] = true;
+                render();
+                /* 重畫後把焦點還給同一個地址按鈕，鍵盤操作不會跳掉 */
+                var again = Array.prototype.filter.call(root.querySelectorAll('[data-bze-toggle]'), function (x) {
+                    return x.getAttribute('data-bze-toggle') === key;
+                })[0];
+                if (again) { try { again.focus(); } catch (err) { /* ignore */ } }
+                return;
+            }
             var b = e.target.closest('[data-bze]');
             if (!b) return;
             var act = b.getAttribute('data-bze');
