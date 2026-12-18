@@ -1,6 +1,6 @@
 /**
  * T-159 行政專區：三百億退件通知
- * - 呼叫同源 GET /api/subsidy-notices（Bearer 工具箱登入 token）；?county= ?type=fix|rejection ?sample=1
+ * - 呼叫 Worker skyfun-toolbox-api 的 GET /api/subsidy-notices（Bearer 工具箱登入 token）；?county= ?type=fix|rejection ?sample=1
  * - proxy 另查行政專區權限，403 顯示無權限訊息
  * - 類型只有「退件通知」「補件通知」；前端與後端（functions/api/subsidy-notices.js filterNotices）同一套過濾
  * - 全部用 createElement／textContent 建 DOM，不以 HTML 字串插入資料
@@ -8,7 +8,8 @@
 (function () {
   'use strict';
 
-  const API = '/api/subsidy-notices';
+  /* 獨立 Worker skyfun-toolbox-api（測試站與正式站統一走 Worker） */
+  const API = String(window.SKYFUN_TOOLBOX_API_BASE || 'https://skyfun-toolbox-api.dahwork123.workers.dev').replace(/\/$/, '') + '/api/subsidy-notices';
   const NOTICE_TYPES = ['退件通知', '補件通知'];
   const DONE_STATUS = '已完成申請';
   const UNKNOWN = '未知';

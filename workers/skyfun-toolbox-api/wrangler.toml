@@ -1,0 +1,18 @@
+name = "skyfun-toolbox-api"
+main = "src/index.js"
+compatibility_date = "2026-12-16"
+workers_dev = true
+account_id = "04541942b8064eb4cf12b3434d52ae3b"
+
+# 從 Pages Functions 搬出的兩支 API：
+#   GET /api/crm-complaints   顧關表未結案客訴比對（T-162）
+#   GET /api/subsidy-notices  三百億退件通知（T-159）
+# 密鑰一律用 wrangler secret put 設定，不寫進本檔：
+#   SUPABASE_URL、SUPABASE_ANON_KEY、SUBSIDY_MAIL_SCAN_URL、SUBSIDY_MAIL_SCAN_TOKEN
+[vars]
+ALLOWED_ORIGINS = "https://toolbox.skyfunsystem.com,https://skyfun-toolbox-preview.pages.dev"
+
+# 同帳號 Worker 互呼 *.workers.dev 會 404，改用 Service Binding 呼叫郵件掃描服務
+[[services]]
+binding = "SUBSIDY_MAIL_SCAN"
+service = "subsidy-mail-scan"

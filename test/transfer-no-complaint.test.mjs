@@ -185,6 +185,17 @@ test('畫面：新欄位、未結案客訴警示、多筆摘要、XSS、統計�
   assert.match(root.textContent, /六項都勾完/);
 });
 
+test('前端顧關表請求指向 Worker skyfun-toolbox-api（不再走同源 ./api）', async () => {
+  const ctx = makeDom({ cases: CASES, crm: CRM, items: [{ caseKey: 'x', manager: '處長丁', noComplaint: false }] });
+  ctx.w.BizEscrowHandover.onShow();
+  await wait(60);
+  const crmCalls = ctx.calls.filter((c) => c[0] === 'fetch' && c[1].includes('crm-complaints'));
+  assert.equal(crmCalls.length, 1);
+  assert.equal(crmCalls[0][1], 'https://skyfun-toolbox-api.dahwork123.workers.dev/api/crm-complaints');
+  assert.equal(crmCalls[0][2].headers.Authorization, 'Bearer tok-test-123');
+  assert.doesNotMatch(JS, /fetch\('\.\/api\/crm-complaints/);
+});
+
 test('勾選：有客訴要先確認，取消就不存；資料庫未加欄位時還原並提示、不計入可移交', async () => {
   let asked = 0;
   const ctx = makeDom({ cases: CASES, crm: CRM, items: [{ caseKey: 'x', manager: '處長丁' }], confirm: () => { asked++; return false; },
@@ -224,7 +235,7 @@ test('列印樣式與快取字串', () => {
   const css = fs.readFileSync(path.join(WT, 'css/biz-case-transfer.css'), 'utf8');
   assert.match(css, /@media print[\s\S]*bze-crm-badge[\s\S]*print-color-adjust: exact/);
   const html = fs.readFileSync(path.join(WT, 'index.html'), 'utf8');
-  assert.match(html, /biz-escrow-handover\.js\?v=20261218-nocomp2/);
+  assert.match(html, /biz-escrow-handover\.js\?v=20261218-worker1/);
   assert.match(html, /biz-case-transfer\.css\?v=20261217-nocomp1/);
   assert.match(html, /此案件無客訴/);
 });
@@ -315,7 +326,7 @@ test('前端「重新讀取」：立即 disabled＋讀取中…、防連點、re
   const crmCalls = fired.filter((c) => c[1].includes('crm-complaints'));
   assert.equal(crmCalls.length, 1, '只能發一次顧關表請求');
   assert.equal(fired.filter((c) => c[1].includes('escrow-cases')).length, 1, '只能發一次公司系統請求');
-  assert.match(crmCalls[0][1], /\/api\/crm-complaints\?refresh=1&_=\d+/);
+  assert.match(crmCalls[0][1], /^https:\/\/skyfun-toolbox-api\.dahwork123\.workers\.dev\/api\/crm-complaints\?refresh=1&_=\d+$/);
   assert.equal(crmCalls[0][2].cache, 'no-store');
   assert.match(root.querySelector('.bze-crm-sum').textContent, /（重新讀取中…）/);
 

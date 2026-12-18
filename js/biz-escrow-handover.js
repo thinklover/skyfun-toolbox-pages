@@ -5,13 +5,15 @@
  * 「房客有領取300億」（2026-12-14 新增）需資料庫新欄位 c_subsidy300（supabase/pending-escrow-handover-300yi-20261214/）；
  * 尚未套用時 list 不回 subsidy300（視為未勾）、set 回「欄位不正確」→ 還原勾選並提示，其他四欄照常可存。
  * 「此案件無客訴」（2026-12-17 T-162 新增）需資料庫新欄位 c_no_complaint（supabase/pending-escrow-no-complaint-20261217/）；
- * 尚未套用時這一欄不計入「可移交」、勾了會還原並提示。同時以同源 /api/crm-complaints 讀「2026業務顧關表」未結案客訴，
+ * 尚未套用時這一欄不計入「可移交」、勾了會還原並提示。同時以 Worker skyfun-toolbox-api 的 /api/crm-complaints 讀「2026業務顧關表」未結案客訴，
  * 用地址（臺／台、全半形、空白、國字數字、樓層）比對；有未結案客訴就在地址下方標紅色警示，且「此案件無客訴」勾選前會再確認。
  * 函式還沒套用時，勾選只暫存在這台電腦並明確標示。抓不到案件就顯示「無資料」，不補數字。 */
 (function (global) {
     'use strict';
 
     var RPA_BASE = String(global.SKYFUN_RPA_BASE || 'https://skyfun-arrears-rpa.dahwork123.workers.dev').replace(/\/$/, '');
+    /* 顧關表比對 API：獨立 Worker skyfun-toolbox-api（測試站與正式站統一走 Worker） */
+    var TOOLBOX_API_BASE = String(global.SKYFUN_TOOLBOX_API_BASE || 'https://skyfun-toolbox-api.dahwork123.workers.dev').replace(/\/$/, '');
     var LOCAL_KEY = 'bze-local-checks-v1';
     var FIELDS = [
         { key: 'group', label: '客服已在小群', thHtml: '客服已在<br>小群' },
@@ -191,7 +193,7 @@
         state.crmLoading = true;
         try {
             /* 重新讀取：後端略過所有快取重抓試算表；瀏覽器端也加破壞參數＋no-store */
-            var res = await fetch('./api/crm-complaints' + (force ? '?refresh=1&_=' + Date.now() : ''),
+            var res = await fetch(TOOLBOX_API_BASE + '/api/crm-complaints' + (force ? '?refresh=1&_=' + Date.now() : ''),
                 { headers: { Authorization: 'Bearer ' + t }, cache: 'no-store' });
             var data = null;
             try { data = await res.json(); } catch (e) { data = null; }
