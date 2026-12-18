@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex" />
   <title>意見回饋後台 — 星鴻工具箱</title>
-  <script src="../js/admin-edit-secret.js?v=20261210-fb1-noprobe1"></script>
+  <script src="../js/admin-edit-secret.js?v=20261218-fb2"></script>
   <script src="../js/supabase-config.js"></script>
   <link rel="stylesheet" href="../css/admin-shell.css?v=20261013-1" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -35,6 +35,10 @@
     .s-open { background: #ffedd5; color: #c2410c; } .s-in_progress { background: #dbeafe; color: #1d4ed8; }
     .s-resolved { background: #d1fae5; color: #047857; } .s-wontfix { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
     .area { background: #f0fdfa; color: #0f766e; }
+    /* 永久 LINE 通知狀態標籤（資料庫 reply_notify_status） */
+    .n-sent { background: #dcfce7; color: #15803d; border-color: #86efac; }
+    .n-not_bound { background: #f1f5f9; color: #64748b; border-color: #cbd5e1; }
+    .n-failed { background: #fee2e2; color: #b91c1c; border-color: #fca5a5; }
     .fb-time { margin-left: auto; font-size: 0.78rem; color: #64748b; font-variant-numeric: tabular-nums; }
     .fb-who { margin-top: 0.35rem; font-size: 0.85rem; color: #334155; }
     .fb-who .anon { color: #94a3b8; }
@@ -137,7 +141,7 @@
       <div class="list" id="list" aria-live="polite"></div>
     </section>
 
-    <footer class="note">查看用後台密碼；更新狀態、備註與刪除需輸入修改密碼。</footer>
+    <footer class="note">查看、更新狀態與管理員回覆（含 LINE 通知）使用後台密碼即可；刪除需輸入修改密碼。</footer>
   </div>
 
   <div id="del-modal" class="del-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="del-title">
@@ -398,6 +402,55 @@
         return isDirty(card) || card.contains(document.activeElement);
       }
 
+      // ---------- 永久 LINE 通知狀態標籤 ----------
+      // 依資料庫 reply_notify_status／_at／_error（列表回傳 replyNotifyStatus 等）渲染；
+      // 沒有值（尚未通知過、或資料庫還沒套用新欄位）就不顯示。一律用 textContent／title，不用 innerHTML。
+      function fmtShort(iso) {
+        if (!iso) return '';
+        var d = new Date(iso);
+        if (isNaN(d.getTime())) return '';
+        if (!fmtParts) return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+        var p = {};
+        fmtParts.formatToParts(d).forEach(function (x) { p[x.type] = x.value; });
+        var hh = p.hour === '24' ? '00' : p.hour;
+        return p.month + '/' + p.day + ' ' + hh + ':' + p.minute;
+      }
+      function notifyTag(r) {
+        var st = r ? r.replyNotifyStatus : null;
+        if (st == null || st === '') return null;
+        var at = fmtShort(r.replyNotifyAt);
+        var n;
+        if (st === 'sent') {
+          n = el('span', 'tag n-sent', '✅ 已 LINE 通知' + (at ? ' ' + at : ''));
+          n.title = at ? '已於 ' + fmtTime(r.replyNotifyAt) + ' LINE 通知填寫人' : '已 LINE 通知填寫人';
+        } else if (st === 'not_bound') {
+          n = el('span', 'tag n-not_bound', '未綁定 LINE');
+          n.title = at ? '填寫人未綁定 LINE（檢查時間 ' + fmtTime(r.replyNotifyAt) + '）' : '填寫人未綁定 LINE';
+        } else if (st === 'failed') {
+          n = el('span', 'tag n-failed', '❌ LINE 通知失敗');
+          var why = String(r.replyNotifyError == null ? '' : r.replyNotifyError).trim();
+          n.title = 'LINE 通知失敗' + (why ? '：' + why : '') + (at ? '（' + fmtTime(r.replyNotifyAt) + '）' : '');
+        } else {
+          return null;
+        }
+        n.setAttribute('data-notify', st);
+        return n;
+      }
+      // 由 notify_reply 回傳結果推得要寫進本地 rows 的永久狀態；測試模式或無法判斷時回 null（不覆蓋既有狀態）
+      function notifyStateOf(res) {
+        if (!res || !res.ok || res.test_mode) return null;
+        var st = res.replyNotifyStatus;
+        if (!st) st = res.sent ? 'sent' : res.reason === 'not_bound' ? 'not_bound' : res.reason === 'push_failed' ? 'failed' : '';
+        if (st !== 'sent' && st !== 'not_bound' && st !== 'failed') return null;
+        return {
+          replyNotifyStatus: st,
+          replyNotifyAt: res.replyNotifyAt || new Date().toISOString(),
+          replyNotifyError: st === 'failed'
+            ? (res.replyNotifyError != null ? res.replyNotifyError : (res.error != null ? res.error : null))
+            : null
+        };
+      }
+
       function buildCard(r) {
         var card = el('article', 'fb');
         card.setAttribute('data-id', String(r.id));
@@ -407,6 +460,8 @@
         head.appendChild(el('span', 'tag k-' + (KIND[r.kind] ? r.kind : 'suggestion'), KIND[r.kind] || String(r.kind || '')));
         head.appendChild(el('span', 'tag s-' + (STATUS[r.status] ? r.status : 'open'), STATUS[r.status] || String(r.status || '')));
         head.appendChild(el('span', 'tag area', AREA[r.area] || String(r.area || '其他')));
+        var nt = notifyTag(r);
+        if (nt) head.appendChild(nt);
         var t = el('time', 'fb-time', fmtTime(r.createdAt));
         if (r.createdAt) t.setAttribute('datetime', String(r.createdAt));
         head.appendChild(t);
@@ -583,11 +638,31 @@
             return null;
           }
           var i = rows.findIndex(function (r) { return r.id === id; });
-          if (i >= 0 && d.row) rows[i] = d.row;
+          if (i >= 0 && d.row) {
+            // 資料庫尚未套用新欄位時 d.row 沒有通知狀態 → 沿用本地原值，避免標籤消失
+            if (!('replyNotifyStatus' in d.row) && prev) {
+              d.row.replyNotifyStatus = prev.replyNotifyStatus;
+              d.row.replyNotifyAt = prev.replyNotifyAt;
+              d.row.replyNotifyError = prev.replyNotifyError;
+            }
+            rows[i] = d.row;
+          }
           if (!want) return { d: d };
           smsg.textContent = '已儲存，通知填寫人中…';
+          // 直接用登入的後台密碼（不再經過修改密碼視窗）
           return rpc('toolbox_feedback_admin_notify_reply', { p_secret: secret, p_id: id, p_test: isTestSite() })
-            .then(function (res) { notice = replyNoticeText(res, null); return { d: d }; },
+            .then(function (res) {
+              notice = replyNoticeText(res, null);
+              // 非測試模式：立即把永久通知狀態寫進本地 rows，重繪後卡片馬上出現標籤；測試模式不覆蓋
+              var ns = notifyStateOf(res);
+              var j = rows.findIndex(function (r) { return r.id === id; });
+              if (ns && j >= 0) {
+                rows[j].replyNotifyStatus = ns.replyNotifyStatus;
+                rows[j].replyNotifyAt = ns.replyNotifyAt;
+                rows[j].replyNotifyError = ns.replyNotifyError;
+              }
+              return { d: d };
+            },
                   function (err) { notice = replyNoticeText(null, err); return { d: d }; });
         }).then(function (x) {
           if (!x) return;

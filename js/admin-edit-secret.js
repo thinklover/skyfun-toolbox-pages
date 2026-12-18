@@ -12,7 +12,8 @@
  * 會把當下的全域 fetch 存起來，晚載入就攔不到。各 admin/*.html 放在 <head> 內第一個 script。
  *
  * 寫入清單必須與 supabase/pending-admin-edit-secret-20261208/apply.sql 第 5 段完全一致
- * （以函式名稱比對，多載一起算），但扣除 supabase/pending-fin-edit-secret-20261210/ 改回總管密碼的 3 支。
+ * （以函式名稱比對，多載一起算），但扣除 supabase/pending-fin-edit-secret-20261210/ 改回總管密碼的 3 支，
+ * 以及 supabase/pending-feedback-notify-badge-20261218/ 改回後台密碼的 toolbox_feedback_admin_update。
  *
  * 只存 sessionStorage（關分頁即清除），不存 localStorage、不印 console。
  */
@@ -83,9 +84,10 @@
     'subsidy_train_end_override_clear',
     'subsidy_train_end_override_set',
     'toolbox_admin_force_line_bind_business',
-    // 意見回饋後台：更新狀態／備註與刪除需修改密碼
+    // 意見回饋後台：只有刪除需修改密碼。
+    // 12/18 起更新狀態／管理員回覆（含 LINE 通知）改回後台密碼，已移除 toolbox_feedback_admin_update
+    // （SQL 見 supabase/pending-feedback-notify-badge-20261218/）
     'toolbox_feedback_admin_delete',
-    'toolbox_feedback_admin_update',
     // 處長 12/08 21:33 同意：唯讀但整批回傳含身分證字號的名單，也要修改密碼才能看
     'line_admin_bindings',
     'toolbox_admin_accounts_overview'
