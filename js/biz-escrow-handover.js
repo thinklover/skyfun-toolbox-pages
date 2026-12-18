@@ -7,7 +7,19 @@
  * 「此案件無客訴」（2026-12-17 T-162 新增）需資料庫新欄位 c_no_complaint（supabase/pending-escrow-no-complaint-20261217/）；
  * 尚未套用時這一欄不計入「可移交」、勾了會還原並提示。同時以 Worker skyfun-toolbox-api 的 /api/crm-complaints 讀「2026業務顧關表」未結案客訴，
  * 用地址（臺／台、全半形、空白、國字數字、樓層）比對；有未結案客訴就在地址下方標紅色警示，且「此案件無客訴」勾選前會再確認。
- * 函式還沒套用時，勾選只暫存在這台電腦並明確標示。抓不到案件就顯示「無資料」，不補數字。 */
+ * 函式還沒套用時，勾選只暫存在這台電腦並明確標示。抓不到案件就顯示「無資料」，不補數字。
+ * 2026-12-18 版面：主列只留基本欄位＋「客服已確認完成」勾選框；點「租賃地址」在該列下方展開其餘勾選項目與狀態；
+ * 「下載 CSV」「重新讀取」移到表頭最後一欄（清單為空時放在訊息旁）。
+ * 2026-12-18 追加：主列加「未勾選」欄（0 項顯示「全數完成」）。
+ * 2026-12-18 expand3（處長 為倢）：「客服已確認完成」不計入缺幾項——未勾選欄、展開區狀態、完成底色、「只看還有未勾的」、
+ * 上方統計、CSV 狀態一律只算展開區的檢核項（innerFields／innerDoneCount；缺 c_no_complaint 時 4 項）。
+ * 每列最右側先放一顆停用的「轉客服」按鈕（目前尚未開放，沒有串接任何動作）。
+ * 2026-12-18 expand4（處長 為倢）：轉客服正式串接——展開區全數完成、尚未轉、有權限才能按（單筆附確認）；
+ * 主列最前面加複選框欄（表頭全選），資訊列「批次轉客服 (N)」一次送出、資料庫合併發一則 LINE 給客服部。
+ * 呼叫 escrow_handover_transfer_cs；非正式站（toolbox.skyfunsystem.com 以外）自動帶 p_test: true（只記錄、不發 LINE）。
+ * 已轉客服的列顯示「已轉客服」徽章（title：台北時間／操作人／LINE 通知結果），複選框停用。
+ * 展開區新增「備註」（escrow_handover_set_note；按「儲存備註」或失焦且有變動時存檔），主列有備註時地址旁顯示「註」。
+ * 資料庫還沒套用 supabase/pending-transfer-handover-notify-20261218/ 時（找不到函式），轉客服與備註改存本機 localStorage 並明確提示。 */
 (function (global) {
     'use strict';
 
@@ -15,6 +27,11 @@
     /* 顧關表比對 API：獨立 Worker skyfun-toolbox-api（測試站與正式站統一走 Worker） */
     var TOOLBOX_API_BASE = String(global.SKYFUN_TOOLBOX_API_BASE || 'https://skyfun-toolbox-api.dahwork123.workers.dev').replace(/\/$/, '');
     var LOCAL_KEY = 'bze-local-checks-v1';
+    /* 轉客服／備註的本機暫存（資料庫尚未套用 2026-12-18 SQL 時才用） */
+    var CS_LOCAL_KEY = 'bze-local-cs-v1';
+    var PROD_HOST = 'toolbox.skyfunsystem.com';
+    var CS_LOCAL_MSG = '資料庫尚未套用轉客服／備註更新，目前僅暫存於本機（未發送 LINE 通知）';
+    var NOTE_MAX = 500;
     var FIELDS = [
         { key: 'group', label: '客服已在小群', thHtml: '客服已在<br>小群' },
         { key: 'apply', label: '修繕／保險／公證費已申請完畢', thHtml: '修繕／保險／<br>公證費已申請完畢' },
@@ -27,7 +44,11 @@
     function activeFields() {
         return FIELDS.filter(function (f) { return !(f.key === 'noComplaint' && state.dbOn && state.noComplaintMissing); });
     }
-    function totalOf() { return activeFields().length; }
+    /* 展開區的檢核項（排除「客服已確認完成」）：缺幾項／可移交／完成底色／篩選／統計／CSV 狀態都用這一組 */
+    function innerFields() {
+        return activeFields().filter(function (f) { return f.key !== 'confirm'; });
+    }
+    function innerTotal() { return innerFields().length; }
 
     var state = {
         loading: false,
@@ -54,7 +75,16 @@
         q: '',
         onlyOpen: false,
         hideExpired: false,
-        flash: ''
+        expanded: {}, /* 點地址展開的列（caseKey → true），重畫後仍保持展開 */
+        flash: '',
+        flashOk: false,
+        csFieldsMissing: false, /* list 沒回 transferredToCsAt（資料庫尚未套用 12/18 SQL） */
+        csRpcMissing: false,    /* 呼叫 transfer_cs／set_note 時回報找不到函式 */
+        csBusy: false,
+        selected: {},  /* 複選要批次轉客服的列（caseKey → true） */
+        noteDraft: {}, /* 備註輸入中的內容（重畫後保留） */
+        noteMsg: {},   /* 備註儲存結果（caseKey → { text, err }） */
+        noteBusy: {}
     };
 
     function $(id) { return document.getElementById(id); }
@@ -96,6 +126,48 @@
     function writeLocal(map) {
         try { global.localStorage.setItem(LOCAL_KEY, JSON.stringify(map)); } catch (e) { /* ignore */ }
     }
+    function readCsLocal() {
+        try { return JSON.parse(global.localStorage.getItem(CS_LOCAL_KEY) || '{}') || {}; } catch (e) { return {}; }
+    }
+    function writeCsLocal(map) {
+        try { global.localStorage.setItem(CS_LOCAL_KEY, JSON.stringify(map)); } catch (e) { /* ignore */ }
+    }
+    /* 轉客服／備註是否走本機暫存：勾選本身就是本機、list 沒有新欄位、或函式回報不存在 */
+    function csLocalMode() { return !state.dbOn || state.csFieldsMissing || state.csRpcMissing; }
+    /* 把本機暫存的備註／轉客服狀態疊到該筆勾選資料上（只在本機模式） */
+    function withCsLocal(caseKey, item) {
+        if (!csLocalMode()) return item;
+        var ex = readCsLocal()[caseKey];
+        if (!ex) return item;
+        return Object.assign({}, item || blankCheck(), { caseKey: caseKey }, ex);
+    }
+    function setCsLocal(caseKey, patch) {
+        var m = readCsLocal();
+        m[caseKey] = Object.assign({}, m[caseKey] || {}, patch);
+        writeCsLocal(m);
+        state.checks[caseKey] = Object.assign({}, state.checks[caseKey] || blankCheck(), { caseKey: caseKey }, patch);
+    }
+    /* RPC 尚未套用：PostgREST 找不到函式（PGRST202）、42883、404、does not exist */
+    function isMissingRpc(x) {
+        if (!x) return false;
+        var code = String(x.code || '');
+        if (code === 'PGRST202' || code === '42883' || code === '404' || x.status === 404) return true;
+        var msg = String(x.error || x.message || x) + ' ' + String(x.details || '') + ' ' + String(x.hint || '');
+        return /PGRST202|Could not find the function|does not exist|找不到函式|schema cache|\b404\b/i.test(msg);
+    }
+    function isProdHost() {
+        try { return String(global.location && global.location.hostname || '').toLowerCase() === PROD_HOST; } catch (e) { return false; }
+    }
+    function noteOf(k) { return String((k && k.note) || '').trim(); }
+    /* LINE 通知結果文字 */
+    function notifyLabel(status, err) {
+        if (status === 'sent') return 'LINE 已通知';
+        if (status === 'test_mode') return '測試模式未發送';
+        if (status === 'not_bound') return '客服尚未綁定 LINE';
+        if (status === 'failed') return '推播失敗' + (err ? '：' + err : '');
+        if (status === 'local') return '僅本機暫存，未發送 LINE 通知';
+        return 'LINE 通知結果不明';
+    }
 
     function blankCheck() {
         var o = {};
@@ -105,10 +177,12 @@
     function checkOf(c) {
         return state.checks[c.caseKey] || blankCheck();
     }
-    function doneCount(c) {
+    /* 展開區檢核項已勾數（不含客服已確認完成） */
+    function innerDoneCount(c) {
         var k = checkOf(c);
-        return activeFields().reduce(function (n, f) { return n + (k[f.key] ? 1 : 0); }, 0);
+        return innerFields().reduce(function (n, f) { return n + (k[f.key] ? 1 : 0); }, 0);
     }
+    function innerLeft(c) { return innerTotal() - innerDoneCount(c); }
 
     /* ---------- 地址比對（顧關表） ---------- */
     function cnToNum(t) {
@@ -248,6 +322,7 @@
         state.checks = {};
         state.subsidyMissing = false;
         state.noComplaintMissing = false;
+        state.csFieldsMissing = false;
         if (a && typeof a.rpc === 'function' && token()) {
             try {
                 var r = await a.rpc('escrow_handover_list', { p_token: token() });
@@ -263,6 +338,11 @@
                     state.noComplaintMissing = r.items.every(function (it) {
                         return !it || !Object.prototype.hasOwnProperty.call(it, 'noComplaint');
                     });
+                    /* 資料庫還沒套用 12/18 轉客服／備註：每筆都不會有 transferredToCsAt 屬性 */
+                    state.csFieldsMissing = r.items.every(function (it) {
+                        return !it || !Object.prototype.hasOwnProperty.call(it, 'transferredToCsAt');
+                    });
+                    applyCsLocalAll();
                     return;
                 }
                 state.dbError = (r && r.error) || '資料庫沒有回應';
@@ -272,11 +352,21 @@
         }
         state.dbOn = false;
         Object.keys(local).forEach(function (k) { state.checks[k] = local[k]; });
+        applyCsLocalAll();
+    }
+    function applyCsLocalAll() {
+        if (!csLocalMode()) return;
+        var m = readCsLocal();
+        Object.keys(m).forEach(function (k) { state.checks[k] = withCsLocal(k, state.checks[k]); });
     }
 
-    /* 「重新讀取」按鈕：讀取中改字＋disabled 防連點（錯誤頁與工具列的按鈕都套用） */
+    /* 「重新讀取」按鈕：讀取中改字＋disabled 防連點（錯誤頁、表頭、空清單旁的按鈕都套用） */
     function reloadBtnHtml() {
         return '<button type="button" class="bze-btn" data-bze="reload"' + (state.loading ? ' disabled aria-busy="true">讀取中…' : '>重新讀取') + '</button>';
+    }
+    /* 表頭最後一欄（或空清單訊息旁）的「下載 CSV」＋「重新讀取」小按鈕 */
+    function toolsHtml() {
+        return '<div class="bze-tools"><button type="button" class="bze-btn" data-bze="csv">下載 CSV</button>' + reloadBtnHtml() + '</div>';
     }
     function syncReloadButtons() {
         var root = $('bze-root');
@@ -338,7 +428,7 @@
     function visibleList() {
         var q = state.q.trim().toLowerCase();
         return baseList().filter(function (c) {
-            if (state.onlyOpen && doneCount(c) === totalOf()) return false;
+            if (state.onlyOpen && innerLeft(c) <= 0) return false;
             if (state.hideExpired && c.expired) return false;
             if (!q) return true;
             return [c.address, c.landlordName, c.tenantName, c.manager, c.office, (c.matchNos || []).join(' ')]
@@ -368,14 +458,49 @@
         return opts;
     }
 
+    /* 重畫前記住焦點所在的備註框／按鈕，重畫後還原（鍵盤操作與輸入不會跳掉） */
+    var FOCUS_ATTRS = ['data-bze-note', 'data-bze-note-save', 'data-bze-sel', 'data-bze-cs'];
     function render() {
         var root = $('bze-root');
         if (!root) return;
         var oldScroll = root.querySelector('.bze-scroll');
         var keepLeft = oldScroll ? oldScroll.scrollLeft : 0;
+        var ae = document.activeElement, focusAttr = '', focusVal = '', selS = null, selE = null;
+        if (ae && root.contains(ae)) {
+            FOCUS_ATTRS.some(function (a) {
+                if (ae.hasAttribute && ae.hasAttribute(a)) { focusAttr = a; focusVal = ae.getAttribute(a); return true; }
+                return false;
+            });
+            if (focusAttr === 'data-bze-note') { try { selS = ae.selectionStart; selE = ae.selectionEnd; } catch (e) { /* ignore */ } }
+        }
         renderInto(root);
         var newScroll = root.querySelector('.bze-scroll');
         if (newScroll && keepLeft) newScroll.scrollLeft = keepLeft;
+        if (focusAttr) {
+            var el = Array.prototype.filter.call(root.querySelectorAll('[' + focusAttr + ']'), function (x) {
+                return x.getAttribute(focusAttr) === focusVal;
+            })[0];
+            if (el && !el.disabled) {
+                try { el.focus(); if (selS != null) el.setSelectionRange(selS, selE); } catch (e) { /* ignore */ }
+            }
+        }
+    }
+    function caseByKey(key) { return state.cases.filter(function (c) { return c.caseKey === key; })[0] || null; }
+    function canEdit(c) { return state.all || c.manager === state.me; }
+    /* 可轉客服：展開區全數完成、尚未轉客服、有權限 */
+    function canTransfer(c) {
+        if (!c) return false;
+        var k = checkOf(c);
+        return innerLeft(c) <= 0 && !k.transferredToCsAt && canEdit(c);
+    }
+    /* 已勾選且仍可轉的案件（只算目前「看誰的案件」範圍） */
+    function selectedCases() {
+        return baseList().filter(function (c) { return state.selected[c.caseKey] && canTransfer(c); });
+    }
+    function pruneSelected() {
+        var keep = {};
+        selectedCases().forEach(function (c) { keep[c.caseKey] = true; });
+        state.selected = keep;
     }
 
     function renderInto(root) {
@@ -397,8 +522,8 @@
 
         var base = baseList();
         var list = visibleList();
-        var TOTAL = totalOf();
-        var full = base.filter(function (c) { return doneCount(c) === TOTAL; }).length;
+        var TOTAL = innerTotal(); /* 只算展開區檢核項（不含客服已確認完成） */
+        var full = base.filter(function (c) { return innerLeft(c) <= 0; }).length;
         var hitMap = {};
         var hitCases = 0;
         base.forEach(function (c) { var h = crmHitsOf(c); hitMap[c.caseKey] = h; if (h.length) hitCases++; });
@@ -406,7 +531,7 @@
 
         html += '<div class="bze-stats">' +
             stat('案件數', base.length, '') +
-            stat((TOTAL === 6 ? '六' : TOTAL === 5 ? '五' : String(TOTAL)) + '項都勾完，可移交', full, 'ok') +
+            stat((TOTAL === 5 ? '五' : TOTAL === 4 ? '四' : String(TOTAL)) + '項都勾完，可移交', full, 'ok') +
             stat('還有未勾', base.length - full, base.length - full ? 'warn' : '') +
             stat('契約已到期', expired, expired ? 'warn' : '') +
             '</div>';
@@ -422,6 +547,9 @@
         }
         if (state.dbOn && state.noComplaintMissing) {
             html += '<p class="bze-warn">「此案件無客訴」欄位尚未啟用（資料庫待更新），這一欄暫時存不了，也先不計入可移交</p>';
+        }
+        if (state.csRpcMissing || (csLocalMode() && Object.keys(readCsLocal()).length)) {
+            html += '<p class="bze-warn bze-cs-local" role="status">' + esc(CS_LOCAL_MSG) + '</p>';
         }
         if (state.crm) {
             html += '<p class="bze-crm-sum' + (hitCases ? ' bze-crm-sum--hit' : '') + '">顧關表（' + esc(state.crm.source || '2026業務顧關表') + '）：共比對 ' +
@@ -448,51 +576,142 @@
         html += '<label class="bze-field bze-grow">搜尋<input type="search" data-bze-q placeholder="地址、房東、房客、處長" value="' + esc(state.q) + '"></label>' +
             '<label class="bze-chk"><input type="checkbox" data-bze-open' + (state.onlyOpen ? ' checked' : '') + '>只看還有未勾的</label>' +
             '<label class="bze-chk"><input type="checkbox" data-bze-expired' + (state.hideExpired ? ' checked' : '') + '>隱藏已到期</label>' +
-            '<button type="button" class="bze-btn" data-bze="csv">下載 CSV</button>' +
-            reloadBtnHtml() +
-            '</div>' + reloadMsgHtml();
+            '</div>' + reloadMsgHtml(); /* 「下載 CSV」「重新讀取」已移到表頭最後一欄 */
 
-        html += '<p class="bze-sub">公司系統資料更新：' + esc(taipeiTime(state.fetchedAt) || '無資料') +
-            '　共 ' + list.length + ' 件' + (state.loading ? '　讀取中…' : '') + '</p>';
+        pruneSelected();
+        var selN = Object.keys(state.selected).length;
+        html += '<div class="bze-sub bze-subbar"><span>公司系統資料更新：' + esc(taipeiTime(state.fetchedAt) || '無資料') +
+            '　共 ' + list.length + ' 件' + (state.loading ? '　讀取中…' : '') + '</span>' +
+            (list.length ? '<button type="button" class="bze-btn bze-batch-btn" data-bze="batch-cs"' +
+                (selN && !state.csBusy ? '' : ' disabled') +
+                ' title="' + (selN ? '把勾選的 ' + selN + ' 件一次轉給客服（合併發一則 LINE 通知）' : '先在左側勾選「全數完成」的案件') + '">' +
+                (state.csBusy ? '轉客服中…' : '批次轉客服 (' + selN + ')') + '</button>' : '') +
+            '</div>';
 
         if (!list.length) {
-            html += '<p class="bze-note">' + (base.length ? '沒有符合條件的案件。' : '這個範圍沒有案件（無資料）。') + '</p>';
+            /* 沒有表格時，兩個按鈕放在空清單訊息旁 */
+            html += '<div class="bze-empty"><p class="bze-note">' + (base.length ? '沒有符合條件的案件。' : '這個範圍沒有案件（無資料）。') + '</p>' +
+                toolsHtml() + '</div>';
             root.innerHTML = html;
             return;
         }
 
         var showMgr = state.who === 'all';
-        html += '<div class="bze-scroll"><table class="bze-table"><thead><tr><th>#</th>' +
+        var CONFIRM = FIELDS.filter(function (f) { return f.key === 'confirm'; })[0];
+        var INNER = FIELDS.filter(function (f) { return f.key !== 'confirm'; }); /* 展開區裡的勾選項目 */
+        var colCount = 1 + 1 + (showMgr ? 2 : 0) + 5 + 1 + 1 + 1; /* 複選框＋基本欄＋未勾選＋客服已確認完成＋按鈕欄 */
+        var eligibleVisible = list.filter(canTransfer);
+        var allSel = eligibleVisible.length > 0 && eligibleVisible.every(function (c) { return state.selected[c.caseKey]; });
+        /* 一個勾選框（主列 confirm 與展開區共用）：屬性與原本相同，change 事件／客訴確認／儲存照舊 */
+        function chkInput(c, f, k, can, hits) {
+            return '<input type="checkbox" data-bze-case="' + esc(c.caseKey) + '" data-bze-mgr="' + esc(c.manager) +
+                '" data-bze-field="' + f.key + '"' + (hits ? ' data-bze-hits="' + hits + '"' : '') + ' aria-label="' + esc(f.label) + '"' +
+                (k[f.key] ? ' checked' : '') + (can ? '' : ' disabled') + '>';
+        }
+        html += '<div class="bze-scroll"><table class="bze-table"><thead><tr>' +
+            '<th class="bze-th-sel"><input type="checkbox" data-bze-sel-all aria-label="全選可轉客服的案件" title="' +
+            (eligibleVisible.length ? '全選可轉客服的案件（' + eligibleVisible.length + ' 件）' : '目前沒有可轉客服的案件') + '"' +
+            (allSel ? ' checked' : '') + (eligibleVisible.length && !state.csBusy ? '' : ' disabled') + '></th>' +
+            '<th>#</th>' +
             (showMgr ? '<th>處別</th><th>處長</th>' : '') +
             '<th>租賃地址</th><th>類型</th><th>房東</th><th>房客</th><th>契約期間</th>' +
-            FIELDS.map(function (f) { return '<th class="bze-th-chk">' + (f.thHtml || esc(f.label)) + '</th>'; }).join('') +
-            '<th>狀態</th></tr></thead><tbody>';
+            '<th class="bze-th-left" title="展開區 ' + TOTAL + ' 項檢核中尚未勾選的數量（不含客服已確認完成）">未勾選</th>' +
+            '<th class="bze-th-chk">' + (CONFIRM.thHtml || esc(CONFIRM.label)) + '</th>' +
+            '<th class="bze-th-tools">' + toolsHtml() + '</th></tr></thead><tbody>';
         list.forEach(function (c, idx) {
             var k = checkOf(c);
-            var n = doneCount(c);
-            var can = state.all || c.manager === state.me;
-            html += '<tr class="' + (n === TOTAL ? 'bze-done' : '') + '">' +
+            var left = innerLeft(c); /* 不含客服已確認完成 */
+            var can = canEdit(c);
+            var open = !!state.expanded[c.caseKey];
+            var hitN = (hitMap[c.caseKey] || []).length;
+            var eligible = canTransfer(c);
+            var note = noteOf(k);
+            html += '<tr class="bze-row' + (left <= 0 ? ' bze-done' : '') + (open ? ' bze-row--open' : '') + (k.transferredToCsAt ? ' bze-row--cs' : '') + '">' +
+                /* 複選框：只有「全數完成、尚未轉客服、有權限」可勾 */
+                '<td class="bze-selcell"><input type="checkbox" data-bze-sel="' + esc(c.caseKey) + '" aria-label="選取此案件批次轉客服"' +
+                (eligible && state.selected[c.caseKey] ? ' checked' : '') + (eligible && !state.csBusy ? '' : ' disabled') +
+                ' title="' + esc(eligible ? '勾選後可批次轉客服' : selBlockReason(c, k, left, can)) + '"></td>' +
                 '<td class="bze-nowrap">' + (idx + 1) + '</td>' +
                 (showMgr ? '<td class="bze-nowrap">' + esc(canon(c.office)) + '</td><td class="bze-nowrap">' + esc(c.manager) + '</td>' : '') +
-                '<td class="bze-addr">' + esc(c.address) + crmBadgeHtml(hitMap[c.caseKey] || []) + '</td>' +
+                '<td class="bze-addr"><button type="button" class="bze-addr-btn" data-bze-toggle="' + esc(c.caseKey) + '" aria-expanded="' + open + '"' +
+                ' title="點一下展開／收合勾選項目"><span class="bze-caret" aria-hidden="true">' + (open ? '▾' : '▸') + '</span>' + esc(c.address) + '</button>' +
+                (note ? '<span class="bze-tag bze-tag--note" title="' + esc('備註：' + note) + '">註</span>' : '') +
+                crmBadgeHtml(hitMap[c.caseKey] || []) + '</td>' +
                 '<td class="bze-nowrap bze-text">' + esc(c.kind) + '</td>' +
                 '<td class="bze-name">' + (esc(c.landlordName) || '<span class="bze-dim">無資料</span>') + '</td>' +
                 '<td class="bze-name">' + (esc(c.tenantName) || '<span class="bze-dim">無資料</span>') + '</td>' +
-                '<td class="bze-nowrap bze-text">' + esc(roc(c.leaseStart) || '—') + ' ～ ' + esc(roc(c.leaseEnd) || '—') +
+                /* 契約期間：可在「～」處換行，日期本身不斷開 */
+                '<td class="bze-lease bze-text"><span class="bze-nowrap">' + esc(roc(c.leaseStart) || '—') + ' ～</span><wbr> <span class="bze-nowrap">' + esc(roc(c.leaseEnd) || '—') + '</span>' +
                 (c.expired ? ' <span class="bze-tag bze-tag--warn">已到期</span>' : '') + '</td>' +
-                FIELDS.map(function (f) {
-                    var hits = f.key === 'noComplaint' ? (hitMap[c.caseKey] || []).length : 0;
-                    return '<td class="bze-chkcell' + (hits ? ' bze-chkcell--alert' : '') + '"' +
-                        (hits ? ' title="顧關表有 ' + hits + ' 筆未結案客訴"' : '') + '><input type="checkbox" data-bze-case="' + esc(c.caseKey) + '" data-bze-mgr="' + esc(c.manager) +
-                        '" data-bze-field="' + f.key + '"' + (hits ? ' data-bze-hits="' + hits + '"' : '') + ' aria-label="' + esc(f.label) + '"' + (k[f.key] ? ' checked' : '') + (can ? '' : ' disabled') + '>' +
-                        (hits ? '<span class="bze-chk-alert">有客訴</span>' : '') + '</td>';
-                }).join('') +
-                '<td>' + (n === TOTAL ? '<span class="bze-tag bze-tag--ok">可移交</span>' : '<span class="bze-tag">缺 ' + (TOTAL - n) + ' 項</span>') + '</td>' +
+                /* 未勾選：與展開區「狀態」同一套計算（innerFields，不含客服已確認完成） */
+                '<td class="bze-leftcell">' + leftBadgeHtml(left) + '</td>' +
+                '<td class="bze-chkcell">' + chkInput(c, CONFIRM, k, can, 0) + '</td>' +
+                '<td class="bze-tools-cell">' + csBtnHtml(c, k, left, can) + '</td>' +
                 '</tr>';
+            if (!open) return;
+            /* 展開列：插在該列正下方，橫跨整列；列出其餘勾選項目與狀態 */
+            html += '<tr class="bze-detail' + (left <= 0 ? ' bze-done' : '') + '" data-bze-detail="' + esc(c.caseKey) + '"><td colspan="' + colCount + '">' +
+                '<div class="bze-detail-grid">' +
+                INNER.map(function (f) {
+                    var hits = f.key === 'noComplaint' ? hitN : 0;
+                    return '<label class="bze-dchk' + (hits ? ' bze-chkcell--alert' : '') + '"' +
+                        (hits ? ' title="顧關表有 ' + hits + ' 筆未結案客訴"' : '') + '>' + chkInput(c, f, k, can, hits) +
+                        '<span class="bze-dchk-label">' + esc(f.label) + '</span>' +
+                        (hits ? '<span class="bze-chk-alert">有客訴</span>' : '') + '</label>';
+                }).join('') +
+                '<span class="bze-detail-status">狀態：' + (left <= 0 ? '<span class="bze-tag bze-tag--ok">可移交</span>' : '<span class="bze-tag">缺 ' + left + ' 項</span>') + '</span>' +
+                '</div>' + noteRowHtml(c, k, can) + '</td></tr>';
         });
         html += '</tbody></table></div>';
-        if (state.flash) html += '<p class="bze-flash">' + esc(state.flash) + '</p>';
+        if (state.flash) html += '<p class="bze-flash' + (state.flashOk ? ' bze-flash--ok' : '') + '" role="status">' + esc(state.flash) + '</p>';
         root.innerHTML = html;
+    }
+
+    function selBlockReason(c, k, left, can) {
+        if (k.transferredToCsAt) return '已轉客服';
+        if (left > 0) return '尚有 ' + left + ' 項未勾選，全數完成後才能轉客服';
+        if (!can) return '只能轉自己名下的案件';
+        return '目前不能轉客服';
+    }
+    /* 「已轉客服」徽章的說明：轉出時間（台北）、操作人、LINE 通知結果 */
+    function csDoneTitle(k) {
+        return '已轉客服' +
+            '\n時間：' + (taipeiTime(k.transferredToCsAt) || '—') +
+            '\n操作人：' + (k.transferredToCsByName || '—') +
+            '\n通知：' + notifyLabel(k.csNotifyStatus, k.csNotifyError);
+    }
+    /* 每列最右側：已轉客服 → 徽章；未全數完成／無權限 → 停用按鈕（title 說明）；可轉 → 可按 */
+    function csBtnHtml(c, k, left, can) {
+        if (k.transferredToCsAt) {
+            return '<span class="bze-tag bze-tag--cs" data-bze-cs-done="' + esc(c.caseKey) + '" title="' + esc(csDoneTitle(k)) + '">已轉客服</span>';
+        }
+        if (left > 0 || !can) {
+            return '<button type="button" class="bze-btn bze-cs-btn" disabled aria-disabled="true" title="' +
+                esc(left > 0 ? '尚有 ' + left + ' 項未勾選，全數完成後才能轉客服' : '只能轉自己名下的案件') + '">轉客服</button>';
+        }
+        return '<button type="button" class="bze-btn bze-cs-btn bze-cs-btn--on" data-bze="cs" data-bze-cs="' + esc(c.caseKey) + '"' +
+            (state.csBusy ? ' disabled aria-disabled="true"' : '') +
+            ' title="展開區檢核已全數完成：點一下轉給客服並 LINE 通知">' + (state.csBusy ? '處理中…' : '轉客服') + '</button>';
+    }
+    /* 展開區「備註」列 */
+    function noteRowHtml(c, k, can) {
+        var key = c.caseKey;
+        var val = Object.prototype.hasOwnProperty.call(state.noteDraft, key) ? state.noteDraft[key] : String(k.note || '');
+        var msg = state.noteMsg[key];
+        var busy = !!state.noteBusy[key];
+        return '<div class="bze-note-row"><span class="bze-note-label">備註</span>' +
+            '<input type="text" class="bze-note-input" data-bze-note="' + esc(key) + '" data-bze-mgr="' + esc(c.manager) + '"' +
+            ' placeholder="此案件有代理人" maxlength="' + NOTE_MAX + '" aria-label="備註" value="' + esc(val) + '"' +
+            (can ? '' : ' disabled title="只能填寫自己名下案件的備註"') + '>' +
+            '<button type="button" class="bze-btn bze-note-save" data-bze-note-save="' + esc(key) + '"' + (can && !busy ? '' : ' disabled') + '>' +
+            (busy ? '儲存中…' : '儲存備註') + '</button>' +
+            (msg ? '<span class="bze-note-msg' + (msg.err ? ' bze-note-msg--err' : '') + '" role="status">' + esc(msg.text) + '</span>' : '') +
+            '</div>';
+    }
+
+    /* 主列「未勾選」徽章：0 項＝全數完成（綠），否則「缺 N 項」 */
+    function leftBadgeHtml(left) {
+        return left <= 0 ? '<span class="bze-tag bze-tag--ok">全數完成</span>' : '<span class="bze-tag bze-tag--left">缺 ' + left + ' 項</span>';
     }
 
     function reloadMsgHtml() {
@@ -521,10 +740,114 @@
         return '<div class="bze-stat' + (cls ? ' bze-stat--' + cls : '') + '"><b>' + n + '</b><span>' + esc(label) + '</span></div>';
     }
 
-    function flash(msg) {
+    function flash(msg, ok, ms) {
         state.flash = msg;
+        state.flashOk = !!ok;
         render();
-        setTimeout(function () { if (state.flash === msg) { state.flash = ''; render(); } }, 4000);
+        setTimeout(function () { if (state.flash === msg) { state.flash = ''; state.flashOk = false; render(); } }, ms || 4000);
+    }
+
+    /* ---------- 轉客服（單筆／批次） ---------- */
+    function applyServerItem(it) {
+        if (!it || !it.caseKey) return;
+        state.checks[it.caseKey] = it;
+    }
+    async function transferCs(keys, batch) {
+        if (state.csBusy) return;
+        var list = keys.map(caseByKey).filter(canTransfer);
+        if (!list.length) { flash('沒有可轉客服的案件（需展開區全數完成、尚未轉客服、且為自己名下）'); return; }
+        var test = !isProdHost();
+        var msg = (list.length === 1 && !batch
+            ? '確定要將「' + list[0].address + '」轉給客服嗎？'
+            : '確定要將勾選的 ' + list.length + ' 件案件轉給客服嗎？\n會合併發送一則 LINE 通知給客服。') +
+            '\n轉出後不能重複轉。' + (test ? '\n（測試站：只記錄狀態，不會發送 LINE 給客服）' : '');
+        if (typeof global.confirm === 'function' && !global.confirm(msg)) return;
+        var cases = list.map(function (c) { return { caseKey: c.caseKey, address: c.address || '' }; });
+        if (csLocalMode() && (!state.dbOn || state.csRpcMissing)) { transferLocal(list); return; }
+        state.csBusy = true;
+        render();
+        try {
+            var r = await auth().rpc('escrow_handover_transfer_cs', { p_token: token(), p_cases: cases, p_test: test });
+            state.csBusy = false;
+            if (r && r.ok) {
+                (r.items || []).forEach(applyServerItem);
+                state.csFieldsMissing = false;
+                list.forEach(function (c) { delete state.selected[c.caseKey]; });
+                var n = r.count || list.length;
+                flash('已轉客服 ' + n + ' 件（' + notifyLabel(r.notifyStatus, r.notifyError) + '）', r.notifyStatus !== 'failed', 6000);
+            } else if (isMissingRpc(r)) {
+                transferLocal(list);
+            } else {
+                var rej = (r && Array.isArray(r.rejected)) ? r.rejected : [];
+                flash('沒有轉成功：' + ((r && r.error) || '未知錯誤') + (rej.length ? '（' + rej.slice(0, 5).map(function (x) {
+                    var c = caseByKey(x.caseKey);
+                    return (c ? c.address : x.caseKey) + '：' + x.reason;
+                }).join('；') + '）' : ''), false, 8000);
+            }
+        } catch (e) {
+            state.csBusy = false;
+            if (isMissingRpc(e)) transferLocal(list);
+            else flash('沒有轉成功：' + ((e && e.message) || e), false, 8000);
+        }
+    }
+    /* 資料庫尚未套用：本機暫存轉客服狀態（不發 LINE） */
+    function transferLocal(list) {
+        state.csRpcMissing = true;
+        applyCsLocalAll();
+        var now = new Date().toISOString();
+        list.forEach(function (c) {
+            setCsLocal(c.caseKey, { transferredToCsAt: now, transferredToCsBy: null, transferredToCsByName: state.me || '', csNotifyStatus: 'local', csNotifyError: '' });
+            delete state.selected[c.caseKey];
+        });
+        state.csBusy = false;
+        flash(CS_LOCAL_MSG + '：已標記 ' + list.length + ' 件已轉客服', true, 6000);
+    }
+
+    /* ---------- 備註 ---------- */
+    async function saveNote(key, manager, raw, fromBlur) {
+        var c = caseByKey(key);
+        if (!c || !canEdit(c) || state.noteBusy[key]) return;
+        var note = String(raw == null ? '' : raw).trim();
+        if (note.length > NOTE_MAX) { state.noteMsg[key] = { text: '備註最多 ' + NOTE_MAX + ' 字', err: true }; render(); return; }
+        var cur = noteOf(checkOf(c));
+        if (note === cur) {
+            delete state.noteDraft[key];
+            if (!fromBlur) { state.noteMsg[key] = { text: '已儲存', err: false }; render(); }
+            return;
+        }
+        if (csLocalMode() && (!state.dbOn || state.csRpcMissing)) { noteLocal(key, note); return; }
+        state.noteBusy[key] = true;
+        state.noteMsg[key] = { text: '儲存中…', err: false };
+        render();
+        try {
+            var r = await auth().rpc('escrow_handover_set_note', { p_token: token(), p_case_key: key, p_manager: manager || c.manager, p_note: note });
+            state.noteBusy[key] = false;
+            if (r && r.ok && r.item) {
+                applyServerItem(r.item);
+                state.csFieldsMissing = false;
+                delete state.noteDraft[key];
+                state.noteMsg[key] = { text: '已儲存', err: false };
+                render();
+            } else if (isMissingRpc(r)) {
+                noteLocal(key, note);
+            } else {
+                state.noteMsg[key] = { text: '沒有存成功：' + ((r && r.error) || '未知錯誤'), err: true };
+                render();
+            }
+        } catch (e) {
+            state.noteBusy[key] = false;
+            if (isMissingRpc(e)) noteLocal(key, note);
+            else { state.noteMsg[key] = { text: '沒有存成功：' + ((e && e.message) || e), err: true }; render(); }
+        }
+    }
+    function noteLocal(key, note) {
+        state.csRpcMissing = true;
+        applyCsLocalAll();
+        state.noteBusy[key] = false;
+        setCsLocal(key, { note: note });
+        delete state.noteDraft[key];
+        state.noteMsg[key] = { text: '已暫存於本機（資料庫尚未套用）', err: false };
+        render();
     }
 
     /* ---------- 勾選 ---------- */
@@ -547,7 +870,7 @@
                 p_token: token(), p_case_key: caseKey, p_manager: manager, p_field: field, p_value: value
             });
             if (r && r.ok && r.item) {
-                state.checks[caseKey] = r.item;
+                state.checks[caseKey] = withCsLocal(caseKey, r.item); /* 本機模式：保留暫存的備註／轉客服 */
                 if (Object.prototype.hasOwnProperty.call(r.item, 'noComplaint')) state.noComplaintMissing = false;
                 render();
             } else if (field === 'noComplaint' && r && !r.ok && String(r.error || '').indexOf('欄位不正確') >= 0) {
@@ -572,20 +895,23 @@
     function csvCell(v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }
     function downloadCsv() {
         var list = visibleList();
-        var TOTAL = totalOf();
         var rows = [['處別', '處長', '類型', '租賃地址', '房東', '房客', '起租日', '迄日', '媒合編號']
-            .concat(FIELDS.map(function (f) { return f.label; })).concat(['狀態', '顧關表未結案客訴'])];
+            .concat(FIELDS.map(function (f) { return f.label; })).concat(['狀態', '顧關表未結案客訴', '備註', '轉客服狀態', '轉客服時間', '轉客服操作人'])];
         list.forEach(function (c) {
             var k = checkOf(c);
             var hits = crmHitsOf(c);
             rows.push([canon(c.office), c.manager, c.kind, c.address, c.landlordName, c.tenantName,
                 roc(c.leaseStart), roc(c.leaseEnd), (c.matchNos || []).join(' ')]
                 .concat(FIELDS.map(function (f) { return k[f.key] ? '是' : '否'; }))
-                .concat([doneCount(c) === TOTAL ? '可移交' : '缺 ' + (TOTAL - doneCount(c)) + ' 項',
+                .concat([innerLeft(c) <= 0 ? '可移交' : '缺 ' + innerLeft(c) + ' 項', /* 不含客服已確認完成 */
                     state.crm ? (hits.length ? hits.length + ' 筆：' + hits.map(function (h) {
                         var it = h.item || {};
                         return (h.kind === 'nofloor' ? '[疑似同棟]' : '') + [it.date, it.category, it.level].filter(Boolean).join(' ');
-                    }).join('；') : '無') : '未比對']));
+                    }).join('；') : '無') : '未比對',
+                    noteOf(k),
+                    k.transferredToCsAt ? '已轉客服（' + notifyLabel(k.csNotifyStatus, k.csNotifyError) + '）' : '未轉客服',
+                    k.transferredToCsAt ? taipeiTime(k.transferredToCsAt) : '',
+                    k.transferredToCsAt ? (k.transferredToCsByName || '') : '']));
         });
         var blob = new Blob(['\ufeff' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n')], { type: 'text/csv;charset=utf-8' });
         var a = document.createElement('a');
@@ -606,6 +932,20 @@
             if (t.matches('[data-bze-who]')) { state.who = t.value; render(); return; }
             if (t.matches('[data-bze-open]')) { state.onlyOpen = t.checked; render(); return; }
             if (t.matches('[data-bze-expired]')) { state.hideExpired = t.checked; render(); return; }
+            if (t.matches('[data-bze-sel-all]')) {
+                visibleList().filter(canTransfer).forEach(function (c) {
+                    if (t.checked) state.selected[c.caseKey] = true; else delete state.selected[c.caseKey];
+                });
+                render();
+                return;
+            }
+            if (t.matches('[data-bze-sel]')) {
+                var sk = t.getAttribute('data-bze-sel');
+                if (t.checked && canTransfer(caseByKey(sk))) state.selected[sk] = true; else delete state.selected[sk];
+                render();
+                return;
+            }
+            if (t.matches('[data-bze-note]')) return; /* 備註框的 change 交給 focusout 處理 */
             if (t.matches('[data-bze-case]')) {
                 var hits = Number(t.getAttribute('data-bze-hits') || 0);
                 if (t.checked && hits && t.getAttribute('data-bze-field') === 'noComplaint' &&
@@ -617,7 +957,30 @@
                 toggle(t.getAttribute('data-bze-case'), t.getAttribute('data-bze-mgr'), t.getAttribute('data-bze-field'), t.checked);
             }
         });
+        /* 備註框失焦：內容有變動才存（點「儲存備註」按鈕也會先觸發這裡，saveNote 內防重複） */
+        root.addEventListener('focusout', function (e) {
+            var t = e.target;
+            if (!t || !t.matches || !t.matches('[data-bze-note]') || t.disabled) return;
+            var key = t.getAttribute('data-bze-note');
+            var c = caseByKey(key);
+            if (!c) return;
+            if (String(t.value).trim() === noteOf(checkOf(c))) { delete state.noteDraft[key]; return; }
+            saveNote(key, t.getAttribute('data-bze-mgr'), t.value, true);
+        });
+        root.addEventListener('keydown', function (e) {
+            var t = e.target;
+            if (e.key === 'Enter' && t && t.matches && t.matches('[data-bze-note]') && !t.disabled) {
+                e.preventDefault();
+                saveNote(t.getAttribute('data-bze-note'), t.getAttribute('data-bze-mgr'), t.value, false);
+            }
+        });
         root.addEventListener('input', function (e) {
+            if (e.target.matches('[data-bze-note]')) {
+                var nk = e.target.getAttribute('data-bze-note');
+                state.noteDraft[nk] = e.target.value;
+                if (state.noteMsg[nk]) { delete state.noteMsg[nk]; var m = e.target.parentNode.querySelector('.bze-note-msg'); if (m) m.remove(); }
+                return;
+            }
             if (e.target.matches('[data-bze-q]')) {
                 state.q = e.target.value;
                 var pos = e.target.selectionStart;
@@ -627,6 +990,30 @@
             }
         });
         root.addEventListener('click', function (e) {
+            /* 點租賃地址：展開／收合該列的勾選項目（button 本身支援 Enter／Space） */
+            var tg = e.target.closest('[data-bze-toggle]');
+            if (tg) {
+                var key = tg.getAttribute('data-bze-toggle');
+                if (state.expanded[key]) delete state.expanded[key]; else state.expanded[key] = true;
+                render();
+                /* 重畫後把焦點還給同一個地址按鈕，鍵盤操作不會跳掉 */
+                var again = Array.prototype.filter.call(root.querySelectorAll('[data-bze-toggle]'), function (x) {
+                    return x.getAttribute('data-bze-toggle') === key;
+                })[0];
+                if (again) { try { again.focus(); } catch (err) { /* ignore */ } }
+                return;
+            }
+            var ns = e.target.closest('[data-bze-note-save]');
+            if (ns) {
+                if (ns.disabled) return;
+                var nkey = ns.getAttribute('data-bze-note-save');
+                var inp = Array.prototype.filter.call(root.querySelectorAll('[data-bze-note]'), function (x) {
+                    return x.getAttribute('data-bze-note') === nkey;
+                })[0];
+                var val = inp ? inp.value : (Object.prototype.hasOwnProperty.call(state.noteDraft, nkey) ? state.noteDraft[nkey] : '');
+                saveNote(nkey, inp ? inp.getAttribute('data-bze-mgr') : '', val, false);
+                return;
+            }
             var b = e.target.closest('[data-bze]');
             if (!b) return;
             var act = b.getAttribute('data-bze');
@@ -635,6 +1022,8 @@
                 load(true);
             }
             else if (act === 'csv') downloadCsv();
+            else if (act === 'cs') { if (!b.disabled) transferCs([b.getAttribute('data-bze-cs')], false); }
+            else if (act === 'batch-cs') { if (!b.disabled) transferCs(selectedCases().map(function (c) { return c.caseKey; }), true); }
         });
     }
 
