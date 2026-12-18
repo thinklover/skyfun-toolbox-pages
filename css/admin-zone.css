@@ -1128,3 +1128,125 @@
 .amt-lex-flag.is-ok { color: #047857; }
 .amt-lex-flag.is-bad { color: #b91c1c; }
 
+
+/* T-163 人力名冊：辦公室地點欄＋業務主管專區「行政人力名冊」頁 */
+.ado2-table td.ado2-loc { white-space: normal; min-width: 5.5rem; max-width: 9rem; }
+.ado2-dim { color: #b3b8c0; font-weight: 500; }
+.bao-doc { --og-ink: #142238; --og-gold: #c3a165; background: #fff; border: 1px solid #ece6da; border-radius: 1.1rem; padding: 1rem 1.1rem 1.1rem; }
+.bao-title { margin: 0; }
+.bao-lead { margin: .3rem 0 .8rem; font-size: .88rem; color: #64748b; }
+.bao-doc .bao-doc-link { display: inline-flex; max-width: 100%; }
+
+/* T-163 管理辦法閱畢知悉（js/doc-ack.js） */
+.ado2-ack { padding: 0 1rem 0.8rem; background: #fff; }
+.bao-ack { margin-top: 0.75rem; }
+.bao-ack:empty { display: none; }
+.dack { font-size: 0.82rem; color: #334155; }
+.dack-me { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem 0.7rem; }
+.dack-btn { padding: 0.42rem 1.05rem; border: 0; border-radius: 999px; background: #142238; color: #f4ead3; font: inherit; font-weight: 800; cursor: pointer; box-shadow: 0 3px 10px rgba(20, 34, 56, 0.18); }
+.dack-btn:hover { background: #23385a; }
+.dack-btn:disabled { opacity: 0.6; cursor: wait; }
+.dack-pending { display: inline-block; padding: 0.2rem 0.6rem; border-radius: 999px; background: #fef3c7; color: #92400e; font-weight: 800; }
+.dack-done { display: inline-block; padding: 0.2rem 0.65rem; border-radius: 999px; background: #dcfce7; color: #166534; font-weight: 800; }
+.dack-err { color: #b91c1c; font-weight: 700; }
+.dack-progress { margin-top: 0.55rem; font-weight: 700; color: #9a3412; }
+.dack-progress.is-done { color: #166534; }
+.dack-progress b { font-size: 1rem; }
+.dack-list { margin-top: 0.4rem; padding: 0.45rem 0.6rem; border: 1px solid #ece6da; border-radius: 0.6rem; background: #fdfbf6; }
+.dack-list--unread { border-color: #fecaca; background: #fff7f7; }
+.dack-list-title, .dack-list > summary { font-weight: 800; color: #7a6136; }
+.dack-list--unread .dack-list-title { color: #b91c1c; }
+.dack-list > summary { cursor: pointer; }
+.dack-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.35rem; max-height: 9.5rem; overflow-y: auto; }
+.dack-chip { display: inline-flex; align-items: baseline; gap: 0.25rem; padding: 0.12rem 0.5rem; border-radius: 999px; background: #fff; border: 1px solid #e5e7eb; font-weight: 700; }
+.dack-chip small { font-size: 0.68rem; color: #64748b; font-weight: 600; }
+.dack-none { color: #94a3b8; }
+.dack-note { margin: 0.5rem 0 0; color: #64748b; font-size: 0.78rem; }
+
+/* T-163 強制看完才可勾選：站內閱讀視窗（11 頁圖檔） */
+.dack-btn--ghost { background: #fff; color: #142238; border: 1px solid #cbd5e1; box-shadow: none; }
+.dack-btn--ghost:hover { background: #f1f5f9; }
+html.dack-lock, html.dack-lock body { overflow: hidden; }
+.dack-modal { position: fixed; inset: 0; z-index: 9999; background: rgba(15, 23, 42, 0.72); display: flex; align-items: center; justify-content: center; padding: 0.6rem; }
+.dack-m-box { width: min(920px, 100%); height: min(96vh, 100%); height: min(96dvh, 100%); background: #fff; border-radius: 0.9rem; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35); }
+.dack-m-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.8rem; padding: 0.6rem 0.8rem; border-bottom: 1px solid #e2e8f0; background: #142238; color: #f4ead3; }
+.dack-m-title { display: flex; flex-direction: column; line-height: 1.25; margin-right: auto; }
+.dack-m-title small { font-size: 0.72rem; color: #d6c7a1; }
+.dack-m-progress { font-size: 0.82rem; font-weight: 800; background: rgba(255, 255, 255, 0.12); padding: 0.2rem 0.6rem; border-radius: 999px; }
+.dack-m-pdf { color: #f4ead3; font-size: 0.8rem; font-weight: 700; text-decoration: underline; }
+.dack-m-close { border: 0; background: transparent; color: #f4ead3; font-size: 1.2rem; cursor: pointer; padding: 0.1rem 0.4rem; }
+.dack-m-body { flex: 1 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; background: #e2e8f0; padding: 0.6rem; }
+.dack-page { margin: 0 auto 0.6rem; max-width: 880px; width: 100%; background: #fff; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.15); position: relative; }
+.dack-page img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.dack-page figcaption { position: absolute; right: 0.4rem; bottom: 0.3rem; font-size: 0.68rem; color: #64748b; background: rgba(255, 255, 255, 0.85); padding: 0 0.35rem; border-radius: 0.3rem; }
+.dack-m-end { text-align: center; color: #64748b; font-size: 0.78rem; padding: 0.3rem 0 0.6rem; }
+.dack-m-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.8rem; padding: 0.65rem 0.8rem calc(0.65rem + env(safe-area-inset-bottom)); border-top: 1px solid #e2e8f0; background: #fff; font-size: 0.86rem; }
+.dack-m-chk { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 800; color: #142238; }
+.dack-m-chk input { width: 1.15rem; height: 1.15rem; accent-color: #142238; }
+.dack-m-chk.is-locked { color: #94a3b8; }
+.dack-m-hint { color: #92400e; font-weight: 700; font-size: 0.8rem; }
+
+/* T-163 v2：應閱範圍說明（只限處經理、區協理） */
+.dack-scope { margin: 0.45rem 0 0; color: #475569; font-size: 0.76rem; }
+.dack-me .dack-note { margin: 0; }
+
+/* ===== 12/18 為倢：業務主管專區重新排版（20261218-bizlayout1）=====
+   只動版面；admin-zone.css 載入在 zone-hub.css 之前，故選擇器用 #page-biz-supervisor.adz-hub 提高權重。
+   不改 biz-case-transfer.css：白底卡容器改用 .adz-folds--biz4，避開其對 .adz-folds--two 的 3 欄規則。 */
+
+/* 一、其他工具：4 張彩色卡 → 手機 1 欄、平板／桌機對稱 2×2，同列等高 */
+#page-biz-supervisor .adz-quick.adz-quick--biz4 { grid-template-columns: 1fr; gap: 1rem; align-items: stretch; }
+@media (min-width: 640px) {
+    #page-biz-supervisor .adz-quick.adz-quick--biz4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+#page-biz-supervisor.adz-hub .adz-quick--biz4 > .adz-hero {
+    display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 1fr auto;
+    align-items: start; gap: 0.7rem 0.9rem; height: 100%; min-width: 0; margin: 0;
+}
+#page-biz-supervisor.adz-hub .adz-quick--biz4 > .adz-hero .apt-entry-icon { grid-column: 1; grid-row: 1; }
+#page-biz-supervisor.adz-hub .adz-quick--biz4 > .adz-hero .apt-entry-text { grid-column: 2; grid-row: 1; min-width: 0; align-self: center; }
+#page-biz-supervisor.adz-hub .adz-quick--biz4 > .adz-hero .apt-entry-text strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#page-biz-supervisor.adz-hub .adz-quick--biz4 > .adz-hero .apt-entry-arrow { grid-column: 1 / -1; grid-row: 2; justify-self: end; align-self: end; white-space: nowrap; }
+@media (min-width: 1024px) {
+    /* 寬螢幕：圖示｜文字｜進入 → 同一列，四張按鈕位置一致 */
+    #page-biz-supervisor.adz-hub .adz-quick--biz4 > .adz-hero { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: 1fr; align-items: center; }
+    #page-biz-supervisor.adz-hub .adz-quick--biz4 > .adz-hero .apt-entry-arrow { grid-column: 3; grid-row: 1; align-self: center; }
+}
+
+/* 二、登記與查核：4 張白底卡 → 手機 1 欄、平板／桌機對稱 2×2，同列等高 */
+#page-biz-supervisor .adz-sec.adz-sec--biz4 { margin-top: 1.75rem; }
+#page-biz-supervisor .adz-folds.adz-folds--biz4 { grid-template-columns: 1fr; gap: 1rem; align-items: stretch; }
+@media (min-width: 640px) {
+    #page-biz-supervisor .adz-folds.adz-folds--biz4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+#page-biz-supervisor.adz-hub .adz-folds.adz-folds--biz4 > .adz-go-card { display: flex; flex-direction: column; height: 100%; min-width: 0; }
+#page-biz-supervisor.adz-hub .adz-folds.adz-folds--biz4 > .af-fold > .af-summary {
+    flex: 1 1 auto; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; align-items: center; gap: 0.45rem 0.75rem;
+}
+#page-biz-supervisor.adz-hub .adz-folds.adz-folds--biz4 > .af-fold .af-title { white-space: nowrap; min-width: 0; }
+#page-biz-supervisor.adz-hub .adz-folds.adz-folds--biz4 > .af-fold .af-chevron { align-self: center; justify-self: end; }
+#page-biz-supervisor.adz-hub .adz-folds.adz-folds--biz4 > .af-fold .af-summary-hint {
+    grid-column: 1 / -1; align-self: start; white-space: normal; line-height: 1.55; font-size: 0.8rem;
+}
+
+/* 三、行政人力名冊（#bao-doc）：左標題說明＋右 PDF 卡對稱；閱畢知悉滿版在下；與 #biz-admin-org 同寬銜接 */
+#page-biz-supervisor .bao-doc {
+    margin-top: 1.75rem; padding: 1.15rem 1.25rem 1.2rem; background: #fff; background-image: none;
+    border: 1px solid #ece6da; border-radius: 1.1rem; box-shadow: 0 10px 30px rgba(20, 34, 56, 0.07);
+    position: relative; isolation: isolate;
+}
+#page-biz-supervisor .bao-doc .bao-doc-head { display: grid; grid-template-columns: 1fr; gap: 0.85rem; align-items: center; }
+@media (min-width: 760px) {
+    #page-biz-supervisor .bao-doc .bao-doc-head { grid-template-columns: minmax(0, 1fr) minmax(17rem, 22rem); gap: 1.25rem; }
+}
+#page-biz-supervisor .bao-doc .bao-doc-intro { min-width: 0; }
+#page-biz-supervisor .bao-doc .bao-title { margin: 0; font-size: 1.15rem; font-weight: 800; color: var(--og-ink); letter-spacing: 0.02em; }
+#page-biz-supervisor .bao-doc .bao-lead { margin: 0.35rem 0 0; line-height: 1.65; }
+#page-biz-supervisor .bao-doc .bao-doc-link {
+    grid-column: auto; justify-self: stretch; display: flex; width: 100%; box-sizing: border-box; min-width: 0;
+    padding: 0.85rem 1rem; background: #fbf9f4;
+}
+#page-biz-supervisor .bao-doc .bao-doc-link::after { content: '↗'; margin-left: auto; padding-left: 0.5rem; font-weight: 900; color: var(--og-gold); }
+#page-biz-supervisor .bao-doc .bao-ack { margin-top: 1rem; padding-top: 0.9rem; border-top: 1px dashed #ece6da; }
+#page-biz-supervisor .bao-doc .bao-ack:empty { display: none; }
+#page-biz-supervisor #biz-admin-org { margin-top: 1rem; }

@@ -4667,7 +4667,7 @@
 <link rel="stylesheet" href="./css/admin-points.css?v=20261214-mrg1-office1">
 <link rel="stylesheet" href="./css/spot-audit-log.css?v=20261214-mrg1">
 <link rel="stylesheet" href="./css/auto-filing.css?v=20261214-mrg1">
-<link rel="stylesheet" href="./css/admin-zone.css?v=20261203-zone3-admq1-admq1214">
+<link rel="stylesheet" href="./css/admin-zone.css?v=20261218-bizlayout1">
 <link rel="stylesheet" href="./css/biz-case-transfer.css?v=20261217-nocomp1">
         <link rel="stylesheet" href="./css/rentmgr-followup.css?v=20261130-term1">
         <link rel="stylesheet" href="./css/rentmgr-arrears.css?v=20261206-rma1">
@@ -8403,7 +8403,8 @@
             </div>
 
             <h3 class="adz-sec">其他工具</h3>
-            <div class="adz-quick adz-quick--mid adz-quick--3">
+            <!-- 12/18 為倢：4 張彩色卡改對稱 2×2（手機 1 欄），不再 3+1 落單 -->
+            <div class="adz-quick adz-quick--mid adz-quick--biz4">
             <button type="button" class="apt-entry adz-hero adz-hero--cyan adz-hero--mid" id="bz-complaint-desk-card" onclick="sessionStorage.setItem('cd-back','biz-supervisor'); showPage('complaint-desk')">
                 <span class="apt-entry-icon" aria-hidden="true">📨</span>
                 <span class="apt-entry-text">
@@ -8438,7 +8439,9 @@
             </button>
             </div>
 
-            <div class="adz-folds adz-folds--two">
+            <!-- 12/18 為倢：4 張白底卡改 adz-folds--biz4（避開 biz-case-transfer.css 對 --two 的 3 欄），對稱 2×2 -->
+            <h3 class="adz-sec adz-sec--biz4">登記與查核</h3>
+            <div class="adz-folds adz-folds--biz4">
             <button type="button" class="af-fold adz-go-card adz-tone-amber" id="bz-receipt-endorse-card" onclick="showPage('biz-receipt-endorse')">
                 <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">🧾</i>領據照會完成</span><span class="af-summary-hint">處長照會登記；送出後財會後台可查看</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
             </button>
@@ -8455,6 +8458,26 @@
                 <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">📱</i>工具箱綁定</span><span class="af-summary-hint">各營業處綁定率，掌握尚未使用工具箱的同仁</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
             </button>
             </div>
+
+            <!-- T-163：行政人力名冊（預設展開；與行政專區「行政組織總覽」共用同一份資料；上方管理辦法、下方人力名冊） -->
+            <!-- 12/18 為倢：左標題說明＋右 PDF 卡對稱，閱畢知悉滿版在下，接著人力名冊 -->
+            <section class="bao-doc" id="bao-doc" aria-label="秘書及專案任務管理辦法">
+                <div class="bao-doc-head">
+                <div class="bao-doc-intro">
+                <h3 class="adz-sec bao-title" id="biz-admin-org-anchor" data-anchor="biz-admin-org">👥 行政人力名冊</h3>
+                <p class="bao-lead">先看「秘書及專案任務管理辦法」，下方是全台行政人力配置與辦公室地點（與行政專區同一份資料，兩邊同步）。</p>
+                </div>
+                <a class="ado2-doc bao-doc-link" id="bao-doc-link" href="./docs/admin/%E7%A7%98%E6%9B%B8%E5%8F%8A%E5%B0%88%E6%A1%88%E4%BB%BB%E5%8B%99%E7%AE%A1%E7%90%86%E8%BE%A6%E6%B3%95_1151012%E7%89%88.pdf?v=20261217-11p" target="_blank" rel="noopener" title="開啟 PDF">
+                    <span class="ado2-doc-mark">PDF</span>
+                    <span class="ado2-doc-body">
+                        <strong>秘書及專案任務管理辦法</strong>
+                        <small>115/10/12 版 · 11 頁 · 點擊開啟</small>
+                    </span>
+                </a>
+                </div>
+                <div class="bao-ack" data-doc-ack="secretary-policy-1151012"></div>
+            </section>
+            <section class="adz-org" id="biz-admin-org" data-org-hide-doc aria-label="行政人力名冊"></section>
         </div>
 
         <!-- 業務主管專區：領據照會完成（星鴻／星華領款收據處長照會登記） -->
@@ -15648,7 +15671,8 @@
         <script src="./js/admin-cancel-form.js?v=20261214-mrg1"></script>
         <script src="./js/admin-calendar-sheet.js?v=20261011-1"></script>
         <script src="./js/admin-calendar.js?v=20261011-5"></script>
-        <script src="./js/admin-org.js?v=20261214-mrg1"></script>
+        <script src="./js/admin-org.js?v=20261217-org-loc4"></script>
+        <script src="./js/doc-ack.js?v=20261218-dack4"></script>
         <script src="./js/admin-meeting.js?v=20261214-mrg1-office1-admq1-admq1214-finq1214-fin10"></script>
     <script src="./js/petition.js?v=20261018-35"></script>
         <script src="./js/receipt-endorsement-form.js?v=20261125-1to1b"></script>
@@ -17426,6 +17450,7 @@
             { page: 'business-bonus', title: '業務獎金辦法', category: '業務專區', keywords: '獎金 獎金辦法 高專 星財補 點獎金 激勵 婚育 知悉 儀表板 媒合費 代管費 簽呈 公告 通知 公司 第9 第10 第11 業績月 1150824 服務之星 獎勵 1151120' },
             { page: 'business-coverage', title: '誠實險', category: '業務主管專區', keywords: '誠實險 誠信險 投保率 未投保 電訪 處長 分機 新媒合' },
             { page: 'business-toolbox', title: '工具箱綁定', category: '業務主管專區', keywords: '工具箱 綁定率 未綁定 正職 兼職 營業處' },
+            { page: 'biz-admin-org', title: '行政人力名冊', category: '業務主管專區', keywords: '行政人力名冊 人力名冊 行政組織 人力配置 秘書 秘書及專案任務管理辦法 管理辦法 辦公室地點 待補 代理人 到職' },
             { page: 'biz-mgr-case-transfer', title: '處長代管案件移轉', category: '業務主管專區', keywords: '處長 代管 案件 移轉 移交 承接 自管 租管部 離職 1000 代管費 獎金 提前續約率 面訪 營業處經理 客服專區' },
             { page: 'biz-mgr-report', title: '社宅管報儀表板', category: '業務主管專區', keywords: '管報 儀表板 業績 包租率 政策戶 新件 續約 應收帳款' },
             { file: './admin/coverage-list-dashboard.html', title: '誠實險名單後台', category: '管理工具', keywords: '後台 誠實險 名單 投保 未產件 代管 覆寫 復原' },
@@ -17518,7 +17543,7 @@
             { external: 'https://www.etax.nat.gov.tw/etwmain/etw113w1/address/query', title: '營登查詢系統', category: '外部連結', keywords: '營登 營業登記' },
         ];
         </script>
-        <script src="./js/home-search.js?v=20261214-mrg1-zmui1-csent1-cstools1"></script>
+        <script src="./js/home-search.js?v=20261217-org-loc1"></script>
         <script>
         const PAGE_ROUTE_MAP = {
             landlord: 'page-landlord',
@@ -17543,6 +17568,7 @@
             'business-bonus': 'page-business-bonus',
             'business-coverage': 'page-business-coverage',
             'business-toolbox': 'page-business-toolbox',
+            'biz-admin-org': 'page-biz-supervisor', /* T-163：人力名冊已直接展開在業務主管專區，舊入口轉導並捲到該區 */
             'biz-mgr-report': 'page-biz-mgr-report',
             'biz-mgr-case-transfer': 'page-biz-mgr-case-transfer',
             termination: 'page-termination',
@@ -17751,6 +17777,7 @@
             'biz-supervisor': true,
             'business-coverage': true,
             'business-toolbox': true,
+            'biz-admin-org': true,
             'biz-mgr-report': true,
             'biz-mgr-case-transfer': true,
             'manager-bonus': true,
@@ -17885,6 +17912,15 @@
                 window.alert('租管師專區僅限租賃管理部、行政與儲備處經理以上使用。');
                 pageName = 'home';
             }
+            /* T-163：行政人力名冊直接展開在業務主管專區；舊入口／搜尋改轉導並捲到人力名冊 */
+            if (pageName === 'biz-admin-org') {
+                showPage('biz-supervisor', opts);
+                requestAnimationFrame(function () {
+                    const el = document.getElementById('biz-admin-org-anchor');
+                    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                });
+                return;
+            }
             /* LINE 照會表單在一般流程下方留白，舊連結改轉導並捲到地址欄 */
             if (pageName === 'rentmanager-line-endorse') {
                 showPage('rentmanager', opts);
@@ -17994,6 +18030,13 @@
             }
             if (pageName === 'rentmanager-guide-exam' && window.RentmgrGuideExam && typeof window.RentmgrGuideExam.mount === 'function') {
                 window.RentmgrGuideExam.mount();
+            }
+            /* T-163：行政專區與業務主管專區共用同一份人力名冊，進頁時重抓最新資料，避免看到舊內容 */
+            if ((pageName === 'administration' || pageName === 'biz-supervisor') && window.AdminOrg && typeof window.AdminOrg.reload === 'function') {
+                window.AdminOrg.reload();
+            }
+            if ((pageName === 'administration' || pageName === 'biz-supervisor') && window.DocAck && typeof window.DocAck.reload === 'function') {
+                window.DocAck.reload();
             }
             if (pageName === 'biz-mgr-case-transfer' && window.BizEscrowHandover && typeof window.BizEscrowHandover.onShow === 'function') {
                 window.BizEscrowHandover.onShow();
