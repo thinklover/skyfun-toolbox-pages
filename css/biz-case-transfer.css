@@ -252,8 +252,7 @@
 #page-biz-mgr-case-transfer .bct-rules > summary::before { content: '▸ '; color: #7a5f2a; }
 #page-biz-mgr-case-transfer .bct-rules[open] > summary::before { content: '▾ '; }
 #page-biz-mgr-case-transfer .bct-rules > .bct-rules-body { padding: 0 1.1rem 1.1rem; }
-#page-biz-mgr-case-transfer .bze-table td.bze-nowrap,
-#page-biz-mgr-case-transfer .bze-table td.bze-name { white-space: nowrap; }
+#page-biz-mgr-case-transfer .bze-table td.bze-nowrap { white-space: nowrap; }
 
 /* T-162 顧關表未結案客訴（此案件無客訴） */
 #page-biz-mgr-case-transfer .bze-crm-sum { margin: .2rem 0 .6rem; padding: .55rem .9rem; border-radius: .7rem; background: #f0f9ff; border: 1px solid #bae6fd; color: #075985; font-size: .86rem; }
@@ -268,11 +267,10 @@
 #page-biz-mgr-case-transfer .bze-chk-alert { display: block; margin-top: .15rem; font-size: .66rem; font-weight: 800; color: #b91c1c; white-space: nowrap; }
 
 /* 2026-12-18 點地址展開勾選項目；CSV／重新讀取移到表頭 */
-#page-biz-mgr-case-transfer .bze-table { min-width: 46rem; }
 #page-biz-mgr-case-transfer .bze-addr-btn {
-    display: inline-flex; align-items: baseline; gap: .35rem; margin: 0; padding: .1rem .3rem .1rem .1rem;
+    display: inline-flex; align-items: baseline; gap: .3rem; margin: 0; padding: .1rem .25rem .1rem .1rem;
     border: 0; border-radius: .4rem; background: transparent; font: inherit; font-weight: 700; color: #1b2a49;
-    text-align: left; cursor: pointer; white-space: nowrap;
+    text-align: left; cursor: pointer; white-space: normal; overflow-wrap: anywhere;
 }
 #page-biz-mgr-case-transfer .bze-addr-btn:hover { background: #f1f5f9; text-decoration: underline; }
 #page-biz-mgr-case-transfer .bze-addr-btn:focus-visible { outline: 2px solid #1b2a49; outline-offset: 1px; }
@@ -291,12 +289,29 @@
 #page-biz-mgr-case-transfer .bze-dchk.bze-chkcell--alert { border-color: #f87171; }
 #page-biz-mgr-case-transfer .bze-dchk .bze-chk-alert { display: inline; margin: 0; }
 #page-biz-mgr-case-transfer .bze-detail-status { display: inline-flex; align-items: center; gap: .3rem; font-size: .84rem; color: #475569; font-weight: 700; }
-#page-biz-mgr-case-transfer .bze-table th.bze-th-tools { text-align: right; vertical-align: middle; padding: .3rem .4rem; width: 1%; }
+#page-biz-mgr-case-transfer .bze-table th.bze-th-tools { text-align: right; vertical-align: middle; padding: .25rem .3rem; width: 1%; }
 #page-biz-mgr-case-transfer .bze-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .3rem; }
-#page-biz-mgr-case-transfer .bze-th-tools .bze-btn { padding: .25rem .55rem; font-size: .76rem; white-space: nowrap; }
+/* 表頭兩個按鈕直向堆疊、縮小，不再把表格撐寬 */
+#page-biz-mgr-case-transfer .bze-th-tools .bze-tools { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: .2rem; }
+#page-biz-mgr-case-transfer .bze-th-tools .bze-btn { padding: .15rem .4rem; font-size: .7rem; line-height: 1.3; border-radius: .45rem; white-space: nowrap; }
 #page-biz-mgr-case-transfer .bze-btn:disabled { opacity: .6; cursor: progress; }
 #page-biz-mgr-case-transfer .bze-empty { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; }
 #page-biz-mgr-case-transfer .bze-empty .bze-note { flex: 1 1 14rem; }
+
+/* 2026-12-18 expand2：收緊表格，桌機 1200–1366px（max-w-7xl）一次看完右側欄位與表頭按鈕；手機仍可橫向捲動 */
+#page-biz-mgr-case-transfer .bze-table { min-width: 40rem; font-size: .84rem; }
+#page-biz-mgr-case-transfer .bze-table th { padding: .3rem .28rem; }
+#page-biz-mgr-case-transfer .bze-table td { padding: .3rem .28rem; }
+#page-biz-mgr-case-transfer .bze-addr { width: auto; min-width: 8rem; max-width: 16rem; white-space: normal; font-size: .95rem; line-height: 1.3; }
+#page-biz-mgr-case-transfer .bze-name { white-space: normal; min-width: 3rem; max-width: 7rem; font-size: .92rem; overflow-wrap: anywhere; }
+#page-biz-mgr-case-transfer .bze-text { font-size: .92rem; }
+#page-biz-mgr-case-transfer .bze-lease { white-space: normal; min-width: 5.6rem; line-height: 1.3; }
+#page-biz-mgr-case-transfer .bze-crm { min-width: 0; max-width: 16rem; }
+#page-biz-mgr-case-transfer .bze-table .bze-th-chk { width: 4rem; max-width: 4rem; padding: .25rem .12rem; }
+#page-biz-mgr-case-transfer .bze-chkcell { width: 4rem; max-width: 4rem; padding: .3rem .12rem; }
+#page-biz-mgr-case-transfer .bze-table .bze-th-left { text-align: center; width: 4.4rem; cursor: help; }
+#page-biz-mgr-case-transfer .bze-leftcell { text-align: center; white-space: nowrap; width: 4.4rem; }
+#page-biz-mgr-case-transfer .bze-tag--left { background: #fef3c7; color: #92400e; }
 @media (max-width: 640px) {
     #page-biz-mgr-case-transfer .bze-detail > td { padding-left: .6rem; }
     #page-biz-mgr-case-transfer .bze-dchk { white-space: normal; }

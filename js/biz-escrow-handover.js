@@ -9,7 +9,8 @@
  * 用地址（臺／台、全半形、空白、國字數字、樓層）比對；有未結案客訴就在地址下方標紅色警示，且「此案件無客訴」勾選前會再確認。
  * 函式還沒套用時，勾選只暫存在這台電腦並明確標示。抓不到案件就顯示「無資料」，不補數字。
  * 2026-12-18 版面：主列只留基本欄位＋「客服已確認完成」勾選框；點「租賃地址」在該列下方展開其餘勾選項目與狀態；
- * 「下載 CSV」「重新讀取」移到表頭最後一欄（清單為空時放在訊息旁）。 */
+ * 「下載 CSV」「重新讀取」移到表頭最後一欄（清單為空時放在訊息旁）。
+ * 2026-12-18 追加：主列加「未勾選」欄（全部啟用勾選項目中未勾的數量，含客服已確認完成；0 項顯示「全數完成」）。 */
 (function (global) {
     'use strict';
 
@@ -471,7 +472,7 @@
         var showMgr = state.who === 'all';
         var CONFIRM = FIELDS.filter(function (f) { return f.key === 'confirm'; })[0];
         var INNER = FIELDS.filter(function (f) { return f.key !== 'confirm'; }); /* 展開區裡的勾選項目 */
-        var colCount = 1 + (showMgr ? 2 : 0) + 5 + 1 + 1;
+        var colCount = 1 + (showMgr ? 2 : 0) + 5 + 1 + 1 + 1; /* 基本欄＋未勾選＋客服已確認完成＋按鈕欄 */
         /* 一個勾選框（主列 confirm 與展開區共用）：屬性與原本相同，change 事件／客訴確認／儲存照舊 */
         function chkInput(c, f, k, can, hits) {
             return '<input type="checkbox" data-bze-case="' + esc(c.caseKey) + '" data-bze-mgr="' + esc(c.manager) +
@@ -481,6 +482,7 @@
         html += '<div class="bze-scroll"><table class="bze-table"><thead><tr><th>#</th>' +
             (showMgr ? '<th>處別</th><th>處長</th>' : '') +
             '<th>租賃地址</th><th>類型</th><th>房東</th><th>房客</th><th>契約期間</th>' +
+            '<th class="bze-th-left" title="全部 ' + TOTAL + ' 項勾選中尚未勾選的數量（含客服已確認完成）">未勾選</th>' +
             '<th class="bze-th-chk">' + (CONFIRM.thHtml || esc(CONFIRM.label)) + '</th>' +
             '<th class="bze-th-tools">' + toolsHtml() + '</th></tr></thead><tbody>';
         list.forEach(function (c, idx) {
@@ -498,8 +500,11 @@
                 '<td class="bze-nowrap bze-text">' + esc(c.kind) + '</td>' +
                 '<td class="bze-name">' + (esc(c.landlordName) || '<span class="bze-dim">無資料</span>') + '</td>' +
                 '<td class="bze-name">' + (esc(c.tenantName) || '<span class="bze-dim">無資料</span>') + '</td>' +
-                '<td class="bze-nowrap bze-text">' + esc(roc(c.leaseStart) || '—') + ' ～ ' + esc(roc(c.leaseEnd) || '—') +
+                /* 契約期間：可在「～」處換行，日期本身不斷開 */
+                '<td class="bze-lease bze-text"><span class="bze-nowrap">' + esc(roc(c.leaseStart) || '—') + ' ～</span><wbr> <span class="bze-nowrap">' + esc(roc(c.leaseEnd) || '—') + '</span>' +
                 (c.expired ? ' <span class="bze-tag bze-tag--warn">已到期</span>' : '') + '</td>' +
+                /* 未勾選：與展開區「狀態」同一套計算（activeFields，含客服已確認完成） */
+                '<td class="bze-leftcell">' + leftBadgeHtml(TOTAL - n) + '</td>' +
                 '<td class="bze-chkcell">' + chkInput(c, CONFIRM, k, can, 0) + '</td>' +
                 '<td class="bze-tools-cell"></td>' +
                 '</tr>';
@@ -520,6 +525,11 @@
         html += '</tbody></table></div>';
         if (state.flash) html += '<p class="bze-flash">' + esc(state.flash) + '</p>';
         root.innerHTML = html;
+    }
+
+    /* 主列「未勾選」徽章：0 項＝全數完成（綠），否則「缺 N 項」 */
+    function leftBadgeHtml(left) {
+        return left <= 0 ? '<span class="bze-tag bze-tag--ok">全數完成</span>' : '<span class="bze-tag bze-tag--left">缺 ' + left + ' 項</span>';
     }
 
     function reloadMsgHtml() {

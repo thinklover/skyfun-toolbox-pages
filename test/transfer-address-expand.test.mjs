@@ -66,21 +66,24 @@ const toggleBtn = (root, key) => Array.from(root.querySelectorAll('[data-bze-tog
 const mainRow = (root, key) => toggleBtn(root, key).closest('tr');
 const detailRow = (root, key) => Array.from(root.querySelectorAll('tr.bze-detail')).find((r) => r.getAttribute('data-bze-detail') === key) || null;
 
-test('收合主列：只顯示指定欄位＋「客服已確認完成」勾選框，沒有狀態欄與其他勾選', async () => {
+test('收合主列：只顯示指定欄位＋「未勾選」＋「客服已確認完成」勾選框，沒有狀態欄與其他勾選', async () => {
   const { root } = await boot({ cases: CASES });
   const ths = Array.from(root.querySelectorAll('thead th')).map((t) => t.textContent.trim());
-  assert.deepEqual(ths.slice(0, 7), ['#', '租賃地址', '類型', '房東', '房客', '契約期間', '客服已確認完成']);
-  assert.equal(ths.length, 8, '最後一欄是按鈕欄');
+  assert.deepEqual(ths.slice(0, 8), ['#', '租賃地址', '類型', '房東', '房客', '契約期間', '未勾選', '客服已確認完成']);
+  assert.equal(ths.length, 9, '最後一欄是按鈕欄');
   assert.ok(!ths.includes('狀態'));
   assert.equal(root.querySelectorAll('tr.bze-detail').length, 0);
   const r1 = mainRow(root, 'k1');
-  assert.equal(r1.children.length, 8);
+  assert.equal(r1.children.length, 9);
   const inputs = Array.from(r1.querySelectorAll('input[type=checkbox]'));
   assert.deepEqual(inputs.map((i) => i.getAttribute('data-bze-field')), ['confirm']);
   assert.equal(inputs[0].getAttribute('data-bze-case'), 'k1');
   assert.equal(inputs[0].getAttribute('data-bze-mgr'), '處長丁');
   for (const f of INNER) assert.equal(root.querySelector('input[data-bze-field="' + f + '"]'), null, f);
-  assert.doesNotMatch(r1.textContent, /可移交|缺 \d+ 項/);
+  assert.doesNotMatch(r1.textContent, /可移交/);
+  /* 未勾選欄在「客服已確認完成」左邊 */
+  assert.equal(r1.querySelector('.bze-leftcell').nextElementSibling, r1.querySelector('.bze-chkcell'));
+  assert.equal(r1.querySelector('.bze-leftcell').textContent, '缺 6 項');
   /* 地址按鈕 */
   const b = toggleBtn(root, 'k1');
   assert.equal(b.tagName, 'BUTTON');
@@ -97,7 +100,7 @@ test('收合主列：只顯示指定欄位＋「客服已確認完成」勾選�
 test('看全部處長時主列多處別／處長兩欄，展開列 colspan 涵蓋整列', async () => {
   const { root } = await boot({ cases: CASES, casesExtra: { all: true, isManager: false, managers: [{ name: '處長丁', office: '桃一處' }] } });
   const ths = Array.from(root.querySelectorAll('thead th')).map((t) => t.textContent.trim());
-  assert.deepEqual(ths.slice(0, 9), ['#', '處別', '處長', '租賃地址', '類型', '房東', '房客', '契約期間', '客服已確認完成']);
+  assert.deepEqual(ths.slice(0, 10), ['#', '處別', '處長', '租賃地址', '類型', '房東', '房客', '契約期間', '未勾選', '客服已確認完成']);
   toggleBtn(root, 'k2').click();
   assert.equal(detailRow(root, 'k2').querySelector('td').getAttribute('colspan'), String(ths.length));
 });
@@ -285,6 +288,125 @@ test('CSS：展開區可換行、表格可橫向捲動、列印隱藏按鈕；�
   assert.match(css, /\.bze-addr-btn \{[^}]*cursor: pointer/);
   assert.match(css, /@media print \{[^@]*\.bze-tools \{ display: none; \}/);
   const html = fs.readFileSync(path.join(WT, 'index.html'), 'utf8');
-  assert.match(html, /js\/biz-escrow-handover\.js\?v=20261218-expand1/);
-  assert.match(html, /css\/biz-case-transfer\.css\?v=20261218-expand1/);
+  assert.match(html, /js\/biz-escrow-handover\.js\?v=20261218-expand2/);
+  assert.match(html, /css\/biz-case-transfer\.css\?v=20261218-expand2/);
+  assert.doesNotMatch(html, /20261218-expand1/);
+});
+
+/* ---------- 2026-12-18 追加：未勾選欄、收緊版面、點地址檢查 ---------- */
+const leftOf = (root, key) => mainRow(root, key).querySelector('.bze-leftcell').textContent;
+async function check(ctx, input, value) {
+  input.checked = value;
+  input.dispatchEvent(new ctx.w.Event('change', { bubbles: true }));
+  await wait(40);
+}
+
+test('未勾選欄：表頭 title 說明含客服已確認完成；數字含主列外的 confirm', async () => {
+  const items = [{ caseKey: 'k1', manager: '處長丁', group: true, apply: true, arrears: false, subsidy300: false, noComplaint: false, confirm: true }];
+  const { root } = await boot({ cases: CASES, items });
+  const th = Array.from(root.querySelectorAll('thead th')).find((t) => t.textContent.trim() === '未勾選');
+  assert.ok(th.classList.contains('bze-th-left'));
+  assert.equal(th.getAttribute('title'), '全部 6 項勾選中尚未勾選的數量（含客服已確認完成）');
+  assert.equal(leftOf(root, 'k1'), '缺 3 項', '勾了 group／apply／confirm 共 3 項');
+  assert.equal(leftOf(root, 'k2'), '缺 6 項');
+  assert.ok(mainRow(root, 'k2').querySelector('.bze-leftcell .bze-tag:not(.bze-tag--ok)'));
+});
+
+test('未勾選欄：主列與展開區勾選／取消後即時更新，0 項顯示綠色「全數完成」', async () => {
+  /* 模擬資料庫：累積每筆的勾選狀態，回傳完整一列（同正式函式） */
+  const db = {};
+  const setReply = (a) => {
+    db[a.p_case_key] = Object.assign({ caseKey: a.p_case_key, manager: a.p_manager, group: false, apply: false, arrears: false, subsidy300: false, noComplaint: false, confirm: false }, db[a.p_case_key] || {}, { [a.p_field]: a.p_value });
+    return { ok: true, item: Object.assign({}, db[a.p_case_key]) };
+  };
+  const ctx = await boot({ cases: CASES, setReply });
+  const { root } = ctx;
+  assert.equal(leftOf(root, 'k2'), '缺 6 項');
+  /* 主列 confirm */
+  await check(ctx, mainRow(root, 'k2').querySelector('input[data-bze-field="confirm"]'), true);
+  assert.equal(leftOf(root, 'k2'), '缺 5 項');
+  /* 展開區其餘 5 項 */
+  toggleBtn(root, 'k2').click();
+  for (const f of INNER) await check(ctx, detailRow(root, 'k2').querySelector('input[data-bze-field="' + f + '"]'), true);
+  const tag = mainRow(root, 'k2').querySelector('.bze-leftcell .bze-tag');
+  assert.equal(tag.textContent, '全數完成');
+  assert.ok(tag.classList.contains('bze-tag--ok'));
+  assert.match(detailRow(root, 'k2').querySelector('.bze-detail-status').textContent, /可移交/, '展開區狀態保留');
+  /* 取消一項 → 回到缺 1 項 */
+  await check(ctx, detailRow(root, 'k2').querySelector('input[data-bze-field="arrears"]'), false);
+  assert.equal(leftOf(root, 'k2'), '缺 1 項');
+  assert.match(detailRow(root, 'k2').querySelector('.bze-detail-status').textContent, /缺 1 項/, '與展開區狀態一致');
+  assert.equal(leftOf(root, 'k1'), '缺 6 項', '其他列不受影響');
+});
+
+test('未勾選欄：資料庫缺 c_no_complaint 時沿用 activeFields（共 5 項）', async () => {
+  const items = [{ caseKey: 'k1', manager: '處長丁', group: true, apply: true, arrears: true, subsidy300: true, confirm: true }];
+  const { root } = await boot({ cases: CASES, items });
+  assert.equal(mainRow(root, 'k1').querySelector('.bze-leftcell .bze-tag--ok').textContent, '全數完成');
+  assert.equal(leftOf(root, 'k2'), '缺 5 項');
+  const th = root.querySelector('thead th.bze-th-left');
+  assert.match(th.getAttribute('title'), /全部 5 項.*含客服已確認完成/);
+});
+
+test('點地址（模擬 pointerdown／mousedown／focus／mouseup／click）：第 5 列插入展開列、再點收合、點箭頭也可，無錯誤', async () => {
+  const many = Array.from({ length: 7 }, (_, i) => ({ caseKey: 'm' + i, manager: '處長丁', office: '桃一處', kind: '包租', address: '桃園市桃園區某路' + (i + 1) + '號', landlordName: 'A', tenantName: 'B', leaseStart: '2026-01-01', leaseEnd: '2027-01-01' }));
+  const ctx = await boot({ cases: many });
+  const { root, w } = ctx;
+  const errors = [];
+  w.addEventListener('error', (e) => errors.push(e.message));
+  const realClick = (el, target) => {
+    const t = target || el;
+    for (const type of ['pointerdown', 'mousedown']) t.dispatchEvent(new w.MouseEvent(type, { bubbles: true }));
+    el.focus();
+    for (const type of ['pointerup', 'mouseup', 'click']) t.dispatchEvent(new w.MouseEvent(type, { bubbles: true }));
+  };
+  const btn = () => toggleBtn(root, 'm4');
+  assert.equal(mainRow(root, 'm4'), root.querySelectorAll('tr.bze-row')[4], '第 5 列');
+  realClick(btn());
+  assert.ok(detailRow(root, 'm4'), '點一下就插入展開列');
+  assert.equal(mainRow(root, 'm4').nextElementSibling, detailRow(root, 'm4'));
+  assert.equal(detailRow(root, 'm4').hasAttribute('hidden'), false);
+  assert.equal(detailRow(root, 'm4').querySelector('td').getAttribute('colspan'), String(root.querySelectorAll('thead th').length));
+  assert.equal(w.document.activeElement, btn(), '焦點留在地址按鈕（截圖的外框即此）');
+  realClick(btn(), btn().querySelector('.bze-caret'));
+  assert.equal(detailRow(root, 'm4'), null, '再點（點在箭頭上）收合');
+  assert.equal(w.document.activeElement, btn(), '收合後焦點仍在按鈕 → 有外框但沒有展開列＝點了兩次');
+  realClick(btn());
+  assert.ok(detailRow(root, 'm4'));
+  assert.deepEqual(errors, []);
+  /* CSS 沒有任何隱藏展開列的規則 */
+  const css = fs.readFileSync(path.join(WT, 'css/biz-case-transfer.css'), 'utf8');
+  assert.doesNotMatch(css, /\.bze-detail[^{]*\{[^}]*(display:\s*none|visibility:\s*hidden)/);
+  assert.doesNotMatch(css, /\[hidden\]/);
+});
+
+test('CSS 收緊：min-width 降到 40rem、地址／名字／契約期間可換行、表頭按鈕直向堆疊、確認欄縮窄', () => {
+  const css = fs.readFileSync(path.join(WT, 'css/biz-case-transfer.css'), 'utf8');
+  const block = css.slice(css.indexOf('expand2'));
+  assert.ok(css.indexOf('expand2') > 0);
+  assert.match(block, /\.bze-table \{ min-width: 40rem;/);
+  /* 最後生效的 min-width 是 40rem（後面沒有更大的覆蓋） */
+  const mins = Array.from(css.matchAll(/\.bze-table \{[^}]*min-width: ([\d.]+)rem/g)).map((m) => Number(m[1]));
+  assert.equal(mins[mins.length - 1], 40);
+  assert.match(block, /\.bze-table th \{ padding: \.3rem \.28rem; \}/);
+  assert.match(block, /\.bze-addr \{[^}]*max-width: 16rem;[^}]*white-space: normal/);
+  assert.match(css, /\.bze-addr-btn \{[^}]*white-space: normal/);
+  assert.doesNotMatch(css, /\.bze-addr-btn \{[^}]*nowrap/);
+  assert.match(block, /\.bze-lease \{[^}]*white-space: normal/);
+  assert.match(block, /\.bze-name \{[^}]*white-space: normal/);
+  assert.match(block, /\.bze-th-chk \{ width: 4rem;/);
+  assert.match(css, /\.bze-th-tools \.bze-tools \{ flex-direction: column;/);
+  assert.match(block, /\.bze-leftcell \{[^}]*white-space: nowrap/);
+  /* 契約期間在「～」後可換行 */
+  assert.match(JS, /～<\/span><wbr>/);
+});
+
+test('契約期間儲存格：起訖日各自不斷行，中間可換行', async () => {
+  const { root } = await boot({ cases: CASES });
+  const td = mainRow(root, 'k1').querySelector('td.bze-lease');
+  assert.ok(td);
+  assert.ok(!td.classList.contains('bze-nowrap'));
+  assert.equal(td.querySelectorAll('span.bze-nowrap').length, 2);
+  assert.ok(td.querySelector('wbr'));
+  assert.equal(td.textContent.replace(/\s+/g, ' ').trim(), '115/01/01 ～ 116/01/01');
 });
