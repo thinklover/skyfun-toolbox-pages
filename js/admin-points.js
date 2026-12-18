@@ -407,6 +407,12 @@
       }
       if (state.person && (!state.result.people.some((p) => p.name === state.person) || !canSee(state.person))) state.person = '';
       if (!state.person && state.result.people.some((p) => p.name === myName())) state.person = myName();
+      /* T-164：教育訓練名單的人第一次進來直接打開「個人績效 → 行政教育訓練」 */
+      if (!state.trainOnlyLanded && isTrainingOnlyViewer(state.result)) {
+        state.trainOnlyLanded = true;
+        state.tab = 'person';
+        state.person = myName();
+      }
       setMsg(state.termNote, state.termNote ? 'warn' : '');
       syncLvrAdminBtn();
       // 進績效中心後用同一套結果覆寫卡片前三名快取，避免行政專區卡與內頁數字不一致
@@ -873,6 +879,39 @@
 
   function canSee(name) {
     return Core.canViewPerson(myName(), name, state.sb?.staff || []);
+  }
+
+  /**
+   * T-164（處長 12/17 23:5x「葉芮恩 幫我給他可以看到行政教育訓練」）：不在行政人力明細、但要看行政教育訓練教材的個人名單。
+   * 只放行「自己的」教育訓練檢視（五週課程、教材、影片、線上考試），不開別人的個人明細、點數案件、抽查或後台。
+   */
+  const TRAINING_VIEW_NAMES = new Set(['葉芮恩']);
+
+  /** 名單內、且這個業績月不在點數名單（行政／非行政）裡的人，個人績效分頁只給教育訓練檢視 */
+  function isTrainingOnlyViewer(r) {
+    const me = myName();
+    if (!me || !TRAINING_VIEW_NAMES.has(me)) return false;
+    const res = r || state.result;
+    return !(res?.people || []).some((p) => p.name === me);
+  }
+
+  function renderTrainingOnly(r) {
+    const me = myName();
+    const range = state.meta.range;
+    const dur = Core.durationReport(state.auditRows || [], { start: range.start, end: range.end, staff: state.sb?.staff || [] });
+    const today = Core.isoDate(new Date());
+    const pf = Core.personProfile(r, dur, {
+      name: me,
+      staff: state.sb?.staff || [],
+      checks: state.sb?.checks || [],
+      incidents: state.sb?.incidents || [],
+      weeks: Core.weeksOf(range).filter((w) => w.start <= today)
+    });
+    const ctx = { p: null, pf, dur, range, days: dayList(), year: null };
+    return `<div class="apt-profile apt-profile--train-only" data-train-only="${esc(me)}">
+        <p class="apt-sub-note apt-train-only-head">📘 <b>行政教育訓練</b>　${esc(me)} · 可看五週課程、教材、影片與線上考試（不在行政人力明細，不列入行政點數與評等）</p>
+        ${profileTraining(ctx)}
+      </div>`;
   }
 
   function toneBetter(v, avg) {
@@ -2448,9 +2487,13 @@
 
   function renderPerson() {
     const r = state.result;
+    const trainOnly = isTrainingOnlyViewer(r);
     if (state.person && !canSee(state.person)) state.person = '';
-    if (!state.person && r.people.some((p) => p.name === myName())) state.person = myName();
-    const opts = GROUPS.map((g) => {
+    if (!state.person && (trainOnly || r.people.some((p) => p.name === myName()))) state.person = myName();
+    const trainOpt = trainOnly
+      ? `<optgroup label="教育訓練"><option value="${esc(myName())}"${state.person === myName() ? ' selected' : ''}>${esc(myName())}（行政教育訓練）</option></optgroup>`
+      : '';
+    const opts = trainOpt + GROUPS.map((g) => {
       const list = r.people.filter((p) => p.group === g.key && canSee(p.name));
       if (!list.length) return '';
       return `<optgroup label="${g.key}">${list
@@ -2461,7 +2504,8 @@
     const me = myName();
     const meBtn = me && me !== state.person && r.people.some((x) => x.name === me) ? `<button type="button" class="apt-btn-lite" data-person="${esc(me)}">看我自己</button>` : '';
     let body = '<p class="apt-empty">請選擇人員</p>';
-    if (p) {
+    if (!p && trainOnly && state.person === me) body = renderTrainingOnly(r);
+    else if (p) {
       const range = state.meta.range;
       const dur = Core.durationReport(state.auditRows, { start: range.start, end: range.end, staff: state.sb?.staff || [] });
       const today = Core.isoDate(new Date());
