@@ -1,0 +1,56 @@
+/* 行政專區 › 行政周會 › 📝 每週會議記錄（js/admin-weekly-meeting.js，2026-12-19） */
+.awm { margin: 0 0 1rem; padding: 0.85rem 0.95rem; border: 1px solid #cbd5e1; border-radius: 12px; background: #f8fafc; color: #0f172a; }
+.awm-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.awm-title { margin: 0; font-size: 1.02rem; font-weight: 800; }
+.awm-head-actions { margin-left: auto; display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.awm-sub { margin: 0.35rem 0 0.6rem; font-size: 0.82rem; color: #475569; }
+.awm-preview-badge { display: inline-block; padding: 0.15rem 0.6rem; border-radius: 999px; background: #fef3c7; border: 1px solid #f59e0b; color: #92400e; font-size: 0.78rem; font-weight: 700; }
+.awm-btn { padding: 0.35rem 0.8rem; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; font: inherit; font-size: 0.85rem; font-weight: 700; color: #334155; cursor: pointer; }
+.awm-btn:hover { border-color: #0891b2; }
+.awm-btn--primary { border-color: #0891b2; background: #0891b2; color: #fff; }
+.awm-btn[disabled] { opacity: 0.6; cursor: wait; }
+.awm-msg { margin: 0.4rem 0; padding: 0.45rem 0.7rem; border-radius: 8px; font-size: 0.85rem; }
+.awm-msg--ok { background: #ecfdf5; border: 1px solid #6ee7b7; color: #065f46; }
+.awm-msg--warn, .awm-msg--info { background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; }
+.awm-empty { margin: 0.5rem 0; color: #64748b; font-size: 0.88rem; }
+.awm-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.35rem; }
+.awm-row { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.55rem 0.7rem; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; font: inherit; text-align: left; cursor: pointer; color: inherit; }
+.awm-row:hover, .awm-row.is-on { border-color: #0891b2; background: #ecfeff; }
+.awm-row-date { font-weight: 800; color: #0e7490; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.awm-row-title { flex: 1 1 12rem; font-weight: 700; }
+.awm-count { font-size: 0.78rem; color: #64748b; white-space: nowrap; }
+.awm-badge { display: inline-block; padding: 0.08rem 0.5rem; border-radius: 999px; font-size: 0.75rem; font-weight: 700; white-space: nowrap; }
+.awm-badge--ok { background: #dcfce7; color: #166534; }
+.awm-badge--warn { background: #fef3c7; color: #92400e; }
+.awm-badge--na { background: #f1f5f9; color: #64748b; }
+.awm-badge--draft { background: #e0e7ff; color: #3730a3; }
+.awm-badge--noline { background: #fff7ed; color: #9a3412; border: 1px solid #fdba74; margin-left: 0.3rem; }
+.awm-badge--sample { background: #fef3c7; color: #92400e; }
+.awm-detail-head { display: flex; gap: 0.4rem; justify-content: space-between; }
+.awm-detail-title { margin: 0.7rem 0 0.2rem; font-size: 1rem; }
+.awm-meta { margin: 0 0 0.5rem; font-size: 0.78rem; color: #64748b; }
+.awm-content { white-space: pre-wrap; word-break: break-word; line-height: 1.7; padding: 0.75rem 0.85rem; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; font-size: 0.92rem; }
+.awm-content a, .awm-attach a { color: #0e7490; text-decoration: underline; }
+.awm-attach { margin: 0.5rem 0; font-size: 0.88rem; }
+.awm-ack { margin: 0.7rem 0; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.awm-ack--ok { padding: 0.5rem 0.7rem; border-radius: 8px; background: #ecfdf5; color: #065f46; font-weight: 700; }
+.awm-ack--na { padding: 0.5rem 0.7rem; border-radius: 8px; background: #f1f5f9; color: #475569; font-size: 0.86rem; }
+.awm-status { margin-top: 0.6rem; padding: 0.7rem 0.8rem; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; }
+.awm-status h4 { margin: 0 0 0.4rem; font-size: 0.92rem; }
+.awm-status h5 { margin: 0.5rem 0 0.3rem; font-size: 0.85rem; }
+.awm-stats { display: flex; flex-wrap: wrap; gap: 0.9rem; font-size: 0.86rem; }
+.awm-bar { height: 10px; margin: 0.45rem 0; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
+.awm-bar > i { display: block; height: 100%; background: linear-gradient(90deg, #06b6d4, #10b981); }
+.awm-note { margin: 0.25rem 0; font-size: 0.78rem; color: #64748b; }
+.awm-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.6rem; }
+.awm-people { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; max-height: 20rem; overflow: auto; }
+.awm-person { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; font-size: 0.84rem; padding: 0.2rem 0; border-bottom: 1px dashed #e2e8f0; }
+.awm-person-name { font-weight: 700; }
+.awm-person-title, .awm-person-at { color: #64748b; font-size: 0.76rem; }
+.awm-form { display: grid; gap: 0.55rem; }
+.awm-form h4 { margin: 0.3rem 0; }
+.awm-form label { display: grid; gap: 0.2rem; font-size: 0.85rem; font-weight: 700; color: #334155; }
+.awm-form input[type="text"], .awm-form input[type="url"], .awm-form input[type="date"], .awm-form textarea { font: inherit; font-weight: 400; padding: 0.45rem 0.55rem; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; }
+.awm-form textarea { resize: vertical; line-height: 1.6; }
+.awm-form .awm-check { display: flex; align-items: center; gap: 0.4rem; font-weight: 600; }
+.awm-form-actions { display: flex; gap: 0.5rem; }
