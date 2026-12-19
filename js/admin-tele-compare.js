@@ -83,7 +83,8 @@
     kind: 'all',
     source: 'all',
     query: '',
-    year: 'y115', // 預設只看 115 年起租（2026-01-01 含以後）
+    year: 'y115', // 預設只看純 115 年（2026-01-01～2026-12-31）起租，不含 116 年
+    leaseSort: 'asc', // 預設起租日由舊到新，從 115/01 開始看
     busy: false,
     statusMsg: '',
     statusTone: 'info'
@@ -371,7 +372,7 @@
   }
 
   function exportCsv() {
-    var list = Core.sortByLeaseStartDesc(Core.filterRows(state.rows, currentFilter({ tab: state.tab, kind: state.kind })));
+    var list = sortRows(Core.filterRows(state.rows, currentFilter({ tab: state.tab, kind: state.kind })));
     if (!list.length) {
       setStatus('目前篩選條件下沒有可匯出的資料。', 'warn');
       return;
@@ -423,10 +424,15 @@
   }
 
   var YEAR_OPTS = [
-    { id: 'y115', label: '115年起租（2026~）' },
-    { id: 'all', label: '全部年份' },
-    { id: 'before', label: '114年以前（~2025）' }
+    { id: 'y115', label: '115年（2026）' },
+    { id: 'y116', label: '116年以後（2027~）' },
+    { id: 'before', label: '114年以前（~2025）' },
+    { id: 'all', label: '全部年份' }
   ];
+
+  function sortRows(list) {
+    return Core.sortByLeaseStart(list, state.leaseSort === 'desc' ? 'desc' : 'asc');
+  }
 
   /** 年份按鈕筆數：在目前的類型／狀態篩選下，各年份各有幾筆 */
   function yearCount(id) {
@@ -441,8 +447,14 @@
       var on = cur === y.id;
       return '<button type="button" class="tc-year' + (on ? ' is-active' : '') + '" data-tc-year="' + y.id + '" aria-pressed="' + on + '">' +
         esc(y.label) + ' <b class="tc-year-n">' + yearCount(y.id) + '</b></button>';
-    }).join('') + '<span class="tc-year-hint">目前：' + esc((YEAR_OPTS.filter(function (y) { return y.id === cur; })[0] || YEAR_OPTS[1]).label) +
-      (cur === 'y115' ? '，依系統起租日篩選；查無對應、沒有起租日的案件請切到「全部年份」' : '') + '</span>';
+    }).join('') + renderSortHtml() + '<span class="tc-year-hint">目前：' + esc((YEAR_OPTS.filter(function (y) { return y.id === cur; })[0] || YEAR_OPTS[3]).label) +
+      (cur === 'y115' ? '，只看 115 年（2026）起租，不含 116 年；查無對應、沒有起租日的案件請切到「全部年份」' : '') + '</span>';
+  }
+
+  function renderSortHtml() {
+    var asc = state.leaseSort !== 'desc';
+    return '<button type="button" class="tc-sort-btn" data-tc-sort="' + (asc ? 'asc' : 'desc') + '" title="點一下切換起租日排序">' +
+      '起租：' + (asc ? '由舊到新 ↑' : '由新到舊 ↓') + ' <span class="tc-sort-swap">⇄</span></button>';
   }
 
   function isViewActive(v) {
@@ -514,10 +526,10 @@
   function renderList() {
     var el = $('tc-list');
     if (!el) return;
-    var list = Core.sortByLeaseStartDesc(Core.filterRows(state.rows, currentFilter({ tab: state.tab, kind: state.kind })));
+    var list = sortRows(Core.filterRows(state.rows, currentFilter({ tab: state.tab, kind: state.kind })));
     if (!list.length) {
       el.innerHTML = '<div class="tc-empty">' + ((state.year === 'y115')
-        ? '115 年起租（2026~）目前沒有符合條件的案件。可切換「全部年份」查看其他年份與查無對應的案件。'
+        ? '115 年（2026）起租目前沒有符合條件的案件。可切換「全部年份」查看其他年份與查無對應的案件。'
         : '目前沒有符合條件的比對資料。請在上方貼上／上傳 LINE 群組聊天紀錄並載入系統資料，或點「載入範例資料」立即體驗。') + '</div>';
       return;
     }
@@ -673,9 +685,13 @@
     var yearsEl = $('tc-years');
     if (yearsEl) {
       yearsEl.addEventListener('click', function (ev) {
-        var btn = ev.target && ev.target.closest ? ev.target.closest('[data-tc-year]') : null;
+        var btn = ev.target && ev.target.closest ? ev.target.closest('[data-tc-year], [data-tc-sort]') : null;
         if (!btn) return;
-        state.year = btn.getAttribute('data-tc-year') || 'all';
+        if (btn.hasAttribute('data-tc-sort')) {
+          state.leaseSort = state.leaseSort === 'desc' ? 'asc' : 'desc';
+        } else {
+          state.year = btn.getAttribute('data-tc-year') || 'all';
+        }
         renderAll();
       });
     }

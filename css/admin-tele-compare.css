@@ -131,3 +131,13 @@
   .tc-year-lbl { flex: 1 1 100%; }
   .tc-year { flex: 1 1 100%; text-align: center; }
 }
+
+/* tc6：四個起租年份選項＋排序切換 */
+.tc-sort-btn { margin-left: auto; border: 1px solid #94a3b8; background: #fff; color: #0f172a; font-size: 13px; font-weight: 800; padding: 7px 12px; border-radius: 999px; cursor: pointer; min-height: 38px; white-space: nowrap; }
+.tc-sort-btn:hover { background: #f1f5f9; }
+.tc-sort-swap { color: #64748b; margin-left: 2px; }
+.tc-lease--y116 { background: #ede9fe; color: #5b21b6; }
+@media (max-width: 640px) {
+  .tc-year { flex: 1 1 calc(50% - 6px); }
+  .tc-sort-btn { margin-left: 0; flex: 1 1 100%; text-align: center; }
+}

@@ -550,11 +550,13 @@
   }
 
   var LEASE_115_START_KEY = 20260101;
+  var LEASE_116_START_KEY = 20270101;
 
-  /** y115＝115年起租（2026-01-01 含以後）；before＝114年以前（2025-12-31 含以前）；none＝沒有起租日 */
+  /** y115＝純 115 年（2026-01-01～2026-12-31）；y116＝116 年以後（2027-01-01 起）；before＝114 年以前（2025-12-31 含以前）；none＝沒有起租日 */
   function leaseYearBucket(row) {
     var p = parseLeaseStart(row && row.sysLeaseStart);
     if (!p) return 'none';
+    if (p.key >= LEASE_116_START_KEY) return 'y116';
     return p.key >= LEASE_115_START_KEY ? 'y115' : 'before';
   }
 
@@ -573,12 +575,13 @@
     return '起租：' + p.rocYear + '/' + pad2(p.month) + '/' + pad2(p.day) + '（' + p.rocYear + '年）';
   }
 
-  /** 依系統起租日由新到舊排序（沒有起租日的排最後），同日起租維持原順序 */
-  function sortByLeaseStartDesc(rows) {
+  /** 依系統起租日排序：dir='asc' 由舊到新、'desc' 由新到舊；沒有起租日的無論升降冪都排最後，同日起租維持原順序 */
+  function sortByLeaseStart(rows, dir) {
+    var sign = dir === 'desc' ? -1 : 1;
     return (Array.isArray(rows) ? rows : []).map(function (r, i) { return { r: r, i: i }; }).sort(function (a, b) {
       var pa = parseLeaseStart(a.r && a.r.sysLeaseStart);
       var pb = parseLeaseStart(b.r && b.r.sysLeaseStart);
-      if (pa && pb && pa.key !== pb.key) return pb.key - pa.key;
+      if (pa && pb && pa.key !== pb.key) return sign * (pa.key - pb.key);
       if (pa && !pb) return -1;
       if (!pa && pb) return 1;
       return a.i - b.i;
@@ -590,7 +593,8 @@
     leaseYearBucket: leaseYearBucket,
     matchLeaseYear: matchLeaseYear,
     formatLeaseStartLabel: formatLeaseStartLabel,
-    sortByLeaseStartDesc: sortByLeaseStartDesc,
+    sortByLeaseStart: sortByLeaseStart,
+    sortByLeaseStartDesc: function (rows) { return sortByLeaseStart(rows, 'desc'); },
     cnToNum: cnToNum,
     normAddr: normAddr,
     splitBaseFloor: splitBaseFloor,
