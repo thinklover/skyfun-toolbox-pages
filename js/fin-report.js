@@ -4389,18 +4389,53 @@
     el.id = 'fin-add-cat-banner';
     el.className = 'fin-add-cat-banner';
     el.setAttribute('role', 'status');
+    const existingTypes = new Set((ctx.existing || []).map((x) => String(x.issueType || '').trim()));
     const existingText = (ctx.existing || []).map((x) => {
       const p = progressOf(x);
       return esc(issueShort(x.issueType)) + (x.item ? '（' + esc(x.item) + '）' : '') + '・' + esc(p.text);
     }).join('、');
+    const pickBtns = ISSUE_META
+      .filter((m) => m.type !== ISSUE_OFFICE)
+      .map((m) => {
+        const sent = existingTypes.has(m.type);
+        return '<button type="button" class="fin-add-cat-pick' + (sent ? ' is-sent' : '') + '" data-fin-add-cat-pick="' + esc(m.type) + '">' +
+          esc(m.short) + (sent ? '（已送）' : '') + '</button>';
+      }).join('');
     el.innerHTML =
       '<div class="fin-add-cat-banner-head">' +
         '<span class="fin-add-cat-banner-title">🔗 為同地址補新增案件類型（財會後台將自動合併）</span>' +
         '<button type="button" class="fin-add-cat-cancel" data-fin-add-cat-cancel="1">取消補新增</button>' +
       '</div>' +
       '<div class="fin-add-cat-meta"><b>物件地址：</b>' + esc(ctx.address) + '</div>' +
-      (existingText ? '<div class="fin-add-cat-meta"><b>此地址已送出（未結案）：</b>' + existingText + '</div>' : '');
+      (existingText ? '<div class="fin-add-cat-meta"><b>此地址已送出（未結案）：</b>' + existingText + '</div>' : '') +
+      '<div class="fin-add-cat-picks" role="group" aria-label="快速選擇要補新增的案件類型">' +
+        '<span class="fin-add-cat-picks-lab">點選要補新增的類別：</span>' + pickBtns +
+      '</div>';
     if (!old) form.insertBefore(el, form.firstChild);
+  }
+
+  function applyAddCategoryPrefill() {
+    const ctx = state.addCatContext;
+    if (!ctx) return;
+    const addrEl = $('fin-address');
+    if (addrEl && ctx.address) addrEl.value = ctx.address;
+    if (ctx.office) {
+      const offEl = $('fin-office');
+      if (offEl) {
+        const match = Array.from(offEl.options || []).find((o) => o.value === ctx.office);
+        if (match) {
+          offEl.value = ctx.office;
+          if ($('fin-office-other-wrap')) $('fin-office-other-wrap').hidden = true;
+        } else {
+          offEl.value = '其他';
+          if ($('fin-office-other-wrap')) $('fin-office-other-wrap').hidden = false;
+          if ($('fin-office-other')) $('fin-office-other').value = ctx.office;
+        }
+      }
+    }
+    if (ctx.landlord && $('fin-landlord')) $('fin-landlord').value = ctx.landlord;
+    if (ctx.tenant && $('fin-tenant')) $('fin-tenant').value = ctx.tenant;
+    if (ctx.fullName && $('fin-full-name') && !$('fin-full-name').value) $('fin-full-name').value = ctx.fullName;
   }
 
   function startAddCategory(row) {
@@ -4419,29 +4454,17 @@
     const tenant = String(p.tenant || '').trim();
     const fullName = String(row.fullName || row.userName || '').trim();
 
+    /* 先收合「我的案件」展開面板，避免遮擋下方填單區 */
+    state.detailKey = '';
+    state.detailIssue = '';
+    state.detailView = '';
+    state.openDetailId = '';
+    clearCardCasePanels();
+    renderDash();
+
     resetFinanceForm();
-    state.addCatContext = { sourceId: row.id, address: addr, norm, office, landlord, tenant, existing };
-
-    const addrEl = $('fin-address');
-    if (addrEl) addrEl.value = addr;
-    if (office) {
-      const offEl = $('fin-office');
-      if (offEl) {
-        const match = Array.from(offEl.options || []).find((o) => o.value === office);
-        if (match) {
-          offEl.value = office;
-          if ($('fin-office-other-wrap')) $('fin-office-other-wrap').hidden = true;
-        } else {
-          offEl.value = '其他';
-          if ($('fin-office-other-wrap')) $('fin-office-other-wrap').hidden = false;
-          if ($('fin-office-other')) $('fin-office-other').value = office;
-        }
-      }
-    }
-    if (landlord && $('fin-landlord')) $('fin-landlord').value = landlord;
-    if (tenant && $('fin-tenant')) $('fin-tenant').value = tenant;
-    if (fullName && $('fin-full-name') && !$('fin-full-name').value) $('fin-full-name').value = fullName;
-
+    state.addCatContext = { sourceId: row.id, address: addr, norm, office, landlord, tenant, fullName, existing };
+    applyAddCategoryPrefill();
     renderAddCategoryBanner();
     syncPanels();
     try {
@@ -5932,6 +5955,16 @@
       page.addEventListener('click', (e) => {
       if (e.target && e.target.closest && e.target.closest('[data-fin-add-cat-cancel]')) {
         clearAddCategoryContext();
+        return;
+      }
+      const pick = e.target && e.target.closest && e.target.closest('[data-fin-add-cat-pick]');
+      if (pick) {
+        const t = pick.getAttribute('data-fin-add-cat-pick') || '';
+        if (t) {
+          openIssueCard(t);
+          applyAddCategoryPrefill();
+          syncPanels();
+        }
       }
     });
     page.addEventListener('input', (e) => {
@@ -6014,18 +6047,8 @@
   }
 
   /** 展開後讓標題留在點擊時的畫面位置，內容往下長（不要整頁往上跳） */
-  function keepHeadStable(head, anchorTop) {
-    if (!head || !Number.isFinite(anchorTop)) return;
-    const adjust = () => {
-      const now = head.getBoundingClientRect().top;
-      const delta = now - anchorTop;
-      if (Math.abs(delta) > 1) window.scrollBy(0, delta);
-    };
-    requestAnimationFrame(() => {
-      adjust();
-      requestAnimationFrame(adjust);
-    });
-  }
+  /** 2026-12-19：停止雙層 scrollBy 跳動，原地穩定展開 */
+  function keepHeadStable() { /* no-op */ }
 
   /** 12/14 止付類別「其他」→ 顯示其他說明（草稿帶入、重設表單後也會經 syncPanels 同步） */
   function syncStopCategoryOther() {
@@ -8344,8 +8367,8 @@
           r.checked = false;
         });
         if (!wasOn) input.checked = true;
+        if (input.checked && state.addCatContext) applyAddCategoryPrefill();
         syncPanels();
-        if (input.checked) keepHeadStable(head, anchorTop);
         return;
       }
       // 點選項後接續欄位出現在下方；標題／選項留在原位，不要整頁往上跳

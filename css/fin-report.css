@@ -3769,3 +3769,34 @@ body.fin-check-open { overflow: hidden; }
   font-size: 0.8rem;
   color: #1e40af;
 }
+
+#page-finance .fin-add-cat-picks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.5rem;
+}
+#page-finance .fin-add-cat-picks-lab {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #1e3a8a;
+}
+#page-finance .fin-add-cat-pick {
+  border: 1.5px solid #2563eb;
+  background: #fff;
+  color: #1d4ed8;
+  border-radius: 999px;
+  padding: 0.25rem 0.7rem;
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+#page-finance .fin-add-cat-pick:hover {
+  background: #dbeafe;
+}
+#page-finance .fin-add-cat-pick.is-sent {
+  border-color: #cbd5e1;
+  background: #f1f5f9;
+  color: #64748b;
+}

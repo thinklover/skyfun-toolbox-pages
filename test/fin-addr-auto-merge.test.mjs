@@ -19,9 +19,11 @@ const ADMIN_HTML = fs.readFileSync(path.join(ROOT, 'admin/fin-report-dashboard.h
 const INDEX_HTML = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 
 test('index.html 與 admin/fin-report-dashboard.html 皆載入 fin-addr-merge.js，且不引入 T-160 強制先輸地址再複選', () => {
-  assert.ok(INDEX_HTML.includes('js/fin-addr-merge.js?v=20261219-am1'));
-  assert.ok(ADMIN_HTML.includes('../js/fin-addr-merge.js?v=20261219-am1'));
+  assert.ok(INDEX_HTML.includes('js/fin-addr-merge.js?v=20261219-am2'));
+  assert.ok(ADMIN_HTML.includes('../js/fin-addr-merge.js?v=20261219-am2'));
   assert.ok(!FIN_JS.includes('fin_report_submit_batch'), '前台維持原單筆填單，不混入 T-160 多筆複選流程');
+  assert.ok(!INDEX_HTML.includes('id="fin-addr-search"'), '前台不殘留 T-160 地址搜尋區塊');
+  assert.ok(!INDEX_HTML.includes('id="fin-multi-bar"'), '前台不殘留 T-160 複選列');
 });
 
 test('地址標準化：去空白、臺→台、全形轉半形、小寫統一', () => {
