@@ -60,7 +60,7 @@ test('深連結、權限、搜尋索引：舊入口 biz-admin-org 轉導業務�
   assert.match(SEARCH_JS, /page === 'bizsup-guide-exam' \|\| page === 'biz-admin-org'[\s\S]{0,80}canEnterBizSupervisor/);
   assert.match(HTML, /js\/admin-org\.js\?v=20261218-bizorg1/);
   assert.match(HTML, /css\/admin-zone\.css\?v=20261218-bizlayout1/);
-  assert.match(HTML, /js\/home-search\.js\?v=20261217-org-loc1/);
+  assert.match(HTML, /js\/home-search\.js\?v=20261219-gv1/); // 12/19 公會實地訪查專區：搜尋權限加 guild-visit
 });
 
 test('新版 PDF：檔案存在、11 頁、連結一致', () => {
