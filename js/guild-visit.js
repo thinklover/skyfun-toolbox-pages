@@ -40,7 +40,7 @@
   var CITIES = ('臺北市 新北市 桃園市 臺中市 臺南市 高雄市 基隆市 新竹市 嘉義市 新竹縣 苗栗縣 彰化縣 南投縣 雲林縣 '
     + '嘉義縣 屏東縣 宜蘭縣 花蓮縣 臺東縣 澎湖縣 金門縣 連江縣').split(' ');
 
-  var PREVIEW_ASSOCS = ['林敬國', '林昕伶', '郭涵菲', '葉芮恩', '蘇崇瑋'].map(function (n, i) {
+  var PREVIEW_ASSOCS = ['林敬國', '林昕伶', '郭涵菲', '葉芮恩'].map(function (n, i) {
     return { uid: 'pv-assoc-' + (i + 1), name: n, team: '業務協理區', lineBound: true };
   });
   var PREVIEW_MANAGERS = [

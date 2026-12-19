@@ -137,9 +137,10 @@ test('index.html：行政專區與業務主管專區都有入口卡片，記錄�
   assert.ok(page.querySelector('#gv-back-btn'), '返回按鈕');
 });
 
-test('index.html：快取字串 gv1、SEARCH_INDEX、PAGE_MAP、隱藏清單、權限守門與 onShow', () => {
-  assert.ok(HTML.includes('./css/guild-visit.css?v=20261219-gv1'));
-  assert.ok(HTML.includes('./js/guild-visit.js?v=20261219-gv1'));
+test('index.html：快取字串 gv2、SEARCH_INDEX、PAGE_MAP、隱藏清單、權限守門與 onShow', () => {
+  assert.ok(HTML.includes('./css/guild-visit.css?v=20261219-gv2'));
+  assert.ok(HTML.includes('./js/guild-visit.js?v=20261219-gv2'));
+  assert.ok(!HTML.includes('guild-visit.css?v=20261219-gv1') && !HTML.includes('guild-visit.js?v=20261219-gv1'), '不再引用 gv1');
   const si = /\{ page: 'guild-visit', title: '公會實地訪查專區',[^\n]*keywords: '([^']*)' \}/.exec(HTML);
   assert.ok(si, 'SEARCH_INDEX 項目');
   for (const kw of ['公會', '實地訪查', '訪查', '派案', '區協理', '處長', '業務', '行政']) assert.ok(si[1].split(' ').includes(kw), '關鍵字 ' + kw);
@@ -178,7 +179,10 @@ test('預覽模式：找不到 RPC 自動降級，顯示橫幅、內建名單與
   assert.ok(w.localStorage.getItem(PREVIEW_KEY), '寫入 localStorage');
   click(w, act(root, 'toggle-create'));
   const opts = Array.from(root.querySelector('[data-gv-form="create"] select[name="assocUid"]').options).map((o) => o.textContent);
-  for (const n of ['林敬國', '林昕伶', '郭涵菲', '葉芮恩', '蘇崇瑋']) assert.ok(opts.some((t) => t.includes(n)), '區協理 ' + n);
+  for (const n of ['林敬國', '林昕伶', '郭涵菲', '葉芮恩']) assert.ok(opts.some((t) => t.includes(n)), '區協理 ' + n);
+  assert.equal(opts.filter((t) => !t.includes('請選擇')).length, 4, '區協理下拉只有 4 位');
+  assert.ok(!opts.some((t) => t.includes('蘇崇瑋')), '區協理下拉不含蘇崇瑋');
+  assert.deepEqual(Array.from(w.GuildVisit._state.assocs, (a) => a.name), ['林敬國', '林昕伶', '郭涵菲', '葉芮恩'], '預覽區協理名單 4 位');
   const cityOpts = root.querySelectorAll('[data-gv-form="create"] select[name="city"] option');
   assert.equal(cityOpts.length, 23, '22 縣市＋請選擇');
   // 模擬 LINE 紀錄
@@ -642,4 +646,24 @@ test('待套用 SQL：表、RPC、權限、提醒與 pg_cron 防呆', () => {
   // 每個 security definer 都要 set search_path
   const defs = apply.split(/create or replace function/).slice(1);
   for (const d of defs) if (/security definer/.test(d)) assert.match(d, /set search_path = public/);
+});
+
+test('區協理名單排除蘇崇瑋：預覽名單、角色判斷、下拉名單、建檔驗證；總經理室全權不變', () => {
+  assert.match(GV_JS, /var PREVIEW_ASSOCS = \['林敬國', '林昕伶', '郭涵菲', '葉芮恩'\]\.map/);
+  assert.ok(!GV_JS.includes('蘇崇瑋'), '前端不含蘇崇瑋');
+  const apply = read(SQL_DIR + 'apply.sql');
+  const NAME = "btrim\\(coalesce\\(nullif\\(a\\.name, ''\\), a\\.username, ''\\)\\) <> '蘇崇瑋'";
+  // 角色判斷
+  assert.ok(apply.includes("v_assoc := v_title in ('區協理', '營業區協理') and v_name <> '蘇崇瑋';"));
+  // 總經理室全權規則不變
+  assert.ok(apply.includes("v_super := v_full or v_team = '總經理室';"));
+  // guild_visit_init 下拉名單
+  assert.match(apply, new RegExp("into v_assocs\\s+from public\\.toolbox_accounts a\\s+where a\\.status = 'active' and btrim\\(coalesce\\(a\\.job_title, ''\\)\\) in \\('區協理', '營業區協理'\\)\\s+and " + NAME + ';'));
+  // guild_visit_create 建檔驗證
+  assert.match(apply, new RegExp("into v_assoc_uid, v_assoc_name[\\s\\S]{0,250}in \\('區協理', '營業區協理'\\)\\s+and " + NAME + ";[\\s\\S]{0,120}接案區協理不在區協理名單"));
+  // 所有區協理職稱判斷都有排除
+  const assocTitleChecks = apply.split('\n').filter((l) => l.includes("in ('區協理', '營業區協理')"));
+  assert.equal(assocTitleChecks.length, 3, '共 3 處區協理判斷');
+  assert.equal((apply.match(/<> '蘇崇瑋'/g) || []).length, 3, '3 處都排除蘇崇瑋');
+  assert.match(read(SQL_DIR + 'README.md'), /區協理名單排除蘇崇瑋/);
 });

@@ -104,7 +104,8 @@ begin
   end if;
   v_full := v_name in ('簡為倢', '黃怡婷', '邱奕棋', '陳柏勳');
   v_admin := v_team = '行政管理部' or v_full;
-  v_assoc := v_title in ('區協理', '營業區協理');
+  -- 區協理名單排除蘇崇瑋（總經理室・營業區協理；為倢 12/19 決定）。只排除區協理身分，總經理室全權（v_super）不受影響
+  v_assoc := v_title in ('區協理', '營業區協理') and v_name <> '蘇崇瑋';
   v_manager := v_title in ('營業處經理', '處經理', '儲備處經理', '儲備營業處經理') or v_name in ('趙韋竣', '陳佩嬋', '陳志誠');
   v_super := v_full or v_team = '總經理室';
   if not (v_admin or v_assoc or v_manager or v_super) then
@@ -255,7 +256,8 @@ begin
          ) order by a.name), '[]'::jsonb)
     into v_assocs
     from public.toolbox_accounts a
-   where a.status = 'active' and btrim(coalesce(a.job_title, '')) in ('區協理', '營業區協理');
+   where a.status = 'active' and btrim(coalesce(a.job_title, '')) in ('區協理', '營業區協理')
+     and btrim(coalesce(nullif(a.name, ''), a.username, '')) <> '蘇崇瑋'; -- 區協理名單排除蘇崇瑋
 
   select coalesce(jsonb_agg(jsonb_build_object(
            'uid', a.id, 'name', btrim(coalesce(nullif(a.name, ''), a.username, '')), 'team', coalesce(a.team, ''),
@@ -341,7 +343,8 @@ begin
   select a.id, btrim(coalesce(nullif(a.name, ''), a.username, '')) into v_assoc_uid, v_assoc_name
     from public.toolbox_accounts a
    where a.id = (p->>'assocUid')::uuid and a.status = 'active'
-     and btrim(coalesce(a.job_title, '')) in ('區協理', '營業區協理');
+     and btrim(coalesce(a.job_title, '')) in ('區協理', '營業區協理')
+     and btrim(coalesce(nullif(a.name, ''), a.username, '')) <> '蘇崇瑋'; -- 區協理名單排除蘇崇瑋
   if v_assoc_uid is null then
     return jsonb_build_object('ok', false, 'error', '接案區協理不在區協理名單');
   end if;
