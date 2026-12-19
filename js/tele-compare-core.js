@@ -454,10 +454,12 @@
     var q = String(o.query || '').trim().toLowerCase();
     var qNorm = q ? normAddr(q).toLowerCase() : '';
     var kind = o.kind || 'all';
+    var year = o.year || 'all';
 
     return (Array.isArray(rows) ? rows : []).filter(function (r) {
       if (source !== 'all' && r.source !== source) return false;
       if (!matchKind(r, kind)) return false;
+      if (!matchLeaseYear(r, year)) return false;
       var ts = normalizeTrackStatus(r.trackStatus);
       if (tab === 'anomaly') {
         if (!isAnomaly(r) || ts !== 'pending') return false;
@@ -510,7 +512,7 @@
   function toCsv(rows) {
     var header = [
       '派案日期', '來源', '派案編號', '群組地址', '系統地址', '媒合編號', '系統狀態',
-      '群組線上/業務', '系統業務', '群組類型', '預期系統類型', '系統實際類型',
+      '系統起租日', '群組線上/業務', '系統業務', '群組類型', '預期系統類型', '系統實際類型',
       '比對結果', '處理狀態', '備註', '最後更新人', '最後更新時間'
     ];
     var lines = [header.map(csvCell).join(',')];
@@ -518,7 +520,7 @@
       var r = rows[i];
       lines.push([
         r.dispatchDate, r.source, r.dispatchNo, r.address, r.sysAddr, r.sysMatchNo, r.sysStatus,
-        r.groupSales, r.sysSales, r.rawType, r.expectedType, r.sysType,
+        r.sysLeaseStart || '', r.groupSales, r.sysSales, r.rawType, r.expectedType, r.sysType,
         MATCH_LABEL[r.matchStatus] || r.matchStatus,
         TRACK_LABEL[normalizeTrackStatus(r.trackStatus)] || '待處理',
         r.trackNote, r.updatedBy, r.updatedAt || ''
@@ -527,7 +529,68 @@
     return '\uFEFF' + lines.join('\n');
   }
 
+  /**
+   * 起租日解析：相容民國 115/06/01、115-06-01、115.06.01 與西元 2026-06-01、2026/06/01。
+   * 回傳 { year, rocYear, month, day, key }；無法解析回傳 null。
+   */
+  function parseLeaseStart(raw) {
+    var s = String(raw == null ? '' : raw).trim();
+    if (!s) return null;
+    var m = s.match(/^(\d{2,4})\s*[\/.\-年]\s*(\d{1,2})\s*[\/.\-月]\s*(\d{1,2})/);
+    if (!m) {
+      m = s.match(/^(\d{3})(\d{2})(\d{2})$/) || s.match(/^(\d{4})(\d{2})(\d{2})$/);
+      if (!m) return null;
+    }
+    var y = Number(m[1]);
+    var mo = Number(m[2]);
+    var d = Number(m[3]);
+    if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+    var west = y >= 1911 ? y : y + 1911;
+    return { year: west, rocYear: west - 1911, month: mo, day: d, key: west * 10000 + mo * 100 + d };
+  }
+
+  var LEASE_115_START_KEY = 20260101;
+
+  /** y115＝115年起租（2026-01-01 含以後）；before＝114年以前（2025-12-31 含以前）；none＝沒有起租日 */
+  function leaseYearBucket(row) {
+    var p = parseLeaseStart(row && row.sysLeaseStart);
+    if (!p) return 'none';
+    return p.key >= LEASE_115_START_KEY ? 'y115' : 'before';
+  }
+
+  function matchLeaseYear(row, year) {
+    var y = year || 'all';
+    if (y === 'all') return true;
+    return leaseYearBucket(row) === y;
+  }
+
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+  /** 例：「起租：115/06/01（115年）」；沒有起租日顯示「起租：—（無起租日）」 */
+  function formatLeaseStartLabel(raw) {
+    var p = parseLeaseStart(raw);
+    if (!p) return '起租：—（無起租日）';
+    return '起租：' + p.rocYear + '/' + pad2(p.month) + '/' + pad2(p.day) + '（' + p.rocYear + '年）';
+  }
+
+  /** 依系統起租日由新到舊排序（沒有起租日的排最後），同日起租維持原順序 */
+  function sortByLeaseStartDesc(rows) {
+    return (Array.isArray(rows) ? rows : []).map(function (r, i) { return { r: r, i: i }; }).sort(function (a, b) {
+      var pa = parseLeaseStart(a.r && a.r.sysLeaseStart);
+      var pb = parseLeaseStart(b.r && b.r.sysLeaseStart);
+      if (pa && pb && pa.key !== pb.key) return pb.key - pa.key;
+      if (pa && !pb) return -1;
+      if (!pa && pb) return 1;
+      return a.i - b.i;
+    }).map(function (x) { return x.r; });
+  }
+
   return {
+    parseLeaseStart: parseLeaseStart,
+    leaseYearBucket: leaseYearBucket,
+    matchLeaseYear: matchLeaseYear,
+    formatLeaseStartLabel: formatLeaseStartLabel,
+    sortByLeaseStartDesc: sortByLeaseStartDesc,
     cnToNum: cnToNum,
     normAddr: normAddr,
     splitBaseFloor: splitBaseFloor,

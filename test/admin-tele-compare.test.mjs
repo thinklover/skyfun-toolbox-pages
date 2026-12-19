@@ -127,9 +127,9 @@ test('6. index.html 已正確掛載行政專區「電服案件比對」入口、
   assert.ok(html.includes('id="adz-tele-compare-card"'));
   assert.ok(html.includes('id="page-admin-tele-compare"'));
   assert.ok(html.includes("'admin-tele-compare': true"));
-  assert.ok(html.includes('./js/tele-compare-core.js?v=20261219-tc4'));
-  assert.ok(html.includes('./js/admin-tele-compare.js?v=20261219-tc4'));
-  assert.ok(html.includes('./css/admin-tele-compare.css?v=20261219-tc4'));
+  assert.ok(html.includes('./js/tele-compare-core.js?v=20261219-tc5'));
+  assert.ok(html.includes('./js/admin-tele-compare.js?v=20261219-tc5'));
+  assert.ok(html.includes('./css/admin-tele-compare.css?v=20261219-tc5'));
 });
 
 test('7. 預設只顯示比對有錯誤且待處理的案件，並保留其他篩選', () => {
@@ -188,7 +188,7 @@ test('8. 錯誤類型篩選：案件類型不符／業務不符包含兩者皆�
   assert.ok(ui.includes("label: '案件類型不符"));
   assert.ok(ui.includes("label: '業務不符"));
   assert.ok(ui.includes("label: '兩者皆不符"));
-  assert.ok(html.includes('admin-tele-compare.js?v=20261219-tc4'));
+  assert.ok(html.includes('admin-tele-compare.js?v=20261219-tc5'));
 });
 
 test('9. 統計卡與篩選按鈕都可直接點擊切換類型，且兩邊選中狀態同步', () => {
@@ -203,4 +203,54 @@ test('9. 統計卡與篩選按鈕都可直接點擊切換類型，且兩邊選�
   assert.ok(ui.includes('function isViewActive'));
   assert.match(css, /\.tc-kpi--btn \{ cursor: pointer/);
   assert.match(css, /\.tc-kpi--btn\.is-active/);
+});
+
+test('10. 起租日解析相容民國與西元格式，並分成 115年起租／114年以前／無起租日', () => {
+  for (const v of ['115/01/01', '115-01-01', '2026-01-01', '2026/01/01', '2026/1/1', '115.06.01']) {
+    assert.equal(Core.leaseYearBucket({ sysLeaseStart: v }), 'y115', v);
+  }
+  for (const v of ['114/12/31', '114-12-31', '2025-12-31', '2025/12/31', '113/12/05']) {
+    assert.equal(Core.leaseYearBucket({ sysLeaseStart: v }), 'before', v);
+  }
+  assert.equal(Core.leaseYearBucket({ sysLeaseStart: '116/01/01' }), 'y115');
+  assert.equal(Core.leaseYearBucket({ sysLeaseStart: '' }), 'none');
+  assert.equal(Core.leaseYearBucket({}), 'none');
+  assert.equal(Core.formatLeaseStartLabel('115/06/01'), '起租：115/06/01（115年）');
+  assert.equal(Core.formatLeaseStartLabel('2026-02-01'), '起租：115/02/01（115年）');
+  assert.equal(Core.formatLeaseStartLabel(''), '起租：—（無起租日）');
+});
+
+test('11. 起租年份篩選與其他篩選疊加，依起租日由新到舊排序', () => {
+  const rows = [
+    { id: 1, matchStatus: 'type_mismatch', trackStatus: 'pending', source: '電服', address: 'a', sysLeaseStart: '115/06/01' },
+    { id: 2, matchStatus: 'sales_mismatch', trackStatus: 'pending', source: '電服', address: 'b', sysLeaseStart: '2026-12-01' },
+    { id: 3, matchStatus: 'both_mismatch', trackStatus: 'pending', source: '客服', address: 'c', sysLeaseStart: '116/01/01' },
+    { id: 4, matchStatus: 'both_mismatch', trackStatus: 'pending', source: '客服', address: 'd', sysLeaseStart: '114/11/01' },
+    { id: 5, matchStatus: 'ok', trackStatus: 'pending', source: '電服', address: 'e', sysLeaseStart: '115/09/01' },
+    { id: 6, matchStatus: 'not_found', trackStatus: 'pending', source: '電服', address: 'f', sysLeaseStart: '' }
+  ];
+  assert.equal(Core.filterRows(rows, { tab: 'mismatch', year: 'y115' }).length, 3);
+  assert.equal(Core.filterRows(rows, { tab: 'mismatch', year: 'before' }).length, 1);
+  assert.equal(Core.filterRows(rows, { tab: 'mismatch', year: 'all' }).length, 4);
+  assert.equal(Core.filterRows(rows, { tab: 'all', year: 'y115' }).length, 4);
+  assert.equal(Core.filterRows(rows, { tab: 'all', year: 'all' }).length, 6);
+  assert.equal(Core.filterRows(rows, { tab: 'not_found', year: 'y115' }).length, 0);
+  assert.equal(Core.filterRows(rows, { tab: 'mismatch', kind: 'both', year: 'y115' }).length, 1);
+  const sorted = Core.sortByLeaseStartDesc(Core.filterRows(rows, { tab: 'all', year: 'all' })).map((r) => r.id);
+  assert.deepEqual(sorted, [3, 2, 5, 1, 4, 6]);
+});
+
+test('12. 頁面有起租年份篩選，預設 115 年起租，統計與篩選筆數隨年份聯動，卡片顯示起租日', () => {
+  const ui = fs.readFileSync(path.join(process.cwd(), 'js/admin-tele-compare.js'), 'utf8');
+  const html = fs.readFileSync(path.join(process.cwd(), 'index.html'), 'utf8');
+  assert.ok(html.includes('id="tc-years"'));
+  assert.ok(ui.includes("year: 'y115'"));
+  assert.ok(ui.includes("'115年起租（2026~）'"));
+  assert.ok(ui.includes("'全部年份'"));
+  assert.ok(ui.includes("'114年以前（~2025）'"));
+  assert.ok(ui.includes('data-tc-year'));
+  assert.ok(ui.includes('year: state.year'));
+  assert.ok(ui.includes('formatLeaseStartLabel'));
+  assert.ok(ui.includes('sortByLeaseStartDesc'));
+  assert.ok(html.includes('admin-tele-compare.js?v=20261219-tc5'));
 });

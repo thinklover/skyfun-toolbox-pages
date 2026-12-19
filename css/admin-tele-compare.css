@@ -115,3 +115,19 @@
 .tc-kpi--btn.tc-kpi--done.is-active { outline-color: #1d4ed8; background: #eff6ff; }
 .tc-chip, .tc-kind { cursor: pointer; }
 @media (max-width: 640px) { .tc-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .tc-kpi--btn { padding: 8px; min-height: 56px; } .tc-kpi-val { font-size: 20px; } }
+
+/* 起租年份篩選（預設 115 年起租）與卡片起租日標示 */
+.tc-years { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; padding: 10px; border-radius: 12px; background: #eff6ff; border: 1px solid #bfdbfe; }
+.tc-year-lbl { font-size: 13px; font-weight: 800; color: #1e3a8a; margin-right: 2px; }
+.tc-year { border: 1px solid #93c5fd; background: #fff; color: #1e40af; font-size: 14px; font-weight: 700; padding: 8px 14px; border-radius: 999px; cursor: pointer; min-height: 40px; }
+.tc-year .tc-year-n { font-weight: 800; margin-left: 2px; }
+.tc-year.is-active { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+.tc-year-hint { flex: 1 1 100%; font-size: 12px; color: #475569; }
+.tc-lease { display: inline-block; font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 6px; background: #dbeafe; color: #1e3a8a; white-space: nowrap; }
+.tc-lease--before { background: #fef3c7; color: #92400e; }
+.tc-lease--none { background: #f1f5f9; color: #64748b; font-weight: 600; }
+@media (max-width: 640px) {
+  .tc-years { gap: 6px; padding: 8px; }
+  .tc-year-lbl { flex: 1 1 100%; }
+  .tc-year { flex: 1 1 100%; text-align: center; }
+}

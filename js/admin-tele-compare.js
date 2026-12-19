@@ -83,6 +83,7 @@
     kind: 'all',
     source: 'all',
     query: '',
+    year: 'y115', // 預設只看 115 年起租（2026-01-01 含以後）
     busy: false,
     statusMsg: '',
     statusTone: 'info'
@@ -370,7 +371,7 @@
   }
 
   function exportCsv() {
-    var list = Core.filterRows(state.rows, { tab: state.tab, kind: state.kind, source: state.source, query: state.query });
+    var list = Core.sortByLeaseStartDesc(Core.filterRows(state.rows, currentFilter({ tab: state.tab, kind: state.kind })));
     if (!list.length) {
       setStatus('目前篩選條件下沒有可匯出的資料。', 'warn');
       return;
@@ -413,8 +414,35 @@
     { id: 'all', label: '全部', tab: 'all', kind: 'all' }
   ];
 
+  function currentFilter(extra) {
+    return Object.assign({ source: state.source, query: state.query, year: state.year || 'all' }, extra || {});
+  }
+
   function viewCount(v) {
-    return Core.filterRows(state.rows, { tab: v.tab, kind: v.kind, source: state.source, query: state.query }).length;
+    return Core.filterRows(state.rows, currentFilter({ tab: v.tab, kind: v.kind })).length;
+  }
+
+  var YEAR_OPTS = [
+    { id: 'y115', label: '115年起租（2026~）' },
+    { id: 'all', label: '全部年份' },
+    { id: 'before', label: '114年以前（~2025）' }
+  ];
+
+  /** 年份按鈕筆數：在目前的類型／狀態篩選下，各年份各有幾筆 */
+  function yearCount(id) {
+    return Core.filterRows(state.rows, { tab: state.tab, kind: state.kind, source: state.source, query: state.query, year: id }).length;
+  }
+
+  function renderYears() {
+    var el = $('tc-years');
+    if (!el) return;
+    var cur = state.year || 'all';
+    el.innerHTML = '<span class="tc-year-lbl">起租年份</span>' + YEAR_OPTS.map(function (y) {
+      var on = cur === y.id;
+      return '<button type="button" class="tc-year' + (on ? ' is-active' : '') + '" data-tc-year="' + y.id + '" aria-pressed="' + on + '">' +
+        esc(y.label) + ' <b class="tc-year-n">' + yearCount(y.id) + '</b></button>';
+    }).join('') + '<span class="tc-year-hint">目前：' + esc((YEAR_OPTS.filter(function (y) { return y.id === cur; })[0] || YEAR_OPTS[1]).label) +
+      (cur === 'y115' ? '，依系統起租日篩選；查無對應、沒有起租日的案件請切到「全部年份」' : '') + '</span>';
   }
 
   function isViewActive(v) {
@@ -486,9 +514,11 @@
   function renderList() {
     var el = $('tc-list');
     if (!el) return;
-    var list = Core.filterRows(state.rows, { tab: state.tab, kind: state.kind, source: state.source, query: state.query });
+    var list = Core.sortByLeaseStartDesc(Core.filterRows(state.rows, currentFilter({ tab: state.tab, kind: state.kind })));
     if (!list.length) {
-      el.innerHTML = '<div class="tc-empty">目前沒有符合條件的比對資料。請在上方貼上／上傳 LINE 群組聊天紀錄並載入系統資料，或點「載入範例資料」立即體驗。</div>';
+      el.innerHTML = '<div class="tc-empty">' + ((state.year === 'y115')
+        ? '115 年起租（2026~）目前沒有符合條件的案件。可切換「全部年份」查看其他年份與查無對應的案件。'
+        : '目前沒有符合條件的比對資料。請在上方貼上／上傳 LINE 群組聊天紀錄並載入系統資料，或點「載入範例資料」立即體驗。') + '</div>';
       return;
     }
 
@@ -507,7 +537,8 @@
               '<span class="tc-src tc-src--' + (r.source === '電服' ? 'tele' : 'cs') + '">' + esc(r.source) + '</span>' +
               matchBadgeHtml(r.matchStatus) +
               trackBadgeHtml(ts) +
-              (r.dispatchDate ? '<span class="tc-date">' + esc(r.dispatchDate) + '</span>' : '') +
+              '<span class="tc-lease tc-lease--' + Core.leaseYearBucket(r) + '">' + esc(Core.formatLeaseStartLabel(r.sysLeaseStart)) + '</span>' +
+              (r.dispatchDate ? '<span class="tc-date">派案 ' + esc(r.dispatchDate) + '</span>' : '') +
               (r.dispatchNo ? '<span class="tc-no">' + esc(r.dispatchNo) + '</span>' : '') +
             '</div>' +
             (r.sysMatchNo ? '<span class="tc-sys-no">' + esc(r.sysStatus ? r.sysStatus + ' · ' : '') + esc(r.sysMatchNo) + '</span>' : '') +
@@ -545,6 +576,7 @@
 
   function renderAll() {
     renderMeta();
+    renderYears();
     renderKpis();
     renderTabs();
     renderKinds();
@@ -626,7 +658,7 @@
     if (srcSel) {
       srcSel.addEventListener('change', function () {
         state.source = srcSel.value || 'all';
-        renderList();
+        renderAll();
       });
     }
 
@@ -634,7 +666,17 @@
     if (searchEl) {
       searchEl.addEventListener('input', function () {
         state.query = searchEl.value || '';
-        renderList();
+        renderAll();
+      });
+    }
+
+    var yearsEl = $('tc-years');
+    if (yearsEl) {
+      yearsEl.addEventListener('click', function (ev) {
+        var btn = ev.target && ev.target.closest ? ev.target.closest('[data-tc-year]') : null;
+        if (!btn) return;
+        state.year = btn.getAttribute('data-tc-year') || 'all';
+        renderAll();
       });
     }
 
