@@ -4693,6 +4693,7 @@
 <link rel="stylesheet" href="./css/zone-hub.css?v=20261206-hub1">
 <link rel="stylesheet" href="./css/zone-wide.css?v=20261203-zonewide1">
 <link rel="stylesheet" href="./css/complaint-desk.css?v=20261214-mrg1">
+<link rel="stylesheet" href="./css/guild-visit.css?v=20261219-gv1">
 <link rel="stylesheet" href="./css/toolbox-feedback.css?v=20261214-mrg1-wish1">
 <link rel="stylesheet" href="./css/masterui-scoped.css?v=20261214-mrg1-zmui1-zmui2">
     <style id="upload-size-note-css">
@@ -5223,6 +5224,16 @@
             </button>
             </div>
 
+            <!-- 12/19 意見回饋 #8：公會實地訪查專區（行政、業務主管專區共用） -->
+            <button type="button" class="apt-entry gv-entry" id="adz-guild-visit-card" onclick="sessionStorage.setItem('gv-back','administration'); showPage('guild-visit')">
+                <span class="apt-entry-icon" aria-hidden="true">🏢</span>
+                <span class="apt-entry-text">
+                    <strong>公會實地訪查專區</strong>
+                    <small>行政建檔派區協理 → 處長安排日期時間與到場業務 → 通知公會 → 結案；訪視前 3 天／1 天 LINE 提醒</small>
+                </span>
+                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
+
             <div class="adz-folds adz-folds--row3">
             <details class="admin-tools-card admin-tools-card--compact af-fold" id="admin-forms-zone">
                 <summary class="admin-tools-title af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">📋</i>各式表單</span><span class="af-summary-hint">行政 · 系統 · 業務</span><span class="af-chevron" aria-hidden="true">▾</span></summary>
@@ -5575,6 +5586,14 @@
                 <a class="text-sm font-bold text-violet-700 hover:underline" href="./admin/complaint-desk-dashboard.html?v=20261208-editpw2" target="_blank" rel="noopener">客訴後台（查看／刪除）→</a>
             </div>
             <div id="cd-root"></div>
+        </div>
+
+        <!-- 公會實地訪查專區（行政專區、業務主管專區共用；12/19 意見回饋 #8） -->
+        <div id="page-guild-visit" class="hidden max-w-7xl mx-auto space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <button type="button" id="gv-back-btn" class="mb-2 btn btn-sm tone-slate-soft">← 返回首頁</button>
+            </div>
+            <div id="gv-root"></div>
         </div>
 
         <!-- AI婷婷 問答（行政／業務主管／租管師專區共用） -->
@@ -8401,6 +8420,16 @@
                 <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
             </button>
             </div>
+
+            <!-- 12/19 意見回饋 #8：公會實地訪查專區（行政、業務主管專區共用） -->
+            <button type="button" class="apt-entry gv-entry" id="bz-guild-visit-card" onclick="sessionStorage.setItem('gv-back','biz-supervisor'); showPage('guild-visit')">
+                <span class="apt-entry-icon" aria-hidden="true">🏢</span>
+                <span class="apt-entry-text">
+                    <strong>公會實地訪查專區</strong>
+                    <small>區協理接案派處長 · 處長回覆實際日期時間與到場業務 · 訪視前 3 天／1 天 LINE 提醒</small>
+                </span>
+                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
 
             <h3 class="adz-sec">其他工具</h3>
             <!-- 12/18 為倢：4 張彩色卡改對稱 2×2（手機 1 欄），不再 3+1 落單 -->
@@ -15607,6 +15636,7 @@
         <script src="./js/complaint-address-match.js?v=20261207-addr2"></script>
         <script src="./js/complaint-ai-review.js?v=20261214-mrg1"></script>
         <script src="./js/complaint-desk.js?v=20261214-mrg1-csent1-cstools2-t150-rel1217"></script>
+        <script src="./js/guild-visit.js?v=20261219-gv1"></script>
         <script src="./js/biz-system-change.js?v=20261214-earlyterm3"></script>
         <script src="./js/service-star-xlsx.js?v=20261202-star5"></script>
         <script src="./js/service-star.js?v=20261209-star6"></script>
@@ -17458,6 +17488,7 @@
             { file: './admin/biz-system-change-dashboard.html', title: '系統欄位更改通報後台', category: '管理工具', keywords: '後台 admin 系統欄位 更改 通報 業務' },
             { page: 'admin-handover', title: '行政離職交接', category: '行政專區', keywords: '離職 交接 行政 經手 審核 接手 checklist 匯出' },
             { page: 'complaint-desk', title: '客訴處理專區', category: '行政專區', keywords: '客訴 客訴處理 客服專區 公司內部客訴 中心客訴 公會客訴 LINE 通知處長 公會 公會通知 轉送 主管 回覆期限 退件 補件 結案 逾期 處所 處主管 區協理 嘉義市政府 臺南公會 台北公會 新北公會 桃園公會 台中公會 高雄公會' },
+            { page: 'guild-visit', title: '公會實地訪查專區', category: '行政專區', keywords: '公會 實地訪查 訪查 派案 區協理 處長 業務 行政 公會訪查 訪視 到場業務 通知公會 結案 提醒' },
             { page: 'termination', title: '催收解約專區', category: '首頁專區', keywords: '催收 解約 退租 終止 退還 欠租 存證信函' },
             { page: 'equip-dep', title: '設備損壞賠償試算', category: '催收解約專區', keywords: '點交 解約點交 設備 損壞 賠償 折舊 殘值 耐用年限 家電 家具 冷氣 冰箱 洗衣機' },
             { page: 'newbie-business', title: '業務新人專線', category: '新人專區', keywords: '業務 新人 開發房東 場勘 收資料 路線圖 快篩' },
@@ -17543,7 +17574,7 @@
             { external: 'https://www.etax.nat.gov.tw/etwmain/etw113w1/address/query', title: '營登查詢系統', category: '外部連結', keywords: '營登 營業登記' },
         ];
         </script>
-        <script src="./js/home-search.js?v=20261217-org-loc1"></script>
+        <script src="./js/home-search.js?v=20261219-gv1"></script>
         <script>
         const PAGE_ROUTE_MAP = {
             landlord: 'page-landlord',
@@ -17607,6 +17638,7 @@
             'admin-object-cancel': 'page-admin-object-cancel',
             'admin-subsidy-notices': 'page-admin-subsidy-notices',
             'complaint-desk': 'page-complaint-desk',
+            'guild-visit': 'page-guild-visit',
             'bizsup-guide-exam': 'page-bizsup-guide-exam',
             'biz-receipt-endorse': 'page-biz-receipt-endorse',
             'newbie-business': 'page-newbie-business',
@@ -17658,7 +17690,7 @@
             'page-business-income-standards', 'page-business-notary-fee', 'page-business-591-listing', 'page-business-deposit-refund',
             'page-business-bao-deposit-refund', 'page-business-forms', 'page-business-receipt-print', 'page-business-guide-exam', 'page-business-bonus', 'page-business-coverage', 'page-business-toolbox', 'page-biz-mgr-report', 'page-biz-mgr-case-transfer', 'page-business-handover', 'page-business-service-star', 'page-business-system-change', 'page-termination',
             'page-rentmanager', 'page-rentmanager-links', 'page-rentmanager-guide-exam', 'page-rentmanager-crossarea-bonus', 'page-rentmanager-perf', 'page-rentmanager-effective', 'page-rentmanager-matchfee', 'page-rentmanager-line-endorse', 'page-rentmanager-followup', 'page-rentmanager-arrears',
-            'page-announcement', 'page-manager-bonus', 'page-administration', 'page-admin-object-cancel', 'page-admin-subsidy-notices', 'page-hr', 'page-hr-report', 'page-hr-onboard', 'page-hr-resign', 'page-finance', 'page-gm-office', 'page-meeting-scoreboard', 'page-admin-scoreboard', 'page-biz-supervisor', 'page-biz-receipt-endorse', 'page-admin-qa', 'page-ai-tingting', 'page-admin-points', 'page-petition', 'page-complaint-desk', 'page-bizsup-guide-exam', 'page-newbie', 'page-calculator', 'page-rent',
+            'page-announcement', 'page-manager-bonus', 'page-administration', 'page-admin-object-cancel', 'page-admin-subsidy-notices', 'page-hr', 'page-hr-report', 'page-hr-onboard', 'page-hr-resign', 'page-finance', 'page-gm-office', 'page-meeting-scoreboard', 'page-admin-scoreboard', 'page-biz-supervisor', 'page-biz-receipt-endorse', 'page-admin-qa', 'page-ai-tingting', 'page-admin-points', 'page-petition', 'page-complaint-desk', 'page-guild-visit', 'page-bizsup-guide-exam', 'page-newbie', 'page-calculator', 'page-rent',
             'page-practice-timeline', 'page-collection-case', 'page-mediation-flow', 'page-equip-dep', 'page-practice-templates', 'page-practice-contacts', 'page-lal-generator', 'page-care-visit-notice'
         ];
 
@@ -17883,6 +17915,16 @@
                     pageName = 'home';
                 }
             }
+            if (pageName === 'guild-visit') {
+                const gvOk = !!(
+                    window.skyfunAuth?.canEnterAdminZone?.()
+                    || window.skyfunAuth?.canEnterBizSupervisor?.()
+                );
+                if (!gvOk) {
+                    window.alert('公會實地訪查專區僅限行政專區與業務主管專區權限使用。');
+                    pageName = 'home';
+                }
+            }
             if (ADMIN_ZONE_PAGES[pageName] && !window.skyfunAuth?.canEnterAdminZone?.()) {
                 window.alert('行政專區僅限行政、營業處經理、儲備營業處經理、總經理室、區協理使用。');
                 pageName = 'home';
@@ -17999,6 +18041,7 @@
             if (pageName === 'admin-object-cancel' && typeof window.adminCancelFormOnShow === 'function') window.adminCancelFormOnShow();
             if (pageName === 'admin-points' && typeof window.adminPointsInit === 'function') window.adminPointsInit();
             if (pageName === 'complaint-desk' && typeof window.complaintDeskInit === 'function') window.complaintDeskInit();
+            if (pageName === 'guild-visit') window.GuildVisit?.onShow?.();
             if (pageName === 'biz-mgr-case-transfer') syncCaseTransferBack(fromPage);
             if (pageName === 'business-auto-filing' && typeof window.autoFilingInit === 'function') window.autoFilingInit();
             if (pageName === 'business-service-star' && window.ServiceStar && typeof window.ServiceStar.onShow === 'function') window.ServiceStar.onShow();
