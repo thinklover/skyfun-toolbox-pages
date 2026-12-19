@@ -85,7 +85,47 @@ test('重點提醒條（風格同 .bct-except）在圖卡下方', () => {
   assert.ok(note);
   assert.equal(note.previousElementSibling, guide.querySelector('.bze-guide-cards'));
   assert.match(note.querySelector('b').textContent, /重點提醒/);
-  assert.match(css, /\.bze-guide-note \{[^}]*background: #f3f4f6/);
+  assert.match(css, /\.bze-guide-note \{[^}]*background: #fffbeb/);
+});
+
+// guide2：說明區塊要和下方統計卡明顯區隔
+const rule = (sel) => {
+  const m = css.match(new RegExp('#page-biz-mgr-case-transfer ' + sel.replace(/\./g, '\\.') + ' \\{([^}]*)\\}'));
+  assert.ok(m, '找不到 ' + sel + ' 規則');
+  return m[1];
+};
+const isWhite = (c) => /^#(fff|ffffff)$/i.test(c) || /^white$/i.test(c);
+
+test('guide2：外框淡藍灰底（非白色）、明確邊框、左側強調條、陰影、下方間距', () => {
+  const r = rule('.bze-guide');
+  const bg = (r.match(/background(?:-color)?:\s*([^;]+);/) || [])[1];
+  assert.ok(bg, '外框要有底色');
+  assert.ok(!isWhite(bg.trim()) && !/transparent/.test(bg), '外框底色不可是白色：' + bg);
+  assert.match(r, /border: 1\.5px solid #bfd3ee/);
+  assert.match(r, /border-left: 4px solid #1d4ed8/);
+  assert.match(r, /box-shadow:/);
+  const mb = Number((r.match(/margin: 0 0 ([\d.]+)rem/) || [])[1]);
+  assert.ok(mb >= 1.25 && mb <= 1.5, '下方間距 1.25～1.5rem：' + mb);
+});
+
+test('guide2：步驟卡純白底＋清晰邊框＋微陰影，編號方塊深藍底白字', () => {
+  const r = rule('.bze-guide-card');
+  assert.match(r, /background: #ffffff/);
+  assert.match(r, /border: 1px solid #cbd9ec/);
+  assert.match(r, /box-shadow:/);
+  const num = rule('.bze-guide-top i');
+  assert.match(num, /background: #1d4ed8; color: #ffffff;/);
+});
+
+test('guide2：重點提醒暖黃底＋琥珀邊框與左側強調條', () => {
+  const r = rule('.bze-guide-note');
+  assert.match(r, /background: #fffbeb/);
+  assert.match(r, /border: 1px solid #f5d08a/);
+  assert.match(r, /border-left: 4px solid #d97706/);
+});
+
+test('guide2：保留 focus-visible 外框樣式', () => {
+  assert.match(css, /\.bze-guide-head:focus-visible \{ outline: 2px solid/);
 });
 
 test('CSS：bze-guide 樣式限定在 #page-biz-mgr-case-transfer；響應式 1／2／4 欄', () => {
@@ -97,8 +137,9 @@ test('CSS：bze-guide 樣式限定在 #page-biz-mgr-case-transfer；響應式 1�
   assert.match(css, /@media \(min-width: 1100px\) \{ #page-biz-mgr-case-transfer \.bze-guide-cards \{ grid-template-columns: repeat\(4, minmax\(0, 1fr\)\); \} \}/);
 });
 
-test('快取字串：CSS 改 expand4-guide1，JS 維持 expand4', () => {
-  assert.match(html, /css\/biz-case-transfer\.css\?v=20261218-expand4-guide1"/);
+test('快取字串：CSS 改 expand4-guide2，JS 維持 expand4', () => {
+  assert.match(html, /css\/biz-case-transfer\.css\?v=20261218-expand4-guide2"/);
+  assert.doesNotMatch(html, /css\/biz-case-transfer\.css\?v=20261218-expand4-guide1"/);
   assert.doesNotMatch(html, /css\/biz-case-transfer\.css\?v=20261218-expand4"/);
   assert.match(html, /js\/biz-escrow-handover\.js\?v=20261218-expand4"/);
 });
