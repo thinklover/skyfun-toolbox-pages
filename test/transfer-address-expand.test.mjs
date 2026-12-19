@@ -303,7 +303,7 @@ test('CSS：展開區可換行、表格可橫向捲動、列印隱藏按鈕；�
   assert.match(css, /@media print \{[^@]*\.bze-tools \{ display: none; \}/);
   const html = fs.readFileSync(path.join(WT, 'index.html'), 'utf8');
   assert.match(html, /js\/biz-escrow-handover\.js\?v=20261218-expand4/);
-  assert.match(html, /css\/biz-case-transfer\.css\?v=20261218-expand4-guide1/);
+  assert.match(html, /css\/biz-case-transfer\.css\?v=20261218-expand4-guide2/);
   assert.doesNotMatch(html, /20261218-expand[123]/);
 });
 
@@ -526,7 +526,7 @@ test('expand3 CSS：「轉客服」停用灰階不可點且小（保留 hover ti
   assert.equal(mins[mins.length - 1], 40, '表格最小寬度沒有變大');
   const html = fs.readFileSync(path.join(WT, 'index.html'), 'utf8');
   assert.match(html, /js\/biz-escrow-handover\.js\?v=20261218-expand4/);
-  assert.match(html, /css\/biz-case-transfer\.css\?v=20261218-expand4-guide1/);
+  assert.match(html, /css\/biz-case-transfer\.css\?v=20261218-expand4-guide2/);
   assert.doesNotMatch(html, /20261218-expand[23]/);
 });
 
@@ -847,7 +847,7 @@ test('expand4 CSS：複選框欄窄、批次按鈕與備註列可換行、表格
   const mins = Array.from(css.matchAll(/\.bze-table \{[^}]*min-width: ([\d.]+)rem/g)).map((m) => Number(m[1]));
   assert.equal(mins[mins.length - 1], 40, '加了複選框欄，表格最小寬度仍是 40rem');
   const html = fs.readFileSync(path.join(WT, 'index.html'), 'utf8');
-  assert.match(html, /css\/biz-case-transfer\.css\?v=20261218-expand4-guide1/);
+  assert.match(html, /css\/biz-case-transfer\.css\?v=20261218-expand4-guide2/);
   assert.match(html, /js\/biz-escrow-handover\.js\?v=20261218-expand4/);
 });
 
