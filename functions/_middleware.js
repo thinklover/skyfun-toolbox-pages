@@ -1,46 +1,90 @@
 import { verifyCookie, readCookie, COOKIE_NAME } from './_lib.js';
+import { LOGIN_PAGE_HTML } from './_login-page.js';
 
-/** 需登入才能取得的路徑：/docs/* 與根目錄的 PDF／Office 檔 */
-function isProtected(pathname) {
-  let p = pathname;
-  try { p = decodeURIComponent(pathname); } catch { /* keep */ }
-  if (p === '/docs' || p.startsWith('/docs/')) return true;
-  if (/^\/[^/]+\.(pdf|docx?|xlsx?|pptx?)$/i.test(p)) return true;
-  return false;
-}
-
-function deniedHtml() {
-  return `<!DOCTYPE html><html lang="zh-TW"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex"><title>請先登入星鴻工具箱</title>
-<style>body{font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;background:#f8fafc;color:#334155;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0}
-.box{background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:28px 24px;max-width:360px;text-align:center;box-shadow:0 4px 20px rgba(15,23,42,.06)}
-a{display:inline-block;margin-top:14px;padding:10px 18px;border-radius:10px;background:#7c3aed;color:#fff;text-decoration:none;font-weight:700}</style></head>
-<body><div class="box"><h1 style="font-size:1.15rem;margin:0 0 8px">🔒 此檔案需登入工具箱</h1><p id="m" style="margin:0;font-size:.92rem">正在確認登入狀態…</p><a href="/">前往工具箱登入</a></div>
-<script>
-(function(){
-  var m=document.getElementById('m');
-  var tok='';
-  try{var s=JSON.parse(localStorage.getItem('skyfun-toolbox-auth-supabase-v1')||'null');tok=(s&&(s.supabaseToken||s.token))||'';}catch(e){}
-  var k='tbx-docs-retry:'+location.pathname;
-  if(!tok||sessionStorage.getItem(k)){m.textContent='請先登入工具箱後再開啟此檔案。';return;}
-  sessionStorage.setItem(k,'1');
-  fetch('/api/docs-session',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:tok})})
-    .then(function(r){return r.json().catch(function(){return {};});})
-    .then(function(d){if(d&&d.ok){try{localStorage.setItem('skyfun-docs-cookie-exp',String(d.exp));}catch(e){}location.reload();}else{m.textContent='登入已失效，請重新登入工具箱。';}})
-    .catch(function(){m.textContent='連線失敗，請重新登入工具箱。';})
-    .finally(function(){setTimeout(function(){sessionStorage.removeItem(k);},5000);});
-})();
-</script></body></html>`;
-}
+/**
+ * 全站登入牆（預設拒絕）：
+ * - 隱藏前綴一律 404；舊版領款收據 302 到套印頁。
+ * - 公開白名單（外部作答頁 quiz、404、logo、插圖、登入頁需要的設定檔、/api/*、字型）一律放行。
+ * - 其餘全部需要有效 tbx_docs cookie：
+ *   - 內部 HTML 頁（/、*.html、目錄、無副檔名路徑）GET/HEAD → 回輕量登入頁（200）
+ *   - 其他資源（/js、/css、/assets 內部目錄、/data、/docs、根目錄 PDF/Office、/files、/extensions、/mgr-report 資料…）→ 401
+ *     （瀏覽器直接開分頁導覽時，回同一個輕量登入頁但維持 401，登入後自動重新載入原檔）
+ */
 
 /** 部署腳本、Worker 原始碼、Functions 原始碼等非網站檔：一律 404（不論是否登入） */
 const HIDDEN_PREFIXES = ['/functions/', '/scripts/', '/workers/', '/services/', '/.github/', '/.vscode/', '/supabase/', '/archive/'];
 
+/** 免登入（完整路徑，解碼後比對） */
+const PUBLIC_EXACT = new Set([
+  '/quiz.html',
+  '/quiz', // Cloudflare Pages 會把 /quiz.html 308 到 /quiz
+  '/404.html',
+  '/404',
+  '/assets/skyfun-logo.png',
+  '/css/quiz.css',
+  '/js/quiz.js',
+  '/js/supabase-config.js',
+  '/js/skyfun-departments.js',
+  '/favicon.ico',
+  '/robots.txt'
+]);
+
+/** 免登入（前綴） */
+const PUBLIC_PREFIXES = ['/api/', '/fonts/', '/cdn-cgi/'];
+
+/** 免登入（樣式）：外部作答頁與首頁插圖 */
+const PUBLIC_PATTERNS = [/^\/assets\/illus-[A-Za-z0-9_-]+\.svg$/];
+
+const NOINDEX_HEADERS = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex', Vary: 'Cookie' };
+
+function decodePath(pathname) {
+  try { return decodeURIComponent(pathname); } catch { return null; }
+}
+
 function isHidden(pathname) {
-  let p = pathname;
-  try { p = decodeURIComponent(pathname); } catch { /* keep */ }
-  p = p.toLowerCase();
+  const p = (decodePath(pathname) ?? pathname).toLowerCase();
   return HIDDEN_PREFIXES.some((x) => p.startsWith(x) || p === x.slice(0, -1));
+}
+
+/** 白名單只認「乾淨」路徑：解碼失敗、含 ..、反斜線、空段一律不算公開（交給登入牆） */
+export function isPublic(pathname) {
+  const p = decodePath(pathname);
+  if (p === null) return false;
+  if (/\\|\/\/|(^|\/)\.\.?(\/|$)|[\0-\x1f]/.test(p)) return false;
+  if (PUBLIC_EXACT.has(p)) return true;
+  if (PUBLIC_PREFIXES.some((x) => p.startsWith(x))) return true;
+  return PUBLIC_PATTERNS.some((re) => re.test(p));
+}
+
+/** 內部 HTML 頁：/、目錄（/mgr-report/）、*.html、Pages 無副檔名形式（/admin/foo、/growth-compass） */
+export function isHtmlPage(pathname) {
+  const p = decodePath(pathname) ?? pathname;
+  if (p.endsWith('/')) return true;
+  const last = p.slice(p.lastIndexOf('/') + 1);
+  if (/\.html?$/i.test(last)) return true;
+  return !last.includes('.');
+}
+
+function loginPage(request, status) {
+  return new Response(request.method === 'HEAD' ? null : LOGIN_PAGE_HTML, {
+    status,
+    headers: { 'Content-Type': 'text/html; charset=utf-8', ...NOINDEX_HEADERS }
+  });
+}
+
+function unauthorized() {
+  return new Response('Unauthorized: 請先登入星鴻工具箱\n', {
+    status: 401,
+    headers: { 'Content-Type': 'text/plain; charset=utf-8', ...NOINDEX_HEADERS }
+  });
+}
+
+/** 瀏覽器在網址列／新分頁直接開檔（例如 PDF）：回登入頁讓使用者登入後自動重新載入 */
+function isDocumentNavigation(request) {
+  if (request.method !== 'GET') return false;
+  const accept = request.headers.get('Accept') || '';
+  const dest = request.headers.get('Sec-Fetch-Dest');
+  return /text\/html/i.test(accept) && (!dest || dest === 'document');
 }
 
 export async function onRequest(context) {
@@ -49,31 +93,29 @@ export async function onRequest(context) {
   if (isHidden(url.pathname)) {
     return new Response('Not Found\n', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
   }
-  // 舊版無版次領款收據：不提供原檔，改轉到套印頁（不必先通過檔案登入牆）
-  let pathDec = url.pathname;
-  try { pathDec = decodeURIComponent(url.pathname); } catch { /* keep */ }
+  // 舊版無版次領款收據：不提供原檔，改轉到套印頁（不必先通過登入牆）
+  const pathDec = decodePath(url.pathname) ?? url.pathname;
   if (pathDec === '/領款收據.pdf' || pathDec === '/docs/forms/領款收據.pdf') {
     return Response.redirect(new URL('/?page=business-receipt-print', url).toString(), 302);
   }
-  if (!isProtected(url.pathname)) return next();
+  if (isPublic(url.pathname)) return next();
 
   const ok = await verifyCookie(env, readCookie(request, COOKIE_NAME));
   if (!ok) {
-    const accept = request.headers.get('Accept') || '';
-    const wantsHtml = request.method === 'GET' && /text\/html/i.test(accept) && (request.headers.get('Sec-Fetch-Dest') || 'document') === 'document';
-    return new Response(wantsHtml ? deniedHtml() : 'Unauthorized: 請先登入星鴻工具箱\n', {
-      status: 401,
-      headers: {
-        'Content-Type': wantsHtml ? 'text/html; charset=utf-8' : 'text/plain; charset=utf-8',
-        'Cache-Control': 'no-store',
-        'X-Robots-Tag': 'noindex',
-        Vary: 'Cookie'
-      }
-    });
+    const method = request.method;
+    if (isHtmlPage(url.pathname)) {
+      if (method === 'GET' || method === 'HEAD') return loginPage(request, 200);
+      return unauthorized();
+    }
+    if (isDocumentNavigation(request)) return loginPage(request, 401);
+    return unauthorized();
   }
+
   const res = await next();
   const out = new Response(res.body, res);
-  out.headers.set('Cache-Control', 'private, max-age=3600');
+  const type = out.headers.get('Content-Type') || '';
+  // HTML 每次重新驗證（部署後立即生效）；其他受保護資源只允許瀏覽器私有快取
+  out.headers.set('Cache-Control', /text\/html/i.test(type) || isHtmlPage(url.pathname) ? 'private, no-cache' : 'private, max-age=3600');
   out.headers.append('Vary', 'Cookie');
   return out;
 }

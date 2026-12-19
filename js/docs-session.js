@@ -69,7 +69,41 @@
   setInterval(function () {
     if (window.skyfunAuth && window.skyfunAuth.isReady && window.skyfunAuth.isReady()) ensure(false);
   }, 20 * 60 * 1000);
+  /*
+   * 登出（右上角 #toolbox-logout、身分確認頁 #toolbox-identity-logout）：
+   * 等 toolbox-auth 的 logout() 清掉 localStorage 登入資料後，清除 cookie 並重新整理，
+   * 讓伺服器改回輕量登入頁（否則輕量登入頁會用殘留 token 自動登回來）。
+   */
+  const AUTH_KEY = 'skyfun-toolbox-auth-supabase-v1';
+  const LOGOUT_WAIT_MS = 15000;
+  let loggingOut = false;
+
+  function hasAuth() {
+    try { return !!localStorage.getItem(AUTH_KEY); } catch (e) { return false; }
+  }
+
+  function logoutAndReload() {
+    if (loggingOut) return Promise.resolve();
+    loggingOut = true;
+    const start = Date.now();
+    return new Promise(function (resolve) {
+      (function wait() {
+        if (hasAuth() && Date.now() - start < LOGOUT_WAIT_MS) { setTimeout(wait, 100); return; }
+        /* 逾時仍未清掉（例如伺服器登出卡住）：本機直接清，避免登入頁自動登回 */
+        try { localStorage.removeItem(AUTH_KEY); } catch (e) { /* ignore */ }
+        resolve();
+      })();
+    })
+      .then(clear)
+      .then(function () {
+        try { sessionStorage.removeItem('tbx-login-auto'); } catch (e) { /* ignore */ }
+        location.reload();
+      });
+  }
+
+  window.skyfunDocsSession.logoutAndReload = logoutAndReload;
+
   document.addEventListener('click', function (e) {
-    if (e.target && e.target.closest && e.target.closest('#toolbox-logout')) clear();
+    if (e.target && e.target.closest && e.target.closest('#toolbox-logout, #toolbox-identity-logout')) logoutAndReload();
   }, true);
 })();
