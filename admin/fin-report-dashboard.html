@@ -13,6 +13,7 @@
   <script src="office-register-xlsx.js?v=20261202-officexlsx1"></script>
   <script src="office-rent-copy-xlsx.js?v=20261203-ofform2"></script>
   <script src="../js/supabase-config.js"></script>
+  <script src="../js/fin-addr-merge.js?v=20261219-am1"></script>
   <link rel="stylesheet" href="../css/admin-shell.css?v=20261013-1" />
   <style>
     table { font-size: 0.85rem; }
@@ -48,6 +49,23 @@
     .st-closed { background: #f1f5f9; color: #475569; }
     .st-rejected { background: #fee2e2; color: #991b1b; }
     .st-resubmitted { background: #fef9c3; color: #a16207; }
+    /* 2026-12-19 同地址未結案自動合併卡片（先選類別再看明細） */
+    .addr-group-row td.addr-group-cell { padding: 0.65rem 0.75rem; background: #f8fbff; border-top: 2px solid #93c5fd; border-bottom: 2px solid #bfdbfe; }
+    .addr-group-card { border: 1px solid #93c5fd; border-radius: 0.75rem; background: #fff; padding: 0.75rem 0.9rem; box-shadow: 0 1px 2px rgba(15,23,42,0.04); }
+    .addr-group-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.55rem; }
+    .addr-group-addr { font-weight: 800; font-size: 0.95rem; color: #0f172a; }
+    .addr-group-badge { display: inline-block; margin-left: 0.45rem; padding: 0.12rem 0.5rem; border-radius: 999px; background: #dbeafe; color: #1d4ed8; font-size: 0.74rem; font-weight: 800; }
+    .addr-group-meta { font-size: 0.76rem; color: #64748b; }
+    .addr-group-tabs { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+    .addr-group-tab { display: inline-flex; align-items: center; gap: 0.35rem; border: 1.5px solid #cbd5e1; background: #f8fafc; color: #0f172a; border-radius: 0.55rem; padding: 0.4rem 0.75rem; font-size: 0.82rem; font-weight: 800; cursor: pointer; transition: all 0.12s; }
+    .addr-group-tab:hover { border-color: #3b82f6; background: #eff6ff; }
+    .addr-group-tab.is-active { border-color: #1d4ed8; background: #1d4ed8; color: #fff; }
+    .addr-group-tab.is-active .st { background: rgba(255,255,255,0.2); color: #fff; }
+    .addr-group-hint { margin: 0.5rem 0 0; font-size: 0.76rem; color: #64748b; }
+    .addr-group-detail { margin-top: 0.7rem; padding-top: 0.7rem; border-top: 1px dashed #cbd5e1; }
+    .addr-group-detail-meta { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; font-size: 0.8rem; color: #334155; margin-bottom: 0.6rem; padding: 0.45rem 0.65rem; background: #f8fafc; border-radius: 0.5rem; }
+    .addr-group-detail-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(180px, 0.7fr) minmax(220px, 0.85fr); gap: 0.85rem; align-items: start; }
+    @media (max-width: 960px) { .addr-group-detail-grid { grid-template-columns: 1fr; } }
     /* 止付通知「暫停止付」（處長 12/11） */
     .st-paused { display: inline-block; margin-top: 0.25rem; padding: 0.12rem 0.45rem; border-radius: 999px; background: #ea580c; color: #fff; font-size: 0.72rem; font-weight: 800; white-space: nowrap; }
     .stp-box { margin: 0 0 0.45rem; padding: 0.4rem 0.55rem; border: 1px solid #fdba74; border-left: 5px solid #ea580c; border-radius: 0.5rem; background: #fff7ed; color: #7c2d12; font-size: 0.78rem; line-height: 1.45; }
@@ -359,6 +377,7 @@
       const RO_OK_RPC = ['fin_report_bo_list', 'fin_report_bo_line_list'];
       let gateRedirectTimer = null;
       let allRows = [];
+      const activeGroupRow = Object.create(null);
       let allLineItems = [];
       let statusFilter = 'all';
       let typeFilter = 'all';
@@ -1988,15 +2007,20 @@
         renderStopCatTabs();
         renderAreaCityMonth();
         renderCaseKind(caseKinds);
-        document.getElementById('msg').textContent = list.length ? '共 ' + list.length + ' 筆' : '沒有符合的回報';
+        const mergeApi = window.FinAddrMerge;
+        const entries = mergeApi && mergeApi.groupFinanceRows ? mergeApi.groupFinanceRows(list) : list.map((r) => ({ kind: 'single', row: r }));
+        const hasMerged = entries.some((e) => e.kind === 'group');
+        document.getElementById('msg').textContent = list.length
+          ? (hasMerged ? ('共 ' + list.length + ' 筆（未結案同地址合併為 ' + entries.length + ' 列）') : ('共 ' + list.length + ' 筆'))
+          : '沒有符合的回報';
         const exportable = list.filter(canExport);
-        document.getElementById('rows').innerHTML = list.map((r) => {
+        function renderSingleRow(r) {
           const st = String(r.status || 'submitted');
           const exp = canExport(r);
           const selCell = exp
             ? '<input type="checkbox" data-fin-sel="' + esc(r.id) + '"' + (selected.has(String(r.id)) ? ' checked' : '') + ' title="可匯出：' + esc(exportKinds(r).join('、')) + '" />'
             : (typeKeyOf(r.issueType) === 'office' ? '<span class="muted" title="可匯出：工商登記（需有合約資訊）→營登表；辦公室出租／辦公室繳租→辦公室租金；影印／傳真費→影印費">—</span>' : '');
-          return '<tr>' +
+          return '<tr data-fin-single-row="' + esc(r.id) + '">' +
             '<td class="sel-cell col-nowr">' + selCell + '</td>' +
             '<td class="col-nowr">' + esc(fmt(r.createdAt)) + '</td>' +
             '<td class="col-nowr"><b>#' + esc(r.id) + '</b></td>' +
@@ -2017,7 +2041,61 @@
             '<td class="col-files">' + filesHtml(r.files) + '</td>' +
             '<td class="col-act">' + actionHtml(r) + '</td>' +
             '</tr>';
-        }).join('');
+        }
+        function renderGroupRow(g) {
+          const pickedId = activeGroupRow[g.key] || '';
+          const activeRow = g.rows.find((x) => String(x.id) === String(pickedId)) || null;
+          const latest = g.rows[0];
+          const names = Array.from(new Set(g.rows.map((x) => String(x.fullName || x.userName || '').trim()).filter(Boolean)));
+          const offices = Array.from(new Set(g.rows.map((x) => String(x.office || '').trim()).filter(Boolean)));
+          const tabsHtml = g.rows.map((r) => {
+            const st = String(r.status || 'submitted');
+            const sub = mergeApi && mergeApi.rowSubItem ? mergeApi.rowSubItem(r) : '';
+            const isOn = activeRow && String(activeRow.id) === String(r.id);
+            return '<button type="button" class="addr-group-tab' + (isOn ? ' is-active' : '') + '"' +
+              ' data-fin-grp-pick="' + esc(g.key) + '" data-fin-grp-id="' + esc(r.id) + '"' +
+              ' aria-expanded="' + (isOn ? 'true' : 'false') + '">' +
+              '<span>#' + esc(r.id) + ' ' + esc(typeLabelOf(r.issueType)) + (sub ? '｜' + esc(sub) : '') + '</span>' +
+              statusLabel(st) +
+              '</button>';
+          }).join('');
+          let detailHtml = '<p class="addr-group-hint">請點選上方案件類型，展開該筆完整明細、附件與操作按鈕。</p>';
+          if (activeRow) {
+            const ast = String(activeRow.status || 'submitted');
+            detailHtml = '<div class="addr-group-detail" data-fin-grp-detail="' + esc(g.key) + '" data-fin-grp-active="' + esc(activeRow.id) + '">' +
+              '<div class="addr-group-detail-meta">' +
+                '<span><b>#' + esc(activeRow.id) + '</b></span>' +
+                '<span>' + statusLabel(ast) + '</span>' +
+                '<span>類型：<b>' + esc(typeLabelOf(activeRow.issueType)) + '</b></span>' +
+                '<span>時間：' + esc(fmt(activeRow.createdAt)) + '</span>' +
+                '<span>填表人：' + esc(activeRow.userName || '—') + '</span>' +
+                '<span>姓名／處所：' + esc(activeRow.fullName || '—') + (activeRow.office ? '（' + esc(activeRow.office) + '）' : '') + '</span>' +
+              '</div>' +
+              '<div class="addr-group-detail-grid">' +
+                '<div class="body">' + payloadHtml(activeRow) + '</div>' +
+                '<div class="col-files">' + filesHtml(activeRow.files) + '</div>' +
+                '<div class="col-act">' + actionHtml(activeRow) + '</div>' +
+              '</div>' +
+            '</div>';
+          }
+          return '<tr class="addr-group-row" data-fin-addr-group="' + esc(g.key) + '">' +
+            '<td colspan="10" class="addr-group-cell">' +
+              '<div class="addr-group-card">' +
+                '<div class="addr-group-head">' +
+                  '<div><span class="addr-group-addr">📍 ' + esc(g.address) + '</span>' +
+                  '<span class="addr-group-badge">同地址自動合併・' + g.rows.length + ' 類未結案</span></div>' +
+                  '<div class="addr-group-meta">最新：' + esc(fmt(latest.createdAt)) +
+                    (names.length ? '｜填寫人：' + esc(names.join('、')) : '') +
+                    (offices.length ? '｜處所：' + esc(offices.join('、')) : '') +
+                  '</div>' +
+                '</div>' +
+                '<div class="addr-group-tabs" role="tablist" aria-label="同地址案件類型">' + tabsHtml + '</div>' +
+                detailHtml +
+              '</div>' +
+            '</td>' +
+          '</tr>';
+        }
+        document.getElementById('rows').innerHTML = entries.map((e) => e.kind === 'group' ? renderGroupRow(e) : renderSingleRow(e.row)).join('');
         updateBulkBar(exportable);
       }
       /** 商辦項目膠囊與「一鍵下載此類全部」的範圍：狀態＋搜尋＋（12/14 起）地區／縣市／月份／案件時間；未設這些新篩選時與原本相同 */
@@ -2250,6 +2328,21 @@
         render();
       });
       document.getElementById('rows').addEventListener('click', (e) => {
+        const pick = e.target.closest('[data-fin-grp-pick]');
+        if (pick) {
+          const gk = String(pick.getAttribute('data-fin-grp-pick') || '');
+          const rid = String(pick.getAttribute('data-fin-grp-id') || '');
+          if (gk && rid) {
+            if (activeGroupRow[gk] === rid) {
+              delete activeGroupRow[gk];
+            } else {
+              activeGroupRow[gk] = rid;
+              detailsOpen.add(rid);
+            }
+            render();
+          }
+          return;
+        }
         const btn = e.target.closest('[data-fin-body]');
         if (!btn) return;
         const id = String(btn.getAttribute('data-fin-body'));
