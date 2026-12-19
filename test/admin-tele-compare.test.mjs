@@ -1,0 +1,133 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const Core = require('../js/tele-compare-core.js');
+
+test('1. 地址國字／數字樓層正規化完整互轉', () => {
+  assert.equal(
+    Core.normAddr('彰化縣員林市光復街10號15樓之7'),
+    Core.normAddr('彰化縣員林市光復街10號十五樓之7')
+  );
+  assert.equal(
+    Core.normAddr('臺北市萬華區貴陽街二段164巷12號四樓之12'),
+    Core.normAddr('台北市萬華區貴陽街2段164巷12號4樓之12')
+  );
+  assert.equal(
+    Core.normAddr('桃園市桃園區新埔三街88號21樓'),
+    Core.normAddr('桃園市桃園區新埔三街88號二十一樓')
+  );
+  assert.equal(
+    Core.normAddr('新北市板橋區中山路一段100號B1'),
+    Core.normAddr('新北市板橋區中山路1段100號地下一樓')
+  );
+  assert.equal(
+    Core.normAddr('台中市北屯區環太東路５６０號14F-2'),
+    Core.normAddr('臺中市北屯區環太東路560號十四樓之2')
+  );
+});
+
+test('2. 電服 3 種案件類型與客服 2 種案件類型對應', () => {
+  assert.equal(Core.mapExpectedType('電服', '電服-間媒'), '新媒合-電銷-間');
+  assert.equal(Core.mapExpectedType('電服', '電服－直媒'), '新媒合-電銷-直');
+  assert.equal(Core.mapExpectedType('電服', '電服-爬蟲'), '新媒合-爬蟲');
+  assert.equal(Core.mapExpectedType('電服', '電電-間媒'), '新媒合-電銷-間');
+  assert.equal(Core.mapExpectedType('客服', '新媒合-客服-間'), '新媒合-客服-間');
+  assert.equal(Core.mapExpectedType('客服', '新媒合-客服-直'), '新媒合-客服-直');
+  assert.equal(Core.mapExpectedType('客服', '客滿-直'), '新媒合-客服-直');
+});
+
+test('3. LINE 群組電服派案範本與客服／客滿派案範本解析', () => {
+  const sample = [
+    '2026.12.17 星期四',
+    '16:46 莊凰_星鴻社宅 @-涵菲-',
+    '派案編號：間電服彰MA1151217-20(官網)',
+    '地址： 彰化縣員林市光復街10號15樓之7 ',
+    '類型：電服-間媒',
+    '線上：莊凰靄',
+    '線下：蕭湘芩',
+    '備註：同時做收費招租',
+    '來源：名單(官網)',
+    '2026.12.16 星期三',
+    '14:08 星華臺北專員呂小姐',
+    '📌客服部派案(轉介紹)',
+    '派案編號：間客服北LU1151216-01(0809來電)',
+    '派案地址：臺北市萬華區貴陽街二段164巷12號四樓之12',
+    '群組：已開群',
+    '【系統資訊】',
+    '業務：呂佩臻',
+    '案件類型：新媒合-客服-間'
+  ].join('\n');
+
+  const res = Core.parseLineChat(sample);
+  assert.equal(res.rows.length, 2);
+  assert.equal(res.teleCount, 1);
+  assert.equal(res.csCount, 1);
+
+  assert.equal(res.rows[0].source, '電服');
+  assert.equal(res.rows[0].groupSales, '莊凰靄');
+  assert.equal(res.rows[0].offlineSales, '蕭湘芩');
+  assert.equal(res.rows[0].expectedType, '新媒合-電銷-間');
+
+  assert.equal(res.rows[1].source, '客服');
+  assert.equal(res.rows[1].groupSales, '呂佩臻');
+  assert.equal(res.rows[1].expectedType, '新媒合-客服-間');
+});
+
+test('4. 比對引擎：完全相符、業務不符、類型不符、雙重不符、查無地址', () => {
+  const dispatches = [
+    { source: '電服', dispatchNo: 'D1', address: '彰化縣員林市光復街10號15樓之7', groupSales: '莊凰靄', rawType: '電服-間媒', expectedType: '新媒合-電銷-間' },
+    { source: '電服', dispatchNo: 'D2', address: '臺南市東區自由路二段175巷13號五樓', groupSales: '莊凰靄', rawType: '電服-間媒', expectedType: '新媒合-電銷-間' },
+    { source: '客服', dispatchNo: 'D3', address: '台南市北區小東路423巷5號九樓之2', groupSales: '李曉晶', rawType: '新媒合-客服-間', expectedType: '新媒合-客服-間' },
+    { source: '電服', dispatchNo: 'D4', address: '桃園市桃園區新埔三街88號21樓', groupSales: '王慈君', rawType: '電服-爬蟲', expectedType: '新媒合-爬蟲' },
+    { source: '電服', dispatchNo: 'D5', address: '高雄市前金區中正四路999號3樓', groupSales: '王慈君', rawType: '電服-直媒', expectedType: '新媒合-電銷-直' }
+  ];
+  const contracts = [
+    { id: 1, n: 'M1', st: '已生效', ft: '新媒合-電銷-間', sl: '莊凰靄', addr: '彰化縣員林市光復街10號十五樓之7' },
+    { id: 2, n: 'M2', st: '已生效', ft: '新媒合-電銷-間', sl: '王宥勝', addr: '臺南市東區自由路2段175巷13號5樓' },
+    { id: 3, n: 'M3', st: '待產編', ft: '新媒合-電銷-間', sl: '李曉晶', addr: '臺南市北區小東路423巷5號9樓之2' },
+    { id: 4, n: 'M4', st: '預審中', ft: '新媒合', sl: '陳小華', addr: '桃園市桃園區新埔三街88號二十一樓' }
+  ];
+
+  const out = Core.compareDispatches(dispatches, contracts);
+  assert.equal(out[0].matchStatus, 'ok');
+  assert.equal(out[1].matchStatus, 'sales_mismatch');
+  assert.equal(out[2].matchStatus, 'type_mismatch');
+  assert.equal(out[3].matchStatus, 'both_mismatch');
+  assert.equal(out[4].matchStatus, 'not_found');
+
+  const sum = Core.summarizeRows(out);
+  assert.equal(sum.total, 5);
+  assert.equal(sum.ok, 1);
+  assert.equal(sum.pendingAnomaly, 4);
+});
+
+test('5. 追蹤狀態（待處理／已修正／不算電服件）、篩選與 CSV 匯出', () => {
+  const rows = [
+    { id: 1, source: '電服', dispatchNo: 'D1', address: '桃園市新埔三街1號', groupSales: '王慈君', sysSales: '陳小華', rawType: '電服-間媒', expectedType: '新媒合-電銷-間', sysType: '新媒合-電銷-間', matchStatus: 'sales_mismatch', trackStatus: 'pending', trackNote: '' },
+    { id: 2, source: '客服', dispatchNo: 'D2', address: '臺北市貴陽街2號', groupSales: '呂佩臻', sysSales: '呂佩臻', rawType: '新媒合-客服-間', expectedType: '新媒合-客服-間', sysType: '新媒合-電銷-間', matchStatus: 'type_mismatch', trackStatus: 'fixed', trackNote: '已於 12/19 修正' },
+    { id: 3, source: '電服', dispatchNo: 'D3', address: '高雄市三多路3號', groupSales: '莊凰靄', sysSales: '他員', rawType: '電服-直媒', expectedType: '新媒合-電銷-直', sysType: '新媒合', matchStatus: 'both_mismatch', trackStatus: 'not_tele', trackNote: '不算電服件：自行開發' }
+  ];
+
+  assert.equal(Core.filterRows(rows, { tab: 'anomaly' }).length, 1);
+  assert.equal(Core.filterRows(rows, { tab: 'fixed' }).length, 1);
+  assert.equal(Core.filterRows(rows, { tab: 'not_tele' }).length, 1);
+  assert.equal(Core.filterRows(rows, { query: '自行開發' }).length, 1);
+
+  const csv = Core.toCsv(rows);
+  assert.ok(csv.includes('已修正'));
+  assert.ok(csv.includes('不算電服件：自行開發'));
+});
+
+test('6. index.html 已正確掛載行政專區「電服案件比對」入口、權限與腳本', () => {
+  const html = fs.readFileSync(path.join(process.cwd(), 'index.html'), 'utf8');
+  assert.ok(html.includes('id="adz-tele-compare-card"'));
+  assert.ok(html.includes('id="page-admin-tele-compare"'));
+  assert.ok(html.includes("'admin-tele-compare': true"));
+  assert.ok(html.includes('./js/tele-compare-core.js?v=20261219-tc1'));
+  assert.ok(html.includes('./js/admin-tele-compare.js?v=20261219-tc1'));
+  assert.ok(html.includes('./css/admin-tele-compare.css?v=20261219-tc1'));
+});

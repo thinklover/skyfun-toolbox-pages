@@ -4690,6 +4690,7 @@
 <link rel="stylesheet" href="./css/rentmgr-matchfee.css?v=20261217-rmmf1">
 <link rel="stylesheet" href="./css/admin-scoreboard.css?v=20261214-asb2">
 <link rel="stylesheet" href="./css/subsidy-notices.css?v=20261217-sn2">
+<link rel="stylesheet" href="./css/admin-tele-compare.css?v=20261219-tc1">
 <link rel="stylesheet" href="./css/zone-hub.css?v=20261206-hub1">
 <link rel="stylesheet" href="./css/zone-wide.css?v=20261203-zonewide1">
 <link rel="stylesheet" href="./css/complaint-desk.css?v=20261214-mrg1">
@@ -5408,11 +5409,83 @@
             <button type="button" class="af-fold adz-go-card" id="adz-subsidy-notices-card" onclick="showPage('admin-subsidy-notices')">
                 <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">📮</i>三百億退件通知</span><span class="af-summary-hint">退件通知 · 補件通知 · 各縣市件數（LINE 通知對象設定僅管理員可進）</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
             </button>
+
+            <button type="button" class="af-fold adz-go-card" id="adz-tele-compare-card" onclick="showPage('admin-tele-compare')">
+                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">📞</i>電服案件比對</span><span class="af-summary-hint">電服／客服派案比對公司系統業務與案件類型 · 國字樓層正規化 · 修正追蹤與備註</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
+            </button>
             </div>
             <p class="ait-admin-link"><a href="./admin/ai-tingting-dashboard.html" target="_blank" rel="noopener">管理員：AI婷婷對話紀錄後台 →</a></p>
 
             <section class="adz-cal" id="admin-calendar" aria-label="行政行事曆"></section>
             <section class="adz-org" id="admin-org" aria-label="行政組織總覽"></section>
+        </div>
+
+        <!-- 行政專區：電服案件比對（js/tele-compare-core.js + js/admin-tele-compare.js） -->
+        <div id="page-admin-tele-compare" class="hidden max-w-6xl mx-auto space-y-4">
+            <button type="button" onclick="showPage('administration')" class="mb-2 btn btn-sm tone-slate-soft">
+                ← 返回行政專區
+            </button>
+            <header class="adz-head">
+                <div>
+                    <p class="adz-kicker">行政專區</p>
+                    <h2 class="adz-title">📞 電服案件比對</h2>
+                    <p class="adz-sub">貼上或上傳 LINE 群組派案紀錄，自動比對公司系統的「業務姓名」與「案件類型」（支援中文數字與阿拉伯數字樓層互轉），並可註記已修正、不算電服件與備註。</p>
+                    <div class="tc-head-meta">
+                        <span id="tc-mode-pill" class="tc-mode-pill">載入中…</span>
+                    </div>
+                </div>
+            </header>
+
+            <div class="tc-wrap" id="tc-root">
+                <section class="tc-panel" aria-label="匯入與比對">
+                    <div class="tc-panel-title">
+                        <span>1. 匯入群組派案與公司系統資料</span>
+                        <button type="button" class="btn btn-sm tone-slate-soft" id="tc-btn-sample">載入範例資料</button>
+                    </div>
+                    <div class="tc-rules">
+                        <strong>比對對應規則：</strong>
+                        電服-間媒 ↔ 新媒合-電銷-間 ｜ 電服-直媒 ↔ 新媒合-電銷-直 ｜ 電服-爬蟲 ↔ 新媒合-爬蟲 ｜ 客服／客滿派案 ↔ 新媒合-客服-間／直 ｜ 樓層自動正規化（例：15樓之7 ↔ 十五樓之7、四樓之12 ↔ 4樓之12、B1 ↔ 地下1樓）
+                    </div>
+                    <textarea id="tc-chat-input" class="tc-textarea" placeholder="貼上 LINE 群組聊天紀錄（支援電服派案範本、客服／客滿派案範本），或點下方上傳 .txt 檔…"></textarea>
+                    <div class="tc-io-bar">
+                        <label class="tc-file-btn">📄 上傳群組紀錄 (.txt)<input type="file" id="tc-chat-file" accept=".txt,text/plain"></label>
+                        <span id="tc-parse-summary" class="tc-parse-summary">尚未匯入群組派案</span>
+                    </div>
+                    <div class="tc-io-bar">
+                        <button type="button" class="btn btn-sm tone-slate-soft" id="tc-btn-sync">🔄 同步公司系統合約快取</button>
+                        <label class="tc-file-btn">📥 匯入公司系統 CSV／JSON<input type="file" id="tc-sys-file" accept=".csv,.json,text/csv,application/json"></label>
+                        <button type="button" class="btn btn-sm btn-primary" id="tc-btn-run">開始比對並儲存清單</button>
+                        <span id="tc-contracts-badge" class="tc-contracts-badge">尚未載入公司系統合約清單</span>
+                    </div>
+                </section>
+
+                <div id="tc-status-bar" class="tc-status" hidden role="status"></div>
+
+                <section class="tc-kpis" id="tc-kpis" aria-label="比對統計"></section>
+
+                <section class="tc-panel" aria-label="比對清單與修正追蹤">
+                    <div class="tc-panel-title">
+                        <span>2. 比對清單與修正追蹤</span>
+                        <div class="tc-search-group">
+                            <button type="button" class="btn btn-sm tone-slate-soft" id="tc-btn-export">匯出 CSV</button>
+                            <button type="button" class="btn btn-sm tone-slate-soft" id="tc-btn-clear">清空本機暫存</button>
+                        </div>
+                    </div>
+                    <div class="tc-filter-bar">
+                        <div class="tc-chips" id="tc-tabs" role="tablist" aria-label="異常與狀態篩選"></div>
+                        <div class="tc-search-group">
+                            <select id="tc-source-filter" class="tc-select" aria-label="來源篩選">
+                                <option value="all">全部來源</option>
+                                <option value="電服">僅電服派案</option>
+                                <option value="客服">僅客服／客滿派案</option>
+                            </select>
+                            <input type="search" id="tc-search" class="tc-search" placeholder="搜尋地址、業務、派案編號、備註…">
+                        </div>
+                    </div>
+                </section>
+
+                <section id="tc-list" class="tc-list" aria-live="polite"></section>
+            </div>
         </div>
 
         <!-- 行政專區：三百億退件通知（T-159；js/subsidy-notices.js 進頁時 mount） -->
@@ -15707,6 +15780,8 @@
         <script src="./js/gm-match-fee.js?v=20261215-mfee5"></script>
         <script src="./js/admin-scoreboard.js?v=20261214-asb2"></script>
         <script src="./js/subsidy-notices.js?v=20261218-worker1"></script>
+        <script src="./js/tele-compare-core.js?v=20261219-tc1"></script>
+        <script src="./js/admin-tele-compare.js?v=20261219-tc1"></script>
         <script src="./js/course-exam-data.js?v=20261118-term-bonus"></script>
         <script src="./js/admin-meeting-exam-data.js?v=20261214-mrg1-admq1-finq1214-finq2-finq3-finq4-fin10"></script>
         <script src="./js/course-exam.js?v=20261116-contract"></script>
@@ -17613,6 +17688,7 @@
             { page: 'gm-office', title: '總經理室專區', category: '首頁專區', keywords: '總經理室 總經理 決策 經營 分數 獎金 記分板 媒合費 媒合費表 開發費 媒合 社宅 包租代管 弱勢戶 一般戶 續約 再媒合 業務 電銷 包管費 代管費' },
             { page: 'meeting-scoreboard', title: '會議計分中心', category: '總經理室專區', keywords: '會議 計分 加減分 排行 系統會議 月會 主管 專案 分數 獎金 記分板' },
             { page: 'admin-subsidy-notices', title: '三百億退件通知', category: '行政專區', keywords: '三百億 300億 租金補貼 退件 退件通知 補件 補件通知 不合格 縣市 郵件 行政' },
+            { page: 'admin-tele-compare', title: '電服案件比對', category: '行政專區', keywords: '電服 電銷 客服 客滿 派案 比對 業務 案件類型 間媒 直媒 爬蟲 樓層 國字 行政' },
             { file: './admin/subsidy-notify-settings.html', title: '三百億退件通知－LINE 通知對象設定（後台）', category: '管理工具', keywords: '後台 admin 三百億 300億 退件通知 補件通知 LINE 通知對象 縣市 行政 管理員' },
             { page: 'admin-scoreboard', title: '行政計分表', category: '行政專區', keywords: '行政 計分 計分表 記分板 分數 獎金 加減分 排名 行政專員' },
 
@@ -17692,6 +17768,7 @@
             'admin-handover': 'page-admin-handover',
             'admin-object-cancel': 'page-admin-object-cancel',
             'admin-subsidy-notices': 'page-admin-subsidy-notices',
+            'admin-tele-compare': 'page-admin-tele-compare',
             'complaint-desk': 'page-complaint-desk',
             'guild-visit': 'page-guild-visit',
             'bizsup-guide-exam': 'page-bizsup-guide-exam',
@@ -17745,7 +17822,7 @@
             'page-business-income-standards', 'page-business-notary-fee', 'page-business-591-listing', 'page-business-deposit-refund',
             'page-business-bao-deposit-refund', 'page-business-forms', 'page-business-receipt-print', 'page-business-guide-exam', 'page-business-bonus', 'page-business-coverage', 'page-business-toolbox', 'page-biz-mgr-report', 'page-biz-mgr-case-transfer', 'page-business-handover', 'page-business-service-star', 'page-business-system-change', 'page-termination',
             'page-rentmanager', 'page-rentmanager-links', 'page-rentmanager-guide-exam', 'page-rentmanager-crossarea-bonus', 'page-rentmanager-perf', 'page-rentmanager-effective', 'page-rentmanager-matchfee', 'page-rentmanager-line-endorse', 'page-rentmanager-followup', 'page-rentmanager-arrears',
-            'page-announcement', 'page-manager-bonus', 'page-administration', 'page-admin-object-cancel', 'page-admin-subsidy-notices', 'page-hr', 'page-hr-report', 'page-hr-onboard', 'page-hr-resign', 'page-finance', 'page-gm-office', 'page-meeting-scoreboard', 'page-admin-scoreboard', 'page-biz-supervisor', 'page-biz-receipt-endorse', 'page-admin-qa', 'page-ai-tingting', 'page-admin-points', 'page-petition', 'page-complaint-desk', 'page-guild-visit', 'page-bizsup-guide-exam', 'page-newbie', 'page-calculator', 'page-rent',
+            'page-announcement', 'page-manager-bonus', 'page-administration', 'page-admin-object-cancel', 'page-admin-subsidy-notices', 'page-admin-tele-compare', 'page-hr', 'page-hr-report', 'page-hr-onboard', 'page-hr-resign', 'page-finance', 'page-gm-office', 'page-meeting-scoreboard', 'page-admin-scoreboard', 'page-biz-supervisor', 'page-biz-receipt-endorse', 'page-admin-qa', 'page-ai-tingting', 'page-admin-points', 'page-petition', 'page-complaint-desk', 'page-guild-visit', 'page-bizsup-guide-exam', 'page-newbie', 'page-calculator', 'page-rent',
             'page-practice-timeline', 'page-collection-case', 'page-mediation-flow', 'page-equip-dep', 'page-practice-templates', 'page-practice-contacts', 'page-lal-generator', 'page-care-visit-notice'
         ];
 
@@ -17858,6 +17935,7 @@
             'admin-object-cancel': true,
             'admin-scoreboard': true,
             'admin-subsidy-notices': true,
+            'admin-tele-compare': true,
             petition: true
         };
         const BIZ_SUPERVISOR_PAGES = {
@@ -18144,6 +18222,9 @@
             }
             if (pageName === 'admin-subsidy-notices' && window.SubsidyNotices && typeof window.SubsidyNotices.mount === 'function') {
                 window.SubsidyNotices.mount();
+            }
+            if (pageName === 'admin-tele-compare' && window.AdminTeleCompare && typeof window.AdminTeleCompare.mount === 'function') {
+                window.AdminTeleCompare.mount();
             }
             if (pageName === 'biz-receipt-endorse' && window.BizReceiptEndorse && typeof window.BizReceiptEndorse.mount === 'function') {
                 window.BizReceiptEndorse.mount();
