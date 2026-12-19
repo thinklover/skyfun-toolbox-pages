@@ -127,9 +127,9 @@ test('6. index.html 已正確掛載行政專區「電服案件比對」入口、
   assert.ok(html.includes('id="adz-tele-compare-card"'));
   assert.ok(html.includes('id="page-admin-tele-compare"'));
   assert.ok(html.includes("'admin-tele-compare': true"));
-  assert.ok(html.includes('./js/tele-compare-core.js?v=20261219-tc2'));
-  assert.ok(html.includes('./js/admin-tele-compare.js?v=20261219-tc2'));
-  assert.ok(html.includes('./css/admin-tele-compare.css?v=20261219-tc2'));
+  assert.ok(html.includes('./js/tele-compare-core.js?v=20261219-tc3'));
+  assert.ok(html.includes('./js/admin-tele-compare.js?v=20261219-tc3'));
+  assert.ok(html.includes('./css/admin-tele-compare.css?v=20261219-tc3'));
 });
 
 test('7. 預設只顯示比對有錯誤且待處理的案件，並保留其他篩選', () => {
@@ -153,4 +153,40 @@ test('7. 預設只顯示比對有錯誤且待處理的案件，並保留其他�
   assert.equal(Core.filterRows(rows, { tab: 'not_found' }).length, 1);
   assert.equal(Core.filterRows(rows, { tab: 'ok' }).length, 1);
   assert.equal(Core.filterRows(rows, { tab: 'all' }).length, 6);
+});
+
+test('8. 錯誤類型篩選：案件類型不符／業務不符包含兩者皆不符，兩者皆不符只看 both_mismatch', () => {
+  const rows = [
+    { matchStatus: 'sales_mismatch', trackStatus: 'pending', source: '電服', address: 'a' },
+    { matchStatus: 'type_mismatch', trackStatus: 'pending', source: '客服', address: 'b' },
+    { matchStatus: 'type_mismatch', trackStatus: 'pending', source: '電服', address: 'c' },
+    { matchStatus: 'both_mismatch', trackStatus: 'pending', source: '客服', address: 'd' },
+    { matchStatus: 'both_mismatch', trackStatus: 'fixed', source: '電服', address: 'e' },
+    { matchStatus: 'ok', trackStatus: 'pending', source: '電服', address: 'f' },
+    { matchStatus: 'not_found', trackStatus: 'pending', source: '電服', address: 'g' }
+  ];
+  const st = (list) => list.map((r) => r.matchStatus).sort().join(',');
+  const all = Core.filterRows(rows, { tab: 'mismatch', kind: 'all' });
+  assert.equal(all.length, 4);
+  const type = Core.filterRows(rows, { tab: 'mismatch', kind: 'type' });
+  assert.equal(st(type), 'both_mismatch,type_mismatch,type_mismatch');
+  assert.equal(type.some((r) => r.matchStatus === 'sales_mismatch'), false);
+  const sales = Core.filterRows(rows, { tab: 'mismatch', kind: 'sales' });
+  assert.equal(st(sales), 'both_mismatch,sales_mismatch');
+  assert.equal(sales.some((r) => r.matchStatus === 'type_mismatch'), false);
+  const both = Core.filterRows(rows, { tab: 'mismatch', kind: 'both' });
+  assert.equal(st(both), 'both_mismatch');
+  // 已修正的 both_mismatch 不在待處理錯誤篩選內
+  assert.equal(both.every((r) => r.trackStatus === 'pending'), true);
+  // 與狀態篩選搭配：已修正分頁下的案件類型不符
+  assert.equal(Core.filterRows(rows, { tab: 'fixed', kind: 'type' }).length, 1);
+
+  const ui = fs.readFileSync(path.join(process.cwd(), 'js/admin-tele-compare.js'), 'utf8');
+  const html = fs.readFileSync(path.join(process.cwd(), 'index.html'), 'utf8');
+  assert.ok(html.includes('id="tc-kinds"'));
+  assert.ok(ui.includes("kind: 'all'"));
+  assert.ok(ui.includes("label: '案件類型不符"));
+  assert.ok(ui.includes("label: '業務不符"));
+  assert.ok(ui.includes("label: '兩者皆不符"));
+  assert.ok(html.includes('admin-tele-compare.js?v=20261219-tc3'));
 });

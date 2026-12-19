@@ -80,6 +80,7 @@
     contracts: [],
     contractsLabel: '',
     tab: 'mismatch',
+    kind: 'all',
     source: 'all',
     query: '',
     busy: false,
@@ -369,7 +370,7 @@
   }
 
   function exportCsv() {
-    var list = Core.filterRows(state.rows, { tab: state.tab, source: state.source, query: state.query });
+    var list = Core.filterRows(state.rows, { tab: state.tab, kind: state.kind, source: state.source, query: state.query });
     if (!list.length) {
       setStatus('目前篩選條件下沒有可匯出的資料。', 'warn');
       return;
@@ -407,6 +408,23 @@
       '<div class="tc-kpi tc-kpi--danger"><span class="tc-kpi-lbl">異常待處理</span><strong class="tc-kpi-val">' + s.pendingAnomaly + '</strong><span class="tc-kpi-sub">業務 ' + s.salesMismatch + ' · 類型 ' + s.typeMismatch + ' · 雙重 ' + s.bothMismatch + ' · 查無 ' + s.notFound + '</span></div>' +
       '<div class="tc-kpi tc-kpi--ok"><span class="tc-kpi-lbl">完全相符</span><strong class="tc-kpi-val">' + s.ok + '</strong><span class="tc-kpi-sub">業務與類型皆吻合</span></div>' +
       '<div class="tc-kpi tc-kpi--done"><span class="tc-kpi-lbl">已修正／不算電服件</span><strong class="tc-kpi-val">' + (s.fixed + s.notTele) + '</strong><span class="tc-kpi-sub">已修正 ' + s.fixed + ' · 不算電服件 ' + s.notTele + '</span></div>';
+  }
+
+  function renderKinds() {
+    var el = $('tc-kinds');
+    if (!el) return;
+    var base = Core.filterRows(state.rows, { tab: state.tab, source: state.source, query: state.query });
+    function n(kind) { return base.filter(function (r) { return Core.matchKind(r, kind); }).length; }
+    var kinds = [
+      { id: 'all', label: '全部錯誤 (' + n('all') + ')' },
+      { id: 'type', label: '案件類型不符 (' + n('type') + ')' },
+      { id: 'sales', label: '業務不符 (' + n('sales') + ')' },
+      { id: 'both', label: '兩者皆不符 (' + n('both') + ')' }
+    ];
+    el.innerHTML = '<span class="tc-kind-lbl">錯誤類型</span>' + kinds.map(function (k) {
+      var active = state.kind === k.id ? ' is-active' : '';
+      return '<button type="button" class="tc-kind tc-kind--' + k.id + active + '" data-tc-kind="' + k.id + '" aria-pressed="' + (state.kind === k.id) + '">' + esc(k.label) + '</button>';
+    }).join('');
   }
 
   function renderTabs() {
@@ -455,7 +473,7 @@
   function renderList() {
     var el = $('tc-list');
     if (!el) return;
-    var list = Core.filterRows(state.rows, { tab: state.tab, source: state.source, query: state.query });
+    var list = Core.filterRows(state.rows, { tab: state.tab, kind: state.kind, source: state.source, query: state.query });
     if (!list.length) {
       el.innerHTML = '<div class="tc-empty">目前沒有符合條件的比對資料。請在上方貼上／上傳 LINE 群組聊天紀錄並載入系統資料，或點「載入範例資料」立即體驗。</div>';
       return;
@@ -516,6 +534,7 @@
     renderMeta();
     renderKpis();
     renderTabs();
+    renderKinds();
     renderList();
   }
 
@@ -606,6 +625,17 @@
       });
     }
 
+    var kindsEl = $('tc-kinds');
+    if (kindsEl) {
+      kindsEl.addEventListener('click', function (ev) {
+        var btn = ev.target && ev.target.closest ? ev.target.closest('[data-tc-kind]') : null;
+        if (!btn) return;
+        state.kind = btn.getAttribute('data-tc-kind') || 'all';
+        renderKinds();
+        renderList();
+      });
+    }
+
     var tabsEl = $('tc-tabs');
     if (tabsEl) {
       tabsEl.addEventListener('click', function (ev) {
@@ -613,6 +643,7 @@
         if (!btn) return;
         state.tab = btn.getAttribute('data-tc-tab') || 'all';
         renderTabs();
+        renderKinds();
         renderList();
       });
     }

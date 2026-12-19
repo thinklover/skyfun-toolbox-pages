@@ -438,15 +438,26 @@
     return s;
   }
 
+  /** 錯誤類型：all 全部、type 案件類型不符（含兩者皆不符）、sales 業務不符（含兩者皆不符）、both 兩者皆不符 */
+  function matchKind(r, kind) {
+    var m = r && r.matchStatus;
+    if (kind === 'type') return m === 'type_mismatch' || m === 'both_mismatch';
+    if (kind === 'sales') return m === 'sales_mismatch' || m === 'both_mismatch';
+    if (kind === 'both') return m === 'both_mismatch';
+    return true;
+  }
+
   function filterRows(rows, opts) {
     var o = opts || {};
     var tab = o.tab || 'all';
     var source = o.source || 'all';
     var q = String(o.query || '').trim().toLowerCase();
     var qNorm = q ? normAddr(q).toLowerCase() : '';
+    var kind = o.kind || 'all';
 
     return (Array.isArray(rows) ? rows : []).filter(function (r) {
       if (source !== 'all' && r.source !== source) return false;
+      if (!matchKind(r, kind)) return false;
       var ts = normalizeTrackStatus(r.trackStatus);
       if (tab === 'anomaly') {
         if (!isAnomaly(r) || ts !== 'pending') return false;
@@ -530,6 +541,7 @@
     isAnomaly: isAnomaly,
     summarizeRows: summarizeRows,
     filterRows: filterRows,
+    matchKind: matchKind,
     toCsv: toCsv,
     MATCH_LABEL: MATCH_LABEL,
     TRACK_LABEL: TRACK_LABEL
