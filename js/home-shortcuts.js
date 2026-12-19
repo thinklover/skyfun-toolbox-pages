@@ -1,11 +1,10 @@
 /**
- * 首頁「⭐ 我的最愛」與「🕘 最近使用」（2026-12-19）
+ * 首頁「🕘 最近使用」（2026-12-19；最愛與釘選星號已依指示移除，只保留最近使用）
  * - 純前端，localStorage 依登入帳號 id 隔離（key: skyfun-home-shortcuts-v1:<帳號 id>）
  * - 工具清單沿用首頁搜尋的 window.SITE_SEARCH_INDEX（只收有 page 的站內頁，排除首頁）
  * - 權限：沿用 showPage 的專區判斷（行政、業務主管、財會、人資、客服、法務、租管，以及 AI婷婷、客訴、591 等）；無權限或不存在的頁面不顯示
- * - 釘選：首頁「＋ 管理／新增釘選」搜尋挑選；各工具頁標題列（#app-chrome）的 ☆／⭐ 按鈕；上限 12 個
  * - 最近使用：包裝 window.showPage 自動記錄，最多 8 個，最新在前、去重
- * - 版面順序：搜尋框 → 我的最愛／最近使用 → 我的待辦（若有）→ 常用外部系統
+ * - 版面順序：搜尋框 → 最近使用 → 常用外部系統
  */
 (function () {
     'use strict';
@@ -162,99 +161,34 @@
 
     /* ---------- 畫面 ---------- */
     function root() { return document.getElementById(ROOT_ID); }
-    function chip(page, kind) {
+    function chip(page) {
         var t = findTool(page) || { title: page, category: '' };
-        var star = kind === 'fav'
-            ? '<span class="hsc-unpin" data-hsc-unpin="' + esc(page) + '" role="button" tabindex="0" title="取消釘選" aria-label="取消釘選 ' + esc(t.title) + '">✕</span>'
-            : '<span class="hsc-pin' + (isFav(page) ? ' is-on' : '') + '" data-hsc-pin="' + esc(page) + '" role="button" tabindex="0" title="' + (isFav(page) ? '取消釘選' : '釘選到我的最愛') + '" aria-label="釘選 ' + esc(t.title) + '">' + (isFav(page) ? '⭐' : '☆') + '</span>';
-        return '<span class="hsc-chip hsc-chip--' + kind + '">' +
+        return '<span class="hsc-chip hsc-chip--recent">' +
             '<button type="button" class="hsc-go" data-hsc-go="' + esc(page) + '" title="' + esc(t.category ? t.category + '｜' : '') + esc(t.title) + '">' +
             '<span class="hsc-chip-title">' + esc(t.title) + '</span>' +
-            (t.category ? '<small class="hsc-chip-cat">' + esc(t.category) + '</small>' : '') + '</button>' + star + '</span>';
-    }
-    function manageHtml() {
-        if (!ui.manageOpen) return '';
-        var q = ui.query.trim().toLowerCase();
-        var d = load();
-        var list = catalog().filter(function (t) { return pageAllowed(t.page); });
-        if (q) list = list.filter(function (t) { return (t.title + ' ' + t.category + ' ' + t.keywords).toLowerCase().indexOf(q) >= 0; });
-        var rows = list.slice(0, 40).map(function (t) {
-            var on = d.fav.indexOf(t.page) >= 0;
-            return '<li><button type="button" class="hsc-pick' + (on ? ' is-on' : '') + '" data-hsc-toggle="' + esc(t.page) + '" aria-pressed="' + on + '">' +
-                '<span class="hsc-pick-star" aria-hidden="true">' + (on ? '⭐' : '☆') + '</span>' +
-                '<span class="hsc-pick-title">' + esc(t.title) + '</span>' +
-                (t.category ? '<small>' + esc(t.category) + '</small>' : '') + '</button></li>';
-        }).join('');
-        return '<div class="hsc-manage">' +
-            '<div class="hsc-manage-head"><input type="search" class="hsc-search" data-hsc-query placeholder="搜尋工具名稱，點一下即可釘選／取消" value="' + esc(ui.query) + '" aria-label="搜尋要釘選的工具">' +
-            '<span class="hsc-count">已釘選 ' + d.fav.length + '／' + FAV_MAX + '</span>' +
-            '<button type="button" class="hsc-btn" data-hsc-manage>完成</button></div>' +
-            (ui.msg ? '<p class="hsc-msg" role="status">' + esc(ui.msg) + '</p>' : '') +
-            '<ul class="hsc-pick-list">' + (rows || '<li class="hsc-empty">找不到符合的工具</li>') + '</ul></div>';
+            (t.category ? '<small class="hsc-chip-cat">' + esc(t.category) + '</small>' : '') + '</button></span>';
     }
     function paint() {
         var el = root();
         if (!el) return;
-        if (!accountKey()) { el.hidden = true; el.innerHTML = ''; ui.manageOpen = false; paintChromePin(); return; }
+        if (!accountKey()) { el.hidden = true; el.innerHTML = ''; return; }
         el.hidden = false;
-        var fav = visibleFav();
         var recent = visibleRecent();
-        var favHtml = fav.length
-            ? '<div class="hsc-chips">' + fav.map(function (p) { return chip(p, 'fav'); }).join('') + '</div>'
-            : '<p class="hsc-empty">還沒有釘選。按「＋ 管理／新增釘選」，或在工具頁上方按 ☆ 就能釘選常用工具。</p>';
         var recentHtml = recent.length
-            ? '<div class="hsc-chips">' + recent.map(function (p) { return chip(p, 'recent'); }).join('') + '</div>'
+            ? '<div class="hsc-chips">' + recent.map(function (p) { return chip(p); }).join('') + '</div>'
             : '<p class="hsc-empty">尚無最近使用紀錄。</p>';
         el.innerHTML = '<div class="hsc-card">' +
-            '<div class="hsc-sec"><div class="hsc-head"><span class="hsc-title">⭐ 我的最愛</span>' +
-            '<button type="button" class="hsc-btn" data-hsc-manage>' + (ui.manageOpen ? '收起' : '＋ 管理／新增釘選') + '</button></div>' +
-            favHtml + manageHtml() + '</div>' +
             '<div class="hsc-sec hsc-sec--recent"><div class="hsc-head"><span class="hsc-title">🕘 最近使用</span>' +
             (recent.length ? '<button type="button" class="hsc-btn hsc-btn--ghost" data-hsc-clear>清除紀錄</button>' : '') + '</div>' +
             recentHtml + '</div></div>';
-        paintChromePin();
     }
 
-    /* 各工具頁標題列的釘選鈕 */
     function currentPage() {
         try {
             var p = new URLSearchParams(location.search).get('page');
             if (p) return p;
         } catch (e) { /* ignore */ }
         return '';
-    }
-    function paintChromePin() {
-        var chrome = document.getElementById('app-chrome');
-        var actions = chrome && chrome.querySelector('.app-chrome-actions');
-        if (!actions) return;
-        var btn = document.getElementById('hsc-chrome-pin');
-        var page = currentPage();
-        var show = !!accountKey() && !!page && document.body.classList.contains('is-subpage') && usable(page);
-        if (!show) { if (btn) btn.hidden = true; return; }
-        if (!btn) {
-            btn = document.createElement('button');
-            btn.type = 'button';
-            btn.id = 'hsc-chrome-pin';
-            btn.className = 'btn btn-sm tone-slate-soft hsc-chrome-pin';
-            actions.insertBefore(btn, actions.firstChild);
-            btn.addEventListener('click', function () {
-                var p = currentPage();
-                if (!p) return;
-                var r = toggleFav(p);
-                if (!r.ok && r.reason === 'limit') {
-                    btn.title = '我的最愛最多 ' + FAV_MAX + ' 個，請先取消其他釘選';
-                    btn.classList.add('is-limit');
-                    setTimeout(function () { btn.classList.remove('is-limit'); }, 1500);
-                }
-                paint();
-            });
-        }
-        var on = isFav(page);
-        btn.hidden = false;
-        btn.textContent = on ? '⭐' : '☆';
-        btn.title = on ? '已釘選在首頁「我的最愛」，點一下取消' : '釘選到首頁「我的最愛」';
-        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-        btn.setAttribute('aria-label', on ? '取消釘選此頁' : '釘選此頁到我的最愛');
     }
 
     function go(page) {
@@ -264,43 +198,11 @@
 
     /* ---------- 事件 ---------- */
     function onClick(e) {
-        var t = e.target.closest && e.target.closest('[data-hsc-go],[data-hsc-unpin],[data-hsc-pin],[data-hsc-toggle],[data-hsc-manage],[data-hsc-clear]');
+        var t = e.target.closest && e.target.closest('[data-hsc-go],[data-hsc-clear]');
         if (!t) return;
         if (t.hasAttribute('data-hsc-go')) { go(t.getAttribute('data-hsc-go')); return; }
-        if (t.hasAttribute('data-hsc-unpin')) { removeFav(t.getAttribute('data-hsc-unpin')); paint(); return; }
-        if (t.hasAttribute('data-hsc-pin')) {
-            var r = toggleFav(t.getAttribute('data-hsc-pin'));
-            ui.msg = !r.ok && r.reason === 'limit' ? '我的最愛最多 ' + FAV_MAX + ' 個，請先取消其他釘選。' : '';
-            paint(); return;
-        }
-        if (t.hasAttribute('data-hsc-toggle')) {
-            var r2 = toggleFav(t.getAttribute('data-hsc-toggle'));
-            ui.msg = !r2.ok && r2.reason === 'limit' ? '我的最愛最多 ' + FAV_MAX + ' 個，請先取消其他釘選。' : '';
-            var q = ui.query;
-            paint();
-            var inp = root() && root().querySelector('[data-hsc-query]');
-            if (inp) { inp.value = q; }
-            return;
-        }
-        if (t.hasAttribute('data-hsc-manage')) { ui.manageOpen = !ui.manageOpen; ui.msg = ''; paint(); return; }
         if (t.hasAttribute('data-hsc-clear')) { clearRecent(); paint(); }
     }
-    function onInput(e) {
-        if (!e.target.matches || !e.target.matches('[data-hsc-query]')) return;
-        ui.query = e.target.value;
-        var pos = e.target.selectionStart;
-        paint();
-        var inp = root() && root().querySelector('[data-hsc-query]');
-        if (inp) { inp.focus(); try { inp.setSelectionRange(pos, pos); } catch (err) { /* ignore */ } }
-    }
-    function onKey(e) {
-        var t = e.target;
-        if ((e.key === 'Enter' || e.key === ' ') && t && t.getAttribute && (t.hasAttribute('data-hsc-unpin') || t.hasAttribute('data-hsc-pin'))) {
-            e.preventDefault();
-            t.click();
-        }
-    }
-
     /* 包裝 showPage 記錄最近使用 */
     function hookShowPage() {
         var orig = window.showPage;
@@ -326,8 +228,6 @@
         var el = root();
         if (!el) return;
         el.addEventListener('click', onClick);
-        el.addEventListener('input', onInput);
-        el.addEventListener('keydown', onKey);
         document.addEventListener('skyfun-auth-ready', function () { hookShowPage(); paint(); });
         window.addEventListener('popstate', function () { setTimeout(paint, 0); });
         window.addEventListener('storage', function (e) { if (e.key && e.key.indexOf(LS_PREFIX) === 0) paint(); });

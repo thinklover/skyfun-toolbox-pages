@@ -40,13 +40,11 @@ function makeDom({ user, data = {}, fail = [], token = 'TOKEN', caps = {} }) {
 }
 const sales = { name: '王業務', team: '桃一處', jobTitle: '業務專員' };
 
-test('index.html：搜尋框之後、外部系統之前放置我的待辦，並載入 JS／CSS', () => {
-  const s = INDEX.indexOf('id="home-search-wrap"');
-  const t = INDEX.indexOf('id="home-my-todos"');
-  const n = INDEX.indexOf('id="layout-header-links"');
-  assert.ok(s > 0 && t > s && n > t);
-  assert.match(INDEX, /js\/home-todos\.js\?v=20261219-hmt1/);
-  assert.match(INDEX, /css\/home-todos\.css\?v=20261219-hmt1/);
+test('index.html：首頁已移除我的待辦區塊與其 JS／CSS，不再發出該區塊的請求', () => {
+  assert.equal(INDEX.includes('id="home-my-todos"'), false);
+  assert.equal(INDEX.includes('home-todos.js'), false);
+  assert.equal(INDEX.includes('home-todos.css'), false);
+  assert.equal(INDEX.includes('我的待辦'), false);
 });
 
 test('角色對應的執行要點考試', () => {

@@ -68,49 +68,41 @@ test('index.html：搜尋框之後放置快捷區，並載入 JS／CSS', () => {
   const t = INDEX.indexOf('id="home-shortcuts"');
   const n = INDEX.indexOf('id="layout-header-links"');
   assert.ok(s > 0 && t > s && n > t);
-  assert.match(INDEX, /js\/home-shortcuts\.js\?v=20261219-hsc1/);
-  assert.match(INDEX, /css\/home-shortcuts\.css\?v=20261219-hsc1/);
+  assert.match(INDEX, /js\/home-shortcuts\.js\?v=20261219-hsc2/);
+  assert.match(INDEX, /css\/home-shortcuts\.css\?v=20261219-hsc2/);
 });
 
-test('釘選／取消釘選，並顯示在我的最愛', () => {
-  const { T, root, w } = makeDom({ caps: all });
-  assert.equal(T.addFav('landlord').ok, true);
-  assert.equal(T.addFav('landlord').reason, 'exists');
-  assert.equal(T.visibleFav().join(','), 'landlord');
+
+test('首頁不再顯示我的最愛，也不出現釘選星號', () => {
+  const { T, root, doc } = makeDom({ caps: all });
+  T.addFav('landlord');
+  T.recordRecent('calculator');
   T.paint();
-  assert.match(root().textContent, /我的最愛/);
-  assert.match(root().textContent, /房東專區/);
-  root().querySelector('[data-hsc-unpin="landlord"]').click();
-  assert.equal(T.visibleFav().length, 0);
-  assert.equal(w.localStorage.getItem(T.LS_PREFIX + 'U1').includes('landlord'), false);
+  assert.doesNotMatch(root().textContent, /我的最愛/);
+  assert.equal(root().querySelector('[data-hsc-unpin], [data-hsc-pin], [data-hsc-manage], [data-hsc-toggle]'), null);
+  assert.doesNotMatch(root().innerHTML, /⭐|☆/);
+  assert.match(root().textContent, /最近使用/);
+  assert.equal(doc.getElementById('hsc-chrome-pin'), null);
+  assert.doesNotMatch(INDEX, /我的最愛/);
 });
 
-test('上限 12 個：第 13 個被拒並提示', () => {
+
+test('最近使用區塊獨占整張卡片，沒有左右分欄殘留', () => {
   const { T, root } = makeDom({ caps: all });
-  const list = T.catalog().map((c) => c.page);
-  assert.ok(list.length >= 13);
-  list.slice(0, 12).forEach((p) => assert.equal(T.addFav(p).ok, true));
-  const r = T.addFav(list[12]);
-  assert.equal(r.ok, false);
-  assert.equal(r.reason, 'limit');
-  assert.equal(T.load().fav.length, 12);
-  root().querySelector('[data-hsc-manage]').click();
-  root().querySelector('[data-hsc-toggle="' + list[12] + '"]').click();
-  assert.match(root().textContent, /最多 12 個/);
+  T.recordRecent('landlord');
+  T.paint();
+  assert.equal(root().querySelectorAll('.hsc-sec').length, 1);
+  assert.equal(root().querySelectorAll('.hsc-card').length, 1);
 });
 
-test('管理面板：只列出有權限的工具，可搜尋並釘選', () => {
-  const { root } = makeDom();
-  root().querySelector('[data-hsc-manage]').click();
-  assert.ok(root().querySelector('[data-hsc-toggle="landlord"]'));
-  assert.equal(root().querySelector('[data-hsc-toggle="admin-points"]'), null, '無權限的行政頁不列出');
-  const inp = root().querySelector('[data-hsc-query]');
-  inp.value = '稅務';
-  inp.dispatchEvent(new inp.ownerDocument.defaultView.Event('input', { bubbles: true }));
-  assert.ok(root().querySelector('[data-hsc-toggle="calculator"]'));
-  assert.equal(root().querySelector('[data-hsc-toggle="landlord"]'), null);
-  root().querySelector('[data-hsc-toggle="calculator"]').click();
-  assert.ok(root().querySelector('[data-hsc-unpin="calculator"]'));
+
+test('最近使用的項目沒有星號按鈕', async () => {
+  const { w, T, root } = makeDom({ caps: all });
+  w.showPage('landlord'); await tick();
+  w.showPage('home'); await tick();
+  T.paint();
+  assert.ok(root().querySelector('[data-hsc-go="landlord"]'));
+  assert.equal(root().querySelector('.hsc-pin, .hsc-unpin'), null);
 });
 
 test('最近使用：自動記錄、去重、最新在前、最多 8 個；清除紀錄', async () => {
@@ -161,31 +153,24 @@ test('權限過濾：已存的無權限頁與不存在的頁不顯示，權限�
   w.skyfunAuth.canEnterAdminZone = () => true;
 });
 
-test('點擊跳轉對應頁面', () => {
+
+test('點擊最近使用可跳轉對應頁面', () => {
   const { w, T, root } = makeDom({ caps: all });
-  T.addFav('calculator');
   T.recordRecent('landlord');
   T.paint();
   const calls = [];
   const orig = w.showPage;
   w.showPage = (p) => { calls.push(p); return orig(p); };
-  root().querySelector('[data-hsc-go="calculator"]').click();
   root().querySelector('[data-hsc-go="landlord"]').click();
-  assert.equal(calls.join(','), 'calculator,landlord');
+  assert.equal(calls.join(','), 'landlord');
 });
 
-test('工具頁標題列：☆ 可釘選／取消', () => {
+
+test('工具頁標題列不再出現釘選星號', () => {
   const { w, T, doc } = makeDom({ caps: all, url: 'https://toolbox.test/?page=landlord' });
   w.document.body.classList.add('is-subpage');
   T.paint();
-  const btn = doc.getElementById('hsc-chrome-pin');
-  assert.ok(btn && !btn.hidden);
-  assert.equal(btn.textContent, '☆');
-  btn.click();
-  assert.equal(T.isFav('landlord'), true);
-  assert.equal(doc.getElementById('hsc-chrome-pin').textContent, '⭐');
-  doc.getElementById('hsc-chrome-pin').click();
-  assert.equal(T.isFav('landlord'), false);
+  assert.equal(doc.getElementById('hsc-chrome-pin'), null);
 });
 
 test('未登入：不顯示、不記錄', () => {
@@ -200,7 +185,7 @@ test('標題跳脫防 XSS', () => {
   const { w, T, root } = makeDom({ caps: all });
   w.SITE_SEARCH_INDEX.push({ page: 'xss', title: '<img src=x onerror=alert(1)>', category: '"><b>' });
   const d = w.document.createElement('div'); d.id = 'page-xss'; w.document.body.appendChild(d);
-  T.addFav('xss');
+  T.recordRecent('xss');
   T.paint();
   assert.equal(root().querySelector('img'), null);
   assert.match(root().innerHTML, /&lt;img/);
