@@ -19,11 +19,19 @@ await db.exec(`
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon; END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN CREATE ROLE authenticated; END IF;
   END $$;
-  CREATE OR REPLACE FUNCTION public.toolbox_session_user(p_token TEXT)
-  RETURNS JSONB LANGUAGE plpgsql AS $$
+  CREATE TABLE IF NOT EXISTS public.toolbox_accounts (
+    id UUID PRIMARY KEY,
+    name TEXT,
+    username TEXT
+  );
+  INSERT INTO public.toolbox_accounts (id, name, username)
+  VALUES ('11111111-1111-1111-1111-111111111111', '行政小美', 'admin1')
+  ON CONFLICT (id) DO NOTHING;
+  CREATE OR REPLACE FUNCTION public.admin_qa_user_id(p_token TEXT)
+  RETURNS UUID LANGUAGE plpgsql AS $$
   BEGIN
     IF p_token = 'VALID_ADMIN' THEN
-      RETURN jsonb_build_object('id', 'u1', 'name', '行政小美', 'username', 'admin1');
+      RETURN '11111111-1111-1111-1111-111111111111'::uuid;
     END IF;
     RETURN NULL;
   END;
@@ -135,6 +143,12 @@ await check('4. 重新匯入同一筆 dedupKey 時，更新系統比對狀態但
 await check('5. 無效 track_status 被拒絕', async () => {
   const bad = (await db.query("SELECT public.tele_compare_update_track('VALID_ADMIN', 1, 'invalid_status', '') AS res")).rows[0].res;
   assert.equal(bad.ok, false);
+});
+
+await check('5b. apply.sql 使用線上 admin_qa_user_id 並通知 PostgREST 重載 schema', async () => {
+  assert.match(applySql, /public\.admin_qa_user_id\(p_token\)/);
+  assert.doesNotMatch(applySql, /toolbox_session_user/);
+  assert.match(applySql, /NOTIFY pgrst, 'reload schema'/);
 });
 
 await check('6. rollback.sql 可完整清除資料表與 RPC', async () => {

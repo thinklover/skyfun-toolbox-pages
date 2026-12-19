@@ -79,7 +79,7 @@
     parsedDispatches: [],
     contracts: [],
     contractsLabel: '',
-    tab: 'all',
+    tab: 'mismatch',
     source: 'all',
     query: '',
     busy: false,
@@ -416,13 +416,17 @@
     var mismatchPending = state.rows.filter(function (r) {
       return (r.matchStatus === 'sales_mismatch' || r.matchStatus === 'type_mismatch' || r.matchStatus === 'both_mismatch') && Core.normalizeTrackStatus(r.trackStatus) === 'pending';
     }).length;
+    var errorsAll = state.rows.filter(function (r) {
+      return r.matchStatus === 'sales_mismatch' || r.matchStatus === 'type_mismatch' || r.matchStatus === 'both_mismatch';
+    }).length;
     var tabs = [
-      { id: 'all', label: '全部 (' + s.total + ')' },
-      { id: 'mismatch', label: '業務／類型異常 (' + mismatchPending + ')' },
-      { id: 'anomaly', label: '全部待處理異常 (' + s.pendingAnomaly + ')' },
+      { id: 'mismatch', label: '比對有錯誤（待處理） (' + mismatchPending + ')' },
+      { id: 'errors_all', label: '全部異常（含已修正／不算電服件） (' + errorsAll + ')' },
       { id: 'fixed', label: '已修正 (' + s.fixed + ')' },
       { id: 'not_tele', label: '不算電服件 (' + s.notTele + ')' },
-      { id: 'ok', label: '完全相符 (' + s.ok + ')' }
+      { id: 'ok', label: '相符 (' + s.ok + ')' },
+      { id: 'not_found', label: '查無對應 (' + s.notFound + ')' },
+      { id: 'all', label: '全部 (' + s.total + ')' }
     ];
     el.innerHTML = tabs.map(function (t) {
       var active = state.tab === t.id ? ' is-active' : '';
