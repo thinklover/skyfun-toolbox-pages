@@ -254,7 +254,7 @@ test('列印樣式與快取字串', () => {
   assert.match(css, /@media print[\s\S]*bze-crm-badge[\s\S]*print-color-adjust: exact/);
   const html = fs.readFileSync(path.join(WT, 'index.html'), 'utf8');
   assert.match(html, /biz-escrow-handover\.js\?v=20261218-expand4/);
-  assert.match(html, /biz-case-transfer\.css\?v=20261218-expand4/);
+  assert.match(html, /biz-case-transfer\.css\?v=20261218-expand4-guide1/);
   assert.match(html, /此案件無客訴/);
 });
 

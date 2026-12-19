@@ -205,6 +205,42 @@
 #page-biz-mgr-case-transfer .bze-wrap { margin-bottom: 1.25rem; }
 #page-biz-mgr-case-transfer .bze-head h2 { margin: 0; font-size: 1.6rem; font-weight: 800; color: #1f2937; }
 #page-biz-mgr-case-transfer .bze-head p { margin: .35rem 0 1rem; color: #64748b; font-size: .9rem; }
+
+/* 2026-12-19 guide1：操作說明圖卡（bze-guide，放在 .bze-head 與 #bze-root 之間；沿用 bct-step／bct-except 視覺） */
+#page-biz-mgr-case-transfer .bze-guide { margin: 0 0 1rem; border: 1px solid #e2e8f0; border-radius: 1rem; padding: .75rem 1rem 1rem; }
+#page-biz-mgr-case-transfer .bze-guide:not([open]) { padding-bottom: .75rem; }
+#page-biz-mgr-case-transfer .bze-guide-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .75rem; cursor: pointer; list-style: none; }
+#page-biz-mgr-case-transfer .bze-guide-head::-webkit-details-marker { display: none; }
+#page-biz-mgr-case-transfer .bze-guide-title { display: flex; align-items: center; gap: .6rem; font-weight: 800; color: #1f2937; font-size: 1.05rem; }
+#page-biz-mgr-case-transfer .bze-guide-tag { background: #1b2a49; color: #fff; font-size: .8rem; padding: .2rem .65rem; border-radius: .5rem; }
+#page-biz-mgr-case-transfer .bze-guide-toggle { font-size: .8rem; color: #64748b; border: 1px solid #e2e8f0; border-radius: 999px; padding: .15rem .7rem; background: #fff; }
+#page-biz-mgr-case-transfer .bze-guide-head:hover .bze-guide-toggle { color: #1f2937; border-color: #cbd5e1; }
+#page-biz-mgr-case-transfer .bze-guide-head:focus-visible { outline: 2px solid #1b2a49; outline-offset: 3px; border-radius: .5rem; }
+#page-biz-mgr-case-transfer .bze-guide-when-closed { display: none; }
+#page-biz-mgr-case-transfer .bze-guide:not([open]) .bze-guide-when-open { display: none; }
+#page-biz-mgr-case-transfer .bze-guide:not([open]) .bze-guide-when-closed { display: inline; }
+#page-biz-mgr-case-transfer .bze-guide-toggle::before { content: '▾ '; }
+#page-biz-mgr-case-transfer .bze-guide:not([open]) .bze-guide-toggle::before { content: '▸ '; }
+#page-biz-mgr-case-transfer .bze-guide-cards { list-style: none; margin: .85rem 0 0; padding: 0; display: grid; gap: .75rem; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 640px) { #page-biz-mgr-case-transfer .bze-guide-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { #page-biz-mgr-case-transfer .bze-guide-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+#page-biz-mgr-case-transfer .bze-guide-card { margin: 0; background: #fff; border: 1px solid #e2e8f0; border-radius: .8rem; padding: .8rem .9rem; }
+#page-biz-mgr-case-transfer .bze-guide-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: .45rem; }
+#page-biz-mgr-case-transfer .bze-guide-top i {
+    flex: none; width: 1.6rem; height: 1.6rem; border-radius: .4rem;
+    background: #efe4cb; color: #6b5424;
+    font-style: normal; font-weight: 800; text-align: center; line-height: 1.6rem;
+}
+#page-biz-mgr-case-transfer .bze-guide-ico { width: 2.6rem; height: 2.6rem; flex: none; }
+#page-biz-mgr-case-transfer .bze-guide-card strong { display: block; color: #1f2937; font-size: 1rem; }
+#page-biz-mgr-case-transfer .bze-guide-card p { margin: .25rem 0 0; font-size: .86rem; line-height: 1.65; color: #475569; }
+#page-biz-mgr-case-transfer .bze-guide-note {
+    margin-top: .85rem; display: flex; gap: .4rem 1rem; flex-wrap: wrap; align-items: flex-start;
+    background: #f3f4f6; border-radius: .75rem; padding: .75rem 1rem; font-size: .88rem; color: #334155;
+}
+#page-biz-mgr-case-transfer .bze-guide-note b { flex: none; color: #1f2937; font-size: 1rem; }
+#page-biz-mgr-case-transfer .bze-guide-note ul { margin: 0; padding-left: 1.1rem; flex: 1 1 18rem; line-height: 1.7; list-style: disc; }
+#page-biz-mgr-case-transfer .bze-guide-note strong { color: #1f2937; }
 #page-biz-mgr-case-transfer .bze-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; margin-bottom: .8rem; }
 @media (min-width: 720px) { #page-biz-mgr-case-transfer .bze-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 #page-biz-mgr-case-transfer .bze-stat { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: .8rem; padding: .7rem .9rem; display: flex; flex-direction: column; gap: .1rem; }
