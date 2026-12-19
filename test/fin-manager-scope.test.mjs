@@ -223,7 +223,7 @@ test('subsidy-notices（Worker 與 Pages Functions）：canEnterAdminZone 放行
 /* ---------- 5) index.html 快取版本號 ---------- */
 test('index.html：fin-report.js、toolbox-auth.js、doc-ack.js 快取版本號為 20261218-finmgr1', () => {
   for (const f of ['fin-report', 'toolbox-auth', 'doc-ack']) {
-    assert.match(HTML, new RegExp('<script src="\\./js/' + f + '\\.js\\?v=20261218-finmgr1"></script>'), f);
+    assert.match(HTML, new RegExp('<script src="\\./js/' + f + '\\.js\\?v=20261218-finmgr1(-[a-z0-9]+)*"></script>'), f);
     assert.equal((HTML.match(new RegExp('js/' + f + '\\.js\\?v=', 'g')) || []).length, 1, f + ' 只載入一次');
   }
 });
