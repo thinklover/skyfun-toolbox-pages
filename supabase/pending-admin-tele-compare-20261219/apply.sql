@@ -55,11 +55,11 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  v_user JSONB;
+  v_uid UUID;
   v_rows JSONB;
 BEGIN
-  v_user := public.toolbox_session_user(p_token);
-  IF v_user IS NULL THEN
+  v_uid := public.admin_qa_user_id(p_token);
+  IF v_uid IS NULL THEN
     RETURN jsonb_build_object('ok', false, 'error', '請先登入工具箱');
   END IF;
 
@@ -111,21 +111,25 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  v_user JSONB;
+  v_uid UUID;
   v_actor TEXT;
   v_item JSONB;
   v_count INTEGER := 0;
   v_match TEXT;
 BEGIN
-  v_user := public.toolbox_session_user(p_token);
-  IF v_user IS NULL THEN
+  v_uid := public.admin_qa_user_id(p_token);
+  IF v_uid IS NULL THEN
     RETURN jsonb_build_object('ok', false, 'error', '請先登入工具箱');
   END IF;
   IF p_rows IS NULL OR jsonb_typeof(p_rows) <> 'array' THEN
     RETURN jsonb_build_object('ok', false, 'error', 'p_rows 必須為陣列');
   END IF;
 
-  v_actor := COALESCE(NULLIF(v_user->>'name', ''), NULLIF(v_user->>'username', ''), '行政人員');
+  SELECT COALESCE(NULLIF(trim(a.name), ''), NULLIF(trim(a.username), ''), '行政人員')
+    INTO v_actor
+    FROM public.toolbox_accounts a
+   WHERE a.id = v_uid;
+  v_actor := COALESCE(v_actor, '行政人員');
 
   FOR v_item IN SELECT * FROM jsonb_array_elements(p_rows)
   LOOP
@@ -209,19 +213,23 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 DECLARE
-  v_user JSONB;
+  v_uid UUID;
   v_actor TEXT;
   v_row public.tele_case_compare_records%ROWTYPE;
 BEGIN
-  v_user := public.toolbox_session_user(p_token);
-  IF v_user IS NULL THEN
+  v_uid := public.admin_qa_user_id(p_token);
+  IF v_uid IS NULL THEN
     RETURN jsonb_build_object('ok', false, 'error', '請先登入工具箱');
   END IF;
   IF p_track_status NOT IN ('pending', 'fixed', 'not_tele') THEN
     RETURN jsonb_build_object('ok', false, 'error', '無效的追蹤狀態');
   END IF;
 
-  v_actor := COALESCE(NULLIF(v_user->>'name', ''), NULLIF(v_user->>'username', ''), '行政人員');
+  SELECT COALESCE(NULLIF(trim(a.name), ''), NULLIF(trim(a.username), ''), '行政人員')
+    INTO v_actor
+    FROM public.toolbox_accounts a
+   WHERE a.id = v_uid;
+  v_actor := COALESCE(v_actor, '行政人員');
 
   UPDATE public.tele_case_compare_records
   SET track_status = p_track_status,
@@ -251,3 +259,5 @@ $$;
 GRANT EXECUTE ON FUNCTION public.tele_compare_list(TEXT, TEXT, TEXT) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.tele_compare_upsert_batch(TEXT, JSONB) TO anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.tele_compare_update_track(TEXT, BIGINT, TEXT, TEXT) TO anon, authenticated;
+
+NOTIFY pgrst, 'reload schema';

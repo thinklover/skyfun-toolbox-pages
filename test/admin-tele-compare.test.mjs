@@ -127,7 +127,30 @@ test('6. index.html 已正確掛載行政專區「電服案件比對」入口、
   assert.ok(html.includes('id="adz-tele-compare-card"'));
   assert.ok(html.includes('id="page-admin-tele-compare"'));
   assert.ok(html.includes("'admin-tele-compare': true"));
-  assert.ok(html.includes('./js/tele-compare-core.js?v=20261219-tc1'));
-  assert.ok(html.includes('./js/admin-tele-compare.js?v=20261219-tc1'));
-  assert.ok(html.includes('./css/admin-tele-compare.css?v=20261219-tc1'));
+  assert.ok(html.includes('./js/tele-compare-core.js?v=20261219-tc2'));
+  assert.ok(html.includes('./js/admin-tele-compare.js?v=20261219-tc2'));
+  assert.ok(html.includes('./css/admin-tele-compare.css?v=20261219-tc2'));
+});
+
+test('7. 預設只顯示比對有錯誤且待處理的案件，並保留其他篩選', () => {
+  const ui = fs.readFileSync(path.join(process.cwd(), 'js/admin-tele-compare.js'), 'utf8');
+  assert.ok(ui.includes("tab: 'mismatch'"));
+  assert.ok(ui.includes('比對有錯誤（待處理）'));
+  assert.ok(ui.includes('全部異常（含已修正／不算電服件）'));
+  assert.ok(ui.includes("id: 'not_found'"));
+  const rows = [
+    { matchStatus: 'sales_mismatch', trackStatus: 'pending', source: '電服', address: 'a' },
+    { matchStatus: 'type_mismatch', trackStatus: 'pending', source: '電服', address: 'b' },
+    { matchStatus: 'both_mismatch', trackStatus: 'fixed', source: '客服', address: 'c' },
+    { matchStatus: 'both_mismatch', trackStatus: 'not_tele', source: '客服', address: 'd' },
+    { matchStatus: 'ok', trackStatus: 'pending', source: '電服', address: 'e' },
+    { matchStatus: 'not_found', trackStatus: 'pending', source: '電服', address: 'f' }
+  ];
+  const def = Core.filterRows(rows, { tab: 'mismatch' });
+  assert.equal(def.length, 2);
+  assert.ok(def.every((r) => r.trackStatus === 'pending' && r.matchStatus !== 'ok' && r.matchStatus !== 'not_found'));
+  assert.equal(Core.filterRows(rows, { tab: 'errors_all' }).length, 4);
+  assert.equal(Core.filterRows(rows, { tab: 'not_found' }).length, 1);
+  assert.equal(Core.filterRows(rows, { tab: 'ok' }).length, 1);
+  assert.equal(Core.filterRows(rows, { tab: 'all' }).length, 6);
 });

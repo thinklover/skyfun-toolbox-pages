@@ -452,8 +452,10 @@
         if (!isAnomaly(r) || ts !== 'pending') return false;
       } else if (tab === 'mismatch') {
         if ((r.matchStatus !== 'sales_mismatch' && r.matchStatus !== 'type_mismatch' && r.matchStatus !== 'both_mismatch') || ts !== 'pending') return false;
+      } else if (tab === 'errors_all') {
+        if (r.matchStatus !== 'sales_mismatch' && r.matchStatus !== 'type_mismatch' && r.matchStatus !== 'both_mismatch') return false;
       } else if (tab === 'not_found') {
-        if (r.matchStatus !== 'not_found' || ts !== 'pending') return false;
+        if (r.matchStatus !== 'not_found') return false;
       } else if (tab === 'fixed') {
         if (ts !== 'fixed') return false;
       } else if (tab === 'not_tele') {
