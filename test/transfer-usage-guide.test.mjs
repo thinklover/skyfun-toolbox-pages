@@ -1,0 +1,104 @@
+/* 2026-12-19 處長代管案件移轉：操作說明圖卡（bze-guide）
+ * node --test test/transfer-usage-guide.test.mjs   （需要 jsdom：JSDOM_PATH） */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const WT = process.env.TNC_WT || path.join(here, '..');
+const require = createRequire(import.meta.url);
+const { JSDOM } = require(process.env.JSDOM_PATH || 'jsdom');
+
+const html = fs.readFileSync(path.join(WT, 'index.html'), 'utf8');
+const js = fs.readFileSync(path.join(WT, 'js/biz-escrow-handover.js'), 'utf8');
+const css = fs.readFileSync(path.join(WT, 'css/biz-case-transfer.css'), 'utf8');
+const doc = new JSDOM(html).window.document;
+const page = doc.getElementById('page-biz-mgr-case-transfer');
+const guide = page && page.querySelector('.bze-guide');
+
+test('說明區塊位於 .bze-head 之後、#bze-root 之前（不在 #bze-root 內）', () => {
+  assert.ok(page, '找不到 #page-biz-mgr-case-transfer');
+  assert.ok(guide, '找不到 .bze-guide');
+  const head = page.querySelector('.bze-wrap > .bze-head');
+  const root = page.querySelector('#bze-root');
+  assert.equal(guide.parentElement, head.parentElement);
+  assert.equal(guide.previousElementSibling, head);
+  assert.equal(guide.nextElementSibling, root);
+  assert.ok(!root.contains(guide));
+});
+
+test('原生 <details> 預設展開，summary 有收合／展開文字', () => {
+  assert.equal(guide.tagName, 'DETAILS');
+  assert.ok(guide.hasAttribute('open'));
+  const summary = guide.querySelector(':scope > summary');
+  assert.ok(summary);
+  assert.match(summary.querySelector('.bze-guide-when-open').textContent, /收合操作說明/);
+  assert.match(summary.querySelector('.bze-guide-when-closed').textContent, /展開操作說明/);
+  assert.match(css, /\.bze-guide:not\(\[open\]\) \.bze-guide-when-open \{ display: none; \}/);
+  assert.match(css, /\.bze-guide:not\(\[open\]\) \.bze-guide-when-closed \{ display: inline; \}/);
+});
+
+test('4 張步驟卡：編號 1–4、標題順序正確、各有 inline SVG', () => {
+  const cards = [...guide.querySelectorAll('.bze-guide-cards > .bze-guide-card')];
+  assert.equal(cards.length, 4);
+  assert.deepEqual(cards.map((c) => c.querySelector('.bze-guide-top i').textContent.trim()), ['1', '2', '3', '4']);
+  const titles = cards.map((c) => c.querySelector('strong').textContent.trim());
+  assert.match(titles[0], /查看與篩選案件/);
+  assert.match(titles[1], /租賃地址.*展開勾選/);
+  assert.match(titles[2], /轉給客服/);
+  assert.match(titles[3], /等待客服確認完成/);
+  for (const c of cards) {
+    const svg = c.querySelector('svg');
+    assert.ok(svg, '每張卡要有 inline SVG');
+    assert.equal(svg.getAttribute('aria-hidden'), 'true');
+  }
+});
+
+test('不用外部圖片：區塊內沒有 <img>／<use href>／url(...)，SVG 沒有外部參照', () => {
+  assert.equal(guide.querySelectorAll('img, image, use, object, iframe').length, 0);
+  assert.doesNotMatch(guide.innerHTML, /url\(|xlink:href|https?:\/\/(?!www\.w3\.org)/);
+  const guideCss = css.slice(css.indexOf('guide1'));
+  assert.doesNotMatch(guideCss.split('\n').filter((l) => l.includes('.bze-guide')).join('\n'), /url\(/);
+});
+
+test('說明提到的按鈕／勾選名稱都真的存在於 js/biz-escrow-handover.js', () => {
+  const text = guide.textContent;
+  const names = ['轉客服', '批次轉客服', '下載 CSV', '重新讀取', '只看還有未勾的', '隱藏已到期', '客服已確認完成',
+    '租賃地址', '可移交', '已轉客服', '儲存備註', '此案件有代理人', '轉出後不能重複轉', '顧關表有未結案客訴',
+    '客服已在小群', '修繕／保險／公證費已申請完畢', '房客無呆帳', '房客有領取300億', '此案件無客訴'];
+  for (const n of names) {
+    assert.ok(text.includes(n), '說明缺少「' + n + '」');
+    assert.ok(js.includes(n), 'JS 沒有「' + n + '」，說明不可寫不存在的功能');
+  }
+  assert.ok(js.includes("'批次轉客服 ('"), '批次按鈕文字為「批次轉客服 (N)」');
+  assert.ok(text.includes('批次轉客服 (N)'));
+  assert.ok(js.includes('合併發送一則 LINE 通知給客服'));
+  assert.ok(js.includes('placeholder="地址、房東、房客、處長"'));
+  assert.ok(js.includes("'我的案件（'"));
+});
+
+test('重點提醒條（風格同 .bct-except）在圖卡下方', () => {
+  const note = guide.querySelector('.bze-guide-note');
+  assert.ok(note);
+  assert.equal(note.previousElementSibling, guide.querySelector('.bze-guide-cards'));
+  assert.match(note.querySelector('b').textContent, /重點提醒/);
+  assert.match(css, /\.bze-guide-note \{[^}]*background: #f3f4f6/);
+});
+
+test('CSS：bze-guide 樣式限定在 #page-biz-mgr-case-transfer；響應式 1／2／4 欄', () => {
+  const lines = css.split('\n').filter((l) => /\.bze-guide/.test(l) && /\{/.test(l));
+  assert.ok(lines.length > 5);
+  for (const l of lines) assert.match(l, /#page-biz-mgr-case-transfer \.bze-guide/, l);
+  assert.match(css, /\.bze-guide-cards \{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
+  assert.match(css, /@media \(min-width: 640px\) \{ #page-biz-mgr-case-transfer \.bze-guide-cards \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \} \}/);
+  assert.match(css, /@media \(min-width: 1100px\) \{ #page-biz-mgr-case-transfer \.bze-guide-cards \{ grid-template-columns: repeat\(4, minmax\(0, 1fr\)\); \} \}/);
+});
+
+test('快取字串：CSS 改 expand4-guide1，JS 維持 expand4', () => {
+  assert.match(html, /css\/biz-case-transfer\.css\?v=20261218-expand4-guide1"/);
+  assert.doesNotMatch(html, /css\/biz-case-transfer\.css\?v=20261218-expand4"/);
+  assert.match(html, /js\/biz-escrow-handover\.js\?v=20261218-expand4"/);
+});
