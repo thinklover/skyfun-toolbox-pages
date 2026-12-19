@@ -103,3 +103,15 @@
   .tc-kind { flex: 1 1 calc(50% - 6px); text-align: center; }
   .tc-kind-lbl { flex: 1 1 100%; }
 }
+
+/* 統計卡可直接點擊篩選，與篩選按鈕同步高亮 */
+.tc-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tc-kpi--btn { cursor: pointer; text-align: left; font: inherit; min-height: 64px; transition: box-shadow .12s, transform .12s; }
+.tc-kpi--btn:hover { box-shadow: 0 3px 10px rgba(15, 23, 42, .10); }
+.tc-kpi--btn.is-active { outline: 3px solid #1e293b; outline-offset: 1px; background: #f1f5f9; }
+.tc-kpi--btn.tc-kpi--danger.is-active { outline-color: #b91c1c; background: #fef2f2; }
+.tc-kpi--btn.tc-kpi--warn.is-active { outline-color: #c2410c; background: #fff7ed; }
+.tc-kpi--btn.tc-kpi--ok.is-active { outline-color: #059669; background: #ecfdf5; }
+.tc-kpi--btn.tc-kpi--done.is-active { outline-color: #1d4ed8; background: #eff6ff; }
+.tc-chip, .tc-kind { cursor: pointer; }
+@media (max-width: 640px) { .tc-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .tc-kpi--btn { padding: 8px; min-height: 56px; } .tc-kpi-val { font-size: 20px; } }

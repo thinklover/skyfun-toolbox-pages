@@ -127,15 +127,15 @@ test('6. index.html 已正確掛載行政專區「電服案件比對」入口、
   assert.ok(html.includes('id="adz-tele-compare-card"'));
   assert.ok(html.includes('id="page-admin-tele-compare"'));
   assert.ok(html.includes("'admin-tele-compare': true"));
-  assert.ok(html.includes('./js/tele-compare-core.js?v=20261219-tc3'));
-  assert.ok(html.includes('./js/admin-tele-compare.js?v=20261219-tc3'));
-  assert.ok(html.includes('./css/admin-tele-compare.css?v=20261219-tc3'));
+  assert.ok(html.includes('./js/tele-compare-core.js?v=20261219-tc4'));
+  assert.ok(html.includes('./js/admin-tele-compare.js?v=20261219-tc4'));
+  assert.ok(html.includes('./css/admin-tele-compare.css?v=20261219-tc4'));
 });
 
 test('7. 預設只顯示比對有錯誤且待處理的案件，並保留其他篩選', () => {
   const ui = fs.readFileSync(path.join(process.cwd(), 'js/admin-tele-compare.js'), 'utf8');
   assert.ok(ui.includes("tab: 'mismatch'"));
-  assert.ok(ui.includes('比對有錯誤（待處理）'));
+  assert.ok(ui.includes("label: '全部錯誤'"));
   assert.ok(ui.includes('全部異常（含已修正／不算電服件）'));
   assert.ok(ui.includes("id: 'not_found'"));
   const rows = [
@@ -188,5 +188,19 @@ test('8. 錯誤類型篩選：案件類型不符／業務不符包含兩者皆�
   assert.ok(ui.includes("label: '案件類型不符"));
   assert.ok(ui.includes("label: '業務不符"));
   assert.ok(ui.includes("label: '兩者皆不符"));
-  assert.ok(html.includes('admin-tele-compare.js?v=20261219-tc3'));
+  assert.ok(html.includes('admin-tele-compare.js?v=20261219-tc4'));
+});
+
+test('9. 統計卡與篩選按鈕都可直接點擊切換類型，且兩邊選中狀態同步', () => {
+  const ui = fs.readFileSync(path.join(process.cwd(), 'js/admin-tele-compare.js'), 'utf8');
+  const css = fs.readFileSync(path.join(process.cwd(), 'css/admin-tele-compare.css'), 'utf8');
+  for (const id of ['err_all', 'type', 'sales', 'both', 'ok', 'not_found', 'fixed', 'not_tele', 'all']) {
+    assert.ok(ui.includes("'" + id + "'"), '缺少篩選項目 ' + id);
+  }
+  assert.ok(ui.includes('data-tc-view'));
+  assert.ok(ui.includes("kpisEl.addEventListener('click'"));
+  assert.ok(ui.includes('function applyView'));
+  assert.ok(ui.includes('function isViewActive'));
+  assert.match(css, /\.tc-kpi--btn \{ cursor: pointer/);
+  assert.match(css, /\.tc-kpi--btn\.is-active/);
 });

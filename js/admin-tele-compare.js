@@ -399,56 +399,69 @@
     }
   }
 
+  /** 可點擊的篩選項目：統計卡與篩選按鈕共用同一組，點哪個就只顯示該類型 */
+  var VIEWS = [
+    { id: 'err_all', label: '全部錯誤', tab: 'mismatch', kind: 'all' },
+    { id: 'type', label: '案件類型不符', tab: 'mismatch', kind: 'type' },
+    { id: 'sales', label: '業務不符', tab: 'mismatch', kind: 'sales' },
+    { id: 'both', label: '兩者皆不符', tab: 'mismatch', kind: 'both' },
+    { id: 'ok', label: '相符', tab: 'ok', kind: 'all' },
+    { id: 'not_found', label: '查無對應', tab: 'not_found', kind: 'all' },
+    { id: 'fixed', label: '已修正', tab: 'fixed', kind: 'all' },
+    { id: 'not_tele', label: '不算電服件', tab: 'not_tele', kind: 'all' },
+    { id: 'errors_all', label: '全部異常（含已修正／不算電服件）', tab: 'errors_all', kind: 'all' },
+    { id: 'all', label: '全部', tab: 'all', kind: 'all' }
+  ];
+
+  function viewCount(v) {
+    return Core.filterRows(state.rows, { tab: v.tab, kind: v.kind, source: state.source, query: state.query }).length;
+  }
+
+  function isViewActive(v) {
+    if (v.tab !== state.tab) return false;
+    if (v.tab === 'mismatch') return (state.kind || 'all') === v.kind;
+    return true;
+  }
+
+  function applyView(id) {
+    var v = VIEWS.filter(function (x) { return x.id === id; })[0];
+    if (!v) return;
+    state.tab = v.tab;
+    state.kind = v.kind;
+    renderAll();
+  }
+
   function renderKpis() {
     var el = $('tc-kpis');
     if (!el) return;
-    var s = Core.summarizeRows(state.rows);
-    el.innerHTML =
-      '<div class="tc-kpi"><span class="tc-kpi-lbl">總比對筆數</span><strong class="tc-kpi-val">' + s.total + '</strong><span class="tc-kpi-sub">電服 ' + s.tele + ' · 客服 ' + s.cs + '</span></div>' +
-      '<div class="tc-kpi tc-kpi--danger"><span class="tc-kpi-lbl">異常待處理</span><strong class="tc-kpi-val">' + s.pendingAnomaly + '</strong><span class="tc-kpi-sub">業務 ' + s.salesMismatch + ' · 類型 ' + s.typeMismatch + ' · 雙重 ' + s.bothMismatch + ' · 查無 ' + s.notFound + '</span></div>' +
-      '<div class="tc-kpi tc-kpi--ok"><span class="tc-kpi-lbl">完全相符</span><strong class="tc-kpi-val">' + s.ok + '</strong><span class="tc-kpi-sub">業務與類型皆吻合</span></div>' +
-      '<div class="tc-kpi tc-kpi--done"><span class="tc-kpi-lbl">已修正／不算電服件</span><strong class="tc-kpi-val">' + (s.fixed + s.notTele) + '</strong><span class="tc-kpi-sub">已修正 ' + s.fixed + ' · 不算電服件 ' + s.notTele + '</span></div>';
+    var cards = ['err_all', 'type', 'sales', 'both', 'ok', 'not_found', 'fixed', 'not_tele', 'all'];
+    el.innerHTML = cards.map(function (id) {
+      var v = VIEWS.filter(function (x) { return x.id === id; })[0];
+      var on = isViewActive(v);
+      var tone = { err_all: 'danger', type: 'warn', sales: 'danger', both: 'danger', ok: 'ok', fixed: 'done', not_tele: 'done' }[id] || '';
+      return '<button type="button" class="tc-kpi tc-kpi--btn' + (tone ? ' tc-kpi--' + tone : '') + (on ? ' is-active' : '') + '" data-tc-view="' + id + '" aria-pressed="' + on + '">' +
+        '<span class="tc-kpi-lbl">' + esc(v.label) + '</span><strong class="tc-kpi-val">' + viewCount(v) + '</strong></button>';
+    }).join('');
   }
 
   function renderKinds() {
     var el = $('tc-kinds');
     if (!el) return;
-    var base = Core.filterRows(state.rows, { tab: state.tab, source: state.source, query: state.query });
-    function n(kind) { return base.filter(function (r) { return Core.matchKind(r, kind); }).length; }
-    var kinds = [
-      { id: 'all', label: '全部錯誤 (' + n('all') + ')' },
-      { id: 'type', label: '案件類型不符 (' + n('type') + ')' },
-      { id: 'sales', label: '業務不符 (' + n('sales') + ')' },
-      { id: 'both', label: '兩者皆不符 (' + n('both') + ')' }
-    ];
-    el.innerHTML = '<span class="tc-kind-lbl">錯誤類型</span>' + kinds.map(function (k) {
-      var active = state.kind === k.id ? ' is-active' : '';
-      return '<button type="button" class="tc-kind tc-kind--' + k.id + active + '" data-tc-kind="' + k.id + '" aria-pressed="' + (state.kind === k.id) + '">' + esc(k.label) + '</button>';
+    el.innerHTML = '<span class="tc-kind-lbl">錯誤類型</span>' + ['err_all', 'type', 'sales', 'both'].map(function (id) {
+      var v = VIEWS.filter(function (x) { return x.id === id; })[0];
+      var on = isViewActive(v);
+      var cls = id === 'err_all' ? 'all' : id;
+      return '<button type="button" class="tc-kind tc-kind--' + cls + (on ? ' is-active' : '') + '" data-tc-view="' + id + '" aria-pressed="' + on + '">' + esc(v.label) + ' (' + viewCount(v) + ')</button>';
     }).join('');
   }
 
   function renderTabs() {
     var el = $('tc-tabs');
     if (!el) return;
-    var s = Core.summarizeRows(state.rows);
-    var mismatchPending = state.rows.filter(function (r) {
-      return (r.matchStatus === 'sales_mismatch' || r.matchStatus === 'type_mismatch' || r.matchStatus === 'both_mismatch') && Core.normalizeTrackStatus(r.trackStatus) === 'pending';
-    }).length;
-    var errorsAll = state.rows.filter(function (r) {
-      return r.matchStatus === 'sales_mismatch' || r.matchStatus === 'type_mismatch' || r.matchStatus === 'both_mismatch';
-    }).length;
-    var tabs = [
-      { id: 'mismatch', label: '比對有錯誤（待處理） (' + mismatchPending + ')' },
-      { id: 'errors_all', label: '全部異常（含已修正／不算電服件） (' + errorsAll + ')' },
-      { id: 'fixed', label: '已修正 (' + s.fixed + ')' },
-      { id: 'not_tele', label: '不算電服件 (' + s.notTele + ')' },
-      { id: 'ok', label: '相符 (' + s.ok + ')' },
-      { id: 'not_found', label: '查無對應 (' + s.notFound + ')' },
-      { id: 'all', label: '全部 (' + s.total + ')' }
-    ];
-    el.innerHTML = tabs.map(function (t) {
-      var active = state.tab === t.id ? ' is-active' : '';
-      return '<button type="button" class="tc-chip' + active + '" data-tc-tab="' + t.id + '">' + esc(t.label) + '</button>';
+    el.innerHTML = ['fixed', 'not_tele', 'ok', 'not_found', 'errors_all', 'all'].map(function (id) {
+      var v = VIEWS.filter(function (x) { return x.id === id; })[0];
+      var on = isViewActive(v);
+      return '<button type="button" class="tc-chip' + (on ? ' is-active' : '') + '" data-tc-view="' + id + '" aria-pressed="' + on + '">' + esc(v.label) + ' (' + viewCount(v) + ')</button>';
     }).join('');
   }
 
@@ -625,26 +638,30 @@
       });
     }
 
+    var kpisEl = $('tc-kpis');
+    if (kpisEl) {
+      kpisEl.addEventListener('click', function (ev) {
+        var btn = ev.target && ev.target.closest ? ev.target.closest('[data-tc-view]') : null;
+        if (!btn) return;
+        applyView(btn.getAttribute('data-tc-view'));
+      });
+    }
+
     var kindsEl = $('tc-kinds');
     if (kindsEl) {
       kindsEl.addEventListener('click', function (ev) {
-        var btn = ev.target && ev.target.closest ? ev.target.closest('[data-tc-kind]') : null;
+        var btn = ev.target && ev.target.closest ? ev.target.closest('[data-tc-view]') : null;
         if (!btn) return;
-        state.kind = btn.getAttribute('data-tc-kind') || 'all';
-        renderKinds();
-        renderList();
+        applyView(btn.getAttribute('data-tc-view'));
       });
     }
 
     var tabsEl = $('tc-tabs');
     if (tabsEl) {
       tabsEl.addEventListener('click', function (ev) {
-        var btn = ev.target && ev.target.closest ? ev.target.closest('[data-tc-tab]') : null;
+        var btn = ev.target && ev.target.closest ? ev.target.closest('[data-tc-view]') : null;
         if (!btn) return;
-        state.tab = btn.getAttribute('data-tc-tab') || 'all';
-        renderTabs();
-        renderKinds();
-        renderList();
+        applyView(btn.getAttribute('data-tc-view'));
       });
     }
 
