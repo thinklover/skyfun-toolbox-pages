@@ -205,6 +205,7 @@
   const DOCS_FILE_LABEL = {
     '信任租': '信任租或簽呈上傳',
     '六個月繳租證明': '六個月繳租證明上傳',
+    '保證人': '保證人上傳',
     '保證人+簽呈': '保證人＋簽呈上傳',
     '緊急連絡人+簽呈': '緊急連絡人＋簽呈上傳',
     '個案簽呈': '個案簽呈上傳'
@@ -213,6 +214,8 @@
   const DOCS_WITH_SIGN = ['保證人+簽呈', '緊急連絡人+簽呈', '個案簽呈'];
   const PKG_SIGN_TO_DISTRICT = [PKG_NEW, PKG_RENEW_SUB];
   const DOCS_PATH_SIGN = '簽呈';
+  /** 意見回饋 #7：「保證人」與「六個月繳租證明」擇一 */
+  const DOCS_EXCLUSIVE_PAIRS = { '保證人': '六個月繳租證明', '六個月繳租證明': '保證人' };
 
   function pkgDocsPaths() {
     return Array.from(document.querySelectorAll('#page-finance input[name="fin-pkg-docs-path"]:checked')).map((x) => x.value);
@@ -8082,6 +8085,14 @@
       }
       if (e.target.matches('input[name="fin-receivable"]')) {
         onReceivableChange(e.target);
+      }
+      /* 「保證人」與「六個月繳租證明」擇一：勾一個就取消另一個（信任租、簽呈仍可複選）；之後照原流程 syncPanels 重畫上傳欄 */
+      if (e.target.matches('input[name="fin-pkg-docs-path"]') && e.target.checked) {
+        const rival = DOCS_EXCLUSIVE_PAIRS[e.target.value];
+        if (rival) {
+          const other = document.querySelector('#page-finance input[name="fin-pkg-docs-path"][value="' + rival + '"]');
+          if (other) other.checked = false;
+        }
       }
       if (e.target.matches('[data-fin-cmp-input]')) {
         resetCompanyCompare('欄位已變更，送出時會再核對公司系統');
