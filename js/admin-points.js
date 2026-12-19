@@ -7402,6 +7402,7 @@
       if (seq !== tab._seq) return;
       if (!res?.ok) throw new Error(res?.error || '讀取失敗');
       tab.rows = Array.isArray(res.rows) ? res.rows : [];
+      lvrChkDetectBackend(tab.rows);
       tab.loaded = true;
     } catch (err) {
       if (seq !== tab._seq) return;
@@ -7747,6 +7748,145 @@
     return { at: r.fixedConfirmedAt, by: String(r.fixedConfirmedBy || '').trim(), proofs };
   }
 
+  /* ── 當初的複審檢核表（2026-12-19 為倢需求）──────────────────────────
+   * 後端欄位 reviewChecklists：[{url,name,path,kind:'image'|'pdf'}]，由 pending-audit-review-checklist-20261219 新增。
+   * 後端未套用前（清單沒有 reviewChecklists 欄位、或 v2 RPC 不存在）：
+   *   - 仍顯示上傳區與必填驗證；確認改走舊 RPC admin_lvr_audit_confirm_fixed（只存修改證明）。
+   *   - 非正式站：複審檢核表壓縮後暫存在本瀏覽器 localStorage，卡片加註「僅此瀏覽器」。
+   *   - 正式站：不暫存，只提示檢核表尚未存進資料庫。
+   * 後端套用後一律以資料庫為準（列上有 reviewChecklists 陣列就不看本機暫存）。 */
+  const LVR_CHK_LOCAL_KEY = 'skyfun-lvr-audit-checklist-v1';
+  const LVR_CHK_LOCAL_BUDGET = 2400000; // localStorage 約 5MB（UTF-16），留一半給其他功能
+  const LVR_CHK_LOCAL_PDF_MAX = 600 * 1024; // PDF 原檔超過就只記檔名
+  /** 'unknown'：還不知道；'yes'：後端已套用；'no'：後端尚未套用 */
+  let lvrChkBackend = 'unknown';
+
+  function lvrChkIsPreview() {
+    if (typeof window.SKYFUN_PREVIEW === 'boolean') return window.SKYFUN_PREVIEW;
+    return /(^|\.)pages\.dev$|^localhost$|^127\./.test(String(window.location?.hostname || ''));
+  }
+
+  /** RPC 不存在（後端 SQL 尚未套用）的錯誤 */
+  function lvrRpcMissing(err) {
+    const code = String(err?.code || err?.status || '');
+    const msg = String(err?.message || err || '');
+    return code === 'PGRST202' || code === '404' || code === '42883' ||
+      /could not find the function|schema cache|PGRST202|\b404\b/i.test(msg);
+  }
+
+  function lvrChkKindOf(x) {
+    const kind = String(x?.kind || '').toLowerCase();
+    if (kind === 'pdf' || kind === 'image') return kind;
+    const s = String(x?.path || x?.name || x?.url || '').toLowerCase();
+    return /\.pdf(\?|$)|^data:application\/pdf/.test(s) ? 'pdf' : 'image';
+  }
+
+  function lvrChecklistList(raw) {
+    const list = Array.isArray(raw) ? raw : [];
+    return list
+      .filter((x) => x && typeof x === 'object' && (x.url || x.dataUrl || x.name))
+      .map((x) => ({
+        // 只接受 https 或本機圖片／PDF dataURL，避免 javascript: 之類的連結
+        url: (() => {
+          const u = String(x.url || x.dataUrl || '').trim();
+          return /^https:\/\/|^data:(image\/|application\/pdf)/i.test(u) ? u : '';
+        })(),
+        name: String(x.name || '複審檢核表').trim() || '複審檢核表',
+        path: String(x.path || '').trim(),
+        kind: lvrChkKindOf(x)
+      }));
+  }
+
+  function lvrChkLocalAll() {
+    try {
+      const obj = JSON.parse(window.localStorage?.getItem(LVR_CHK_LOCAL_KEY) || '{}');
+      return obj && typeof obj === 'object' && !Array.isArray(obj) ? obj : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function lvrChkLocalGet(id) {
+    const hit = lvrChkLocalAll()[String(id)];
+    return hit && Array.isArray(hit.items) ? hit : null;
+  }
+
+  /** 寫入本機暫存；容量不足時先丟掉最舊的案件，再不行就只留檔名。回傳是否成功。 */
+  function lvrChkLocalSet(id, items) {
+    try {
+      const all = lvrChkLocalAll();
+      if (items && items.length) all[String(id)] = { items, at: new Date().toISOString() };
+      else delete all[String(id)];
+      const tryWrite = (obj) => {
+        const s = JSON.stringify(obj);
+        if (s.length > LVR_CHK_LOCAL_BUDGET) return false;
+        try {
+          window.localStorage.setItem(LVR_CHK_LOCAL_KEY, s);
+          return true;
+        } catch (_) {
+          return false;
+        }
+      };
+      if (tryWrite(all)) return true;
+      const others = Object.keys(all)
+        .filter((k) => k !== String(id))
+        .sort((a, b) => String(all[a]?.at || '').localeCompare(String(all[b]?.at || '')));
+      while (others.length) {
+        delete all[others.shift()];
+        if (tryWrite(all)) return true;
+      }
+      if (all[String(id)]) {
+        all[String(id)].items = all[String(id)].items.map((x) => ({ ...x, url: '' }));
+        return tryWrite(all);
+      }
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /** 卡片要顯示的複審檢核表：資料庫有欄位就以資料庫為準；否則看本機暫存（僅非正式站）。 */
+  function lvrChecklistsOf(r) {
+    if (!r) return { items: [], local: false };
+    if (Array.isArray(r.reviewChecklists)) return { items: lvrChecklistList(r.reviewChecklists), local: false };
+    if (!r.fixedConfirmedAt || !lvrChkIsPreview()) return { items: [], local: false };
+    const hit = lvrChkLocalGet(r.id);
+    return { items: hit ? lvrChecklistList(hit.items) : [], local: true };
+  }
+
+  /** 依清單判斷後端是否已套用（有任何一列帶 reviewChecklists 陣列＝已套用） */
+  function lvrChkDetectBackend(rows) {
+    const list = Array.isArray(rows) ? rows : [];
+    if (!list.length) return;
+    lvrChkBackend = list.some((x) => x && Array.isArray(x.reviewChecklists)) ? 'yes' : 'no';
+  }
+
+  function lvrChecklistHtml(r) {
+    const { items, local } = lvrChecklistsOf(r);
+    if (!items.length) return '';
+    const id = esc(String(r.id ?? ''));
+    let imgNo = 0;
+    const cells = items
+      .map((c, i) => {
+        const name = c.name || `複審檢核表 ${i + 1}`;
+        if (c.kind === 'image' && c.url) {
+          const k = imgNo++;
+          return `<button type="button" class="apt-lvr-fixed-proof" data-lvr-fixed-chk="${id}" data-lvr-fixed-chk-i="${k}" aria-label="查看複審檢核表 ${i + 1}">
+            <img src="${esc(c.url)}" alt="${esc(name)}">
+          </button>`;
+        }
+        if (c.url) {
+          // PDF：資料庫網址開新分頁；本機 dataURL 瀏覽器多半擋開新分頁，改成下載
+          const isData = /^data:/i.test(c.url);
+          return `<a class="apt-lvr-fixed-pdf" href="${esc(c.url)}" ${isData ? `download="${esc(name)}"` : 'target="_blank" rel="noopener"'} title="${esc(name)}">📄 ${esc(name.slice(0, 24))}</a>`;
+        }
+        return `<span class="apt-lvr-fixed-pdf is-nofile" title="檔案太大，本機只記下檔名">${c.kind === 'pdf' ? '📄' : '🖼'} ${esc(name.slice(0, 24))}</span>`;
+      })
+      .join('');
+    const note = local ? '<small class="apt-lvr-fixed-local">僅此瀏覽器（資料庫尚未套用）</small>' : '';
+    return `<div class="apt-lvr-fixed-proofs apt-lvr-fixed-chks"><span class="apt-lvr-fixed-proof-kicker">當初的複審檢核表${note}</span><div class="apt-lvr-fixed-proof-list">${cells}</div></div>`;
+  }
+
   function lvrFixedProofsHtml(r, info) {
     const proofs = info?.proofs || [];
     if (!proofs.length) return '';
@@ -7756,7 +7896,8 @@
         <img src="${esc(p.url)}" alt="${esc(p.name || `修改證明 ${i + 1}`)}">
       </button>`)
       .join('');
-    return `<div class="apt-lvr-fixed-proofs"><span class="apt-lvr-fixed-proof-kicker">修改證明</span><div class="apt-lvr-fixed-proof-list">${items}</div></div>`;
+    // 舊案件沒有複審檢核表時 lvrChecklistHtml 回空字串，只顯示原修改證明
+    return `<div class="apt-lvr-fixed-proofs"><span class="apt-lvr-fixed-proof-kicker">修改證明</span><div class="apt-lvr-fixed-proof-list">${items}</div></div>${lvrChecklistHtml(r)}`;
   }
 
   /** 實登稽核：LINE 通知結果（處長／秘書）。後端 pending-lvr-audit-line-notify 套用前沒有 notify 欄位，不顯示任何東西。 */
@@ -7847,7 +7988,7 @@
     document.getElementById('apt-lvr-fixed-lightbox')?.remove();
   }
 
-  function openLvrFixedLightbox(urls, index) {
+  function openLvrFixedLightbox(urls, index, label) {
     const list = (urls || []).filter(Boolean);
     if (!list.length) return;
     closeLvrFixedLightbox();
@@ -7864,7 +8005,7 @@
     root.innerHTML = `<div class="apt-lvr-fixed-lightbox-backdrop" data-lvr-lb-close></div>
       <button type="button" class="apt-lvr-fixed-lightbox-nav" data-lvr-lb-prev aria-label="上一張">‹</button>
       <figure class="apt-lvr-fixed-lightbox-stage">
-        <img src="${esc(list[i])}" alt="修改證明">
+        <img src="${esc(list[i])}" alt="${esc(label || '修改證明')}">
         <figcaption><span data-lvr-lb-no>${i + 1}</span>／${list.length}</figcaption>
       </figure>
       <button type="button" class="apt-lvr-fixed-lightbox-nav" data-lvr-lb-next aria-label="下一張">›</button>
@@ -7907,6 +8048,12 @@
     return isLvrImageExt(lvrAuditFileExt(file.name, file.type));
   }
 
+  function lvrChkIsPdfFile(file) {
+    if (!file) return false;
+    if (/pdf/i.test(String(file.type || ''))) return true;
+    return lvrAuditFileExt(file.name, file.type) === 'pdf';
+  }
+
   async function uploadLvrFixedProofs(id, files) {
     const sb = lvrAuditSbClient();
     const out = [];
@@ -7934,14 +8081,115 @@
     return out;
   }
 
+  /** 上傳當初的複審檢核表（圖片或 PDF），路徑由後端決定：{uid}/fixed/{id}/checklist/{uuid}.{ext} */
+  async function uploadLvrChecklists(id, files) {
+    const sb = lvrAuditSbClient();
+    const out = [];
+    for (const file of files) {
+      const pdf = lvrChkIsPdfFile(file);
+      const ext = pdf ? 'pdf' : (lvrAuditFileExt(file.name, file.type) || 'jpg');
+      if (!pdf && !isLvrImageExt(ext)) throw new Error(`「${file.name || '檔案'}」不是圖片或 PDF`);
+      const prep = await window.skyfunAuth.rpc('admin_lvr_audit_prepare_checklist_upload', {
+        p_token: token(),
+        p_id: Number(id),
+        p_ext: ext
+      });
+      if (!prep?.ok) throw new Error(prep?.error || '無法準備上傳複審檢核表');
+      const { error } = await sb.storage.from('admin-lvr-audit').upload(prep.path, file, {
+        contentType: file.type || (pdf ? 'application/pdf' : 'image/jpeg'),
+        upsert: false
+      });
+      if (error) throw new Error(error.message || '複審檢核表上傳失敗');
+      out.push({
+        url: prep.publicUrl,
+        name: String(file.name || prep.path).slice(0, 120),
+        path: prep.path,
+        kind: pdf ? 'pdf' : 'image'
+      });
+    }
+    return out;
+  }
+
+  function lvrReadDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(String(fr.result || ''));
+      fr.onerror = () => reject(fr.error || new Error('讀檔失敗'));
+      fr.readAsDataURL(file);
+    });
+  }
+
+  /** 圖片壓成長邊 900px 的 JPEG dataURL；環境不支援 canvas 時回空字串 */
+  async function lvrShrinkImage(file, max = 900, quality = 0.7) {
+    const canvas = document.createElement('canvas');
+    let ctx = null;
+    try {
+      ctx = canvas.getContext ? canvas.getContext('2d') : null;
+    } catch (_) {
+      ctx = null;
+    }
+    if (!ctx || typeof Image === 'undefined') return '';
+    const src = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const im = new Image();
+        const t = setTimeout(() => reject(new Error('timeout')), 5000);
+        im.onload = () => { clearTimeout(t); resolve(im); };
+        im.onerror = () => { clearTimeout(t); reject(new Error('load')); };
+        im.src = src;
+      });
+      const w0 = img.naturalWidth || img.width || 1;
+      const h0 = img.naturalHeight || img.height || 1;
+      const scale = Math.min(1, max / Math.max(w0, h0));
+      canvas.width = Math.max(1, Math.round(w0 * scale));
+      canvas.height = Math.max(1, Math.round(h0 * scale));
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/jpeg', quality);
+    } finally {
+      URL.revokeObjectURL(src);
+    }
+  }
+
+  /** 後端未套用時的本機暫存項目：圖片壓縮成小圖、小 PDF 存原檔，太大只記檔名 */
+  async function lvrChkLocalItems(files) {
+    const out = [];
+    for (const file of files) {
+      const pdf = lvrChkIsPdfFile(file);
+      const name = String(file.name || (pdf ? '複審檢核表.pdf' : '複審檢核表')).slice(0, 120);
+      let url = '';
+      try {
+        if (pdf) {
+          url = file.size <= LVR_CHK_LOCAL_PDF_MAX ? await lvrReadDataUrl(file) : '';
+        } else {
+          url = await lvrShrinkImage(file).catch(() => '');
+          if (!url && file.size <= 300 * 1024) url = await lvrReadDataUrl(file);
+        }
+      } catch (_) {
+        url = '';
+      }
+      out.push({ url, name, path: '', kind: pdf ? 'pdf' : 'image' });
+    }
+    return out;
+  }
+
   function onLvrFixedPaste(e) {
     const dlg = document.getElementById('apt-lvr-fixed-dlg');
     if (!dlg || dlg._adding) return;
+    // 預設貼到修改證明；使用者最後點過複審檢核表區才貼到檢核表（同一張只會進一邊）
+    const zone = dlg._pasteZone === 'chk' ? 'chk' : 'proof';
     const items = Array.from(e.clipboardData?.items || []);
-    const files = items.map((it) => (it.type?.startsWith('image/') ? it.getAsFile() : null)).filter(Boolean);
+    const files = items
+      .map((it) => {
+        const type = String(it.type || '');
+        const ok = type.startsWith('image/') || (zone === 'chk' && /pdf/i.test(type));
+        return ok ? it.getAsFile() : null;
+      })
+      .filter(Boolean);
     if (!files.length) return;
     e.preventDefault();
-    dlg._addFiles?.(files);
+    dlg._addFiles?.(files, zone);
   }
 
   function openLvrFixedDialog(id) {
@@ -7949,24 +8197,42 @@
     closeLvrFixedDialog();
     closeLvrFixedLightbox();
     const files = [];
+    const chkFiles = [];
     const root = document.createElement('div');
     root.id = 'apt-lvr-fixed-dlg';
     root.className = 'apt-lvr-fixed-dlg';
+    root._pasteZone = 'proof';
     root.innerHTML = `<div class="apt-lvr-fixed-dlg-backdrop" data-lvr-fixed-dlg-close></div>
       <div class="apt-lvr-fixed-dlg-panel" role="dialog" aria-modal="true" aria-labelledby="apt-lvr-fixed-dlg-title" tabindex="-1">
         <h3 id="apt-lvr-fixed-dlg-title">上傳修改證明</h3>
-        <p class="apt-lvr-fixed-dlg-lead">請至少上傳 1 張截圖，證明這件已修改完成。可一次選多張、拖曳進來，或直接貼上（Ctrl+V／Cmd+V）。手機可拍照或從相簿選圖。</p>
+        <p class="apt-lvr-fixed-dlg-lead">請至少上傳 1 張截圖證明這件已修改完成，並附上<b>當初的複審檢核表</b>。可一次選多張、拖曳進來，或直接貼上（Ctrl+V／Cmd+V，預設貼到修改證明；先點一下複審檢核表區再貼，就會貼到檢核表）。手機可拍照或從相簿選圖。</p>
         ${row?.address ? `<p class="apt-lvr-fixed-dlg-addr">${esc(row.address)}</p>` : ''}
-        <label class="apt-lvr-fixed-drop" data-lvr-fixed-drop>
-          <input type="file" accept="image/*" multiple data-lvr-fixed-pick>
-          <strong>＋ 點此選圖、拖曳到這裡，或直接貼上</strong>
-          <small>JPG／PNG，最多 ${LVR_FIXED_MAX} 張，單張 12MB 內</small>
-        </label>
-        <div class="apt-lvr-fixed-dlg-picks">
-          <label class="apt-btn"><input type="file" accept="image/*" multiple data-lvr-fixed-pick hidden>選取圖片</label>
-          <label class="apt-btn"><input type="file" accept="image/*" capture="environment" data-lvr-fixed-pick hidden>拍照</label>
-        </div>
-        <div class="apt-lvr-fixed-dlg-preview" data-lvr-fixed-preview></div>
+        <section class="apt-lvr-fixed-zone is-paste" data-lvr-zone="proof">
+          <h4 class="apt-lvr-fixed-zone-title">修改證明<em>必填</em></h4>
+          <label class="apt-lvr-fixed-drop" data-lvr-fixed-drop>
+            <input type="file" accept="image/*" multiple data-lvr-fixed-pick>
+            <strong>＋ 點此選圖、拖曳到這裡，或直接貼上</strong>
+            <small>JPG／PNG，最多 ${LVR_FIXED_MAX} 張，單張 12MB 內</small>
+          </label>
+          <div class="apt-lvr-fixed-dlg-picks">
+            <label class="apt-btn"><input type="file" accept="image/*" multiple data-lvr-fixed-pick hidden>選取圖片</label>
+            <label class="apt-btn"><input type="file" accept="image/*" capture="environment" data-lvr-fixed-pick hidden>拍照</label>
+          </div>
+          <div class="apt-lvr-fixed-dlg-preview" data-lvr-fixed-preview></div>
+        </section>
+        <section class="apt-lvr-fixed-zone apt-lvr-fixed-zone--chk" data-lvr-zone="chk" data-lvr-chk-zone>
+          <h4 class="apt-lvr-fixed-zone-title">當初的複審檢核表<em>必填</em></h4>
+          <label class="apt-lvr-fixed-drop" data-lvr-chk-drop>
+            <input type="file" accept="image/*,application/pdf,.pdf" multiple data-lvr-chk-pick>
+            <strong>＋ 點此選檔、拖曳到這裡，或點這區後貼上</strong>
+            <small>圖片（JPG／PNG／GIF／WEBP）或 PDF，最多 ${LVR_FIXED_MAX} 個，單檔 12MB 內</small>
+          </label>
+          <div class="apt-lvr-fixed-dlg-picks">
+            <label class="apt-btn"><input type="file" accept="image/*,application/pdf,.pdf" multiple data-lvr-chk-pick hidden>選取檔案</label>
+            <label class="apt-btn"><input type="file" accept="image/*" capture="environment" data-lvr-chk-pick hidden>拍照</label>
+          </div>
+          <div class="apt-lvr-fixed-dlg-preview" data-lvr-chk-preview></div>
+        </section>
         <p class="apt-lvr-fixed-dlg-msg" data-lvr-fixed-msg role="status" aria-live="polite"></p>
         <div class="apt-lvr-fixed-dlg-actions">
           <button type="button" class="apt-btn" data-lvr-fixed-dlg-close>取消</button>
@@ -7974,89 +8240,157 @@
         </div>
       </div>`;
     document.body.appendChild(root);
-    const preview = root.querySelector('[data-lvr-fixed-preview]');
+    const zones = {
+      proof: {
+        files,
+        preview: root.querySelector('[data-lvr-fixed-preview]'),
+        drop: root.querySelector('[data-lvr-fixed-drop]'),
+        picks: root.querySelectorAll('[data-lvr-fixed-pick]'),
+        removeAttr: 'data-lvr-fixed-remove',
+        label: '修改證明',
+        allowPdf: false
+      },
+      chk: {
+        files: chkFiles,
+        preview: root.querySelector('[data-lvr-chk-preview]'),
+        drop: root.querySelector('[data-lvr-chk-drop]'),
+        picks: root.querySelectorAll('[data-lvr-chk-pick]'),
+        removeAttr: 'data-lvr-chk-remove',
+        label: '複審檢核表',
+        allowPdf: true
+      }
+    };
+    const chkSection = root.querySelector('[data-lvr-chk-zone]');
     const msg = root.querySelector('[data-lvr-fixed-msg]');
     const submit = root.querySelector('[data-lvr-fixed-submit]');
-    const drop = root.querySelector('[data-lvr-fixed-drop]');
     const setMsg = (text, isErr) => {
       msg.textContent = text || '';
       msg.classList.toggle('is-err', !!isErr);
     };
-    const paint = () => {
-      preview.innerHTML = files
-        .map((f, i) => `<figure class="apt-lvr-fixed-dlg-thumb">
-          <img src="${esc(f._preview)}" alt="${esc(f.name || '修改證明')}">
-          <button type="button" class="apt-lvr-fixed-dlg-remove" data-lvr-fixed-remove="${i}" aria-label="移除">×</button>
-          <figcaption>${esc((f.name || '截圖').slice(0, 18))}</figcaption>
-        </figure>`)
-        .join('');
-      submit.disabled = files.length < 1 || root._saving;
-      if (files.length) setMsg(`已選 ${files.length}／${LVR_FIXED_MAX} 張`, false);
+    const setPasteZone = (key) => {
+      root._pasteZone = key === 'chk' ? 'chk' : 'proof';
+      root.querySelectorAll('[data-lvr-zone]').forEach((el) => {
+        el.classList.toggle('is-paste', el.getAttribute('data-lvr-zone') === root._pasteZone);
+      });
     };
-    const addFiles = (list) => {
+    const thumbHtml = (z, f, i) => {
+      const isPdf = z.allowPdf && lvrChkIsPdfFile(f);
+      const body = isPdf
+        ? `<span class="apt-lvr-fixed-dlg-pdf" title="${esc(f.name || 'PDF')}">📄<b>PDF</b></span>`
+        : `<img src="${esc(f._preview)}" alt="${esc(f.name || z.label)}">`;
+      return `<figure class="apt-lvr-fixed-dlg-thumb">
+          ${body}
+          <button type="button" class="apt-lvr-fixed-dlg-remove" ${z.removeAttr}="${i}" aria-label="移除">×</button>
+          <figcaption>${esc((f.name || (isPdf ? '檢核表.pdf' : '截圖')).slice(0, 18))}</figcaption>
+        </figure>`;
+    };
+    const paint = () => {
+      for (const z of Object.values(zones)) {
+        z.preview.innerHTML = z.files.map((f, i) => thumbHtml(z, f, i)).join('');
+      }
+      if (chkFiles.length) chkSection.classList.remove('is-missing');
+      // 修改證明至少 1 張就能按送出；缺複審檢核表時按下去會提示（不讓按鈕默默灰掉）
+      submit.disabled = files.length < 1 || !!root._saving;
+      if (files.length || chkFiles.length) {
+        setMsg(`修改證明 ${files.length}／${LVR_FIXED_MAX} 張 · 複審檢核表 ${chkFiles.length}／${LVR_FIXED_MAX} 個`, false);
+      }
+    };
+    const addFiles = (list, zoneKey) => {
+      const z = zones[zoneKey === 'chk' ? 'chk' : 'proof'];
       setMsg('');
+      let err = '';
       for (const file of list || []) {
-        if (files.length >= LVR_FIXED_MAX) {
-          setMsg(`最多上傳 ${LVR_FIXED_MAX} 張`, true);
+        if (z.files.length >= LVR_FIXED_MAX) {
+          err = `${z.label}最多上傳 ${LVR_FIXED_MAX} ${z.allowPdf ? '個' : '張'}`;
           break;
         }
-        if (!lvrFixedIsImageFile(file)) {
-          setMsg(`「${file.name || '檔案'}」不是圖片，請用 JPG 或 PNG`, true);
+        const isPdf = z.allowPdf && lvrChkIsPdfFile(file);
+        if (!isPdf && !lvrFixedIsImageFile(file)) {
+          err = z.allowPdf
+            ? `「${file.name || '檔案'}」不是圖片或 PDF`
+            : `「${file.name || '檔案'}」不是圖片，請用 JPG 或 PNG`;
           continue;
         }
         if (file.size > LVR_FIXED_MAX_BYTES) {
-          setMsg(`「${file.name || '圖片'}」超過 12MB`, true);
+          err = `「${file.name || '檔案'}」超過 12MB`;
           continue;
         }
-        file._preview = URL.createObjectURL(file);
-        files.push(file);
+        if (!isPdf) {
+          try {
+            file._preview = URL.createObjectURL(file);
+          } catch (_) {
+            file._preview = '';
+          }
+        }
+        z.files.push(file);
       }
       paint();
+      if (err) setMsg(err, true);
     };
     root._addFiles = addFiles;
-    root.querySelectorAll('[data-lvr-fixed-pick]').forEach((input) => {
-      input.addEventListener('change', () => {
-        addFiles(Array.from(input.files || []));
-        input.value = '';
+    for (const [key, z] of Object.entries(zones)) {
+      z.picks.forEach((input) => {
+        input.addEventListener('change', () => {
+          setPasteZone(key);
+          addFiles(Array.from(input.files || []), key);
+          input.value = '';
+        });
       });
-    });
-    ;['dragenter', 'dragover'].forEach((ev) => {
-      drop.addEventListener(ev, (e) => {
+      ['dragenter', 'dragover'].forEach((ev) => {
+        z.drop.addEventListener(ev, (e) => {
+          e.preventDefault();
+          z.drop.classList.add('is-over');
+        });
+      });
+      z.drop.addEventListener('dragleave', () => z.drop.classList.remove('is-over'));
+      z.drop.addEventListener('drop', (e) => {
         e.preventDefault();
-        drop.classList.add('is-over');
+        z.drop.classList.remove('is-over');
+        setPasteZone(key);
+        addFiles(Array.from(e.dataTransfer?.files || []), key);
       });
-    });
-    drop.addEventListener('dragleave', () => drop.classList.remove('is-over'));
-    drop.addEventListener('drop', (e) => {
-      e.preventDefault();
-      drop.classList.remove('is-over');
-      addFiles(Array.from(e.dataTransfer?.files || []));
-    });
+    }
     root.addEventListener('click', (e) => {
       if (e.target.closest('[data-lvr-fixed-dlg-close]')) {
         closeLvrFixedDialog();
         return;
       }
-      const rm = e.target.closest('[data-lvr-fixed-remove]');
-      if (rm) {
-        const i = Number(rm.getAttribute('data-lvr-fixed-remove'));
-        const gone = files.splice(i, 1)[0];
+      const zoneEl = e.target.closest('[data-lvr-zone]');
+      if (zoneEl) setPasteZone(zoneEl.getAttribute('data-lvr-zone'));
+      for (const z of Object.values(zones)) {
+        const rm = e.target.closest(`[${z.removeAttr}]`);
+        if (!rm) continue;
+        const i = Number(rm.getAttribute(z.removeAttr));
+        const gone = z.files.splice(i, 1)[0];
         if (gone?._preview) URL.revokeObjectURL(gone._preview);
         paint();
-        if (!files.length) setMsg('');
+        if (!files.length && !chkFiles.length) setMsg('');
+        return;
       }
     });
     submit.addEventListener('click', async () => {
+      if (root._saving) return;
       if (files.length < 1) {
         setMsg('請至少上傳 1 張修改證明截圖', true);
+        return;
+      }
+      if (chkFiles.length < 1) {
+        chkSection.classList.add('is-missing');
+        setMsg('請先上傳當初的複審檢核表再送出', true);
+        try {
+          chkSection.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+        } catch (_) {
+          /* 舊瀏覽器不支援參數時略過 */
+        }
         return;
       }
       root._saving = true;
       submit.disabled = true;
       setMsg('正在確認…', false);
       try {
-        await saveLvrFixedConfirm(id, files);
+        const out = await saveLvrFixedConfirm(id, files, chkFiles);
         closeLvrFixedDialog();
+        if (out?.notice) window.alert(out.notice);
       } catch (err) {
         root._saving = false;
         submit.disabled = files.length < 1;
@@ -8074,8 +8408,42 @@
     if (i >= 0) state.lvrAuditTab.rows[i] = { ...state.lvrAuditTab.rows[i], ...row };
   }
 
-  async function saveLvrFixedConfirm(id, files) {
+  /**
+   * 確認已修改完畢：修改證明 ≥1、複審檢核表 ≥1。
+   * 後端已套用 → 上傳檢核表並呼叫 admin_lvr_audit_confirm_fixed_v2。
+   * 後端未套用（RPC 不存在）→ 改走舊 RPC 只存修改證明，檢核表依站別暫存本機或提示。
+   * 回傳 { notice }：需要提示使用者的訊息（空字串表示不用提示）。
+   */
+  async function saveLvrFixedConfirm(id, files, chkFiles) {
+    const chks = Array.from(chkFiles || []);
+    if (!chks.length) throw new Error('請先上傳當初的複審檢核表再送出');
     const proofs = await uploadLvrFixedProofs(id, files);
+    if (lvrChkBackend !== 'no') {
+      try {
+        const checklists = await uploadLvrChecklists(id, chks);
+        const res = await window.skyfunAuth.rpc('admin_lvr_audit_confirm_fixed_v2', {
+          p_token: token(),
+          p_id: Number(id),
+          p_confirmed: true,
+          p_proofs: proofs,
+          p_checklists: checklists
+        });
+        if (!res?.ok) throw new Error(res?.error || '儲存失敗');
+        lvrChkBackend = 'yes';
+        lvrChkLocalSet(id, []); // 以資料庫為準，清掉這筆的本機暫存
+        lvrFixedApplyRow(id, res.row);
+        refreshLvrAuditAnalysis();
+        return { notice: '' };
+      } catch (err) {
+        if (!lvrRpcMissing(err)) throw err;
+        lvrChkBackend = 'no';
+      }
+    }
+    return saveLvrFixedConfirmLegacy(id, proofs, chks);
+  }
+
+  /** 後端尚未套用：舊 RPC 照常確認（只存修改證明），複審檢核表另外處理 */
+  async function saveLvrFixedConfirmLegacy(id, proofs, chks) {
     const res = await window.skyfunAuth.rpc('admin_lvr_audit_confirm_fixed', {
       p_token: token(),
       p_id: Number(id),
@@ -8084,18 +8452,55 @@
     });
     if (!res?.ok) throw new Error(res?.error || '儲存失敗');
     lvrFixedApplyRow(id, res.row);
-    refreshLvrAuditAnalysis();
+    let notice = '';
+    if (lvrChkIsPreview()) {
+      let saved = false;
+      try {
+        saved = lvrChkLocalSet(id, await lvrChkLocalItems(chks));
+      } catch (_) {
+        saved = false;
+      }
+      if (!saved) notice = '已確認修改完畢。資料庫尚未開通複審檢核表欄位，且這個瀏覽器的暫存空間不足，這次的複審檢核表沒有保存，請另行留存。';
+    } else {
+      notice = '已確認修改完畢（修改證明已儲存）。\n系統資料庫尚未開通「當初的複審檢核表」欄位，這次附的檢核表沒有存進資料庫，請先另行留存。';
+    }
+    try {
+      refreshLvrAuditAnalysis();
+    } catch (_) {
+      /* 畫面重繪失敗不影響已完成的確認 */
+    }
+    return { notice };
   }
 
   async function withdrawLvrFixed(id) {
-    if (!window.confirm('確定撤回這筆「已確認修改完畢」？卡片會恢復原色，修改證明也會從這筆紀錄拿掉；之後若再確認，需要重新上傳截圖。')) return;
-    const res = await window.skyfunAuth.rpc('admin_lvr_audit_confirm_fixed', {
-      p_token: token(),
-      p_id: Number(id),
-      p_confirmed: false,
-      p_proofs: []
-    });
+    if (!window.confirm('確定撤回這筆「已確認修改完畢」？卡片會恢復原色，修改證明與當初的複審檢核表也會從這筆紀錄拿掉；之後若再確認，需要重新上傳。')) return;
+    let res = null;
+    if (lvrChkBackend !== 'no') {
+      try {
+        res = await window.skyfunAuth.rpc('admin_lvr_audit_confirm_fixed_v2', {
+          p_token: token(),
+          p_id: Number(id),
+          p_confirmed: false,
+          p_proofs: [],
+          p_checklists: []
+        });
+        lvrChkBackend = 'yes';
+      } catch (err) {
+        if (!lvrRpcMissing(err)) throw err;
+        lvrChkBackend = 'no';
+        res = null;
+      }
+    }
+    if (!res) {
+      res = await window.skyfunAuth.rpc('admin_lvr_audit_confirm_fixed', {
+        p_token: token(),
+        p_id: Number(id),
+        p_confirmed: false,
+        p_proofs: []
+      });
+    }
     if (!res?.ok) throw new Error(res?.error || '撤回失敗');
+    lvrChkLocalSet(id, []); // 本機暫存的檢核表一併清掉（Storage 檔案不刪）
     lvrFixedApplyRow(id, res.row);
     refreshLvrAuditAnalysis();
   }
@@ -9624,6 +10029,15 @@
         const info = lvrFixedInfo(row || { id: pid });
         const urls = (info?.proofs || []).map((p) => p.url).filter(Boolean);
         openLvrFixedLightbox(urls, Number(proofBtn.getAttribute('data-lvr-fixed-proof-i') || 0));
+        return;
+      }
+      const chkBtn = e.target.closest('[data-lvr-fixed-chk]');
+      if (chkBtn) {
+        // 複審檢核表：只把圖片放進燈箱（PDF 是連結，直接開新分頁／下載）
+        const cid = String(chkBtn.getAttribute('data-lvr-fixed-chk') || '');
+        const row = (state.lvrAuditTab?.rows || []).find((x) => String(x.id) === cid);
+        const urls = lvrChecklistsOf(row).items.filter((c) => c.kind === 'image' && c.url).map((c) => c.url);
+        openLvrFixedLightbox(urls, Number(chkBtn.getAttribute('data-lvr-fixed-chk-i') || 0), '複審檢核表');
         return;
       }
       const notifyBtn = e.target.closest('[data-lvr-notify-resend]');
