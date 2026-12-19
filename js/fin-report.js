@@ -357,6 +357,8 @@
     reditOpening: false,
     /* 止付通知「暫停止付」確認視窗（處長 12/11）：{ id, returnFocusId } */
     spause: null,
+    /* 2026-12-19 未結案同地址「＋ 新增類別」預填狀態 */
+    addCatContext: null,
     spauseBusy: false,
     /* 財務提供檔案：已選檔案（key＝案件 id 為通過用；'add-'+id 為已通過補傳用）、通過區展開／備註暫存、忙碌中 */
     finFiles: {},
@@ -4325,6 +4327,124 @@
     return true;
   }
 
+  /* ===== 2026-12-19 未結案案件「＋ 新增類別」與同地址自動合併提示 ===== */
+  function finAddrNormLocal(v) {
+    if (window.FinAddrMerge && typeof window.FinAddrMerge.finAddrNorm === 'function') {
+      return window.FinAddrMerge.finAddrNorm(v);
+    }
+    return String(v == null ? '' : v)
+      .replace(/[\uff01-\uff5e]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+      .toLowerCase()
+      .replace(/臺/g, '台')
+      .replace(/[\s\u00a0\u1680\u2000-\u200d\u2028\u2029\u202f\u205f\u3000\ufeff]+/g, '');
+  }
+
+  function caseAddressOf(r) {
+    if (!r) return '';
+    const p = r.payload && typeof r.payload === 'object' ? r.payload : null;
+    return String((p && p.address) || r.address || '').trim();
+  }
+
+  /** 未結案（submitted／resubmitted／processing／rejected）且本人／代理人／組長可操作、具物件地址者可「＋ 新增類別」；已結案（closed）嚴禁出現 */
+  function canAddCategory(r) {
+    if (!r) return false;
+    const st = String(r.status || 'submitted').trim() || 'submitted';
+    if (st === 'closed') return false;
+    if (st !== 'submitted' && st !== 'resubmitted' && st !== 'processing' && st !== 'rejected') return false;
+    if (r.viaArea || r.viaOffice) return false;
+    if (state.mineAll && !state.leaderHandle && !r.viaProxy && !r.viaMember && !nameMatches(r.userName)) return false;
+    const typ = String(r.issueType || '').trim();
+    if (typ === ISSUE_OFFICE || typ === '領據照會完成') return false;
+    return finAddrNormLocal(caseAddressOf(r)) !== '';
+  }
+
+  function addCategoryCtaHtml(r) {
+    if (!canAddCategory(r)) return '';
+    return '<div class="fin-add-cat-cta">' +
+      '<button type="button" class="fin-act-btn is-add-cat" data-fin-act="add-category" data-fin-id="' + esc(r.id) + '">＋ 新增類別</button>' +
+      '<span class="fin-add-cat-hint">同地址補新增其他案件類型（財會後台自動合併）</span>' +
+      '</div>';
+  }
+
+  function clearAddCategoryContext() {
+    state.addCatContext = null;
+    const b = $('fin-add-cat-banner');
+    if (b) b.remove();
+  }
+
+  function renderAddCategoryBanner() {
+    const form = $('fin-form');
+    const ctx = state.addCatContext;
+    const old = $('fin-add-cat-banner');
+    if (!form || !ctx) {
+      if (old) old.remove();
+      return;
+    }
+    const el = old || document.createElement('div');
+    el.id = 'fin-add-cat-banner';
+    el.className = 'fin-add-cat-banner';
+    el.setAttribute('role', 'status');
+    const existingText = (ctx.existing || []).map((x) => {
+      const p = progressOf(x);
+      return esc(issueShort(x.issueType)) + (x.item ? '（' + esc(x.item) + '）' : '') + '・' + esc(p.text);
+    }).join('、');
+    el.innerHTML =
+      '<div class="fin-add-cat-banner-head">' +
+        '<span class="fin-add-cat-banner-title">🔗 為同地址補新增案件類型（財會後台將自動合併）</span>' +
+        '<button type="button" class="fin-add-cat-cancel" data-fin-add-cat-cancel="1">取消補新增</button>' +
+      '</div>' +
+      '<div class="fin-add-cat-meta"><b>物件地址：</b>' + esc(ctx.address) + '</div>' +
+      (existingText ? '<div class="fin-add-cat-meta"><b>此地址已送出（未結案）：</b>' + existingText + '</div>' : '');
+    if (!old) form.insertBefore(el, form.firstChild);
+  }
+
+  function startAddCategory(row) {
+    if (!row || !canAddCategory(row)) return;
+    const addr = caseAddressOf(row);
+    const norm = finAddrNormLocal(addr);
+    const p = (row.payload && typeof row.payload === 'object') ? row.payload : {};
+    const existing = (state.mine || []).filter((x) => {
+      if (!x) return false;
+      const st = String(x.status || 'submitted').trim() || 'submitted';
+      if (st === 'closed') return false;
+      return finAddrNormLocal(caseAddressOf(x)) === norm;
+    });
+    const office = String(row.office || p.office || '').trim();
+    const landlord = String(p.landlord || '').trim();
+    const tenant = String(p.tenant || '').trim();
+    const fullName = String(row.fullName || row.userName || '').trim();
+
+    resetFinanceForm();
+    state.addCatContext = { sourceId: row.id, address: addr, norm, office, landlord, tenant, existing };
+
+    const addrEl = $('fin-address');
+    if (addrEl) addrEl.value = addr;
+    if (office) {
+      const offEl = $('fin-office');
+      if (offEl) {
+        const match = Array.from(offEl.options || []).find((o) => o.value === office);
+        if (match) {
+          offEl.value = office;
+          if ($('fin-office-other-wrap')) $('fin-office-other-wrap').hidden = true;
+        } else {
+          offEl.value = '其他';
+          if ($('fin-office-other-wrap')) $('fin-office-other-wrap').hidden = false;
+          if ($('fin-office-other')) $('fin-office-other').value = office;
+        }
+      }
+    }
+    if (landlord && $('fin-landlord')) $('fin-landlord').value = landlord;
+    if (tenant && $('fin-tenant')) $('fin-tenant').value = tenant;
+    if (fullName && $('fin-full-name') && !$('fin-full-name').value) $('fin-full-name').value = fullName;
+
+    renderAddCategoryBanner();
+    syncPanels();
+    try {
+      const form = $('fin-form');
+      if (form && form.scrollIntoView) form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (_) {}
+  }
+
   /* ===== 止付通知「暫停止付」（處長 12/11「應該是我通報的案件要直接可以選暫停，不是另外送一筆」） =====
    * 後端 fin_report_pause_stop 只在 payload 記 stopPaused／stopPausedAt／stopPausedBy／stopPauseReason，status 不變。
    * fin_report_mine 原始列把四欄放在最上層；list_for_finance（mapFinanceInboxRow）在 payload 裡，兩種都讀。 */
@@ -4829,7 +4949,7 @@
             '<div class="fin-detail-top"><span class="fin-detail-when">' + esc(fmtMineWhen(r.createdAt)) + '</span>' +
             '<span class="fin-mine-st ' + p.cls + '">' + esc(p.text) + '</span></div>' +
             '<div class="fin-detail-title">' + esc(heading) + ' ' + fixBadge + '</div>' +
-            who + type + stopPauseBlockHtml(r) + reason + reasonMeta + finFilesBlock + rejectNote + stopPauseCtaHtml(r) +
+            who + type + stopPauseBlockHtml(r) + reason + reasonMeta + finFilesBlock + rejectNote + addCategoryCtaHtml(r) + stopPauseCtaHtml(r) +
           '</div>' +
           renderCaseActionBar(r, zipBtn) +
         '</div>' +
@@ -5685,6 +5805,15 @@
         openStopPause(row);
         return;
       }
+      if (act === 'add-category') {
+        const row = (state.mine || []).find((x) => String(x.id) === String(id));
+        if (!row || !canAddCategory(row)) {
+          setMsg('只有未結案案件的填寫人本人、代理人或組長可補新增類別；已結案請重新填單', 'err');
+          return;
+        }
+        startAddCategory(row);
+        return;
+      }
       if (act === 'edit-rejected') {
         /* 一般填寫人 canHandleRow 為 false，所以放在 canHandleRow 之前，自己再檢查一次 */
         const row = (state.mine || []).find((x) => String(x.id) === String(id));
@@ -5793,7 +5922,12 @@
         if (!row || !canApproveReject() || !canHandleRow(row) || state.finBusy[String(caseId)]) return;
         addFinPicked(key, caseId, files, key.indexOf('add-') === 0 ? financeFilesOf(row).length : 0);
       });
-      page.addEventListener('input', (e) => {
+      page.addEventListener('click', (e) => {
+      if (e.target && e.target.closest && e.target.closest('[data-fin-add-cat-cancel]')) {
+        clearAddCategoryContext();
+      }
+    });
+    page.addEventListener('input', (e) => {
         const ta = e.target && e.target.closest && e.target.closest('textarea[data-finfile-note]');
         if (ta) state.finApproveNote[ta.getAttribute('data-finfile-note') || ''] = ta.value;
       });
@@ -7942,11 +8076,23 @@
         const uploaded = await uploadSelected(state.files[g.key] || []);
         files = files.concat(uploaded.map((f) => Object.assign({}, f, { name: g.label + '｜' + f.name })));
       }
+      if (!payload.originSerial && window.FinAddrMerge && typeof window.FinAddrMerge.findSameTypeOpen === 'function') {
+        const subNow = window.FinAddrMerge.rowSubItem({ payload });
+        const dup = window.FinAddrMerge.findSameTypeOpen(state.mine || [], payload.address, issueType, subNow);
+        if (dup) {
+          throw new Error('此地址已有相同類別（' + issueShort(issueType) + (subNow ? '・' + subNow : '') + '，#' + dup.id + '）的未結案申請，請直接查看或修改原案件，避免重複送件');
+        }
+      }
       const res = await rpc('fin_report_submit', {
         p_token: token(),
         p_data: { fullName, office, issueType, payload, files }
       });
-      if (!res?.ok) throw new Error(res?.error || '送出失敗');
+      if (!res?.ok) {
+        if (res?.code === 'ADDR_OPEN') {
+          throw new Error('此地址已有未結案申請（資料庫待套用同地址多類別更新後即可同地址補送不同類別）');
+        }
+        throw new Error(res?.error || '送出失敗');
+      }
       const line = res.line || {};
       if (line.error) setMsg('已送出，但 LINE 未送出：' + line.error + '（請至財務回報後台查看）', 'warn');
       else setMsg('已送出，並已通知財務部（' + (line.recipients || 0) + ' 人）', 'ok');
@@ -8309,6 +8455,7 @@
 
   function resetFinanceForm() {
     state.currentDraftId = '';
+    clearAddCategoryContext();
     $('fin-form')?.reset();
     Object.keys(state.files).forEach((k) => { state.files[k] = []; });
     resetRoommates();
@@ -9016,6 +9163,7 @@
     deleteDraft(id) { return deleteFinDraftById(id); },
     startNewDraft() { return startNewFinDraft(); },
     openIssue(issueType) { openIssueCard(issueType); },
+    _addrMergeTest: { canAddCategory, addCategoryCtaHtml, startAddCategory, clearAddCategoryContext, renderCaseList, getState: () => state },
     onShow() {
       bind();
       bindDash();
