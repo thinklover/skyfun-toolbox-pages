@@ -547,8 +547,8 @@
         : '';
       const callOpen = !!(state.openPerson && uninsured.some((row) => norm(row.person.name) === norm(state.openPerson)));
       detail = `<div class="cv-split${callOpen ? ' cv-split--call-open' : ''}">
-        ${nameColumn('ok', '已投保誠實險', insured, '這處尚無已投保', '', false)}
-        ${nameColumn('ins', '未投保誠實險', uninsured, '這處都有保', orphanFoot, true)}
+        ${nameColumn('ok', '已購買誠實險', insured, '這處尚無已購買', '', false)}
+        ${nameColumn('ins', '未購買誠實險', uninsured, '這處都有購買', orphanFoot, true)}
       </div>`;
     } else if (open) {
       const bound = list.filter((person) => person.bound).map((person) => ({ person }));
@@ -906,7 +906,7 @@
     }).join('');
     const offices = openRegion
       ? `<section class="cv-zone">
-          <h4 class="cv-sec-title">${esc(openRegion.label)}營業處<small>點處別看未${mode === 'ins' ? '投保' : '綁定'}名單</small></h4>
+          <h4 class="cv-sec-title">${esc(openRegion.label)}營業處<small>點處別看未${mode === 'ins' ? '購買' : '綁定'}名單</small></h4>
           <div class="cv-offices">${regionOffices(openRegion, mode).map((office) => officeCard(office, mode)).join('')}</div>
         </section>`
       : '';
@@ -1045,9 +1045,9 @@
     { key: 'place', label: '地區／營業處' },
     { key: 'hire', label: '到職日' },
     { key: 'tenure', label: '已到職' },
-    { key: 'insured', label: '投保' }
+    { key: 'insured', label: '購買' }
   ];
-  const SENIOR_INSURED_RANK = { '未投保': 0, '無法判斷': 1, '已投保': 2 };
+  const SENIOR_INSURED_RANK = { '未購買': 0, '無法判斷': 1, '已購買': 2 };
 
   function seniorOfficeOrder(office) {
     let i = 0;
@@ -1101,18 +1101,18 @@
       if (hire.ok) return;
       if (tenureDays(hire.hireDate) < 0) return;
       let status;
-      if (person.insured) status = '已投保';
+      if (person.insured) status = '已購買';
       else if (sheetAllFail || sheetPartFail || failedOffices.has(person.office)) {
         status = '無法判斷';
         if (failedOffices.has(person.office)) unreadableOffices.add(person.office);
-      } else status = '未投保';
+      } else status = '未購買';
       rows.push({ person, hireDate: hire.hireDate, status });
     });
     const sort = state.seniorSort || { key: 'hire', dir: 'asc' };
     rows.sort((a, b) => (sort.dir === 'desc' ? -1 : 1) * seniorCompare(a, b, sort.key));
     const scopeText = office ? office : region ? region.label : '全區';
     const kindText = state.kind === '正職' || state.kind === '兼職' ? state.kind : '全部';
-    const uninsuredN = rows.filter((r) => r.status === '未投保').length;
+    const uninsuredN = rows.filter((r) => r.status === '未購買').length;
     const unknownN = rows.filter((r) => r.status === '無法判斷').length;
     const headRow = SENIOR_COLS.map((col) => {
       const active = sort.key === col.key;
@@ -1120,7 +1120,7 @@
       return '<th scope="col" aria-sort="' + (active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none') + '">'
         + '<button type="button" class="cv-senior-sort' + (active ? ' cv-senior-sort--on' : '') + '" data-cv-senior-sort="' + col.key + '">' + esc(col.label) + '<span aria-hidden="true">' + arrow + '</span></button></th>';
     }).join('');
-    const statusClass = (st) => (st === '未投保' ? 'cv-ins-no' : st === '已投保' ? 'cv-ins-yes' : 'cv-ins-unk');
+    const statusClass = (st) => (st === '未購買' ? 'cv-ins-no' : st === '已購買' ? 'cv-ins-yes' : 'cv-ins-unk');
     const body = rows.length
       ? '<div class="cv-senior-wrap"><table class="cv-senior-table"><thead><tr>' + headRow + '</tr></thead><tbody>' + rows.map((row) => '<tr>'
           + '<td>' + esc(row.person.name) + '</td>'
@@ -1131,8 +1131,8 @@
         + '</tr>').join('') + '</tbody></table></div>'
       : '<p class="cv-empty">沒有符合的人。</p>';
     return '<section class="cv-senior">'
-      + head + '<small>' + rows.length + '</small>' + (rows.length ? '<small class="cv-senior-sub">未投保 ' + uninsuredN + (unknownN ? '・無法判斷 ' + unknownN : '') + '</small>' : '') + '</h3>'
-      + '<p class="cv-note">到職日距今天未滿 2 個月的人都列出，旁邊標投保狀態。到職日以人力明細為主，沒有的用公司系統人事資料補。點表頭可排序，預設依到職日由早到晚。範圍：' + esc(scopeText) + '・' + esc(kindText) + '（跟著上方地區／營業處與正職／兼職切換）。</p>'
+      + head + '<small>' + rows.length + '</small>' + (rows.length ? '<small class="cv-senior-sub">未購買 ' + uninsuredN + (unknownN ? '・無法判斷 ' + unknownN : '') + '</small>' : '') + '</h3>'
+      + '<p class="cv-note">到職日距今天未滿 2 個月的人都列出，旁邊標購買狀態。到職日以人力明細為主，沒有的用公司系統人事資料補。點表頭可排序，預設依到職日由早到晚。範圍：' + esc(scopeText) + '・' + esc(kindText) + '（跟著上方地區／營業處與正職／兼職切換）。</p>'
       + body
       + (sheetAllFail || sheetPartFail ? '<p class="cv-note">投保名冊這次有讀不到的部分，沒有投保紀錄的人標「無法判斷」。</p>' : '')
       + (unreadableOffices.size ? '<p class="cv-note">' + esc([...unreadableOffices].join('、')) + ' 的投保名冊讀不到，這些處沒有投保紀錄的人標「無法判斷」。</p>' : '')
@@ -1223,8 +1223,8 @@
       : openIdle ? ' cv-flags--call-open cv-flags--open-idle' : '';
     return `${prodNote}<div class="cv-flags${flagsMod}">
       <section class="cv-flag${idleOpen ? '' : ' cv-flag--folded'}${openIdle && !openBusy ? ' cv-flag--call-open' : ''}">
-        <h3 class="cv-flag-toggle" data-cv-fold="idle" role="button" tabindex="0" aria-expanded="${idleOpen ? 'true' : 'false'}">連續兩個月未產件又未保<small>${idle.length}</small><span class="cv-fold-hint">${idleOpen ? '收合 ▲' : '展開 ▼'}</span></h3>
-        <p>${esc(label)}認列產件都是 0，而且 115/11/1 起沒有新媒合（新案），而且沒有投保。只列到職已滿兩個月的業務、租管師（新人不列入）。預計離職／加保日期在名字列最右邊，處長及邱奕棋可以改。</p>
+        <h3 class="cv-flag-toggle" data-cv-fold="idle" role="button" tabindex="0" aria-expanded="${idleOpen ? 'true' : 'false'}">連續兩個月未產件又未購買<small>${idle.length}</small><span class="cv-fold-hint">${idleOpen ? '收合 ▲' : '展開 ▼'}</span></h3>
+        <p>${esc(label)}認列產件都是 0，而且 115/11/1 起沒有新媒合（新案），而且沒有購買。只列到職已滿兩個月的業務、租管師（新人不列入）。預計離職／加保日期在名字列最右邊，處長及邱奕棋可以改。</p>
         <p class="cv-note"><a href="./admin/coverage-list-dashboard.html">名單後台</a>：加入或拿掉某人，並留下原因；之後可復原。處長及邱奕棋可以改。</p>
         ${idleSkippedNew.length || idleSkippedNamed.length || idleSkippedMatch.length ? `<p class="cv-note">已排除：${esc([idleSkippedNamed.length ? `指定拿掉 ${idleSkippedNamed.join('、')}` : '', idleSkippedMatch.length ? `有新案 ${idleSkippedMatch.join('、')}` : '', idleSkippedNew.length ? `未滿兩個月 ${idleSkippedNew.join('、')}` : ''].filter(Boolean).join('；'))}</p>` : ''}
         ${state.hireError ? `<p class="cv-note">到職日：${esc(state.hireError)}。有到職日的人才依兩個月規則排除。</p>` : ''}
@@ -1233,8 +1233,8 @@
         ${idle.length ? `<div class="cv-flag-list">${idle.map((row) => line(row, [`近兩月產件 0`])).join('')}</div>` : '<p class="cv-empty">沒有符合的人。</p>'}
       </section>
       <section class="cv-flag${busyOpen ? '' : ' cv-flag--folded'}${openBusy ? ' cv-flag--call-open' : ''}">
-        <h3 class="cv-flag-toggle" data-cv-fold="busy" role="button" tabindex="0" aria-expanded="${busyOpen ? 'true' : 'false'}">代管 10 件以上未保<small>${busy.length}</small><span class="cv-fold-hint">${busyOpen ? '收合 ▲' : '展開 ▼'}</span></h3>
-        <p>未投保，而且代管姓名是這個人的已生效案件達 10 件。同地址的包租與轉租算一件。人名下的「新案」另算 115/11/1 起新媒合，與代管件數分開。</p>
+        <h3 class="cv-flag-toggle" data-cv-fold="busy" role="button" tabindex="0" aria-expanded="${busyOpen ? 'true' : 'false'}">代管 10 件以上未購買<small>${busy.length}</small><span class="cv-fold-hint">${busyOpen ? '收合 ▲' : '展開 ▼'}</span></h3>
+        <p>未購買，而且代管姓名是這個人的已生效案件達 10 件。同地址的包租與轉租算一件。人名下的「新案」另算 115/11/1 起新媒合，與代管件數分開。</p>
         ${escrowNote}
         ${busy.length ? sortToggleHtml('busy', state.busySortDir, '代管件數') : ''}
         ${busy.length
