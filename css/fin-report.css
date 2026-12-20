@@ -3711,7 +3711,7 @@ body.fin-check-open { overflow: hidden; }
   #page-finance .fin-redit-emg-grid { grid-template-columns: 1fr; }
 }
 
-/* 2026-12-19 未結案案件「＋ 新增類別」與同地址補新增提示橫幅 */
+/* 2026-12-19 未結案案件「＋ 新增類別」（12/20 起改放展開明細內，見檔尾 .fin-addcat） */
 #page-finance .fin-add-cat-cta {
   display: flex;
   flex-wrap: wrap;
@@ -3732,44 +3732,6 @@ body.fin-check-open { overflow: hidden; }
   font-size: 0.76rem;
   color: #475569;
 }
-#page-finance .fin-add-cat-banner {
-  margin: 0 0 0.85rem;
-  padding: 0.7rem 0.9rem;
-  border: 1.5px solid #93c5fd;
-  border-left: 5px solid #2563eb;
-  border-radius: 0.65rem;
-  background: #eff6ff;
-  color: #1e3a8a;
-  font-size: 0.84rem;
-  line-height: 1.5;
-}
-#page-finance .fin-add-cat-banner-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin-bottom: 0.25rem;
-}
-#page-finance .fin-add-cat-banner-title {
-  font-weight: 800;
-  color: #1d4ed8;
-}
-#page-finance .fin-add-cat-cancel {
-  border: 1px solid #93c5fd;
-  background: #fff;
-  color: #1e40af;
-  border-radius: 999px;
-  padding: 0.18rem 0.65rem;
-  font-size: 0.76rem;
-  font-weight: 800;
-  cursor: pointer;
-}
-#page-finance .fin-add-cat-meta {
-  font-size: 0.8rem;
-  color: #1e40af;
-}
-
 #page-finance .fin-add-cat-picks {
   display: flex;
   flex-wrap: wrap;
@@ -3799,4 +3761,218 @@ body.fin-check-open { overflow: hidden; }
   border-color: #cbd5e1;
   background: #f1f5f9;
   color: #64748b;
+}
+
+/* 2026-12-20 明細內就地「＋ 新增案件類別」：按鈕在展開明細最下方，點了在同一個明細裡選類別、填寫、送出 */
+#page-finance .fin-addcat {
+  margin-top: 0.75rem;
+  padding-top: 0.7rem;
+  border-top: 1px dashed #cbd5e1;
+  display: grid;
+  gap: 0.55rem;
+  min-width: 0;
+}
+#page-finance .fin-addcat-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+#page-finance .fin-addcat-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0.55rem 1.25rem;
+  border: 2px solid #1d4ed8;
+  border-radius: 0.75rem;
+  background: #2563eb;
+  color: #fff;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  box-shadow: 0 8px 18px -12px rgba(37, 99, 235, 0.75);
+  transition: background 0.15s, transform 0.15s;
+}
+#page-finance .fin-addcat-btn:hover { background: #1d4ed8; }
+#page-finance .fin-addcat-btn:active { transform: translateY(1px); }
+#page-finance .fin-addcat-btn:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+#page-finance .fin-addcat-hint {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #1e40af;
+}
+#page-finance .fin-addcat-flash {
+  margin: 0;
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.6rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+#page-finance .fin-addcat-flash.is-ok { background: #ecfdf5; border: 1px solid #86efac; color: #166534; }
+#page-finance .fin-addcat-flash.is-warn { background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; }
+#page-finance .fin-addcat-panel {
+  display: grid;
+  gap: 0.6rem;
+  min-width: 0;
+  padding: 0.8rem 0.9rem;
+  border: 1.5px solid #93c5fd;
+  border-left: 5px solid #2563eb;
+  border-radius: 0.75rem;
+  background: #eff6ff;
+  color: #1e3a8a;
+  cursor: default;
+}
+#page-finance .fin-addcat-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+#page-finance .fin-addcat-title {
+  font-size: 1rem;
+  font-weight: 800;
+  color: #1d4ed8;
+}
+#page-finance .fin-addcat-cancel,
+#page-finance .fin-addcat-repick {
+  min-height: 2.4rem;
+  padding: 0.35rem 0.95rem;
+  border: 1.5px solid #93c5fd;
+  border-radius: 999px;
+  background: #fff;
+  color: #1e40af;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+#page-finance .fin-addcat-cancel:hover,
+#page-finance .fin-addcat-repick:hover { background: #dbeafe; }
+#page-finance .fin-addcat-addr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.5rem;
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+#page-finance .fin-addcat-addr-lab {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #1e40af;
+}
+#page-finance .fin-addcat-addr b { color: #0f172a; }
+#page-finance .fin-addcat-addr small { font-size: 0.75rem; color: #475569; }
+#page-finance .fin-addcat-step-line {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.88rem;
+  font-weight: 800;
+}
+#page-finance .fin-addcat-step {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  background: #1d4ed8;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+#page-finance .fin-addcat .fin-add-cat-picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr));
+  gap: 0.5rem;
+  margin-top: 0;
+}
+#page-finance .fin-addcat .fin-add-cat-pick {
+  min-height: 2.9rem;
+  padding: 0.5rem 0.8rem;
+  border-radius: 0.7rem;
+  font-size: 0.88rem;
+  text-align: left;
+  line-height: 1.35;
+}
+#page-finance .fin-addcat .fin-add-cat-pick em {
+  font-style: normal;
+  font-weight: 800;
+  color: #b45309;
+}
+#page-finance .fin-addcat .fin-add-cat-pick.is-sent { border-style: dashed; }
+#page-finance .fin-addcat .fin-add-cat-pick.is-na {
+  border-color: #e2e8f0;
+  background: #f8fafc;
+  color: #94a3b8;
+  cursor: not-allowed;
+}
+#page-finance .fin-addcat .fin-add-cat-pick small { margin-left: 0.2rem; font-size: 0.72rem; font-weight: 700; }
+#page-finance .fin-addcat-existing {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.55;
+  color: #1e40af;
+}
+#page-finance .fin-addcat-existing small { color: #64748b; }
+#page-finance .fin-addcat-chosen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.6rem;
+}
+#page-finance .fin-addcat-chosen-name {
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+#page-finance .fin-addcat-form-host { min-width: 0; }
+
+/* 搬進明細的 #fin-form：只留已選類別的卡片內容；分類卡標題、狀態數字、步驟說明、暫存與「換類別」都藏起來 */
+#page-finance .fin-addcat-form-host > #fin-form {
+  margin: 0;
+  min-width: 0;
+  cursor: default;
+}
+#page-finance #fin-form.fin-form--addcat .fin-issue-stack {
+  display: block;
+  margin: 0;
+}
+#page-finance #fin-form.fin-form--addcat .fin-issue-card:not(.is-open),
+#page-finance #fin-form.fin-form--addcat .fin-issue-card > .fin-issue-head,
+#page-finance #fin-form.fin-form--addcat .fin-card-dash,
+#page-finance #fin-form.fin-form--addcat .fin-card-cases,
+#page-finance #fin-form.fin-form--addcat .fin-wiz-back-cat,
+#page-finance #fin-form.fin-form--addcat .fin-wiz-tip,
+#page-finance #fin-form.fin-form--addcat .fin-wiz-draft,
+#page-finance #fin-form.fin-form--addcat .fin-draft-status,
+#page-finance #fin-form.fin-form--addcat .fin-addr-guide {
+  display: none !important;
+}
+#page-finance #fin-form.fin-form--addcat .fin-issue-card.is-open {
+  margin: 0;
+  border-color: #bfdbfe;
+  box-shadow: none;
+}
+#page-finance #fin-form.fin-form--addcat #fin-address.is-locked {
+  background: #f1f5f9;
+  color: #0f172a;
+  cursor: not-allowed;
+}
+#page-finance .fin-addcat-float { display: block; }
+
+@media (max-width: 640px) {
+  #page-finance .fin-addcat-cta { align-items: stretch; }
+  #page-finance .fin-addcat-btn { width: 100%; min-height: 3rem; font-size: 1rem; }
+  #page-finance .fin-addcat-hint { width: 100%; text-align: center; }
+  #page-finance .fin-addcat-panel { padding: 0.7rem 0.65rem; }
+  #page-finance .fin-addcat .fin-add-cat-picks { grid-template-columns: 1fr; }
+  #page-finance .fin-addcat-cancel,
+  #page-finance .fin-addcat-repick { min-height: 2.6rem; }
 }

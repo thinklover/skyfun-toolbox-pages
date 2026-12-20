@@ -360,7 +360,10 @@
       if (sub) {
         sub.hidden = !isFinal;
         sub.disabled = !!(realSub && realSub.disabled);
-        sub.textContent = realSub && /核對|送出中|上傳/.test(realSub.textContent) ? cleanText(realSub.textContent) : '確認送出';
+        // 12/20 明細內就地新增類別：fin-report.js 在真正的送出鈕標 data-wiz-label（「送出新增類別」）
+        sub.textContent = realSub && /核對|送出中|上傳/.test(realSub.textContent)
+          ? cleanText(realSub.textContent)
+          : ((realSub && realSub.getAttribute('data-wiz-label')) || '確認送出');
       }
       ui.nav.classList.toggle('is-final', isFinal);
       if (st.steps[st.idx] && st.steps[st.idx].key === 'items') {

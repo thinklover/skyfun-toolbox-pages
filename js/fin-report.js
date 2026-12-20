@@ -360,8 +360,10 @@
     reditOpening: false,
     /* 止付通知「暫停止付」確認視窗（處長 12/11）：{ id, returnFocusId } */
     spause: null,
-    /* 2026-12-19 未結案同地址「＋ 新增類別」預填狀態 */
+    /* 2026-12-20 明細內就地「＋ 新增案件類別」：{ sourceId, address, norm, office, landlord, tenant, fullName, step: 'pick'|'form', type, snapshot } */
     addCatContext: null,
+    /* 就地新增送出成功後，在原案件明細顯示的提示：{ sourceId, text, kind } */
+    addCatFlash: null,
     spauseBusy: false,
     /* 財務提供檔案：已選檔案（key＝案件 id 為通過用；'add-'+id 為已通過補傳用）、通過區展開／備註暫存、忙碌中 */
     finFiles: {},
@@ -4350,68 +4352,304 @@
     return String((p && p.address) || r.address || '').trim();
   }
 
-  /** 未結案（submitted／resubmitted／processing／rejected）且本人／代理人／組長可操作、具物件地址者可「＋ 新增類別」；已結案（closed）嚴禁出現 */
+  /** 2026-12-20「＋ 新增案件類別」：清單中展開的未結案（submitted／resubmitted／processing／rejected）、具物件地址的案件都可補送，
+   * 含同營業處（viaOffice）、管轄地區（viaArea）、組員案件；送出人一律是目前登入者。已結案、商辦部、領據照會完成、無地址不顯示。
+   * 只放寬這一個動作；修改補件、暫停止付等其他按鈕仍走各自的權限判斷。 */
   function canAddCategory(r) {
     if (!r) return false;
+    if (isFinanceDash()) return false;
     const st = String(r.status || 'submitted').trim() || 'submitted';
     if (st === 'closed') return false;
     if (st !== 'submitted' && st !== 'resubmitted' && st !== 'processing' && st !== 'rejected') return false;
-    if (r.viaArea || r.viaOffice) return false;
-    if (state.mineAll && !state.leaderHandle && !r.viaProxy && !r.viaMember && !nameMatches(r.userName)) return false;
     const typ = String(r.issueType || '').trim();
     if (typ === ISSUE_OFFICE || typ === '領據照會完成') return false;
     return finAddrNormLocal(caseAddressOf(r)) !== '';
   }
 
-  function addCategoryCtaHtml(r) {
-    if (!canAddCategory(r)) return '';
-    return '<div class="fin-add-cat-cta">' +
-      '<button type="button" class="fin-act-btn is-add-cat" data-fin-act="add-category" data-fin-id="' + esc(r.id) + '">＋ 新增類別</button>' +
-      '<span class="fin-add-cat-hint">同地址補新增其他案件類型（財會後台自動合併）</span>' +
-      '</div>';
+  function findCaseRow(id) {
+    const key = String(id == null ? '' : id);
+    if (!key) return null;
+    return (state.mine || []).find((x) => String(x.id) === key)
+      || (Array.isArray(state.mineFull) ? state.mineFull.find((x) => String(x.id) === key) : null)
+      || null;
   }
 
-  function clearAddCategoryContext() {
-    state.addCatContext = null;
-    const b = $('fin-add-cat-banner');
-    if (b) b.remove();
+  /** 同地址目前未結案的案件（防呆標示「已送」） */
+  function openRowsAtAddress(norm) {
+    if (!norm) return [];
+    const seen = new Set();
+    const pool = (state.mine || []).concat(Array.isArray(state.mineFull) ? state.mineFull : []);
+    return pool.filter((x) => {
+      if (!x || seen.has(String(x.id))) return false;
+      seen.add(String(x.id));
+      const st = String(x.status || 'submitted').trim() || 'submitted';
+      if (st === 'closed') return false;
+      return finAddrNormLocal(caseAddressOf(x)) === norm;
+    });
   }
 
-  function renderAddCategoryBanner() {
-    const form = $('fin-form');
-    const ctx = state.addCatContext;
-    const old = $('fin-add-cat-banner');
-    if (!form || !ctx) {
-      if (old) old.remove();
-      return;
+  function issueCardOf(issueType) {
+    return Array.from(document.querySelectorAll('#page-finance [data-fin-card]'))
+      .find((el) => el.getAttribute('data-fin-card') === issueType) || null;
+  }
+
+  function addCatFormMounted() {
+    return !!(state.addCatContext && state.addCatContext.step === 'form');
+  }
+
+  function addCatSubmitLabel() {
+    return addCatFormMounted() ? '送出新增類別' : '送出';
+  }
+
+  function addCategoryPanelHtml(ctx) {
+    const id = esc(ctx.sourceId);
+    const head =
+      '<div class="fin-addcat-head">' +
+        '<span class="fin-addcat-title">＋ 新增案件類別</span>' +
+        '<button type="button" class="fin-addcat-cancel" data-fin-add-cat-cancel="' + id + '">取消</button>' +
+      '</div>' +
+      '<div class="fin-addcat-addr"><span class="fin-addcat-addr-lab">物件地址</span><b>' + esc(ctx.address) + '</b>' +
+        '<small>（同案件地址，自動帶入）</small></div>';
+    if (ctx.step === 'form') {
+      const meta = ISSUE_META.find((m) => m.type === ctx.type);
+      return head +
+        '<div class="fin-addcat-chosen">' +
+          '<span class="fin-addcat-step">第 2 步</span>' +
+          '<span class="fin-addcat-chosen-name">' + esc(meta ? (meta.ico + ' ' + meta.short) : issueShort(ctx.type)) + '</span>' +
+          '<button type="button" class="fin-addcat-repick" data-fin-add-cat-repick="' + id + '">← 改選類別</button>' +
+        '</div>' +
+        '<div class="fin-addcat-form-host" data-fin-addcat-host="' + id + '"></div>';
     }
-    const el = old || document.createElement('div');
-    el.id = 'fin-add-cat-banner';
-    el.className = 'fin-add-cat-banner';
-    el.setAttribute('role', 'status');
-    const existingTypes = new Set((ctx.existing || []).map((x) => String(x.issueType || '').trim()));
-    const existingText = (ctx.existing || []).map((x) => {
+    const existing = openRowsAtAddress(ctx.norm);
+    const existingTypes = new Set(existing.map((x) => String(x.issueType || '').trim()));
+    const existingText = existing.map((x) => {
       const p = progressOf(x);
-      return esc(issueShort(x.issueType)) + (x.item ? '（' + esc(x.item) + '）' : '') + '・' + esc(p.text);
+      const sub = window.FinAddrMerge && typeof window.FinAddrMerge.rowSubItem === 'function' ? window.FinAddrMerge.rowSubItem(x) : '';
+      return esc(issueShort(x.issueType)) + (sub ? '（' + esc(sub) + '）' : '') + '・' + esc(p.text);
     }).join('、');
     const pickBtns = ISSUE_META
       .filter((m) => m.type !== ISSUE_OFFICE)
       .map((m) => {
         const sent = existingTypes.has(m.type);
+        /* 填單沒有這張分類卡（例：領據照會完成另有流程）→ 顯示但不可點，避免點了沒有欄位 */
+        if (!issueCardOf(m.type)) {
+          return '<button type="button" class="fin-add-cat-pick is-na" disabled title="此類別不在財會填單，無法在這裡新增">' +
+            '<span aria-hidden="true">' + m.ico + '</span> ' + esc(m.short) + (sent ? '<em>（已送）</em>' : '') + '<small>（不適用）</small></button>';
+        }
         return '<button type="button" class="fin-add-cat-pick' + (sent ? ' is-sent' : '') + '" data-fin-add-cat-pick="' + esc(m.type) + '">' +
-          esc(m.short) + (sent ? '（已送）' : '') + '</button>';
+          '<span aria-hidden="true">' + m.ico + '</span> ' + esc(m.short) + (sent ? '<em>（已送）</em>' : '') + '</button>';
       }).join('');
-    el.innerHTML =
-      '<div class="fin-add-cat-banner-head">' +
-        '<span class="fin-add-cat-banner-title">🔗 為同地址補新增案件類型（財會後台將自動合併）</span>' +
-        '<button type="button" class="fin-add-cat-cancel" data-fin-add-cat-cancel="1">取消補新增</button>' +
-      '</div>' +
-      '<div class="fin-add-cat-meta"><b>物件地址：</b>' + esc(ctx.address) + '</div>' +
-      (existingText ? '<div class="fin-add-cat-meta"><b>此地址已送出（未結案）：</b>' + existingText + '</div>' : '') +
-      '<div class="fin-add-cat-picks" role="group" aria-label="快速選擇要補新增的案件類型">' +
-        '<span class="fin-add-cat-picks-lab">點選要補新增的類別：</span>' + pickBtns +
-      '</div>';
-    if (!old) form.insertBefore(el, form.firstChild);
+    return head +
+      '<p class="fin-addcat-step-line"><span class="fin-addcat-step">第 1 步</span>點選要新增的案件類別</p>' +
+      '<div class="fin-add-cat-picks" role="group" aria-label="選擇要新增的案件類別">' + pickBtns + '</div>' +
+      (existingText
+        ? '<p class="fin-addcat-existing">此地址已有未結案：' + existingText + '<br><small>標「已送」的類別若是同一項目會被擋下，請直接查看原案件。</small></p>'
+        : '');
+  }
+
+  /** 放在展開明細（.fin-case-detail）最下方：未開始時是「＋ 新增案件類別」按鈕，開始後就地顯示選類別／填單區 */
+  function addCategoryInlineHtml(r) {
+    if (!canAddCategory(r)) return '';
+    const id = String(r.id);
+    const ctx = state.addCatContext && String(state.addCatContext.sourceId) === id ? state.addCatContext : null;
+    const flash = state.addCatFlash && String(state.addCatFlash.sourceId) === id ? state.addCatFlash : null;
+    const flashHtml = flash
+      ? '<p class="fin-addcat-flash is-' + esc(flash.kind || 'ok') + '" role="status">' + esc(flash.text) + '</p>'
+      : '';
+    const body = ctx
+      ? '<div class="fin-addcat-panel" role="region" aria-label="新增案件類別">' + addCategoryPanelHtml(ctx) + '</div>'
+      : '<div class="fin-addcat-cta">' +
+          '<button type="button" class="fin-addcat-btn" data-fin-act="add-category" data-fin-id="' + esc(id) + '">＋ 新增案件類別</button>' +
+          '<span class="fin-addcat-hint">同地址補送其他類別</span>' +
+        '</div>';
+    return '<div class="fin-addcat' + (ctx ? ' is-active' : '') + '" data-fin-addcat="' + esc(id) + '" title="">' + flashHtml + body + '</div>';
+  }
+
+  /* ---- 就地新增：把既有 #fin-form 暫時搬進明細的新增區（保留 id，沿用驗證／連動／附件／比對／doActualSubmit） ---- */
+  const addCatDom = { form: null, formHome: null, boxHome: null };
+
+  /** 屬性選擇器用的值（案件 id）跳脫 */
+  function attrVal(v) {
+    return String(v == null ? '' : v).replace(/["\\]/g, '\\$&');
+  }
+
+  function keepAnchorStill(anchor, fn) {
+    const before = anchor && anchor.isConnected ? anchor.getBoundingClientRect().top : null;
+    fn();
+    if (before == null || !anchor.isConnected) return;
+    const diff = anchor.getBoundingClientRect().top - before;
+    if (diff && typeof window.scrollBy === 'function') {
+      try { window.scrollBy(0, diff); } catch (_) { /* ignore */ }
+    }
+  }
+
+  function setAddCatFormChrome(on) {
+    const form = addCatDom.form || $('fin-form');
+    if (form) form.classList.toggle('fin-form--addcat', !!on);
+    const addr = $('fin-address');
+    if (addr) {
+      addr.readOnly = !!on;
+      addr.classList.toggle('is-locked', !!on);
+      if (on) addr.setAttribute('aria-readonly', 'true');
+      else addr.removeAttribute('aria-readonly');
+    }
+    const btn = $('fin-submit');
+    if (btn) {
+      if (on) btn.setAttribute('data-wiz-label', '送出新增類別');
+      else btn.removeAttribute('data-wiz-label');
+      if (!state.busy) btn.textContent = on ? '送出新增類別' : '送出';
+    }
+  }
+
+  /** 把表單搬回原位（重繪清單前一定要先呼叫，避免 innerHTML 連同表單一起清掉） */
+  function parkAddCatForm() {
+    const form = addCatDom.form;
+    if (!form) return;
+    const home = addCatDom.formHome;
+    if (home && home.parentNode) {
+      home.parentNode.insertBefore(form, home);
+      home.parentNode.removeChild(home);
+    }
+    const bh = addCatDom.boxHome;
+    if (bh && bh.box && bh.parent) {
+      if (bh.next && bh.next.parentNode === bh.parent) bh.parent.insertBefore(bh.box, bh.next);
+      else bh.parent.appendChild(bh.box);
+    }
+    const fl = $('fin-addcat-float');
+    if (fl && !fl.firstChild) fl.remove();
+    addCatDom.form = null;
+    addCatDom.formHome = null;
+    addCatDom.boxHome = null;
+    setAddCatFormChrome(false);
+  }
+
+  function mountAddCatForm() {
+    const ctx = state.addCatContext;
+    if (!ctx || ctx.step !== 'form') return false;
+    const form = addCatDom.form || $('fin-form');
+    if (!form) return false;
+    const host = document.querySelector('#page-finance [data-fin-addcat-host="' + attrVal(ctx.sourceId) + '"]');
+    if (!host) return false;
+    if (form.parentNode === host) return true;
+    const anchor = host.closest('[data-fin-row]') || host;
+    let ok = true;
+    keepAnchorStill(anchor, () => {
+      const home = document.createComment('fin-form-home');
+      form.parentNode.insertBefore(home, form);
+      /* 行政介面的案件清單畫在分類卡（表單內）：先把該清單整塊移到表單原位置前，表單才搬得進明細 */
+      if (form.contains(host)) {
+        const box = host.closest('.fin-card-cases');
+        if (!box || !form.contains(box)) {
+          home.parentNode.removeChild(home);
+          ok = false;
+          return;
+        }
+        addCatDom.boxHome = { box, parent: box.parentNode, next: box.nextSibling };
+        let fl = $('fin-addcat-float');
+        if (!fl) {
+          fl = document.createElement('div');
+          fl.id = 'fin-addcat-float';
+          fl.className = 'fin-addcat-float';
+        }
+        home.parentNode.insertBefore(fl, home);
+        fl.appendChild(box);
+      }
+      host.appendChild(form);
+      addCatDom.form = form;
+      addCatDom.formHome = home;
+    });
+    if (!ok) return false;
+    setAddCatFormChrome(true);
+    return true;
+  }
+
+  /** 清單重繪後：還在就地新增就重新搬回明細；該案件已不在畫面（收合／被篩掉）就結束並還原原本表單 */
+  function remountAddCatForm() {
+    const ctx = state.addCatContext;
+    if (!ctx) return;
+    const blk = document.querySelector('#page-finance [data-fin-addcat="' + attrVal(ctx.sourceId) + '"]');
+    if (ctx.step === 'form') {
+      if (!blk) finishAddCategory({ noRender: true });
+      else if (!mountAddCatForm()) finishAddCategory();
+    } else if (!blk) {
+      state.addCatContext = null;
+    }
+  }
+
+  /** 只重畫各明細裡的新增區（不整表重繪） */
+  function rerenderAddCatBlocks() {
+    parkAddCatForm();
+    document.querySelectorAll('#page-finance [data-fin-case-detail]').forEach((panel) => {
+      const row = findCaseRow(panel.getAttribute('data-fin-case-detail'));
+      const html = row ? addCategoryInlineHtml(row) : '';
+      const old = panel.querySelector(':scope > .fin-addcat');
+      if (old) {
+        if (html) old.outerHTML = html;
+        else old.remove();
+      } else if (html) {
+        panel.insertAdjacentHTML('beforeend', html);
+      }
+    });
+    remountAddCatForm();
+  }
+
+  /** 進就地新增前保存目前填單內容（含附件、精靈步驟、暫存 id），結束後原樣還原 */
+  function captureFormSnapshot() {
+    const payload = buildDraftPayload(true, state.currentDraftId || '');
+    const hasContent = draftHasContent(payload);
+    let draftId = state.currentDraftId || '';
+    /* 剛打字、自動暫存還沒存到：現在先存起來，避免離開頁面時遺失 */
+    if (state.draftTimer) {
+      stopDraftTimer();
+      if (hasContent) {
+        draftId = payload.id;
+        void writeFinDraftRecord(payload).then(() => refreshDraftList()).catch(() => {});
+      }
+    }
+    const msgEl = $('fin-form-msg');
+    return {
+      payload,
+      hasContent,
+      draftId,
+      msgText: msgEl ? msgEl.textContent : '',
+      msgClass: msgEl ? msgEl.className : ''
+    };
+  }
+
+  function restoreFormSnapshot(snap) {
+    resetFinanceForm({ keepAddCat: true });
+    if (snap && snap.hasContent) {
+      void applyFinDraft(snap.payload, { silent: true });
+    }
+    state.currentDraftId = (snap && snap.draftId) || '';
+    const msgEl = $('fin-form-msg');
+    if (msgEl) {
+      msgEl.textContent = (snap && snap.msgText) || '';
+      msgEl.className = (snap && snap.msgClass) || 'hr-msg';
+    }
+  }
+
+  function selectIssueSilently(issueType) {
+    document.querySelectorAll('#page-finance input[name="fin-issue"]').forEach((r) => { r.checked = false; });
+    const card = issueCardOf(issueType);
+    const input = card && card.querySelector('input[name="fin-issue"]');
+    if (input) input.checked = true;
+    syncPanels();
+  }
+
+  /** 結束就地新增（取消、送出成功、案件收合）：表單放回原位並還原原本草稿 */
+  function finishAddCategory(opts) {
+    const ctx = state.addCatContext;
+    if (!ctx) return;
+    const wasForm = ctx.step === 'form';
+    parkAddCatForm();
+    state.addCatContext = null;
+    if (wasForm) restoreFormSnapshot(ctx.snapshot);
+    if (!(opts && opts.noRender)) rerenderAddCatBlocks();
+  }
+
+  function clearAddCategoryContext() {
+    finishAddCategory();
   }
 
   function applyAddCategoryPrefill() {
@@ -4438,39 +4676,72 @@
     if (ctx.fullName && $('fin-full-name') && !$('fin-full-name').value) $('fin-full-name').value = ctx.fullName;
   }
 
+  /** 明細內點「＋ 新增案件類別」：就地展開第 1 步（地址＋選類別），不收合明細、不捲動到下方填單區 */
   function startAddCategory(row) {
     if (!row || !canAddCategory(row)) return;
+    const cur = state.addCatContext;
+    if (cur && String(cur.sourceId) === String(row.id)) return;
+    if (cur) finishAddCategory({ noRender: true });
     const addr = caseAddressOf(row);
-    const norm = finAddrNormLocal(addr);
     const p = (row.payload && typeof row.payload === 'object') ? row.payload : {};
-    const existing = (state.mine || []).filter((x) => {
-      if (!x) return false;
-      const st = String(x.status || 'submitted').trim() || 'submitted';
-      if (st === 'closed') return false;
-      return finAddrNormLocal(caseAddressOf(x)) === norm;
-    });
-    const office = String(row.office || p.office || '').trim();
-    const landlord = String(p.landlord || '').trim();
-    const tenant = String(p.tenant || '').trim();
-    const fullName = String(row.fullName || row.userName || '').trim();
+    state.addCatFlash = null;
+    state.addCatContext = {
+      sourceId: row.id,
+      address: addr,
+      norm: finAddrNormLocal(addr),
+      office: String(row.office || p.office || '').trim(),
+      landlord: String(p.landlord || '').trim(),
+      tenant: String(p.tenant || '').trim(),
+      fullName: '',
+      step: 'pick',
+      type: '',
+      snapshot: null
+    };
+    rerenderAddCatBlocks();
+  }
 
-    /* 先收合「我的案件」展開面板，避免遮擋下方填單區 */
-    state.detailKey = '';
-    state.detailIssue = '';
-    state.detailView = '';
-    state.openDetailId = '';
-    clearCardCasePanels();
-    renderDash();
-
-    resetFinanceForm();
-    state.addCatContext = { sourceId: row.id, address: addr, norm, office, landlord, tenant, fullName, existing };
+  /** 第 2 步：選好類別 → 保存原本表單 → 清空並預填 → 把 #fin-form 搬進該案件明細的新增區 */
+  function pickAddCategoryType(issueType) {
+    const ctx = state.addCatContext;
+    if (!ctx || !issueType || issueType === ISSUE_OFFICE) return;
+    if (!ISSUE_META.some((m) => m.type === issueType) || !issueCardOf(issueType)) return;
+    if (state.busy) return;
+    if (ctx.step === 'form') {
+      if (ctx.type === issueType) return;
+      backToAddCategoryPick();
+    }
+    const c = state.addCatContext;
+    if (!c) return;
+    const snapshot = captureFormSnapshot();
+    const u = sessionUser();
+    const myName = val('fin-full-name') || String(u.name || u.displayName || '').trim();
+    resetFinanceForm({ keepAddCat: true });
+    c.snapshot = snapshot;
+    c.fullName = myName;
+    c.step = 'form';
+    c.type = issueType;
+    setMsg('');
+    selectIssueSilently(issueType);
     applyAddCategoryPrefill();
-    renderAddCategoryBanner();
+    if ($('fin-full-name') && myName) $('fin-full-name').value = myName;
     syncPanels();
-    try {
-      const form = $('fin-form');
-      if (form && form.scrollIntoView) form.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    } catch (_) {}
+    rerenderAddCatBlocks();
+    if (!addCatFormMounted()) return;
+    try { window.FinWizard && window.FinWizard.render && window.FinWizard.render(); } catch (_) {}
+    syncSubmitEnabled();
+  }
+
+  /** 「← 改選類別」：還原原本表單後回到第 1 步 */
+  function backToAddCategoryPick() {
+    const ctx = state.addCatContext;
+    if (!ctx || ctx.step !== 'form' || state.busy) return;
+    parkAddCatForm();
+    const snap = ctx.snapshot;
+    ctx.step = 'pick';
+    ctx.type = '';
+    ctx.snapshot = null;
+    restoreFormSnapshot(snap);
+    rerenderAddCatBlocks();
   }
 
   /* ===== 止付通知「暫停止付」（處長 12/11「應該是我通報的案件要直接可以選暫停，不是另外送一筆」） =====
@@ -4900,6 +5171,15 @@
 
   /** 就地展開／收合案件明細，避免整表重繪造成畫面跳動 */
   function applyOpenCaseDetailDom() {
+    parkAddCatForm();
+    try {
+      applyOpenCaseDetailDomInner();
+    } finally {
+      remountAddCatForm();
+    }
+  }
+
+  function applyOpenCaseDetailDomInner() {
     const openId = String(state.openDetailId || '');
     document.querySelectorAll('#page-finance [data-fin-row]').forEach((article) => {
       const id = String(article.getAttribute('data-fin-row') || '');
@@ -4917,7 +5197,7 @@
       panel = document.createElement('div');
       panel.className = 'fin-case-detail';
       panel.setAttribute('data-fin-case-detail', id);
-      panel.innerHTML = renderCasePayloadHtml(row);
+      panel.innerHTML = renderCasePayloadHtml(row) + addCategoryInlineHtml(row);
       const box = article.querySelector('.fin-approve-box, .fin-reject-box');
       if (box) article.insertBefore(panel, box);
       else article.appendChild(panel);
@@ -4970,7 +5250,7 @@
         ? '<button type="button" class="fin-act-btn is-zip" data-fin-act="zip" data-fin-id="' + esc(r.id) + '">一鍵下載</button>'
         : '';
       const detailPanel = open
-        ? '<div class="fin-case-detail" data-fin-case-detail="' + esc(r.id) + '">' + renderCasePayloadHtml(r) + '</div>'
+        ? '<div class="fin-case-detail" data-fin-case-detail="' + esc(r.id) + '">' + renderCasePayloadHtml(r) + addCategoryInlineHtml(r) + '</div>'
         : '';
       return '<article class="fin-detail-row' + (open ? ' is-expanded' : '') + '" data-fin-row="' + esc(r.id) + '" title="點擊展開或收合明細">' +
         '<div class="fin-detail-main">' +
@@ -4978,7 +5258,7 @@
             '<div class="fin-detail-top"><span class="fin-detail-when">' + esc(fmtMineWhen(r.createdAt)) + '</span>' +
             '<span class="fin-mine-st ' + p.cls + '">' + esc(p.text) + '</span></div>' +
             '<div class="fin-detail-title">' + esc(heading) + ' ' + fixBadge + '</div>' +
-            who + type + stopPauseBlockHtml(r) + reason + reasonMeta + finFilesBlock + rejectNote + addCategoryCtaHtml(r) + stopPauseCtaHtml(r) +
+            who + type + stopPauseBlockHtml(r) + reason + reasonMeta + finFilesBlock + rejectNote + stopPauseCtaHtml(r) +
           '</div>' +
           renderCaseActionBar(r, zipBtn) +
         '</div>' +
@@ -4989,6 +5269,7 @@
   }
 
   function clearCardCasePanels() {
+    parkAddCatForm();
     document.querySelectorAll('#page-finance .fin-card-cases').forEach((el) => {
       el.hidden = true;
       el.classList.add('hidden');
@@ -5022,7 +5303,17 @@
     return head + back + renderCaseList(rows);
   }
 
+  /** 重繪前先把就地新增中的 #fin-form 搬回原位，重繪後再搬回明細（不會被 innerHTML 清掉） */
   function renderDetail() {
+    parkAddCatForm();
+    try {
+      renderDetailInner();
+    } finally {
+      remountAddCatForm();
+    }
+  }
+
+  function renderDetailInner() {
     const wrap = $('fin-detail');
     const title = $('fin-detail-title');
     const list = $('fin-detail-list');
@@ -5836,11 +6127,8 @@
         return;
       }
       if (act === 'add-category') {
-        const row = (state.mine || []).find((x) => String(x.id) === String(id));
-        if (!row || !canAddCategory(row)) {
-          setMsg('只有未結案案件的填寫人本人、代理人或組長可補新增類別；已結案請重新填單', 'err');
-          return;
-        }
+        const row = findCaseRow(id);
+        if (!row || !canAddCategory(row)) return;
         startAddCategory(row);
         return;
       }
@@ -5954,17 +6242,20 @@
       });
       page.addEventListener('click', (e) => {
       if (e.target && e.target.closest && e.target.closest('[data-fin-add-cat-cancel]')) {
-        clearAddCategoryContext();
+        e.preventDefault();
+        if (!state.busy) finishAddCategory();
+        return;
+      }
+      if (e.target && e.target.closest && e.target.closest('[data-fin-add-cat-repick]')) {
+        e.preventDefault();
+        backToAddCategoryPick();
         return;
       }
       const pick = e.target && e.target.closest && e.target.closest('[data-fin-add-cat-pick]');
       if (pick) {
+        e.preventDefault();
         const t = pick.getAttribute('data-fin-add-cat-pick') || '';
-        if (t) {
-          openIssueCard(t);
-          applyAddCategoryPrefill();
-          syncPanels();
-        }
+        if (t) pickAddCategoryType(t);
       }
     });
     page.addEventListener('input', (e) => {
@@ -8124,18 +8415,35 @@
         throw new Error(res?.error || '送出失敗');
       }
       const line = res.line || {};
-      if (line.error) setMsg('已送出，但 LINE 未送出：' + line.error + '（請至財務回報後台查看）', 'warn');
-      else setMsg('已送出，並已通知財務部（' + (line.recipients || 0) + ' 人）', 'ok');
+      const inlineCtx = addCatFormMounted() ? state.addCatContext : null;
       stopDraftTimer();
-      await clearFinDraft(state.currentDraftId);
-      resetFinanceForm();
+      if (inlineCtx) {
+        /* 明細內就地新增：不動原本草稿（不刪暫存、不清下方表單），表單放回原位並還原，結果顯示在原案件明細 */
+        const subNow = window.FinAddrMerge && typeof window.FinAddrMerge.rowSubItem === 'function'
+          ? window.FinAddrMerge.rowSubItem({ payload }) : '';
+        const label = issueShort(issueType) + (subNow ? '・' + subNow : '');
+        finishAddCategory({ noRender: true });
+        state.addCatFlash = {
+          sourceId: inlineCtx.sourceId,
+          kind: line.error ? 'warn' : 'ok',
+          text: line.error
+            ? ('✓ 已送出新增類別「' + label + '」，但 LINE 未送出：' + line.error + '（請至財務回報後台查看）')
+            : ('✓ 已送出新增類別「' + label + '」，並已通知財務部（' + (line.recipients || 0) + ' 人）')
+        };
+        rerenderAddCatBlocks();
+      } else {
+        if (line.error) setMsg('已送出，但 LINE 未送出：' + line.error + '（請至財務回報後台查看）', 'warn');
+        else setMsg('已送出，並已通知財務部（' + (line.recipients || 0) + ' 人）', 'ok');
+        await clearFinDraft(state.currentDraftId);
+        resetFinanceForm();
+      }
       state.mineLoaded = false;
       await loadMine();
     } catch (ex) {
       setMsg(ex.message || String(ex), 'err');
     } finally {
       state.busy = false;
-      if (btn) btn.textContent = '送出';
+      if (btn) btn.textContent = addCatSubmitLabel();
       syncSubmitEnabled();
     }
   }
@@ -8367,7 +8675,7 @@
           r.checked = false;
         });
         if (!wasOn) input.checked = true;
-        if (input.checked && state.addCatContext) applyAddCategoryPrefill();
+        if (input.checked && addCatFormMounted()) applyAddCategoryPrefill();
         syncPanels();
         return;
       }
@@ -8471,7 +8779,7 @@
           setMsg(ex.message || String(ex), 'err');
           return;
         } finally {
-          if (btn) btn.textContent = '送出';
+          if (btn) btn.textContent = addCatSubmitLabel();
           syncSubmitEnabled();
         }
         await doActualSubmit(ctx);
@@ -8491,9 +8799,10 @@
   }
 
 
-  function resetFinanceForm() {
+  function resetFinanceForm(opts) {
+    /* 就地新增中若有人重設表單（開暫存、新開一筆等）→ 先結束就地新增、表單放回原位 */
+    if (!(opts && opts.keepAddCat) && state.addCatContext) finishAddCategory();
     state.currentDraftId = '';
-    clearAddCategoryContext();
     $('fin-form')?.reset();
     Object.keys(state.files).forEach((k) => { state.files[k] = []; });
     resetRoommates();
@@ -8913,6 +9222,11 @@
 
   async function saveFinDraft(opts) {
     if (state.restoring || state.draftPromptOpen) return { ok: false, skipped: true };
+    /* 明細內就地新增類別的內容不存成草稿（原本的草稿已在進入前保存，結束後還原） */
+    if (addCatFormMounted()) {
+      if (opts && opts.fromButton) setDraftStatus('新增案件類別不提供暫存；可按「取消」回到原本的填單', 'err');
+      return { ok: false, skipped: true };
+    }
     const includeFiles = !opts || opts.includeFiles !== false;
     const payload = buildDraftPayload(includeFiles, (opts && opts.id) || state.currentDraftId);
     if (!draftHasContent(payload) && !(opts && opts.force)) {
@@ -8931,7 +9245,7 @@
   }
 
   function scheduleFinDraftSave() {
-    if (state.restoring || state.draftPromptOpen) return;
+    if (state.restoring || state.draftPromptOpen || addCatFormMounted()) return;
     clearTimeout(state.draftTimer);
     state.draftTimer = setTimeout(() => { void saveFinDraft({ includeFiles: true }); }, 1000);
   }
@@ -8991,7 +9305,7 @@
     state.draftPromptOpen = false;
   }
 
-  async function applyFinDraft(payload) {
+  async function applyFinDraft(payload, opts) {
     if (!payload) return;
     state.restoring = true;
     try {
@@ -9059,7 +9373,14 @@
           if (typeof window.FinWizard.init === 'function') window.FinWizard.init();
           if (typeof window.FinWizard.render === 'function') window.FinWizard.render();
           const idx = Number((payload.wizard && payload.wizard.idx) || 0);
-          if (typeof window.FinWizard.go === 'function') window.FinWizard.go(idx);
+          if (opts && opts.silent) {
+            /* 就地新增結束還原：回到原本步驟但不捲動頁面 */
+            const wz = window.FinWizard._state;
+            if (wz && idx > 0) {
+              wz.idx = idx;
+              if (typeof window.FinWizard.render === 'function') window.FinWizard.render();
+            }
+          } else if (typeof window.FinWizard.go === 'function') window.FinWizard.go(idx);
         }
       } catch (_) {}
     } finally {
@@ -9074,6 +9395,7 @@
 
   async function openFinDraft(id) {
     if (!id) return;
+    if (state.addCatContext) finishAddCategory();
     stopDraftTimer();
     if (state.currentDraftId && state.currentDraftId !== id && draftHasContent(buildDraftPayload(true, state.currentDraftId))) {
       try { await saveFinDraft({ includeFiles: true, id: state.currentDraftId }); } catch (_) {}
@@ -9110,6 +9432,7 @@
   }
 
   async function startNewFinDraft() {
+    if (state.addCatContext) finishAddCategory();
     stopDraftTimer();
     if (state.currentDraftId && draftHasContent(buildDraftPayload(true, state.currentDraftId))) {
       try { await saveFinDraft({ includeFiles: true, id: state.currentDraftId }); } catch (_) {}
@@ -9201,7 +9524,11 @@
     deleteDraft(id) { return deleteFinDraftById(id); },
     startNewDraft() { return startNewFinDraft(); },
     openIssue(issueType) { openIssueCard(issueType); },
-    _addrMergeTest: { canAddCategory, addCategoryCtaHtml, startAddCategory, clearAddCategoryContext, renderCaseList, getState: () => state },
+    _addrMergeTest: {
+      canAddCategory, addCategoryInlineHtml, startAddCategory, pickAddCategoryType, backToAddCategoryPick,
+      clearAddCategoryContext, finishAddCategory, renderCaseList, renderDetail, applyOpenCaseDetailDom,
+      scheduleFinDraftSave, doActualSubmit, getState: () => state
+    },
     onShow() {
       bind();
       bindDash();
