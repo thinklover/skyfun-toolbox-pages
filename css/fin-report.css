@@ -3976,3 +3976,47 @@ body.fin-check-open { overflow: hidden; }
   #page-finance .fin-addcat-cancel,
   #page-finance .fin-addcat-repick { min-height: 2.6rem; }
 }
+
+/* ===== 2026-12-20 am4 =====
+ * 1) 點類別卡片不捲動、原地向下展開：關掉瀏覽器自動捲動錨定，只留 fin-report.js keepAnchorStill 單一次補位，避免雙重位移
+ * 2) 新案件模式（fin-mode-new）：上方「待處理／處理中／已結案／已退回」四格統計與卡片內狀態格不出現
+ * 3) 清單模式（fin-mode-list）：下方整塊新案件填單精靈不出現；就地新增中搬進案件卡片的 #fin-form（.fin-form--addcat）不受影響
+ * 4) 「＋ 新增案件類別」直接放在未結案案件卡片最下方 */
+#page-finance #fin-form,
+#page-finance .fin-issue-stack { overflow-anchor: none; }
+#page-finance.fin-mode-new #fin-gauges,
+#page-finance.fin-mode-new .fin-card-dash {
+  display: none !important;
+}
+#page-finance.fin-mode-list #fin-form:not(.fin-form--addcat) {
+  display: none !important;
+}
+#page-finance .fin-list-exit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+  margin: 0 0 0.35rem;
+}
+#page-finance .fin-list-back-cat {
+  min-height: 2.4rem;
+  padding: 0.35rem 0.95rem;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 999px;
+  background: #fff;
+  color: #334155;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+#page-finance .fin-list-back-cat:hover { background: #f1f5f9; }
+#page-finance .fin-list-exit small { font-size: 0.78rem; color: #64748b; }
+#page-finance .fin-detail-row > .fin-addcat {
+  cursor: default;
+  margin-top: 0.6rem;
+  padding-top: 0.6rem;
+}
+@media (max-width: 640px) {
+  #page-finance .fin-list-back-cat { min-height: 2.6rem; }
+}

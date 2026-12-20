@@ -286,10 +286,11 @@ function bootAddCat(opts) {
   return { w, doc: w.document, T, st, scrolls, rpcCalls };
 }
 
-test('12/20 版本號：css/fin-report.css、js/fin-addr-merge.js、js/fin-report.js 皆含 20261220-am3；不再有下方填單橫幅 fin-add-cat-banner', () => {
-  assert.ok(INDEX_HTML.includes('css/fin-report.css?v=20261220-am3'));
-  assert.ok(INDEX_HTML.includes('js/fin-addr-merge.js?v=20261220-am3'));
-  assert.match(INDEX_HTML, /js\/fin-report\.js\?v=[^"]*20261220-am3[^"]*"/);
+test('12/20 版本號：css/fin-report.css、js/fin-addr-merge.js、js/fin-report.js、js/fin-wizard.js 皆含 20261220-am4（保留 am3）；不再有下方填單橫幅 fin-add-cat-banner', () => {
+  assert.match(INDEX_HTML, /css\/fin-report\.css\?v=[^"]*20261220-am3[^"]*20261220-am4[^"]*"/);
+  assert.match(INDEX_HTML, /js\/fin-addr-merge\.js\?v=[^"]*20261220-am4[^"]*"/);
+  assert.match(INDEX_HTML, /js\/fin-report\.js\?v=[^"]*20261220-am3[^"]*20261220-am4[^"]*"/);
+  assert.match(INDEX_HTML, /js\/fin-wizard\.js\?v=20261129-finauto7[^"]*20261220-am4[^"]*"/);
   assert.match(INDEX_HTML, /js\/fin-report\.js\?v=[^"]*-guar1"/, '保留既有 -guar1 版本標記');
   assert.ok(!FIN_JS.includes('fin-add-cat-banner'), 'fin-report.js 不再產生下方填單區的 #fin-add-cat-banner');
   assert.ok(!INDEX_HTML.includes('fin-add-cat-banner'));
@@ -298,7 +299,7 @@ test('12/20 版本號：css/fin-report.css、js/fin-addr-merge.js、js/fin-repor
   assert.match(CSS_TEXT, /@media \(max-width: 640px\)[\s\S]*\.fin-addcat-btn \{ width: 100%/, '手機版按鈕滿版好按');
 });
 
-test('12/20 明細內按鈕：只出現在展開後的 .fin-case-detail 內（案件列外面沒有），未結案（含 viaOffice／viaArea）可見，已結案不可見', () => {
+test('12/20 am4 按鈕在案件卡片下方：不用展開明細就看得到，明細內不重複；未結案（含 viaOffice／viaArea）可見，已結案／商辦部／無地址不可見', () => {
   const rSub = Object.assign({ id: 11, status: 'submitted' }, BASE_ROW);
   const rResub = Object.assign({ id: 12, status: 'resubmitted' }, BASE_ROW);
   const rProc = Object.assign({ id: 13, status: 'processing' }, BASE_ROW);
@@ -312,23 +313,27 @@ test('12/20 明細內按鈕：只出現在展開後的 .fin-case-detail 內（�
   const { doc, T, st } = bootAddCat({ rows: all });
 
   const host = doc.createElement('div');
+  const shows = [11, 12, 13, 14, 16, 17];
   st.openDetailId = '';
   host.innerHTML = T.renderCaseList(all);
-  assert.equal(host.querySelectorAll('[data-fin-act="add-category"]').length, 0, '未展開明細時案件列上沒有新增類別按鈕');
+  assert.equal(host.querySelectorAll('[data-fin-act="add-category"]').length, shows.length, '未展開明細時，未結案卡片下方就有按鈕');
 
   for (const r of all) {
-    st.openDetailId = String(r.id);
-    host.innerHTML = T.renderCaseList([r]);
-    const inDetail = host.querySelector('.fin-case-detail [data-fin-act="add-category"]');
-    const outside = host.querySelector('.fin-detail-main [data-fin-act="add-category"]');
-    assert.equal(outside, null, '#' + r.id + ' 案件列外面不放按鈕');
-    const shouldShow = [11, 12, 13, 14, 16, 17].includes(r.id);
-    assert.equal(!!inDetail, shouldShow, '#' + r.id + ' 明細內按鈕顯示=' + shouldShow);
-    if (shouldShow) {
-      assert.equal(inDetail.textContent, '＋ 新增案件類別');
-      assert.match(host.querySelector('.fin-case-detail .fin-addcat').textContent, /同地址補送其他類別/);
-      const detail = host.querySelector('.fin-case-detail');
-      assert.equal(detail.lastElementChild.classList.contains('fin-addcat'), true, '按鈕在明細欄位／附件下方');
+    for (const open of [false, true]) {
+      st.openDetailId = open ? String(r.id) : '';
+      host.innerHTML = T.renderCaseList([r]);
+      const article = host.querySelector('[data-fin-row="' + r.id + '"]');
+      const below = article.querySelector(':scope > .fin-addcat [data-fin-act="add-category"]');
+      assert.equal(host.querySelector('.fin-case-detail [data-fin-act="add-category"]'), null, '#' + r.id + ' 明細內不重複出現');
+      assert.equal(host.querySelector('.fin-detail-main [data-fin-act="add-category"]'), null, '#' + r.id + ' 不塞在卡片標題列');
+      assert.equal(!!host.querySelector('.fin-case-detail'), open);
+      const shouldShow = shows.includes(r.id);
+      assert.equal(!!below, shouldShow, '#' + r.id + ' 卡片下方按鈕顯示=' + shouldShow + '（明細' + (open ? '展開' : '收合') + '）');
+      if (shouldShow) {
+        assert.equal(below.textContent, '＋ 新增案件類別');
+        assert.match(article.querySelector(':scope > .fin-addcat').textContent, /同地址補送其他類別/);
+        assert.equal(article.lastElementChild.classList.contains('fin-addcat'), true, '按鈕在案件卡片最下方');
+      }
     }
   }
 });
@@ -353,11 +358,13 @@ test('12/20 就地新增：點按鈕在明細內出現地址＋類別（標示�
   st.detailView = 'cases';
   st.openDetailId = '21';
   T.renderDetail();
-  const btn = doc.querySelector('#fin-detail-list [data-fin-case-detail="21"] [data-fin-act="add-category"]');
-  assert.ok(btn, 'renderCaseList 路徑：明細內有按鈕');
+  const btn = doc.querySelector('#fin-detail-list [data-fin-row="21"] > .fin-addcat [data-fin-act="add-category"]');
+  assert.ok(btn, 'renderCaseList 路徑：案件卡片下方有按鈕');
 
   T.startAddCategory(rOffice);
-  const panel = doc.querySelector('[data-fin-case-detail="21"] .fin-addcat-panel');
+  assert.ok(page.classList.contains('fin-mode-list'), '就地新增中＝清單模式（下方新案件精靈不出現）');
+  assert.ok(!page.classList.contains('fin-mode-new'));
+  const panel = doc.querySelector('[data-fin-row="21"] > .fin-addcat .fin-addcat-panel');
   assert.ok(panel, '就地展開新增區');
   assert.equal(st.openDetailId, '21', '明細沒有收合');
   assert.match(panel.textContent, new RegExp(ADDR));
@@ -373,7 +380,7 @@ test('12/20 就地新增：點按鈕在明細內出現地址＋類別（標示�
   assert.equal(doc.getElementById('fin-address').value, '草稿：台北市大安區草稿路1號', '第 1 步不動草稿');
 
   T.pickAddCategoryType('社宅租金及款項處理');
-  const hostEl = doc.querySelector('[data-fin-case-detail="21"] [data-fin-addcat-host="21"]');
+  const hostEl = doc.querySelector('[data-fin-row="21"] > .fin-addcat [data-fin-addcat-host="21"]');
   assert.ok(hostEl, '第 2 步新增區容器');
   assert.equal(form.parentNode, hostEl, '#fin-form 整個搬進明細內的新增區');
   assert.ok(form.classList.contains('fin-form--addcat'));
@@ -388,7 +395,7 @@ test('12/20 就地新增：點按鈕在明細內出現地址＋類別（標示�
   assert.equal(doc.getElementById('fin-issue-pay').checked, true, '已選類別');
   assert.equal(doc.getElementById('fin-submit').textContent, '送出新增類別');
   assert.equal(doc.getElementById('fin-submit').getAttribute('data-wiz-label'), '送出新增類別');
-  assert.match(doc.querySelector('[data-fin-case-detail="21"] .fin-addcat-chosen').textContent, /社宅租金及款項處理/);
+  assert.match(doc.querySelector('[data-fin-row="21"] .fin-addcat-chosen').textContent, /社宅租金及款項處理/);
 
   /* 就地新增中不自動暫存 */
   T.scheduleFinDraftSave();
@@ -405,7 +412,7 @@ test('12/20 就地新增：點按鈕在明細內出現地址＋類別（標示�
   T.backToAddCategoryPick();
   assert.equal(form.parentNode, page, '改選類別時表單放回原位');
   assert.equal(doc.getElementById('fin-address').value, '草稿：台北市大安區草稿路1號');
-  assert.ok(doc.querySelector('[data-fin-case-detail="21"] .fin-add-cat-picks'), '回到選類別');
+  assert.ok(doc.querySelector('[data-fin-row="21"] .fin-add-cat-picks'), '回到選類別');
 
   /* 取消：表單放回原位、草稿還原、地址解鎖 */
   T.pickAddCategoryType('止付通知');
@@ -419,14 +426,14 @@ test('12/20 就地新增：點按鈕在明細內出現地址＋類別（標示�
   assert.equal(st.currentDraftId, 'DRAFT-1', '暫存 id 還原');
   assert.equal(doc.getElementById('fin-submit').textContent, '送出');
   assert.ok(!form.classList.contains('fin-form--addcat'));
-  assert.ok(doc.querySelector('[data-fin-case-detail="21"] [data-fin-act="add-category"]'), '取消後明細內回到按鈕');
+  assert.ok(doc.querySelector('[data-fin-row="21"] > .fin-addcat [data-fin-act="add-category"]'), '取消後卡片下方回到按鈕');
   assert.equal(st.openDetailId, '21');
   assert.deepEqual(scrolls, [], '全程沒有捲動頁面');
 });
 
-test('12/20 applyOpenCaseDetailDom 動態插入的明細也有按鈕與就地新增區；收合明細會結束就地新增並還原', () => {
+test('12/20 am4 展開／收合明細不影響卡片下方按鈕與就地新增區：明細插在按鈕上方，收合後就地新增仍在、表單不歸位', () => {
   const rProc = Object.assign({ id: 31, status: 'processing' }, BASE_ROW);
-  const { doc, T, st } = bootAddCat({ rows: [rProc] });
+  const { doc, T, st, scrolls } = bootAddCat({ rows: [rProc] });
   const form = doc.getElementById('fin-form');
   const page = doc.getElementById('page-finance');
   doc.getElementById('fin-address').value = '草稿地址';
@@ -434,46 +441,133 @@ test('12/20 applyOpenCaseDetailDom 動態插入的明細也有按鈕與就地新
   st.detailView = 'cases';
   st.openDetailId = '';
   T.renderDetail();
+  const article = () => doc.querySelector('[data-fin-row="31"]');
   assert.equal(doc.querySelector('[data-fin-case-detail]'), null);
+  assert.ok(article().querySelector(':scope > .fin-addcat [data-fin-act="add-category"]'), '未展開明細就有按鈕');
   st.openDetailId = '31';
   T.applyOpenCaseDetailDom();
-  assert.ok(doc.querySelector('[data-fin-case-detail="31"] .fin-addcat [data-fin-act="add-category"]'), '動態插入的明細也有按鈕');
+  const detail = doc.querySelector('[data-fin-case-detail="31"]');
+  assert.ok(detail, '動態插入明細');
+  assert.equal(detail.querySelector('.fin-addcat'), null, '明細內不重複放按鈕');
+  assert.equal(detail.nextElementSibling && detail.nextElementSibling.classList.contains('fin-addcat'), true, '明細插在按鈕上方');
   T.startAddCategory(rProc);
   T.pickAddCategoryType('止付通知');
-  assert.equal(form.parentNode, doc.querySelector('[data-fin-case-detail="31"] [data-fin-addcat-host="31"]'));
+  assert.equal(form.parentNode, doc.querySelector('[data-fin-row="31"] > .fin-addcat [data-fin-addcat-host="31"]'));
   st.openDetailId = '';
   T.applyOpenCaseDetailDom();
-  assert.equal(form.parentNode, page, '收合後表單放回原位');
-  assert.equal(st.addCatContext, null);
+  assert.equal(doc.querySelector('[data-fin-case-detail="31"]'), null, '明細已收合');
+  assert.ok(st.addCatContext, '收合明細不結束就地新增');
+  assert.equal(form.parentNode, doc.querySelector('[data-fin-row="31"] > .fin-addcat [data-fin-addcat-host="31"]'), '表單仍在卡片下方新增區');
+  T.finishAddCategory();
+  assert.equal(form.parentNode, page, '取消後表單放回原位');
   assert.equal(doc.getElementById('fin-address').value, '草稿地址', '草稿還原');
+  assert.deepEqual(scrolls, [], '不捲動');
 });
 
-test('12/20 行政介面清單畫在分類卡（表單內）時：清單整塊移到表單外、表單搬進明細；結束後清單與表單各自歸位', () => {
-  const rProc = Object.assign({ id: 41, status: 'processing' }, BASE_ROW);
-  const { doc, T, st } = bootAddCat({ rows: [rProc] });
+test('12/20 am4 清單模式：點分類（data-fin-type／卡片狀態格）清單列在上方明細區、不打開分類卡、不捲動；下方新案件精靈藏起，就地新增照常；「← 換類別」回到類別卡片', () => {
+  const rProc = Object.assign({ id: 41, status: 'submitted' }, BASE_ROW);
+  const rDoing = Object.assign({ id: 42, status: 'processing' }, BASE_ROW);
+  const { doc, T, st, scrolls } = bootAddCat({ rows: [rProc, rDoing] });
   const form = doc.getElementById('fin-form');
   const page = doc.getElementById('page-finance');
-  const card = doc.querySelector('[data-fin-card="社宅包租金流相關(進件、解約或資料異動)"]');
-  st.detailIssue = '社宅包租金流相關(進件、解約或資料異動)';
-  st.detailKey = 'all';
-  st.detailView = 'cases';
-  st.openDetailId = '41';
+  T.bindDash();
+  const PKG = '社宅包租金流相關(進件、解約或資料異動)';
+  st.detailKey = 'wait';
+  st.detailView = 'types';
+  st.finListMode = true;
   T.renderDetail();
-  const box = card.querySelector('.fin-card-cases');
-  assert.ok(box && box.querySelector('[data-fin-case-detail="41"] [data-fin-act="add-category"]'), '分類卡內清單的明細有按鈕');
-  T.startAddCategory(rProc);
+  assert.ok(page.classList.contains('fin-mode-list'), '看狀態清單＝清單模式');
+  assert.ok(doc.querySelector('#fin-detail-list [data-fin-list-exit]'), '清單上方有「← 換類別」');
+  const chip = doc.querySelector('#fin-detail-list [data-fin-type="' + PKG + '"]');
+  assert.ok(chip, '七項分類按鈕');
+  chip.dispatchEvent(new doc.defaultView.MouseEvent('click', { bubbles: true }));
+  assert.equal(st.detailIssue, PKG);
+  assert.equal(doc.querySelector('#page-finance input[name="fin-issue"]:checked'), null, '不打開下方分類卡（不出現新案件精靈）');
+  assert.equal(doc.querySelector('.fin-card-cases:not([hidden])'), null, '不再畫進分類卡（表單內）');
+  assert.ok(doc.querySelector('#fin-detail-list [data-fin-row="41"]'), '清單在上方明細區（表單外）');
+  assert.equal(form.contains(doc.querySelector('[data-fin-row="41"]')), false);
+  assert.ok(page.classList.contains('fin-mode-list'));
+  assert.ok(!page.classList.contains('fin-mode-new'));
+  assert.ok(doc.querySelector('#fin-detail-list [data-fin-row="41"] > .fin-addcat [data-fin-act="add-category"]'), '卡片下方有新增類別按鈕');
+
+  /* 就地新增照常：表單搬進卡片下方（.fin-form--addcat 不受清單模式隱藏） */
+  doc.querySelector('[data-fin-row="41"] [data-fin-act="add-category"]').dispatchEvent(new doc.defaultView.MouseEvent('click', { bubbles: true }));
+  assert.ok(doc.querySelector('[data-fin-row="41"] .fin-addcat-panel'), '點按鈕就地展開');
   T.pickAddCategoryType('止付通知');
-  const hostEl = doc.querySelector('[data-fin-addcat-host="41"]');
-  assert.equal(form.parentNode, hostEl, '表單搬進明細');
-  assert.equal(form.contains(box), false, '清單已不在表單內');
-  assert.equal(box.contains(form), true, '表單在清單的明細裡');
-  assert.equal(box.parentNode && box.parentNode.id, 'fin-addcat-float', '清單移到表單原位置前');
+  assert.equal(form.parentNode, doc.querySelector('[data-fin-row="41"] > .fin-addcat [data-fin-addcat-host="41"]'), '表單搬進卡片下方新增區');
+  assert.ok(form.classList.contains('fin-form--addcat'));
   T.renderDetail();
-  assert.equal(form.parentNode, doc.querySelector('[data-fin-addcat-host="41"]'), '重繪後仍在明細內');
+  assert.equal(form.parentNode, doc.querySelector('[data-fin-addcat-host="41"]'), '重繪後仍在');
   T.finishAddCategory();
   assert.equal(form.parentNode, page, '表單歸位');
-  assert.equal(card.querySelector('.fin-card-cases'), box, '清單回到分類卡');
-  assert.equal(doc.getElementById('fin-addcat-float'), null, '暫放容器移除');
+  assert.ok(page.classList.contains('fin-mode-list'), '仍在清單模式');
+
+  /* 卡片狀態格（data-fin-card-status）也一樣列在上方、不開卡片 */
+  const g = doc.createElement('button');
+  g.type = 'button';
+  g.setAttribute('data-fin-card-status', 'doing');
+  g.setAttribute('data-fin-card-issue', PKG);
+  doc.querySelector('[data-fin-card="' + PKG + '"]').appendChild(g);
+  g.dispatchEvent(new doc.defaultView.MouseEvent('click', { bubbles: true }));
+  assert.equal(st.detailKey, 'doing');
+  assert.equal(doc.querySelector('#page-finance input[name="fin-issue"]:checked'), null);
+  assert.ok(doc.querySelector('#fin-detail-list [data-fin-row="42"] > .fin-addcat [data-fin-act="add-category"]'), '處理中案件卡片下方也有按鈕');
+  g.remove();
+
+  /* 「← 換類別」：離開清單模式，回到 7 張類別卡片 */
+  doc.querySelector('#fin-detail-list [data-fin-list-exit]').dispatchEvent(new doc.defaultView.MouseEvent('click', { bubbles: true }));
+  assert.equal(st.detailIssue, '');
+  assert.equal(st.detailKey, '');
+  assert.equal(st.finListMode, false);
+  assert.ok(!page.classList.contains('fin-mode-list'), '離開清單模式');
+  assert.ok(!page.classList.contains('fin-mode-new'), '尚未點卡片，不是新案件模式');
+  assert.deepEqual(scrolls, [], '全程不捲動');
+});
+
+test('12/20 am4 新案件模式：點類別卡片原地展開（不 scrollIntoView）、上方四格統計藏起；再點／換類別收合後恢復', () => {
+  const { doc, T, st, scrolls } = bootAddCat({ rows: [] });
+  const page = doc.getElementById('page-finance');
+  T.bind();
+  const head = doc.querySelector('[data-fin-card="止付通知"] .fin-issue-head');
+  head.dispatchEvent(new doc.defaultView.MouseEvent('click', { bubbles: true, cancelable: true }));
+  assert.equal(doc.getElementById('fin-issue-stop').checked, true, '卡片展開');
+  assert.ok(doc.querySelector('[data-fin-card="止付通知"]').classList.contains('is-open'));
+  assert.ok(page.classList.contains('fin-mode-new'), '新案件模式');
+  assert.ok(!page.classList.contains('fin-mode-list'));
+  head.dispatchEvent(new doc.defaultView.MouseEvent('click', { bubbles: true, cancelable: true }));
+  assert.equal(doc.getElementById('fin-issue-stop').checked, false, '再點收合');
+  assert.ok(!page.classList.contains('fin-mode-new'), '回到類別選擇，四格統計恢復');
+  /* 草稿／外部頁帶入類別（openIssueCard）也不捲動 */
+  T.openIssueCard('社宅租金及款項處理');
+  assert.ok(page.classList.contains('fin-mode-new'));
+  /* 新案件模式中打開狀態清單 → 切成清單模式，新案件精靈藏起 */
+  st.detailKey = 'wait'; st.detailView = 'types'; st.finListMode = true;
+  T.renderDetail();
+  assert.ok(page.classList.contains('fin-mode-list'));
+  assert.ok(!page.classList.contains('fin-mode-new'));
+  assert.deepEqual(scrolls, [], '點卡片、收合、帶入類別都沒有捲動頁面');
+});
+
+test('12/20 am4 原始碼：開卡片／點分類不再 scrollIntoView；精靈 scrollTop 不在開卡片時觸發；CSS 新案件模式藏四格、清單模式藏精靈（就地新增除外）', () => {
+  const fnBody = (src, name) => {
+    const i = src.indexOf('function ' + name + '(');
+    assert.ok(i >= 0, name);
+    const j = src.indexOf('\n  }\n', i);
+    return src.slice(i, j);
+  };
+  assert.doesNotMatch(fnBody(FIN_JS, 'openIssueCard'), /\.scrollIntoView\(/, 'openIssueCard 不捲動');
+  const headClick = FIN_JS.slice(FIN_JS.indexOf("const head = e.target.closest('.fin-issue-head');"), FIN_JS.indexOf("const radioLab = e.target.closest('.hr-radio');"));
+  assert.ok(headClick.length > 50);
+  assert.doesNotMatch(headClick, /\.scrollIntoView\(|scrollTo\(/, '點類別卡片不捲動');
+  const typeClick = FIN_JS.slice(FIN_JS.indexOf("const typeBtn = e.target.closest('[data-fin-type]');"), FIN_JS.indexOf("const actBtn = e.target.closest('[data-fin-act]');"));
+  assert.doesNotMatch(typeClick, /\.scrollIntoView\(|openIssueCard\(/, '點分類不捲動、不開卡片');
+  const statusClick = FIN_JS.slice(FIN_JS.indexOf("const g = e.target.closest('[data-fin-card-status]');"), FIN_JS.indexOf("const search = $('fin-dash-search');"));
+  assert.doesNotMatch(statusClick, /\.scrollIntoView\(|openIssueCard\(/, '點卡片狀態格不捲動、不開卡片');
+  const WIZ_JS = fs.readFileSync(path.join(ROOT, 'js/fin-wizard.js'), 'utf8');
+  assert.doesNotMatch(fnBody(WIZ_JS, 'render'), /scrollTop\(\)|\.scrollIntoView\(/, '精靈 render（開卡片）不捲動');
+  const CSS_TEXT = fs.readFileSync(path.join(ROOT, 'css/fin-report.css'), 'utf8');
+  assert.match(CSS_TEXT, /#page-finance\.fin-mode-new #fin-gauges[\s\S]{0,80}\{\s*display: none !important;/, '新案件模式藏 #fin-gauges');
+  assert.match(CSS_TEXT, /#page-finance\.fin-mode-list #fin-form:not\(\.fin-form--addcat\) \{\s*display: none !important;/, '清單模式藏下方填單精靈，就地新增除外');
 });
 
 test('12/20 就地送出：沿用 doActualSubmit；成功後表單歸位、草稿不刪且還原、自動刷新列表並在原明細顯示結果；失敗留在新增區顯示錯誤', async () => {
@@ -524,7 +618,7 @@ test('12/20 就地送出：沿用 doActualSubmit；成功後表單歸位、草�
   assert.ok(rpcCalls.some((c) => c.name === 'fin_report_list_for_finance' || c.name === 'fin_report_mine'), '自動刷新列表');
   assert.ok(st.mine.some((r) => String(r.id) === '52'), '列表已有新類別');
   assert.equal(st.openDetailId, '51', '原明細維持展開');
-  const flash = doc.querySelector('[data-fin-case-detail="51"] .fin-addcat-flash');
+  const flash = doc.querySelector('[data-fin-row="51"] > .fin-addcat .fin-addcat-flash');
   assert.ok(flash, '原明細顯示送出結果');
   assert.match(flash.textContent, /已送出新增類別「止付通知/);
   assert.ok(doc.querySelector('[data-fin-row="52"]'), '原地看到新類別案件');
