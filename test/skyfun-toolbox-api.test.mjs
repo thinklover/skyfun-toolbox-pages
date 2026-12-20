@@ -314,10 +314,12 @@ test('前端：subsidy-notices.js 指向 Worker、index.html 快取版本號', (
   const bze = fs.readFileSync(path.join(WT, 'js/biz-escrow-handover.js'), 'utf8');
   assert.ok(bze.includes("fetch(TOOLBOX_API_BASE + '/api/crm-complaints'"));
   const html = fs.readFileSync(path.join(WT, 'index.html'), 'utf8');
-  assert.match(html, /js\/biz-escrow-handover\.js\?v=20261218-expand4/); /* 12/18 expand4（轉客服＋備註）沿用 Worker 網址，只更新快取字串 */
+  assert.match(html, /js\/biz-escrow-handover\.js\?v=20261218-expand4-admin1"/); /* 12/20 admin1（兩段式轉管理員→轉客服）沿用 Worker 網址，只更新快取字串 */
   assert.doesNotMatch(html, /biz-escrow-handover\.js\?v=20261218-expand3/);
-  /* 轉客服／備註走 Supabase RPC（skyfunAuth.rpc），不經 Worker */
-  assert.ok(bze.includes("rpc('escrow_handover_transfer_cs'"));
+  /* 轉管理員／轉客服／備註走 Supabase RPC（skyfunAuth.rpc），不經 Worker */
+  assert.ok(bze.includes("rpc: 'escrow_handover_transfer_admin'"));
+  assert.ok(bze.includes("rpc: 'escrow_handover_transfer_cs'"));
+  assert.ok(bze.includes('auth().rpc(S.rpc, { p_token: token(), p_cases: cases, p_test: test })'));
   assert.ok(bze.includes("rpc('escrow_handover_set_note'"));
   assert.match(html, /js\/subsidy-notices\.js\?v=20261218-worker1/);
 });

@@ -227,7 +227,8 @@
 #page-biz-mgr-case-transfer .bze-guide:not([open]) .bze-guide-toggle::before { content: '▸ '; }
 #page-biz-mgr-case-transfer .bze-guide-cards { list-style: none; margin: .85rem 0 0; padding: 0; display: grid; gap: .75rem; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 640px) { #page-biz-mgr-case-transfer .bze-guide-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (min-width: 1100px) { #page-biz-mgr-case-transfer .bze-guide-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 640px) and (max-width: 1099.98px) { #page-biz-mgr-case-transfer .bze-guide-card:last-child:nth-child(odd) { grid-column: 1 / -1; } }
+@media (min-width: 1100px) { #page-biz-mgr-case-transfer .bze-guide-cards { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 #page-biz-mgr-case-transfer .bze-guide-card { margin: 0; background: #ffffff; border: 1px solid #cbd9ec; border-radius: .8rem; padding: .8rem .9rem; box-shadow: 0 1px 3px rgba(15, 23, 42, .06); }
 #page-biz-mgr-case-transfer .bze-guide-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: .45rem; }
 #page-biz-mgr-case-transfer .bze-guide-top i {
@@ -389,6 +390,12 @@
 #page-biz-mgr-case-transfer .bze-note-msg { font-size: .78rem; font-weight: 700; color: #047857; }
 #page-biz-mgr-case-transfer .bze-note-msg--err { color: #b91c1c; }
 #page-biz-mgr-case-transfer .bze-flash--ok { color: #047857; }
+/* 2026-12-20 admin1：兩段式（處長 → 轉管理員 → 管理員轉客服）；已轉管理員徽章、管理員列「徽章＋轉客服」直向堆疊、兩顆批次按鈕 */
+#page-biz-mgr-case-transfer .bze-tag--admin { background: #fef3c7; color: #92400e; font-size: .68rem; padding: .15rem .4rem; cursor: help; white-space: nowrap; }
+#page-biz-mgr-case-transfer .bze-tag--csdone { background: #d1fae5; color: #065f46; }
+#page-biz-mgr-case-transfer .bze-stage-cell { display: inline-flex; flex-direction: column; align-items: flex-end; gap: .2rem; }
+#page-biz-mgr-case-transfer .bze-batch-group { display: inline-flex; flex-wrap: wrap; gap: .35rem; }
+#page-biz-mgr-case-transfer .bze-admin-hint { margin: .2rem 0 0; color: #92400e; font-size: .82rem; }
 @media (max-width: 640px) {
     #page-biz-mgr-case-transfer .bze-detail > td { padding-left: .6rem; }
     #page-biz-mgr-case-transfer .bze-dchk { white-space: normal; }

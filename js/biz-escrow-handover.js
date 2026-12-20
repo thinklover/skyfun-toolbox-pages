@@ -19,7 +19,14 @@
  * 呼叫 escrow_handover_transfer_cs；非正式站（toolbox.skyfunsystem.com 以外）自動帶 p_test: true（只記錄、不發 LINE）。
  * 已轉客服的列顯示「已轉客服」徽章（title：台北時間／操作人／LINE 通知結果），複選框停用。
  * 展開區新增「備註」（escrow_handover_set_note；按「儲存備註」或失焦且有變動時存檔），主列有備註時地址旁顯示「註」。
- * 資料庫還沒套用 supabase/pending-transfer-handover-notify-20261218/ 時（找不到函式），轉客服與備註改存本機 localStorage 並明確提示。 */
+ * 資料庫還沒套用 supabase/pending-transfer-handover-notify-20261218/ 時（找不到函式），轉客服與備註改存本機 localStorage 並明確提示。
+ * 2026-12-20 admin1（為倢）：改成兩段式「處長 → 轉管理員（黃怡婷）→ 管理員轉客服 → 客服確認完成」。
+ * 狀態：缺 N 項 → 可移交 → 已轉管理員 → 已轉客服 → 客服已確認完成（沿用主列勾選）。
+ * 處長：可移交 → 「轉管理員」／「批次轉管理員 (N)」（escrow_handover_transfer_admin，合併發一則 LINE 給黃怡婷）。
+ * 管理員（黃怡婷、簡為倢；優先用 list 回傳的 isAdmin，沒有時以姓名判斷）：已轉管理員 → 「轉客服」／「批次轉客服 (N)」
+ * （escrow_handover_transfer_cs，合併發一則 LINE 給客服）。非正式站兩段都帶 p_test: true。
+ * 資料庫還沒套用 supabase/pending-transfer-admin-then-cs-20261220/（list 沒有 isAdmin／transferredToAdminAt，或函式不存在）時，
+ * 兩段轉交與備註都改存本機 localStorage（不發 LINE）並明確提示。 */
 (function (global) {
     'use strict';
 
@@ -30,7 +37,10 @@
     /* 轉客服／備註的本機暫存（資料庫尚未套用 2026-12-18 SQL 時才用） */
     var CS_LOCAL_KEY = 'bze-local-cs-v1';
     var PROD_HOST = 'toolbox.skyfunsystem.com';
-    var CS_LOCAL_MSG = '資料庫尚未套用轉客服／備註更新，目前僅暫存於本機（未發送 LINE 通知）';
+    var CS_LOCAL_MSG = '資料庫尚未套用轉管理員／轉客服／備註更新，目前僅暫存於本機（未發送 LINE 通知）';
+    /* 管理員：黃怡婷（收轉交通知）、簡為倢（工具箱系統管理員）；資料庫 escrow_handover_is_admin 同一份名單 */
+    var ADMIN_NAMES = ['黃怡婷', '簡為倢'];
+    var ADMIN_NOTIFY_NAME = '黃怡婷';
     var NOTE_MAX = 500;
     var FIELDS = [
         { key: 'group', label: '客服已在小群', thHtml: '客服已在<br>小群' },
@@ -78,10 +88,11 @@
         expanded: {}, /* 點地址展開的列（caseKey → true），重畫後仍保持展開 */
         flash: '',
         flashOk: false,
-        csFieldsMissing: false, /* list 沒回 transferredToCsAt（資料庫尚未套用 12/18 SQL） */
-        csRpcMissing: false,    /* 呼叫 transfer_cs／set_note 時回報找不到函式 */
+        csFieldsMissing: false, /* list 沒回 isAdmin／transferredToAdminAt（資料庫尚未套用 12/20 SQL） */
+        csRpcMissing: false,    /* 呼叫 transfer_admin／transfer_cs／set_note 時回報找不到函式 */
         csBusy: false,
-        selected: {},  /* 複選要批次轉客服的列（caseKey → true） */
+        listIsAdmin: null, /* list 回傳的 isAdmin（沒有時為 null，改用姓名判斷） */
+        selected: {},  /* 複選要批次轉交的列（caseKey → true；轉管理員與轉客服共用，送出時各自篩選） */
         noteDraft: {}, /* 備註輸入中的內容（重畫後保留） */
         noteMsg: {},   /* 備註儲存結果（caseKey → { text, err }） */
         noteBusy: {}
@@ -159,11 +170,16 @@
         try { return String(global.location && global.location.hostname || '').toLowerCase() === PROD_HOST; } catch (e) { return false; }
     }
     function noteOf(k) { return String((k && k.note) || '').trim(); }
-    /* LINE 通知結果文字 */
-    function notifyLabel(status, err) {
+    /* 目前登入者是否為管理員：優先用 list 回傳的 isAdmin，沒有時以姓名判斷 */
+    function isAdmin() {
+        if (state.listIsAdmin === true || state.listIsAdmin === false) return state.listIsAdmin;
+        return ADMIN_NAMES.indexOf(String(state.me || '').trim()) >= 0;
+    }
+    /* LINE 通知結果文字（who：'admin'＝通知管理員、其他＝通知客服） */
+    function notifyLabel(status, err, who) {
         if (status === 'sent') return 'LINE 已通知';
         if (status === 'test_mode') return '測試模式未發送';
-        if (status === 'not_bound') return '客服尚未綁定 LINE';
+        if (status === 'not_bound') return (who === 'admin' ? '管理員' : '客服') + '尚未綁定 LINE';
         if (status === 'failed') return '推播失敗' + (err ? '：' + err : '');
         if (status === 'local') return '僅本機暫存，未發送 LINE 通知';
         return 'LINE 通知結果不明';
@@ -323,6 +339,7 @@
         state.subsidyMissing = false;
         state.noComplaintMissing = false;
         state.csFieldsMissing = false;
+        state.listIsAdmin = null;
         if (a && typeof a.rpc === 'function' && token()) {
             try {
                 var r = await a.rpc('escrow_handover_list', { p_token: token() });
@@ -338,9 +355,11 @@
                     state.noComplaintMissing = r.items.every(function (it) {
                         return !it || !Object.prototype.hasOwnProperty.call(it, 'noComplaint');
                     });
-                    /* 資料庫還沒套用 12/18 轉客服／備註：每筆都不會有 transferredToCsAt 屬性 */
-                    state.csFieldsMissing = r.items.every(function (it) {
-                        return !it || !Object.prototype.hasOwnProperty.call(it, 'transferredToCsAt');
+                    /* 資料庫還沒套用 12/20 兩段式（含 12/18 轉客服／備註）：list 沒有 isAdmin，每筆也沒有 transferredToAdminAt */
+                    var hasIsAdmin = Object.prototype.hasOwnProperty.call(r, 'isAdmin');
+                    if (hasIsAdmin) state.listIsAdmin = !!r.isAdmin;
+                    state.csFieldsMissing = !hasIsAdmin && r.items.every(function (it) {
+                        return !it || !Object.prototype.hasOwnProperty.call(it, 'transferredToAdminAt');
                     });
                     applyCsLocalAll();
                     return;
@@ -459,7 +478,7 @@
     }
 
     /* 重畫前記住焦點所在的備註框／按鈕，重畫後還原（鍵盤操作與輸入不會跳掉） */
-    var FOCUS_ATTRS = ['data-bze-note', 'data-bze-note-save', 'data-bze-sel', 'data-bze-cs'];
+    var FOCUS_ATTRS = ['data-bze-note', 'data-bze-note-save', 'data-bze-sel', 'data-bze-cs', 'data-bze-admin'];
     function render() {
         var root = $('bze-root');
         if (!root) return;
@@ -487,15 +506,31 @@
     }
     function caseByKey(key) { return state.cases.filter(function (c) { return c.caseKey === key; })[0] || null; }
     function canEdit(c) { return state.all || c.manager === state.me; }
-    /* 可轉客服：展開區全數完成、尚未轉客服、有權限 */
-    function canTransfer(c) {
+    /* 案件階段：open 缺項 → ready 可移交 → admin 已轉管理員 → cs 已轉客服 → done 客服已確認完成 */
+    function stageOf(c) {
+        var k = checkOf(c);
+        if (k.transferredToCsAt) return k.confirm ? 'done' : 'cs';
+        if (k.transferredToAdminAt) return 'admin';
+        return innerLeft(c) <= 0 ? 'ready' : 'open';
+    }
+    /* 處長可轉管理員：展開區全數完成、尚未轉管理員／客服、有權限（自己名下或全區） */
+    function canTransferAdmin(c) {
         if (!c) return false;
         var k = checkOf(c);
-        return innerLeft(c) <= 0 && !k.transferredToCsAt && canEdit(c);
+        return innerLeft(c) <= 0 && !k.transferredToAdminAt && !k.transferredToCsAt && canEdit(c);
     }
-    /* 已勾選且仍可轉的案件（只算目前「看誰的案件」範圍） */
-    function selectedCases() {
-        return baseList().filter(function (c) { return state.selected[c.caseKey] && canTransfer(c); });
+    /* 管理員可轉客服：已轉管理員、尚未轉客服、展開區仍全數完成 */
+    function canTransferCs(c) {
+        if (!c || !isAdmin()) return false;
+        var k = checkOf(c);
+        return !!k.transferredToAdminAt && !k.transferredToCsAt && innerLeft(c) <= 0;
+    }
+    /* 複選框可勾：目前這個人能對該列做下一步轉交 */
+    function canTransfer(c) { return canTransferAdmin(c) || canTransferCs(c); }
+    /* 已勾選且仍可轉的案件（只算目前「看誰的案件」範圍）；stage：'admin'／'cs'／不指定＝兩者 */
+    function selectedCases(stage) {
+        var fn = stage === 'admin' ? canTransferAdmin : stage === 'cs' ? canTransferCs : canTransfer;
+        return baseList().filter(function (c) { return state.selected[c.caseKey] && fn(c); });
     }
     function pruneSelected() {
         var keep = {};
@@ -579,14 +614,28 @@
             '</div>' + reloadMsgHtml(); /* 「下載 CSV」「重新讀取」已移到表頭最後一欄 */
 
         pruneSelected();
-        var selN = Object.keys(state.selected).length;
+        var selAdminN = selectedCases('admin').length;
+        var selCsN = selectedCases('cs').length;
+        /* 管理員：一律顯示「批次轉客服」；「批次轉管理員」只在範圍內有可轉管理員的案件時顯示。其他人只顯示「批次轉管理員」 */
+        var showCsBatch = isAdmin();
+        var showAdminBatch = !showCsBatch || selAdminN > 0 || base.some(canTransferAdmin);
+        var pendingCsOutside = showCsBatch ? state.cases.filter(function (c) { return canTransferCs(c) && base.indexOf(c) < 0; }).length : 0;
         html += '<div class="bze-sub bze-subbar"><span>公司系統資料更新：' + esc(taipeiTime(state.fetchedAt) || '無資料') +
             '　共 ' + list.length + ' 件' + (state.loading ? '　讀取中…' : '') + '</span>' +
-            (list.length ? '<button type="button" class="bze-btn bze-batch-btn" data-bze="batch-cs"' +
-                (selN && !state.csBusy ? '' : ' disabled') +
-                ' title="' + (selN ? '把勾選的 ' + selN + ' 件一次轉給客服（合併發一則 LINE 通知）' : '先在左側勾選「全數完成」的案件') + '">' +
-                (state.csBusy ? '轉客服中…' : '批次轉客服 (' + selN + ')') + '</button>' : '') +
+            (list.length ? '<span class="bze-batch-group">' +
+                (showAdminBatch ? '<button type="button" class="bze-btn bze-batch-btn" data-bze="batch-admin"' +
+                    (selAdminN && !state.csBusy ? '' : ' disabled') +
+                    ' title="' + (selAdminN ? '把勾選的 ' + selAdminN + ' 件一次轉交管理員（合併發一則 LINE 通知' + ADMIN_NOTIFY_NAME + '）' : '先在左側勾選「可移交」的案件') + '">' +
+                    (state.csBusy ? '處理中…' : '批次轉管理員 (' + selAdminN + ')') + '</button>' : '') +
+                (showCsBatch ? '<button type="button" class="bze-btn bze-batch-btn bze-batch-btn--cs" data-bze="batch-cs"' +
+                    (selCsN && !state.csBusy ? '' : ' disabled') +
+                    ' title="' + (selCsN ? '把勾選的 ' + selCsN + ' 件一次轉給客服（合併發一則 LINE 通知）' : '先在左側勾選「已轉管理員」的案件') + '">' +
+                    (state.csBusy ? '處理中…' : '批次轉客服 (' + selCsN + ')') + '</button>' : '') +
+                '</span>' : '') +
             '</div>';
+        if (pendingCsOutside) {
+            html += '<p class="bze-note bze-admin-hint" role="status">另有 ' + pendingCsOutside + ' 件已轉管理員、等待轉客服的案件不在目前範圍，請在「看誰的案件」切換「全部處長」查看。</p>';
+        }
 
         if (!list.length) {
             /* 沒有表格時，兩個按鈕放在空清單訊息旁 */
@@ -600,7 +649,7 @@
         var CONFIRM = FIELDS.filter(function (f) { return f.key === 'confirm'; })[0];
         var INNER = FIELDS.filter(function (f) { return f.key !== 'confirm'; }); /* 展開區裡的勾選項目 */
         var colCount = 1 + 1 + (showMgr ? 2 : 0) + 5 + 1 + 1 + 1; /* 複選框＋基本欄＋未勾選＋客服已確認完成＋按鈕欄 */
-        var eligibleVisible = list.filter(canTransfer);
+        var eligibleVisible = list.filter(canTransfer); /* 目前可操作（可轉管理員或可轉客服）的案件 */
         var allSel = eligibleVisible.length > 0 && eligibleVisible.every(function (c) { return state.selected[c.caseKey]; });
         /* 一個勾選框（主列 confirm 與展開區共用）：屬性與原本相同，change 事件／客訴確認／儲存照舊 */
         function chkInput(c, f, k, can, hits) {
@@ -609,8 +658,8 @@
                 (k[f.key] ? ' checked' : '') + (can ? '' : ' disabled') + '>';
         }
         html += '<div class="bze-scroll"><table class="bze-table"><thead><tr>' +
-            '<th class="bze-th-sel"><input type="checkbox" data-bze-sel-all aria-label="全選可轉客服的案件" title="' +
-            (eligibleVisible.length ? '全選可轉客服的案件（' + eligibleVisible.length + ' 件）' : '目前沒有可轉客服的案件') + '"' +
+            '<th class="bze-th-sel"><input type="checkbox" data-bze-sel-all aria-label="全選目前可操作的案件" title="' +
+            (eligibleVisible.length ? '全選目前可操作的案件（' + eligibleVisible.length + ' 件）' : '目前沒有可轉交的案件') + '"' +
             (allSel ? ' checked' : '') + (eligibleVisible.length && !state.csBusy ? '' : ' disabled') + '></th>' +
             '<th>#</th>' +
             (showMgr ? '<th>處別</th><th>處長</th>' : '') +
@@ -626,11 +675,13 @@
             var hitN = (hitMap[c.caseKey] || []).length;
             var eligible = canTransfer(c);
             var note = noteOf(k);
-            html += '<tr class="bze-row' + (left <= 0 ? ' bze-done' : '') + (open ? ' bze-row--open' : '') + (k.transferredToCsAt ? ' bze-row--cs' : '') + '">' +
-                /* 複選框：只有「全數完成、尚未轉客服、有權限」可勾 */
-                '<td class="bze-selcell"><input type="checkbox" data-bze-sel="' + esc(c.caseKey) + '" aria-label="選取此案件批次轉客服"' +
+            var stage = stageOf(c);
+            html += '<tr class="bze-row' + (left <= 0 ? ' bze-done' : '') + (open ? ' bze-row--open' : '') +
+                (k.transferredToCsAt ? ' bze-row--cs' : k.transferredToAdminAt ? ' bze-row--admin' : '') + '">' +
+                /* 複選框：處長「可移交、尚未轉管理員」或管理員「已轉管理員、尚未轉客服」才可勾 */
+                '<td class="bze-selcell"><input type="checkbox" data-bze-sel="' + esc(c.caseKey) + '" aria-label="選取此案件批次轉交"' +
                 (eligible && state.selected[c.caseKey] ? ' checked' : '') + (eligible && !state.csBusy ? '' : ' disabled') +
-                ' title="' + esc(eligible ? '勾選後可批次轉客服' : selBlockReason(c, k, left, can)) + '"></td>' +
+                ' title="' + esc(eligible ? (canTransferCs(c) ? '勾選後可批次轉客服' : '勾選後可批次轉管理員') : selBlockReason(c, k, left, can)) + '"></td>' +
                 '<td class="bze-nowrap">' + (idx + 1) + '</td>' +
                 (showMgr ? '<td class="bze-nowrap">' + esc(canon(c.office)) + '</td><td class="bze-nowrap">' + esc(c.manager) + '</td>' : '') +
                 '<td class="bze-addr"><button type="button" class="bze-addr-btn" data-bze-toggle="' + esc(c.caseKey) + '" aria-expanded="' + open + '"' +
@@ -659,7 +710,7 @@
                         '<span class="bze-dchk-label">' + esc(f.label) + '</span>' +
                         (hits ? '<span class="bze-chk-alert">有客訴</span>' : '') + '</label>';
                 }).join('') +
-                '<span class="bze-detail-status">狀態：' + (left <= 0 ? '<span class="bze-tag bze-tag--ok">可移交</span>' : '<span class="bze-tag">缺 ' + left + ' 項</span>') + '</span>' +
+                '<span class="bze-detail-status">狀態：' + stageTagHtml(stage, left, k) + '</span>' +
                 '</div>' + noteRowHtml(c, k, can) + '</td></tr>';
         });
         html += '</tbody></table></div>';
@@ -668,30 +719,62 @@
     }
 
     function selBlockReason(c, k, left, can) {
-        if (k.transferredToCsAt) return '已轉客服';
-        if (left > 0) return '尚有 ' + left + ' 項未勾選，全數完成後才能轉客服';
+        if (k.transferredToCsAt) return k.confirm ? '客服已確認完成' : '已轉客服';
+        if (k.transferredToAdminAt) return isAdmin() && left > 0 ? '尚有 ' + left + ' 項未勾選，全數完成後才能轉客服' : '已轉管理員，等待管理員轉客服';
+        if (left > 0) return '尚有 ' + left + ' 項未勾選，全數完成後才能轉管理員';
         if (!can) return '只能轉自己名下的案件';
-        return '目前不能轉客服';
+        return '目前不能轉交';
     }
-    /* 「已轉客服」徽章的說明：轉出時間（台北）、操作人、LINE 通知結果 */
+    /* 「已轉管理員」說明：轉出時間（台北）、操作人、LINE 通知結果 */
+    function adminDoneTitle(k) {
+        return '已轉管理員' +
+            '\n時間：' + (taipeiTime(k.transferredToAdminAt) || '—') +
+            '\n操作人：' + (k.transferredToAdminByName || '—') +
+            '\n通知：' + notifyLabel(k.adminNotifyStatus, k.adminNotifyError, 'admin');
+    }
+    /* 「已轉客服」徽章的說明：轉出時間（台北）、操作人、LINE 通知結果（有轉管理員紀錄時一併列出） */
     function csDoneTitle(k) {
         return '已轉客服' +
             '\n時間：' + (taipeiTime(k.transferredToCsAt) || '—') +
             '\n操作人：' + (k.transferredToCsByName || '—') +
-            '\n通知：' + notifyLabel(k.csNotifyStatus, k.csNotifyError);
+            '\n通知：' + notifyLabel(k.csNotifyStatus, k.csNotifyError) +
+            (k.transferredToAdminAt ? '\n\n' + adminDoneTitle(k) : '');
     }
-    /* 每列最右側：已轉客服 → 徽章；未全數完成／無權限 → 停用按鈕（title 說明）；可轉 → 可按 */
+    /* 狀態徽章（展開區「狀態：」） */
+    function stageTagHtml(stage, left, k) {
+        if (stage === 'done') return '<span class="bze-tag bze-tag--ok" title="' + esc(csDoneTitle(k)) + '">客服已確認完成</span>';
+        if (stage === 'cs') return '<span class="bze-tag bze-tag--cs" title="' + esc(csDoneTitle(k)) + '">已轉客服</span>';
+        if (stage === 'admin') return '<span class="bze-tag bze-tag--admin" title="' + esc(adminDoneTitle(k)) + '">已轉管理員</span>';
+        if (stage === 'ready') return '<span class="bze-tag bze-tag--ok">可移交</span>';
+        return '<span class="bze-tag">缺 ' + left + ' 項</span>';
+    }
+    /* 每列最右側：
+     *   已轉客服 → 「已轉客服」徽章（客服勾了確認完成 → 「客服已確認完成」）
+     *   已轉管理員 → 管理員：「轉客服」按鈕；其他人：「已轉管理員」徽章
+     *   尚未轉 → 未全數完成／無權限：停用的「轉管理員」（title 說明）；可移交：可按的「轉管理員」 */
     function csBtnHtml(c, k, left, can) {
         if (k.transferredToCsAt) {
-            return '<span class="bze-tag bze-tag--cs" data-bze-cs-done="' + esc(c.caseKey) + '" title="' + esc(csDoneTitle(k)) + '">已轉客服</span>';
+            return '<span class="bze-tag bze-tag--cs' + (k.confirm ? ' bze-tag--csdone' : '') + '" data-bze-cs-done="' + esc(c.caseKey) + '" title="' + esc(csDoneTitle(k)) + '">' +
+                (k.confirm ? '客服已確認完成' : '已轉客服') + '</span>';
+        }
+        if (k.transferredToAdminAt) {
+            var tag = '<span class="bze-tag bze-tag--admin" data-bze-admin-done="' + esc(c.caseKey) + '" title="' + esc(adminDoneTitle(k)) + '">已轉管理員</span>';
+            if (!isAdmin()) return tag;
+            if (left > 0) {
+                return '<span class="bze-stage-cell">' + tag + '<button type="button" class="bze-btn bze-cs-btn" disabled aria-disabled="true" title="' +
+                    esc('尚有 ' + left + ' 項未勾選，全數完成後才能轉客服') + '">轉客服</button></span>';
+            }
+            return '<span class="bze-stage-cell">' + tag + '<button type="button" class="bze-btn bze-cs-btn bze-cs-btn--on" data-bze="cs" data-bze-cs="' + esc(c.caseKey) + '"' +
+                (state.csBusy ? ' disabled aria-disabled="true"' : '') +
+                ' title="處長已轉交管理員：確認無誤後點一下轉給客服並 LINE 通知">' + (state.csBusy ? '處理中…' : '轉客服') + '</button></span>';
         }
         if (left > 0 || !can) {
             return '<button type="button" class="bze-btn bze-cs-btn" disabled aria-disabled="true" title="' +
-                esc(left > 0 ? '尚有 ' + left + ' 項未勾選，全數完成後才能轉客服' : '只能轉自己名下的案件') + '">轉客服</button>';
+                esc(left > 0 ? '尚有 ' + left + ' 項未勾選，全數完成後才能轉管理員' : '只能轉自己名下的案件') + '">轉管理員</button>';
         }
-        return '<button type="button" class="bze-btn bze-cs-btn bze-cs-btn--on" data-bze="cs" data-bze-cs="' + esc(c.caseKey) + '"' +
+        return '<button type="button" class="bze-btn bze-cs-btn bze-cs-btn--on" data-bze="admin" data-bze-admin="' + esc(c.caseKey) + '"' +
             (state.csBusy ? ' disabled aria-disabled="true"' : '') +
-            ' title="展開區檢核已全數完成：點一下轉給客服並 LINE 通知">' + (state.csBusy ? '處理中…' : '轉客服') + '</button>';
+            ' title="展開區檢核已全數完成：點一下轉交管理員（' + ADMIN_NOTIFY_NAME + '）並 LINE 通知">' + (state.csBusy ? '處理中…' : '轉管理員') + '</button>';
     }
     /* 展開區「備註」列 */
     function noteRowHtml(c, k, can) {
@@ -747,36 +830,57 @@
         setTimeout(function () { if (state.flash === msg) { state.flash = ''; state.flashOk = false; render(); } }, ms || 4000);
     }
 
-    /* ---------- 轉客服（單筆／批次） ---------- */
+    /* ---------- 轉管理員／轉客服（單筆／批次） ---------- */
     function applyServerItem(it) {
         if (!it || !it.caseKey) return;
         state.checks[it.caseKey] = it;
     }
-    async function transferCs(keys, batch) {
+    /* 兩段設定：stage 'admin'＝處長轉管理員、'cs'＝管理員轉客服 */
+    var STAGES = {
+        admin: {
+            rpc: 'escrow_handover_transfer_admin', can: canTransferAdmin, done: '已轉管理員',
+            none: '沒有可轉管理員的案件（需展開區全數完成、尚未轉交，且為自己名下）',
+            ask1: function (c) { return '確定要將「' + c.address + '」轉交管理員（' + ADMIN_NOTIFY_NAME + '）嗎？\n會發送一則 LINE 通知管理員。'; },
+            askN: function (n) { return '確定要將勾選的 ' + n + ' 件案件轉交管理員（' + ADMIN_NOTIFY_NAME + '）嗎？\n會合併發送一則 LINE 通知給管理員。'; },
+            test: '\n（測試站：只記錄狀態，不會發送 LINE 給管理員）'
+        },
+        cs: {
+            rpc: 'escrow_handover_transfer_cs', can: canTransferCs, done: '已轉客服',
+            none: '沒有可轉客服的案件（需已轉管理員、尚未轉客服，且只有管理員可以轉客服）',
+            ask1: function (c) { return '確定要將「' + c.address + '」轉給客服嗎？\n會發送一則 LINE 通知客服。'; },
+            askN: function (n) { return '確定要將勾選的 ' + n + ' 件案件轉給客服嗎？\n會合併發送一則 LINE 通知給客服。'; },
+            test: '\n（測試站：只記錄狀態，不會發送 LINE 給客服）'
+        }
+    };
+    async function transferStage(stage, keys, batch) {
         if (state.csBusy) return;
-        var list = keys.map(caseByKey).filter(canTransfer);
-        if (!list.length) { flash('沒有可轉客服的案件（需展開區全數完成、尚未轉客服、且為自己名下）'); return; }
+        var S = STAGES[stage];
+        var list = keys.map(caseByKey).filter(S.can);
+        if (!list.length) { flash(S.none); return; }
         var test = !isProdHost();
-        var msg = (list.length === 1 && !batch
-            ? '確定要將「' + list[0].address + '」轉給客服嗎？'
-            : '確定要將勾選的 ' + list.length + ' 件案件轉給客服嗎？\n會合併發送一則 LINE 通知給客服。') +
-            '\n轉出後不能重複轉。' + (test ? '\n（測試站：只記錄狀態，不會發送 LINE 給客服）' : '');
+        var msg = (list.length === 1 && !batch ? S.ask1(list[0]) : S.askN(list.length)) +
+            '\n轉出後不能重複轉。' + (test ? S.test : '');
         if (typeof global.confirm === 'function' && !global.confirm(msg)) return;
         var cases = list.map(function (c) { return { caseKey: c.caseKey, address: c.address || '' }; });
-        if (csLocalMode() && (!state.dbOn || state.csRpcMissing)) { transferLocal(list); return; }
+        /* 本機模式：勾選本身在本機、函式已確認不存在，或要轉客服的案件是本機標記的「已轉管理員」 */
+        if (!state.dbOn || state.csRpcMissing ||
+            (stage === 'cs' && list.some(function (c) { return checkOf(c).adminNotifyStatus === 'local'; }))) {
+            transferLocal(stage, list);
+            return;
+        }
         state.csBusy = true;
         render();
         try {
-            var r = await auth().rpc('escrow_handover_transfer_cs', { p_token: token(), p_cases: cases, p_test: test });
+            var r = await auth().rpc(S.rpc, { p_token: token(), p_cases: cases, p_test: test });
             state.csBusy = false;
             if (r && r.ok) {
                 (r.items || []).forEach(applyServerItem);
                 state.csFieldsMissing = false;
                 list.forEach(function (c) { delete state.selected[c.caseKey]; });
                 var n = r.count || list.length;
-                flash('已轉客服 ' + n + ' 件（' + notifyLabel(r.notifyStatus, r.notifyError) + '）', r.notifyStatus !== 'failed', 6000);
+                flash(S.done + ' ' + n + ' 件（' + notifyLabel(r.notifyStatus, r.notifyError, stage) + '）', r.notifyStatus !== 'failed', 6000);
             } else if (isMissingRpc(r)) {
-                transferLocal(list);
+                transferLocal(stage, list);
             } else {
                 var rej = (r && Array.isArray(r.rejected)) ? r.rejected : [];
                 flash('沒有轉成功：' + ((r && r.error) || '未知錯誤') + (rej.length ? '（' + rej.slice(0, 5).map(function (x) {
@@ -786,21 +890,25 @@
             }
         } catch (e) {
             state.csBusy = false;
-            if (isMissingRpc(e)) transferLocal(list);
+            if (isMissingRpc(e)) transferLocal(stage, list);
             else flash('沒有轉成功：' + ((e && e.message) || e), false, 8000);
         }
     }
-    /* 資料庫尚未套用：本機暫存轉客服狀態（不發 LINE） */
-    function transferLocal(list) {
+    function transferAdmin(keys, batch) { return transferStage('admin', keys, batch); }
+    function transferCs(keys, batch) { return transferStage('cs', keys, batch); }
+    /* 資料庫尚未套用：本機暫存轉管理員／轉客服狀態（不發 LINE） */
+    function transferLocal(stage, list) {
         state.csRpcMissing = true;
         applyCsLocalAll();
         var now = new Date().toISOString();
         list.forEach(function (c) {
-            setCsLocal(c.caseKey, { transferredToCsAt: now, transferredToCsBy: null, transferredToCsByName: state.me || '', csNotifyStatus: 'local', csNotifyError: '' });
+            setCsLocal(c.caseKey, stage === 'admin'
+                ? { transferredToAdminAt: now, transferredToAdminBy: null, transferredToAdminByName: state.me || '', adminNotifyStatus: 'local', adminNotifyError: '' }
+                : { transferredToCsAt: now, transferredToCsBy: null, transferredToCsByName: state.me || '', csNotifyStatus: 'local', csNotifyError: '' });
             delete state.selected[c.caseKey];
         });
         state.csBusy = false;
-        flash(CS_LOCAL_MSG + '：已標記 ' + list.length + ' 件已轉客服', true, 6000);
+        flash(CS_LOCAL_MSG + '：已標記 ' + list.length + ' 件' + STAGES[stage].done, true, 6000);
     }
 
     /* ---------- 備註 ---------- */
@@ -896,7 +1004,7 @@
     function downloadCsv() {
         var list = visibleList();
         var rows = [['處別', '處長', '類型', '租賃地址', '房東', '房客', '起租日', '迄日', '媒合編號']
-            .concat(FIELDS.map(function (f) { return f.label; })).concat(['狀態', '顧關表未結案客訴', '備註', '轉客服狀態', '轉客服時間', '轉客服操作人'])];
+            .concat(FIELDS.map(function (f) { return f.label; })).concat(['狀態', '顧關表未結案客訴', '備註', '轉管理員狀態', '轉管理員時間', '轉管理員操作人', '轉客服狀態', '轉客服時間', '轉客服操作人'])];
         list.forEach(function (c) {
             var k = checkOf(c);
             var hits = crmHitsOf(c);
@@ -909,6 +1017,9 @@
                         return (h.kind === 'nofloor' ? '[疑似同棟]' : '') + [it.date, it.category, it.level].filter(Boolean).join(' ');
                     }).join('；') : '無') : '未比對',
                     noteOf(k),
+                    k.transferredToAdminAt ? '已轉管理員（' + notifyLabel(k.adminNotifyStatus, k.adminNotifyError, 'admin') + '）' : '未轉管理員',
+                    k.transferredToAdminAt ? taipeiTime(k.transferredToAdminAt) : '',
+                    k.transferredToAdminAt ? (k.transferredToAdminByName || '') : '',
                     k.transferredToCsAt ? '已轉客服（' + notifyLabel(k.csNotifyStatus, k.csNotifyError) + '）' : '未轉客服',
                     k.transferredToCsAt ? taipeiTime(k.transferredToCsAt) : '',
                     k.transferredToCsAt ? (k.transferredToCsByName || '') : '']));
@@ -1022,8 +1133,10 @@
                 load(true);
             }
             else if (act === 'csv') downloadCsv();
+            else if (act === 'admin') { if (!b.disabled) transferAdmin([b.getAttribute('data-bze-admin')], false); }
             else if (act === 'cs') { if (!b.disabled) transferCs([b.getAttribute('data-bze-cs')], false); }
-            else if (act === 'batch-cs') { if (!b.disabled) transferCs(selectedCases().map(function (c) { return c.caseKey; }), true); }
+            else if (act === 'batch-admin') { if (!b.disabled) transferAdmin(selectedCases('admin').map(function (c) { return c.caseKey; }), true); }
+            else if (act === 'batch-cs') { if (!b.disabled) transferCs(selectedCases('cs').map(function (c) { return c.caseKey; }), true); }
         });
     }
 

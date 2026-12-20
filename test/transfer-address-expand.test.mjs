@@ -33,17 +33,24 @@ function makeDom(opts) {
     getToken: () => 'tok-test-123',
     rpc: async (name, args) => {
       calls.push([name, args]);
-      if (name === 'escrow_handover_list') return { ok: true, items };
+      if (name === 'escrow_handover_list') return Object.assign({ ok: true, items }, o.listExtra || {});
       if (name === 'escrow_handover_set') {
         if (o.setReply) return o.setReply(args);
         return { ok: true, item: Object.assign({ caseKey: args.p_case_key, manager: args.p_manager, noComplaint: false, subsidy300: false }, { [args.p_field]: args.p_value }) };
+      }
+      if (name === 'escrow_handover_transfer_admin') {
+        if (o.adminReply) return o.adminReply(args);
+        /* 模擬已套用的資料庫（12/20）：回傳每筆完整 item */
+        const keys = args.p_cases.map((x) => x.caseKey);
+        return { ok: true, count: keys.length, notifyStatus: args.p_test ? 'test_mode' : 'sent', recipients: args.p_test ? 0 : 1, notifyError: '', testMode: !!args.p_test,
+          items: keys.map((k) => Object.assign({}, items.find((i) => i.caseKey === k) || {}, { caseKey: k, transferredToAdminAt: '2026-12-20T02:05:00Z', transferredToAdminByName: '處長丁', adminNotifyStatus: args.p_test ? 'test_mode' : 'sent', adminNotifyError: '' })) };
       }
       if (name === 'escrow_handover_transfer_cs') {
         if (o.transferReply) return o.transferReply(args);
         /* 模擬已套用的資料庫：回傳每筆完整 item */
         const keys = args.p_cases.map((x) => x.caseKey);
         return { ok: true, count: keys.length, notifyStatus: args.p_test ? 'test_mode' : 'sent', recipients: args.p_test ? 0 : 3, notifyError: '', testMode: !!args.p_test,
-          items: keys.map((k) => Object.assign({}, items.find((i) => i.caseKey === k) || {}, { caseKey: k, transferredToCsAt: '2026-12-18T02:05:00Z', transferredToCsByName: '處長丁', csNotifyStatus: args.p_test ? 'test_mode' : 'sent', csNotifyError: '' })) };
+          items: keys.map((k) => Object.assign({}, items.find((i) => i.caseKey === k) || {}, { caseKey: k, transferredToCsAt: '2026-12-18T02:05:00Z', transferredToCsByName: '黃怡婷', csNotifyStatus: args.p_test ? 'test_mode' : 'sent', csNotifyError: '' })) };
       }
       if (name === 'escrow_handover_set_note') {
         if (o.noteReply) return o.noteReply(args);
@@ -302,8 +309,8 @@ test('CSS：展開區可換行、表格可橫向捲動、列印隱藏按鈕；�
   assert.match(css, /\.bze-addr-btn \{[^}]*cursor: pointer/);
   assert.match(css, /@media print \{[^@]*\.bze-tools \{ display: none; \}/);
   const html = fs.readFileSync(path.join(WT, 'index.html'), 'utf8');
-  assert.match(html, /js\/biz-escrow-handover\.js\?v=20261218-expand4/);
-  assert.match(html, /css\/biz-case-transfer\.css\?v=20261218-expand4-guide2/);
+  assert.match(html, /js\/biz-escrow-handover\.js\?v=20261218-expand4-admin1"/);
+  assert.match(html, /css\/biz-case-transfer\.css\?v=20261218-expand4-guide2-admin1"/);
   assert.doesNotMatch(html, /20261218-expand[123]/);
 });
 
@@ -481,7 +488,7 @@ test('expand3：「只看還有未勾的」只看展開區檢核項', async () =
   assert.equal(leftOf(root, 'k2'), '缺 1 項');
 });
 
-test('expand3→expand4：未全數完成時每列最右側「轉客服」停用，title 說明缺幾項，沒有串接動作', async () => {
+test('expand3→admin1：未全數完成時每列最右側「轉管理員」停用，title 說明缺幾項，沒有串接動作', async () => {
   const ctx = await boot({ cases: CASES });
   const { root } = ctx;
   const rows = Array.from(root.querySelectorAll('tr.bze-row'));
@@ -491,12 +498,12 @@ test('expand3→expand4：未全數完成時每列最右側「轉客服」停用
     assert.ok(cell.classList.contains('bze-tools-cell'));
     const b = cell.querySelector('button');
     assert.ok(b);
-    assert.equal(b.textContent, '轉客服');
+    assert.equal(b.textContent, '轉管理員');
     assert.equal(b.getAttribute('type'), 'button');
     assert.ok(b.classList.contains('bze-btn') && b.classList.contains('bze-cs-btn'));
     assert.equal(b.disabled, true);
     assert.equal(b.getAttribute('aria-disabled'), 'true');
-    assert.equal(b.getAttribute('title'), '尚有 5 項未勾選，全數完成後才能轉客服');
+    assert.equal(b.getAttribute('title'), '尚有 5 項未勾選，全數完成後才能轉管理員');
     assert.equal(b.hasAttribute('data-bze'), false, '沒有串接任何動作');
   }
   const lastTh = Array.from(root.querySelectorAll('thead th')).pop();
@@ -539,177 +546,316 @@ test('expand3：口徑一致——都走 innerFields／innerDoneCount，不改�
   assert.match(JS, /FIELDS\.forEach\(function \(f\) \{ local\[caseKey\]\[f\.key\] = !!next\[f\.key\]; \}\);/, 'toggle 仍存全部 6 欄');
 });
 
-/* ---------- 2026-12-18 expand4：轉客服（單筆／複選／全選／批次）、測試站 p_test、RPC 未套用降級、備註、CSV ---------- */
-const FULL = (key, extra) => Object.assign({ caseKey: key, manager: '處長丁', confirm: false, note: '', transferredToCsAt: null, transferredToCsByName: '', csNotifyStatus: null, csNotifyError: '' }, ALL_INNER, extra || {});
+/* ---------- 2026-12-18 expand4 → 2026-12-20 admin1：兩段式（處長轉管理員 → 管理員轉客服）、複選／全選／批次、測試站 p_test、RPC 未套用降級、備註、CSV ---------- */
+const STAGE0 = { note: '', transferredToAdminAt: null, transferredToAdminByName: '', adminNotifyStatus: null, adminNotifyError: '', transferredToCsAt: null, transferredToCsByName: '', csNotifyStatus: null, csNotifyError: '' };
+const FULL = (key, extra) => Object.assign({ caseKey: key, manager: '處長丁', confirm: false }, STAGE0, ALL_INNER, extra || {});
+const AT_ADMIN = { transferredToAdminAt: '2026-12-20T01:00:00Z', transferredToAdminByName: '處長丁', adminNotifyStatus: 'sent' };
 const CASES4 = CASES.concat([
   { caseKey: 'k3', manager: '處長丁', office: '桃一處', kind: '包租', address: '桃園市中壢區中正路100號', landlordName: 'A', tenantName: 'B', leaseStart: '2026-03-01', leaseEnd: '2027-03-01' },
   { caseKey: 'k4', manager: '處長丁', office: '桃一處', kind: '包租', address: '桃園市中壢區中正路200號', landlordName: 'A', tenantName: 'B', leaseStart: '2026-04-01', leaseEnd: '2027-04-01' }
 ]);
+/* 管理員（黃怡婷）登入：Worker 回 all、list 回 isAdmin */
+const ADMIN_VIEW = { casesExtra: { me: '黃怡婷', all: true, isManager: false, managers: [{ name: '處長丁', office: '桃一處' }] }, listExtra: { me: '黃怡婷', all: true, isAdmin: true } };
 const csBtn = (root, key) => mainRow(root, key).querySelector('.bze-tools-cell .bze-cs-btn');
 const selBox = (root, key) => mainRow(root, key).querySelector('input[data-bze-sel]');
 const batchBtn = (root) => root.querySelector('[data-bze="batch-cs"]');
+const batchAdminBtn = (root) => root.querySelector('[data-bze="batch-admin"]');
 const rpcCalls = (ctx, name) => ctx.calls.filter((c) => c[0] === name);
 const plain = (o) => JSON.parse(JSON.stringify(o));
+const stageTag = (root, key) => mainRow(root, key).querySelector('.bze-tools-cell .bze-tag');
 
-test('expand4：未全數完成 → 轉客服 disabled（title 說明缺幾項）、複選框 disabled、全選 disabled、批次 (0) disabled', async () => {
-  const items = [{ caseKey: 'k1', manager: '處長丁', group: true, apply: true, arrears: true, subsidy300: true, noComplaint: false, transferredToCsAt: null }];
-  const ctx = await boot({ cases: CASES, items });
+test('admin1：未全數完成 → 轉管理員 disabled（title 說明缺幾項）、複選框 disabled、全選 disabled、批次轉管理員 (0) disabled；處長看不到批次轉客服', async () => {
+  const items = [{ caseKey: 'k1', manager: '處長丁', group: true, apply: true, arrears: true, subsidy300: true, noComplaint: false, transferredToAdminAt: null, transferredToCsAt: null }];
+  const ctx = await boot({ cases: CASES, items, listExtra: { isAdmin: false } });
   const { root } = ctx;
   const b = csBtn(root, 'k1');
   assert.equal(b.disabled, true);
-  assert.equal(b.getAttribute('title'), '尚有 1 項未勾選，全數完成後才能轉客服');
+  assert.equal(b.textContent, '轉管理員');
+  assert.equal(b.getAttribute('title'), '尚有 1 項未勾選，全數完成後才能轉管理員');
   assert.equal(b.hasAttribute('data-bze'), false);
-  assert.equal(csBtn(root, 'k2').getAttribute('title'), '尚有 5 項未勾選，全數完成後才能轉客服');
+  assert.equal(csBtn(root, 'k2').getAttribute('title'), '尚有 5 項未勾選，全數完成後才能轉管理員');
   assert.equal(selBox(root, 'k1').disabled, true);
   assert.match(selBox(root, 'k1').getAttribute('title'), /尚有 1 項未勾選/);
   const all = root.querySelector('thead input[data-bze-sel-all]');
   assert.ok(all.closest('th').classList.contains('bze-th-sel'));
   assert.equal(all.disabled, true);
-  assert.equal(batchBtn(root).disabled, true);
-  assert.equal(batchBtn(root).textContent, '批次轉客服 (0)');
-  assert.ok(batchBtn(root).closest('.bze-sub'), '批次按鈕在表格上方資訊列');
+  assert.equal(batchAdminBtn(root).disabled, true);
+  assert.equal(batchAdminBtn(root).textContent, '批次轉管理員 (0)');
+  assert.ok(batchAdminBtn(root).closest('.bze-sub'), '批次按鈕在表格上方資訊列');
+  assert.equal(batchBtn(root), null, '非管理員沒有批次轉客服');
   b.click();
   await wait(20);
-  assert.equal(rpcCalls(ctx, 'escrow_handover_transfer_cs').length, 0);
+  assert.equal(rpcCalls(ctx, 'escrow_handover_transfer_admin').length, 0);
 });
 
-test('expand4：全數完成可單筆轉客服——確認提示、非正式站帶 p_test: true、完成後「已轉客服」徽章（台北時間／操作人／通知結果）、防重複', async () => {
+test('admin1：處長在可移交案件看到「轉管理員」——確認提示、非正式站帶 p_test: true、完成後「已轉管理員」（台北時間／操作人／通知結果）、沒有轉客服按鈕', async () => {
   const asked = [];
   let answer = false;
-  const ctx = await boot({ cases: CASES, items: [FULL('k1')], confirm: (m) => { asked.push(m); return answer; } });
+  const ctx = await boot({ cases: CASES, items: [FULL('k1')], listExtra: { isAdmin: false }, confirm: (m) => { asked.push(m); return answer; } });
   const { root } = ctx;
   const b = csBtn(root, 'k1');
   assert.equal(b.disabled, false);
-  assert.equal(b.getAttribute('data-bze'), 'cs');
-  assert.equal(b.textContent, '轉客服');
+  assert.equal(b.getAttribute('data-bze'), 'admin');
+  assert.equal(b.textContent, '轉管理員');
   assert.equal(selBox(root, 'k1').disabled, false);
+  assert.equal(selBox(root, 'k1').getAttribute('title'), '勾選後可批次轉管理員');
   /* 取消確認 → 不送出 */
   b.click();
   await wait(20);
   assert.equal(asked.length, 1);
-  assert.match(asked[0], /確定要將「桃園市桃園區大興西路二段55號4樓之3」轉給客服嗎？/);
-  assert.match(asked[0], /測試站：只記錄狀態，不會發送 LINE/);
-  assert.equal(rpcCalls(ctx, 'escrow_handover_transfer_cs').length, 0);
-  /* 確定 → 呼叫 RPC */
+  assert.match(asked[0], /確定要將「桃園市桃園區大興西路二段55號4樓之3」轉交管理員（黃怡婷）嗎？/);
+  assert.match(asked[0], /轉出後不能重複轉/);
+  assert.match(asked[0], /測試站：只記錄狀態，不會發送 LINE 給管理員/);
+  assert.equal(rpcCalls(ctx, 'escrow_handover_transfer_admin').length, 0);
+  /* 確定 → 呼叫 transfer_admin */
   answer = true;
   csBtn(root, 'k1').click();
   await wait(40);
-  const tc = rpcCalls(ctx, 'escrow_handover_transfer_cs');
+  const tc = rpcCalls(ctx, 'escrow_handover_transfer_admin');
   assert.equal(tc.length, 1);
   assert.deepEqual(plain(tc[0][1]), { p_token: 'tok-test-123', p_cases: [{ caseKey: 'k1', address: '桃園市桃園區大興西路二段55號4樓之3' }], p_test: true });
+  assert.equal(rpcCalls(ctx, 'escrow_handover_transfer_cs').length, 0);
   const cell = mainRow(root, 'k1').querySelector('.bze-tools-cell');
-  assert.equal(cell.querySelector('button'), null, '已轉客服不再有按鈕');
-  const tag = cell.querySelector('.bze-tag--cs');
-  assert.equal(tag.textContent, '已轉客服');
+  assert.equal(cell.querySelector('button'), null, '非管理員：已轉管理員只看到標示，沒有轉客服按鈕');
+  const tag = cell.querySelector('.bze-tag--admin');
+  assert.equal(tag.textContent, '已轉管理員');
   const title = tag.getAttribute('title');
-  assert.match(title, /時間：2026\/12\/18\s*10:05/);
+  assert.match(title, /^已轉管理員/);
+  assert.match(title, /時間：2026\/12\/20\s*10:05/);
   assert.match(title, /操作人：處長丁/);
   assert.match(title, /通知：測試模式未發送/);
-  assert.equal(selBox(root, 'k1').disabled, true, '已轉客服的複選框停用');
-  assert.match(root.querySelector('.bze-flash').textContent, /已轉客服 1 件（測試模式未發送）/);
+  assert.equal(selBox(root, 'k1').disabled, true, '已轉管理員的複選框停用（非管理員）');
+  assert.equal(selBox(root, 'k1').getAttribute('title'), '已轉管理員，等待管理員轉客服');
+  assert.match(root.querySelector('.bze-flash').textContent, /已轉管理員 1 件（測試模式未發送）/);
+  toggleBtn(root, 'k1').click();
+  assert.match(detailRow(root, 'k1').querySelector('.bze-detail-status').textContent, /狀態：已轉管理員/);
   /* 防重複：點徽章不會再送 */
   tag.click();
   await wait(20);
-  assert.equal(rpcCalls(ctx, 'escrow_handover_transfer_cs').length, 1);
+  assert.equal(rpcCalls(ctx, 'escrow_handover_transfer_admin').length, 1);
 });
 
-test('expand4：list 回來就已轉客服 → 徽章顯示 LINE 已通知／客服尚未綁定／推播失敗', async () => {
+test('admin1：管理員（黃怡婷）在「已轉管理員」案件看到「轉客服」，確認後呼叫 transfer_cs、狀態變「已轉客服」；未轉管理員的可移交案件仍是「轉管理員」', async () => {
+  const asked = [];
+  const items = [FULL('k1', AT_ADMIN), FULL('k2')];
+  const ctx = await boot(Object.assign({ cases: CASES, items, confirm: (m) => { asked.push(m); return true; } }, ADMIN_VIEW));
+  const { root } = ctx;
+  const cell = mainRow(root, 'k1').querySelector('.bze-tools-cell');
+  assert.equal(cell.querySelector('.bze-tag--admin').textContent, '已轉管理員', '管理員也看得到目前階段');
+  const b = csBtn(root, 'k1');
+  assert.equal(b.textContent, '轉客服');
+  assert.equal(b.getAttribute('data-bze'), 'cs');
+  assert.equal(b.disabled, false);
+  assert.equal(selBox(root, 'k1').getAttribute('title'), '勾選後可批次轉客服');
+  assert.equal(csBtn(root, 'k2').textContent, '轉管理員', '同時是處長與管理員：依案件狀態顯示');
+  assert.equal(csBtn(root, 'k2').getAttribute('data-bze'), 'admin');
+  b.click();
+  await wait(40);
+  assert.match(asked[0], /確定要將「桃園市桃園區大興西路二段55號4樓之3」轉給客服嗎？/);
+  assert.match(asked[0], /測試站：只記錄狀態，不會發送 LINE 給客服/);
+  const tc = rpcCalls(ctx, 'escrow_handover_transfer_cs');
+  assert.equal(tc.length, 1);
+  assert.deepEqual(plain(tc[0][1]), { p_token: 'tok-test-123', p_cases: [{ caseKey: 'k1', address: '桃園市桃園區大興西路二段55號4樓之3' }], p_test: true });
+  const tag = mainRow(root, 'k1').querySelector('.bze-tools-cell .bze-tag--cs');
+  assert.equal(tag.textContent, '已轉客服');
+  assert.match(tag.getAttribute('title'), /^已轉客服\n時間：2026\/12\/18\s*10:05\n操作人：黃怡婷\n通知：測試模式未發送\n\n已轉管理員\n時間：2026\/12\/20\s*09:00\n操作人：處長丁\n通知：LINE 已通知$/);
+  assert.equal(mainRow(root, 'k1').querySelector('.bze-tools-cell button'), null);
+  assert.match(root.querySelector('.bze-flash').textContent, /已轉客服 1 件（測試模式未發送）/);
+  toggleBtn(root, 'k1').click();
+  assert.match(detailRow(root, 'k1').querySelector('.bze-detail-status').textContent, /狀態：已轉客服/);
+});
+
+test('admin1：isAdmin 判斷——list 回 isAdmin 優先；沒有時以姓名（黃怡婷／簡為倢）判斷；非管理員（邱奕棋）看不到轉客服', async () => {
+  const items = [FULL('k1', AT_ADMIN)];
+  /* list 明確 isAdmin: false → 即使姓名是黃怡婷也不顯示 */
+  let r = (await boot(Object.assign({ cases: CASES, items }, ADMIN_VIEW, { listExtra: { isAdmin: false } }))).root;
+  assert.equal(csBtn(r, 'k1'), null);
+  assert.equal(stageTag(r, 'k1').textContent, '已轉管理員');
+  assert.equal(batchBtn(r), null);
+  /* list 沒有 isAdmin（例如本機模式）→ 以 Worker 的 me 判斷 */
+  for (const name of ['黃怡婷', '簡為倢']) {
+    r = (await boot({ cases: CASES, items, casesExtra: { me: name, all: true, isManager: false, managers: [{ name: '處長丁', office: '桃一處' }] } })).root;
+    assert.equal(csBtn(r, 'k1').textContent, '轉客服', name);
+    assert.ok(batchBtn(r), name + '：有批次轉客服');
+  }
+  r = (await boot({ cases: CASES, items, casesExtra: { me: '邱奕棋', all: true, isManager: false, managers: [{ name: '處長丁', office: '桃一處' }] }, listExtra: { isAdmin: false } })).root;
+  assert.equal(csBtn(r, 'k1'), null, '邱奕棋：只看到已轉管理員標示');
+  assert.equal(stageTag(r, 'k1').textContent, '已轉管理員');
+  assert.equal(batchBtn(r), null);
+  assert.ok(batchAdminBtn(r), '邱奕棋：仍可批次轉管理員');
+});
+
+test('admin1：list 回來就已轉客服 → 徽章顯示 LINE 已通知／客服尚未綁定／推播失敗；客服勾確認完成 → 「客服已確認完成」', async () => {
   const items = [
-    FULL('k1', { transferredToCsAt: '2026-12-18T01:00:00Z', transferredToCsByName: '簡為倢', csNotifyStatus: 'sent' }),
+    FULL('k1', Object.assign({}, AT_ADMIN, { transferredToCsAt: '2026-12-18T01:00:00Z', transferredToCsByName: '簡為倢', csNotifyStatus: 'sent' })),
     FULL('k2', { transferredToCsAt: '2026-12-18T01:00:00Z', transferredToCsByName: '簡為倢', csNotifyStatus: 'not_bound' }),
-    FULL('k3', { transferredToCsAt: '2026-12-18T01:00:00Z', transferredToCsByName: '簡為倢', csNotifyStatus: 'failed', csNotifyError: 'LINE 尚未設定' })
+    FULL('k3', { transferredToCsAt: '2026-12-18T01:00:00Z', transferredToCsByName: '簡為倢', csNotifyStatus: 'failed', csNotifyError: 'LINE 尚未設定' }),
+    FULL('k4', Object.assign({}, AT_ADMIN, { transferredToCsAt: '2026-12-18T01:00:00Z', transferredToCsByName: '黃怡婷', csNotifyStatus: 'sent', confirm: true }))
   ];
-  const { root } = await boot({ cases: CASES4, items });
+  const { root } = await boot({ cases: CASES4, items, listExtra: { isAdmin: false } });
   const t = (k) => mainRow(root, k).querySelector('.bze-tag--cs').getAttribute('title');
   assert.match(t('k1'), /時間：2026\/12\/18\s*09:00[\s\S]*操作人：簡為倢[\s\S]*通知：LINE 已通知/);
   assert.match(t('k2'), /通知：客服尚未綁定 LINE/);
   assert.match(t('k3'), /通知：推播失敗：LINE 尚未設定/);
-  for (const k of ['k1', 'k2', 'k3']) assert.equal(selBox(root, k).disabled, true);
+  for (const k of ['k1', 'k2', 'k3']) { assert.equal(selBox(root, k).disabled, true); assert.equal(stageTag(root, k).textContent, '已轉客服'); }
+  assert.equal(stageTag(root, 'k4').textContent, '客服已確認完成');
+  assert.ok(stageTag(root, 'k4').classList.contains('bze-tag--csdone'));
+  assert.equal(selBox(root, 'k4').getAttribute('title'), '客服已確認完成');
+  toggleBtn(root, 'k4').click();
+  assert.match(detailRow(root, 'k4').querySelector('.bze-detail-status').textContent, /狀態：客服已確認完成/);
 });
 
-test('expand4：正式站 toolbox.skyfunsystem.com 呼叫時 p_test: false，確認文字不提測試站', async () => {
+test('admin1：已轉管理員的通知結果（管理員尚未綁定 LINE／推播失敗）', async () => {
+  const items = [FULL('k1', { transferredToAdminAt: '2026-12-20T01:00:00Z', transferredToAdminByName: '處長丁', adminNotifyStatus: 'not_bound', adminNotifyError: '管理員尚未綁定 LINE' }),
+    FULL('k2', { transferredToAdminAt: '2026-12-20T01:00:00Z', transferredToAdminByName: '處長丁', adminNotifyStatus: 'failed', adminNotifyError: 'LINE 尚未設定' })];
+  const { root } = await boot({ cases: CASES, items, listExtra: { isAdmin: false } });
+  assert.match(stageTag(root, 'k1').getAttribute('title'), /通知：管理員尚未綁定 LINE/);
+  assert.match(stageTag(root, 'k2').getAttribute('title'), /通知：推播失敗：LINE 尚未設定/);
+});
+
+test('admin1：正式站 toolbox.skyfunsystem.com 兩段都帶 p_test: false，確認文字不提測試站', async () => {
   const asked = [];
-  const ctx = await boot({ url: 'https://toolbox.skyfunsystem.com/', cases: CASES, items: [FULL('k1')], confirm: (m) => { asked.push(m); return true; } });
+  const ctx = await boot({ url: 'https://toolbox.skyfunsystem.com/', cases: CASES, items: [FULL('k1')], listExtra: { isAdmin: false }, confirm: (m) => { asked.push(m); return true; } });
   csBtn(ctx.root, 'k1').click();
   await wait(40);
-  const tc = rpcCalls(ctx, 'escrow_handover_transfer_cs');
+  const tc = rpcCalls(ctx, 'escrow_handover_transfer_admin');
   assert.equal(tc.length, 1);
   assert.equal(tc[0][1].p_test, false);
   assert.doesNotMatch(asked[0], /測試站/);
-  assert.match(mainRow(ctx.root, 'k1').querySelector('.bze-tag--cs').getAttribute('title'), /LINE 已通知/);
+  assert.match(stageTag(ctx.root, 'k1').getAttribute('title'), /LINE 已通知/);
+  const ctx2 = await boot(Object.assign({ url: 'https://toolbox.skyfunsystem.com/', cases: CASES, items: [FULL('k1', AT_ADMIN)], confirm: (m) => { asked.push(m); return true; } }, ADMIN_VIEW));
+  csBtn(ctx2.root, 'k1').click();
+  await wait(40);
+  assert.equal(rpcCalls(ctx2, 'escrow_handover_transfer_cs')[0][1].p_test, false);
+  assert.doesNotMatch(asked[1], /測試站/);
 });
 
-test('expand4：複選框只有可轉案件可勾；全選只勾可轉案件；「批次轉客服 (N)」一次送出多筆、只確認一次', async () => {
+test('admin1：處長複選——只有可移交且未轉管理員可勾；全選只勾可操作案件；「批次轉管理員 (N)」一次送出、只確認一次', async () => {
   const asked = [];
   const items = [FULL('k1'), FULL('k2'), { caseKey: 'k3', manager: '處長丁', group: true, noComplaint: false, subsidy300: false },
-    FULL('k4', { transferredToCsAt: '2026-12-17T08:00:00Z', transferredToCsByName: '處長丁', csNotifyStatus: 'sent' })];
-  const ctx = await boot({ cases: CASES4, items, confirm: (m) => { asked.push(m); return true; } });
+    FULL('k4', AT_ADMIN)];
+  const ctx = await boot({ cases: CASES4, items, listExtra: { isAdmin: false }, confirm: (m) => { asked.push(m); return true; } });
   const { root } = ctx;
   assert.equal(selBox(root, 'k1').disabled, false);
   assert.equal(selBox(root, 'k2').disabled, false);
   assert.equal(selBox(root, 'k3').disabled, true, '未全數完成不可勾');
-  assert.equal(selBox(root, 'k4').disabled, true, '已轉客服不可勾');
-  assert.equal(selBox(root, 'k4').getAttribute('title'), '已轉客服');
-  /* 單勾一筆 */
+  assert.equal(selBox(root, 'k4').disabled, true, '已轉管理員不可再勾（非管理員）');
   await check(ctx, selBox(root, 'k1'), true);
   assert.equal(selBox(root, 'k1').checked, true);
-  assert.equal(batchBtn(root).textContent, '批次轉客服 (1)');
-  assert.equal(batchBtn(root).disabled, false);
-  /* 全選 → 只勾 k1、k2 */
+  assert.equal(batchAdminBtn(root).textContent, '批次轉管理員 (1)');
+  assert.equal(batchAdminBtn(root).disabled, false);
   const all = () => root.querySelector('thead input[data-bze-sel-all]');
   assert.equal(all().disabled, false);
   assert.equal(all().checked, false);
+  assert.match(all().getAttribute('title'), /全選目前可操作的案件（2 件）/);
   await check(ctx, all(), true);
   assert.equal(all().checked, true);
   assert.deepEqual(Array.from(root.querySelectorAll('input[data-bze-sel]:checked')).map((i) => i.getAttribute('data-bze-sel')), ['k1', 'k2']);
-  assert.equal(batchBtn(root).textContent, '批次轉客服 (2)');
-  /* 取消全選 */
+  assert.equal(batchAdminBtn(root).textContent, '批次轉管理員 (2)');
   await check(ctx, all(), false);
   assert.equal(root.querySelectorAll('input[data-bze-sel]:checked').length, 0);
-  assert.equal(batchBtn(root).disabled, true);
+  assert.equal(batchAdminBtn(root).disabled, true);
   await check(ctx, all(), true);
-  /* 批次送出 */
-  batchBtn(root).click();
+  batchAdminBtn(root).click();
   await wait(40);
   assert.equal(asked.length, 1, '只確認一次');
-  assert.match(asked[0], /確定要將勾選的 2 件案件轉給客服嗎？[\s\S]*合併發送一則 LINE/);
-  const tc = rpcCalls(ctx, 'escrow_handover_transfer_cs');
+  assert.match(asked[0], /確定要將勾選的 2 件案件轉交管理員（黃怡婷）嗎？[\s\S]*合併發送一則 LINE 通知給管理員/);
+  const tc = rpcCalls(ctx, 'escrow_handover_transfer_admin');
   assert.equal(tc.length, 1, '一次批次呼叫');
   assert.deepEqual(plain(tc[0][1].p_cases).map((x) => x.caseKey), ['k1', 'k2']);
   assert.equal(tc[0][1].p_test, true);
-  for (const k of ['k1', 'k2']) assert.ok(mainRow(root, k).querySelector('.bze-tag--cs'), k);
-  assert.equal(batchBtn(root).textContent, '批次轉客服 (0)');
-  assert.equal(batchBtn(root).disabled, true);
+  for (const k of ['k1', 'k2']) assert.equal(stageTag(root, k).textContent, '已轉管理員', k);
+  assert.equal(batchAdminBtn(root).textContent, '批次轉管理員 (0)');
+  assert.equal(batchAdminBtn(root).disabled, true);
   assert.equal(all().disabled, true, '沒有可轉案件後全選停用');
-  assert.match(root.querySelector('.bze-flash').textContent, /已轉客服 2 件/);
+  assert.match(root.querySelector('.bze-flash').textContent, /已轉管理員 2 件/);
 });
 
-test('expand4：資料庫整批拒絕（rejected）→ 顯示原因、不標已轉客服', async () => {
-  const ctx = await boot({ cases: CASES, items: [FULL('k1')],
-    transferReply: () => ({ ok: false, error: '有 1 件不能轉客服（未全數完成、沒有權限或已轉過），整批未送出', rejected: [{ caseKey: 'k1', reason: '已轉客服' }] }) });
+test('admin1：管理員同時有可轉管理員與可轉客服 → 兩顆批次按鈕各自計數；全選只勾可操作案件；各自只送對應階段', async () => {
+  const asked = [];
+  const items = [FULL('k1', AT_ADMIN), FULL('k2', AT_ADMIN), FULL('k3'), FULL('k4', Object.assign({}, AT_ADMIN, { transferredToCsAt: '2026-12-20T03:00:00Z', transferredToCsByName: '黃怡婷', csNotifyStatus: 'sent' }))];
+  const ctx = await boot(Object.assign({ cases: CASES4, items, confirm: (m) => { asked.push(m); return true; } }, ADMIN_VIEW));
+  const { root } = ctx;
+  assert.equal(batchAdminBtn(root).textContent, '批次轉管理員 (0)');
+  assert.equal(batchBtn(root).textContent, '批次轉客服 (0)');
+  assert.equal(selBox(root, 'k4').disabled, true, '已轉客服不可勾');
+  await check(ctx, root.querySelector('thead input[data-bze-sel-all]'), true);
+  assert.deepEqual(Array.from(root.querySelectorAll('input[data-bze-sel]:checked')).map((i) => i.getAttribute('data-bze-sel')), ['k1', 'k2', 'k3']);
+  assert.equal(batchAdminBtn(root).textContent, '批次轉管理員 (1)');
+  assert.equal(batchBtn(root).textContent, '批次轉客服 (2)');
+  batchBtn(root).click();
+  await wait(40);
+  assert.match(asked[0], /確定要將勾選的 2 件案件轉給客服嗎？\n會合併發送一則 LINE 通知給客服。/);
+  const cs = rpcCalls(ctx, 'escrow_handover_transfer_cs');
+  assert.equal(cs.length, 1);
+  assert.deepEqual(plain(cs[0][1].p_cases).map((x) => x.caseKey), ['k1', 'k2']);
+  assert.equal(rpcCalls(ctx, 'escrow_handover_transfer_admin').length, 0);
+  for (const k of ['k1', 'k2']) assert.equal(stageTag(root, k).textContent, '已轉客服');
+  assert.equal(batchBtn(root).textContent, '批次轉客服 (0)');
+  assert.equal(batchAdminBtn(root).textContent, '批次轉管理員 (1)', 'k3 仍勾著');
+  batchAdminBtn(root).click();
+  await wait(40);
+  assert.deepEqual(plain(rpcCalls(ctx, 'escrow_handover_transfer_admin')[0][1].p_cases).map((x) => x.caseKey), ['k3']);
+  assert.equal(csBtn(root, 'k3').textContent, '轉客服', '管理員自己轉交管理員後，下一步就是轉客服');
+});
+
+test('admin1：管理員沒有可轉管理員案件時只顯示「批次轉客服」；目前範圍外有待轉客服案件會提示切換', async () => {
+  const items = [FULL('k1', AT_ADMIN)];
+  const { root } = await boot({ cases: CASES, items, casesExtra: { me: '簡為倢', all: true, isManager: true, managers: [{ name: '處長丁', office: '桃一處' }, { name: '簡為倢', office: '桃一處' }] }, listExtra: { isAdmin: true } });
+  /* 簡為倢也是處長（isManager）→ 預設看「我的案件」，處長丁的 k1 不在範圍 */
+  assert.match(root.querySelector('.bze-admin-hint').textContent, /另有 1 件已轉管理員、等待轉客服的案件不在目前範圍/);
+  const sel = root.querySelector('[data-bze-who]');
+  sel.value = 'all';
+  sel.dispatchEvent(new (sel.ownerDocument.defaultView.Event)('change', { bubbles: true }));
+  assert.equal(root.querySelector('.bze-admin-hint'), null);
+  assert.equal(batchAdminBtn(root), null, '沒有可轉管理員案件 → 只顯示批次轉客服');
+  assert.equal(batchBtn(root).textContent, '批次轉客服 (0)');
+  assert.equal(csBtn(root, 'k1').textContent, '轉客服');
+});
+
+test('admin1：已轉管理員後被取消勾選（缺項）→ 管理員的轉客服停用並說明', async () => {
+  const items = [FULL('k1', Object.assign({}, AT_ADMIN, { arrears: false }))];
+  const { root } = await boot(Object.assign({ cases: CASES, items }, ADMIN_VIEW));
+  const b = csBtn(root, 'k1');
+  assert.equal(b.textContent, '轉客服');
+  assert.equal(b.disabled, true);
+  assert.equal(b.getAttribute('title'), '尚有 1 項未勾選，全數完成後才能轉客服');
+  assert.equal(selBox(root, 'k1').disabled, true);
+});
+
+test('admin1：資料庫整批拒絕（rejected）→ 顯示原因、不標已轉', async () => {
+  const ctx = await boot({ cases: CASES, items: [FULL('k1')], listExtra: { isAdmin: false },
+    adminReply: () => ({ ok: false, error: '有 1 件不能轉管理員（未全數完成、沒有權限或已轉過），整批未送出', rejected: [{ caseKey: 'k1', reason: '已轉管理員' }] }) });
   csBtn(ctx.root, 'k1').click();
   await wait(40);
-  assert.match(ctx.root.querySelector('.bze-flash').textContent, /沒有轉成功：有 1 件不能轉客服.*桃園市桃園區大興西路二段55號4樓之3：已轉客服/);
-  assert.equal(mainRow(ctx.root, 'k1').querySelector('.bze-tag--cs'), null);
+  assert.match(ctx.root.querySelector('.bze-flash').textContent, /沒有轉成功：有 1 件不能轉管理員.*桃園市桃園區大興西路二段55號4樓之3：已轉管理員/);
+  assert.equal(mainRow(ctx.root, 'k1').querySelector('.bze-tag--admin'), null);
   assert.equal(csBtn(ctx.root, 'k1').disabled, false);
+  const ctx2 = await boot(Object.assign({ cases: CASES, items: [FULL('k1', AT_ADMIN)],
+    transferReply: () => ({ ok: false, error: '只有管理員可以轉客服' }) }, ADMIN_VIEW));
+  csBtn(ctx2.root, 'k1').click();
+  await wait(40);
+  assert.match(ctx2.root.querySelector('.bze-flash').textContent, /沒有轉成功：只有管理員可以轉客服/);
+  assert.equal(mainRow(ctx2.root, 'k1').querySelector('.bze-tag--cs'), null);
 });
 
-test('expand4：RPC 未套用（PGRST202 例外／404 回應）→ 轉客服與備註降級本機暫存並清楚提示（未發送 LINE）', async () => {
-  const missing = () => { const e = new Error('Could not find the function public.escrow_handover_transfer_cs(p_cases, p_test, p_token) in the schema cache'); e.code = 'PGRST202'; throw e; };
-  const items = [{ caseKey: 'k1', manager: '處長丁', group: true, apply: true, arrears: true, subsidy300: true, noComplaint: true, confirm: false }]; /* 舊版 list：沒有 transferredToCsAt */
-  const ctx = await boot({ cases: CASES, items, transferReply: missing, noteReply: () => ({ ok: false, error: '404 Not Found' }) });
+test('admin1：RPC 未套用（PGRST202 例外／404 回應）→ 轉管理員、轉客服與備註都降級本機暫存並清楚提示（未發送 LINE）', async () => {
+  const missing = (fn) => () => { const e = new Error('Could not find the function public.' + fn + '(p_cases, p_test, p_token) in the schema cache'); e.code = 'PGRST202'; throw e; };
+  const items = [{ caseKey: 'k1', manager: '處長丁', group: true, apply: true, arrears: true, subsidy300: true, noComplaint: true, confirm: false }]; /* 舊版 list：沒有 isAdmin／transferredToAdminAt */
+  const ctx = await boot({ cases: CASES, items, adminReply: missing('escrow_handover_transfer_admin'), transferReply: missing('escrow_handover_transfer_cs'), noteReply: () => ({ ok: false, error: '404 Not Found' }) });
   const { root, w } = ctx;
   assert.equal(root.querySelector('.bze-cs-local'), null, '還沒暫存任何東西前不顯示');
   csBtn(root, 'k1').click();
   await wait(40);
-  assert.equal(rpcCalls(ctx, 'escrow_handover_transfer_cs').length, 1, '先試 RPC');
-  assert.match(root.querySelector('.bze-cs-local').textContent, /資料庫尚未套用轉客服／備註更新，目前僅暫存於本機（未發送 LINE 通知）/);
-  const tag = mainRow(root, 'k1').querySelector('.bze-tag--cs');
+  assert.equal(rpcCalls(ctx, 'escrow_handover_transfer_admin').length, 1, '先試 RPC');
+  assert.match(root.querySelector('.bze-cs-local').textContent, /資料庫尚未套用轉管理員／轉客服／備註更新，目前僅暫存於本機（未發送 LINE 通知）/);
+  const tag = mainRow(root, 'k1').querySelector('.bze-tag--admin');
   assert.ok(tag);
   assert.match(tag.getAttribute('title'), /操作人：處長丁[\s\S]*通知：僅本機暫存，未發送 LINE 通知/);
-  const saved = JSON.parse(w.localStorage.getItem('bze-local-cs-v1'));
-  assert.equal(saved.k1.csNotifyStatus, 'local');
-  assert.ok(saved.k1.transferredToCsAt);
+  let saved = JSON.parse(w.localStorage.getItem('bze-local-cs-v1'));
+  assert.equal(saved.k1.adminNotifyStatus, 'local');
+  assert.ok(saved.k1.transferredToAdminAt);
+  assert.equal(saved.k1.transferredToCsAt, undefined);
   /* 備註：回 404 → 也走本機 */
   toggleBtn(root, 'k2').click();
   const inp = detailRow(root, 'k2').querySelector('[data-bze-note]');
@@ -720,27 +866,49 @@ test('expand4：RPC 未套用（PGRST202 例外／404 回應）→ 轉客服與�
   assert.equal(JSON.parse(w.localStorage.getItem('bze-local-cs-v1')).k2.note, '此案件有代理人（王小明）');
   assert.match(detailRow(root, 'k2').querySelector('.bze-note-msg').textContent, /已暫存於本機/);
   assert.equal(mainRow(root, 'k2').querySelector('.bze-tag--note').getAttribute('title'), '備註：此案件有代理人（王小明）');
-  /* 之後同一個工作階段直接走本機，不再打 RPC */
   const nBefore = rpcCalls(ctx, 'escrow_handover_set_note').length;
   const inp2 = detailRow(root, 'k2').querySelector('[data-bze-note]');
   inp2.value = '改了';
   inp2.dispatchEvent(new w.Event('focusout', { bubbles: true }));
   await wait(20);
-  assert.equal(rpcCalls(ctx, 'escrow_handover_set_note').length, nBefore);
+  assert.equal(rpcCalls(ctx, 'escrow_handover_set_note').length, nBefore, '之後同一個工作階段直接走本機');
   assert.equal(JSON.parse(w.localStorage.getItem('bze-local-cs-v1')).k2.note, '改了');
+
+  /* 管理員在同一台電腦（本機模式、以姓名判斷管理員）→ 本機標記的已轉管理員可再本機轉客服，不打 RPC */
+  const ctx2 = await boot({ cases: CASES, items, casesExtra: { me: '黃怡婷', all: true, isManager: false, managers: [{ name: '處長丁', office: '桃一處' }] },
+    seedLocal: { 'bze-local-cs-v1': saved }, transferReply: missing('escrow_handover_transfer_cs') });
+  const b2 = csBtn(ctx2.root, 'k1');
+  assert.equal(b2.textContent, '轉客服');
+  b2.click();
+  await wait(40);
+  assert.equal(rpcCalls(ctx2, 'escrow_handover_transfer_cs').length, 0, '本機標記的已轉管理員 → 直接本機轉客服');
+  saved = JSON.parse(ctx2.w.localStorage.getItem('bze-local-cs-v1'));
+  assert.equal(saved.k1.csNotifyStatus, 'local');
+  assert.equal(saved.k1.transferredToCsByName, '黃怡婷');
+  assert.equal(stageTag(ctx2.root, 'k1').textContent, '已轉客服');
+  assert.match(stageTag(ctx2.root, 'k1').getAttribute('title'), /通知：僅本機暫存，未發送 LINE 通知/);
+  assert.match(ctx2.root.querySelector('.bze-flash').textContent, /已標記 1 件已轉客服/);
 });
 
-test('expand4：重新開啟時（資料庫仍未套用）讀回本機暫存的轉客服與備註並提示；資料庫已套用就不疊本機資料', async () => {
+test('admin1：重新開啟時（資料庫仍未套用）讀回本機暫存的轉管理員／轉客服與備註並提示；資料庫已套用就不疊本機資料', async () => {
   const items = [{ caseKey: 'k1', manager: '處長丁', group: true, apply: true, arrears: true, subsidy300: true, noComplaint: true, confirm: false }];
-  const seedLocal = { 'bze-local-cs-v1': { k1: { transferredToCsAt: '2026-12-18T03:00:00Z', transferredToCsByName: '處長丁', csNotifyStatus: 'local', csNotifyError: '' }, k2: { note: '房東出國' } } };
+  const seedLocal = { 'bze-local-cs-v1': {
+    k1: { transferredToAdminAt: '2026-12-20T03:00:00Z', transferredToAdminByName: '處長丁', adminNotifyStatus: 'local', adminNotifyError: '' },
+    k2: { note: '房東出國', transferredToCsAt: '2026-12-18T03:00:00Z', transferredToCsByName: '處長丁', csNotifyStatus: 'local', csNotifyError: '' } } };
   const { root } = await boot({ cases: CASES, items, seedLocal });
   assert.ok(root.querySelector('.bze-cs-local'));
-  assert.match(mainRow(root, 'k1').querySelector('.bze-tag--cs').getAttribute('title'), /2026\/12\/18\s*11:00/);
+  assert.match(mainRow(root, 'k1').querySelector('.bze-tag--admin').getAttribute('title'), /2026\/12\/20\s*11:00/);
+  assert.match(mainRow(root, 'k2').querySelector('.bze-tag--cs').getAttribute('title'), /2026\/12\/18\s*11:00/);
   assert.equal(mainRow(root, 'k2').querySelector('.bze-tag--note').getAttribute('title'), '備註：房東出國');
-  const { root: r2 } = await boot({ cases: CASES, items: [FULL('k1')], seedLocal });
+  /* 已套用：list 有 isAdmin → 不疊本機（即使所有紀錄都還沒轉） */
+  const { root: r2 } = await boot({ cases: CASES, items: [FULL('k1')], seedLocal, listExtra: { isAdmin: false } });
   assert.equal(r2.querySelector('.bze-cs-local'), null);
-  assert.equal(mainRow(r2, 'k1').querySelector('.bze-tag--cs'), null);
+  assert.equal(mainRow(r2, 'k1').querySelector('.bze-tag--admin'), null);
+  assert.equal(csBtn(r2, 'k1').textContent, '轉管理員');
   assert.equal(mainRow(r2, 'k2').querySelector('.bze-tag--note'), null);
+  /* 已套用但沒有任何紀錄：list 仍回 isAdmin → 不算本機模式 */
+  const { root: r3 } = await boot({ cases: CASES, items: [], seedLocal, listExtra: { isAdmin: false } });
+  assert.equal(r3.querySelector('.bze-cs-local'), null);
 });
 
 test('expand4：展開區「備註」——placeholder／maxlength、儲存備註按鈕、失焦有變動才存、主列「註」徽章', async () => {
@@ -815,9 +983,9 @@ test('expand4：備註儲存失敗顯示錯誤訊息；輸入中重畫保留草�
   assert.equal(mainRow(root, 'k1').querySelector('.bze-tag--note'), null);
 });
 
-test('expand4：CSV 新增「備註」「轉客服狀態」「轉客服時間」「轉客服操作人」', async () => {
-  const items = [FULL('k1', { note: '有代理人', transferredToCsAt: '2026-12-18T02:05:00Z', transferredToCsByName: '處長丁', csNotifyStatus: 'sent' })];
-  const { root, w } = await boot({ cases: CASES, items });
+test('admin1：CSV 有「備註」「轉管理員狀態／時間／操作人」「轉客服狀態／時間／操作人」', async () => {
+  const items = [FULL('k1', Object.assign({ note: '有代理人' }, AT_ADMIN, { transferredToCsAt: '2026-12-20T02:05:00Z', transferredToCsByName: '黃怡婷', csNotifyStatus: 'sent' }))];
+  const { root, w } = await boot({ cases: CASES4, items: items.concat([FULL('k3', { transferredToAdminAt: '2026-12-20T03:00:00Z', transferredToAdminByName: '處長丁', adminNotifyStatus: 'test_mode' })]), listExtra: { isAdmin: false } });
   let blobText = null;
   const OrigBlob = w.Blob;
   w.Blob = function (parts) { blobText = parts.join(''); return new OrigBlob(parts); };
@@ -827,9 +995,11 @@ test('expand4：CSV 新增「備註」「轉客服狀態」「轉客服時間」
   w.HTMLAnchorElement.prototype.click = orig;
   w.Blob = OrigBlob;
   const lines = blobText.slice(1).split('\r\n');
-  assert.match(lines[0], /"備註","轉客服狀態","轉客服時間","轉客服操作人"$/);
-  assert.match(lines[1], /"有代理人","已轉客服（LINE 已通知）","2026\/12\/18\s*10:05","處長丁"$/);
-  assert.match(lines[2], /"","未轉客服","",""$/);
+  assert.match(lines[0], /"備註","轉管理員狀態","轉管理員時間","轉管理員操作人","轉客服狀態","轉客服時間","轉客服操作人"$/);
+  const row = (addr) => lines.find((l) => l.includes(addr));
+  assert.match(row('55號4樓之3'), /"有代理人","已轉管理員（LINE 已通知）","2026\/12\/20\s*09:00","處長丁","已轉客服（LINE 已通知）","2026\/12\/20\s*10:05","黃怡婷"$/);
+  assert.match(row('中正路100號'), /"","已轉管理員（測試模式未發送）","2026\/12\/20\s*11:00","處長丁","未轉客服","",""$/);
+  assert.match(row('55號5樓'), /"","未轉管理員","","","未轉客服","",""$/);
 });
 
 test('expand4 CSS：複選框欄窄、批次按鈕與備註列可換行、表格最小寬度不變；快取字串 expand4', () => {

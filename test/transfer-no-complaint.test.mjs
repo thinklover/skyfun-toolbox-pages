@@ -253,13 +253,13 @@ test('列印樣式與快取字串', () => {
   const css = fs.readFileSync(path.join(WT, 'css/biz-case-transfer.css'), 'utf8');
   assert.match(css, /@media print[\s\S]*bze-crm-badge[\s\S]*print-color-adjust: exact/);
   const html = fs.readFileSync(path.join(WT, 'index.html'), 'utf8');
-  assert.match(html, /biz-escrow-handover\.js\?v=20261218-expand4/);
-  assert.match(html, /biz-case-transfer\.css\?v=20261218-expand4-guide2/);
+  assert.match(html, /biz-escrow-handover\.js\?v=20261218-expand4-admin1"/);
+  assert.match(html, /biz-case-transfer\.css\?v=20261218-expand4-guide2-admin1"/);
   assert.match(html, /此案件無客訴/);
 });
 
-test('expand4：「此案件無客訴」未勾 → 轉客服停用（缺 1 項）、複選框停用；有客訴確認後勾選 → 可轉客服', async () => {
-  const base = { manager: '處長丁', group: true, apply: true, arrears: true, subsidy300: true, noComplaint: false, transferredToCsAt: null, note: '' };
+test('admin1：「此案件無客訴」未勾 → 轉管理員停用（缺 1 項）、複選框停用；有客訴確認後勾選 → 可轉管理員', async () => {
+  const base = { manager: '處長丁', group: true, apply: true, arrears: true, subsidy300: true, noComplaint: false, transferredToAdminAt: null, transferredToCsAt: null, note: '' };
   const ctx = makeDom({ cases: CASES, crm: CRM, confirm: () => true, items: [Object.assign({ caseKey: 'k1' }, base)],
     setReply: (a) => ({ ok: true, item: Object.assign({ caseKey: a.p_case_key }, base, { [a.p_field]: a.p_value }) }) });
   ctx.w.BizEscrowHandover.onShow();
@@ -268,7 +268,8 @@ test('expand4：「此案件無客訴」未勾 → 轉客服停用（缺 1 項�
   const row = () => Array.from(root.querySelectorAll('tr.bze-row')).find((r) => r.textContent.includes('55號4樓之3'));
   let btn = row().querySelector('.bze-cs-btn');
   assert.equal(btn.disabled, true);
-  assert.equal(btn.getAttribute('title'), '尚有 1 項未勾選，全數完成後才能轉客服');
+  assert.equal(btn.textContent, '轉管理員');
+  assert.equal(btn.getAttribute('title'), '尚有 1 項未勾選，全數完成後才能轉管理員');
   assert.equal(row().querySelector('input[data-bze-sel]').disabled, true);
   expandAll(root);
   const cb = detailOf(row()).querySelector('input[data-bze-field="noComplaint"]');
@@ -277,9 +278,10 @@ test('expand4：「此案件無客訴」未勾 → 轉客服停用（缺 1 項�
   await wait(50);
   btn = row().querySelector('.bze-cs-btn');
   assert.equal(btn.disabled, false);
-  assert.equal(btn.getAttribute('data-bze'), 'cs');
+  assert.equal(btn.getAttribute('data-bze'), 'admin');
   assert.equal(row().querySelector('input[data-bze-sel]').disabled, false);
-  assert.equal(root.querySelector('[data-bze="batch-cs"]').textContent, '批次轉客服 (0)');
+  assert.equal(root.querySelector('[data-bze="batch-admin"]').textContent, '批次轉管理員 (0)');
+  assert.equal(root.querySelector('[data-bze="batch-cs"]'), null, '處長丁不是管理員，沒有批次轉客服');
 });
 
 /* ---- 2026-12-18：勾選框打勾值、強制重整、重新讀取按鈕 ---- */
