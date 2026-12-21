@@ -155,5 +155,6 @@ test('首頁搜尋、路由與快取：搜尋「行政教育訓練」可找到�
   assert.match(entry, /行政教育訓練/);
   assert.match(INDEX, /'admin-points': 'page-admin-points'/);
   // 2026-12-19 複審檢核表改版後版本字串變成 20261217-t164-chk1（T-164 之後的版本）
-  assert.match(INDEX, /js\/admin-points\.js\?v=20261217-t164(-[a-z0-9]+)?"/);
+  // 2026-12-21 點數月累計月／週切換後改為 20261221-weekview1（仍含 T-164 內容）
+  assert.match(INDEX, /js\/admin-points\.js\?v=(20261217-t164(-[a-z0-9]+)?|20261221-weekview1)"/);
 });

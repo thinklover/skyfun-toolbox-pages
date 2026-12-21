@@ -399,8 +399,9 @@ test('後端已套用後以資料庫為準：本機殘留的暫存不顯示；�
 });
 
 test('快取版本與 pending SQL', () => {
-  assert.match(INDEX, /js\/admin-points\.js\?v=20261217-t164-chk1"/);
-  assert.match(INDEX, /css\/admin-points\.css\?v=20261214-mrg1-office1-chk1"/);
+  // 2026-12-21 點數月累計月／週切換後版本字串改為 20261221-weekview1（含複審檢核表改版內容）
+  assert.match(INDEX, /js\/admin-points\.js\?v=20261221-weekview1"/);
+  assert.match(INDEX, /css\/admin-points\.css\?v=20261221-weekview1"/);
   const dir = 'supabase/pending-audit-review-checklist-20261219/';
   const apply = read(dir + 'apply.sql');
   const rollback = read(dir + 'rollback.sql');

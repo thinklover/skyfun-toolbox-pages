@@ -1042,6 +1042,43 @@
     return out;
   }
 
+  /**
+   * 點數表「週」檢視用的週別：weeksOf（週一～週日），頭尾截在業績月內；有給 today 時只列已開始的週
+   * （業績月還沒開始時至少回傳第一週）。current＝today 落在這週。
+   */
+  function perfWeeks(range, today) {
+    const all = weeksOf(range).map((w) => {
+      const start = w.start < range.start ? range.start : w.start;
+      const end = w.end > range.end ? range.end : w.end;
+      return { start, end, current: !!today && today >= start && today <= end };
+    });
+    if (!today) return all;
+    const started = all.filter((w) => w.start <= today);
+    return started.length ? started : all.slice(0, 1);
+  }
+
+  /** 把 days（Map 或 [日期, tally] 陣列）在 from～to 內的每日 tally 加總成一個 tally（不含表單校正） */
+  function sumTally(days, from, to) {
+    const t = emptyTally();
+    for (const [d, x] of days || []) {
+      if (d < from || d > to || !x) continue;
+      t.auto += x.auto || 0;
+      t.qa += x.qa || 0;
+      t.manual += x.manual || 0;
+      for (const [k, v] of Object.entries(x.counts || {})) t.counts[k] = (t.counts[k] || 0) + (v || 0);
+      for (const [k, v] of Object.entries(x.manualCounts || {})) t.manualCounts[k] = (t.manualCounts[k] || 0) + (v || 0);
+      for (const [k, v] of Object.entries(x.manualPoints || {})) t.manualPoints[k] = (t.manualPoints[k] || 0) + (v || 0);
+    }
+    return finish(t);
+  }
+
+  /** 週排名：[{ person, week }]，依週合計由大到小（同分依姓名），不改動 people 本身 */
+  function weekRanking(people, from, to) {
+    return (people || [])
+      .map((p) => ({ person: p, week: sumTally(p.days, from, to) }))
+      .sort((a, b) => b.week.total - a.week.total || a.person.name.localeCompare(b.person.name, 'zh-Hant'));
+  }
+
   /** 新人到職滿一個月（以週結束日判斷）才列入考核 */
   function eligibleAt(hireDate, asOf) {
     if (!hireDate) return true;
@@ -2486,6 +2523,9 @@
     canSpotCheck,
     spotLeadersFor,
     weeksOf,
+    perfWeeks,
+    sumTally,
+    weekRanking,
     takeupWeeks,
     takeupReport,
     tenantReviewerReport,

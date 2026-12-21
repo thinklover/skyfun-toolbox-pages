@@ -32,6 +32,9 @@
     year: null,
     yearCache: new Map(),
     week: '',
+    /** 點數月累計：'month'（預設）｜'week'；週檢視所選週（截在業績月內的週起日），與組長週月報的 state.week 分開 */
+    monthView: 'month',
+    monthWeek: '',
     leader: '',
     area: '',
     areaOffice: '',
@@ -405,6 +408,9 @@
         const cur = weeks.filter((w) => w.start <= today);
         state.week = (cur[cur.length - 1] || weeks[0]).start;
       }
+      /* 點數表週檢視：換業績月（或所選週不在這個業績月）時重設成最新已開始的週 */
+      const viewWeeks = Core.perfWeeks(range, today);
+      if (!viewWeeks.some((w) => w.start === state.monthWeek)) state.monthWeek = viewWeeks[viewWeeks.length - 1].start;
       if (state.person && (!state.result.people.some((p) => p.name === state.person) || !canSee(state.person))) state.person = '';
       if (!state.person && state.result.people.some((p) => p.name === myName())) state.person = myName();
       /* T-164：教育訓練名單的人第一次進來直接打開「個人績效 → 行政教育訓練」 */
@@ -751,35 +757,70 @@
     return 'apt-band--red';
   }
 
+  function weekRangeText(w) {
+    return w.start === w.end ? mdText(w.start) : `${mdText(w.start)}～${mdText(w.end)}`;
+  }
+
+  /** 點數表週檢視所選的週（只在點數月累計頁籤、切到「週」時回傳；否則 null＝月檢視） */
+  function monthWeekPick() {
+    if (state.monthView !== 'week' || state.tab !== 'month' || !state.meta?.range) return null;
+    const weeks = Core.perfWeeks(state.meta.range, Core.isoDate(new Date()));
+    const w = weeks.find((x) => x.start === state.monthWeek) || weeks[weeks.length - 1];
+    return w ? { ...w, weeks, label: weekRangeText(w) } : null;
+  }
+
+  /** 點數表上方「月｜週」切換（週檢視時旁邊多一個週別選單） */
+  function monthViewBar(wk) {
+    const seg = (key, label) =>
+      `<button type="button" class="apt-seg-item${(wk ? 'week' : 'month') === key ? ' is-active' : ''}" data-month-view="${key}" role="tab" aria-selected="${(wk ? 'week' : 'month') === key}">${label}</button>`;
+    const pick = wk
+      ? `<label class="apt-mv-week"><span>週別</span><select data-month-week aria-label="選擇週別">${wk.weeks
+          .map((w) => `<option value="${esc(w.start)}"${w.start === wk.start ? ' selected' : ''}>${esc(weekRangeText(w))}${w.current ? '（本週）' : ''}</option>`)
+          .join('')}</select></label>`
+      : '';
+    return `<div class="apt-mv-bar"><div class="apt-seg apt-mv-seg" role="tablist" aria-label="點數表顯示方式">${seg('month', '月')}${seg('week', '週')}</div>${pick}</div>`;
+  }
+
   function renderMonth() {
+    const wk = monthWeekPick();
     const legend = `<p class="apt-tone-legend">名次底色：
       <span class="apt-tone-chip apt-band--green">前 10 名</span>
       <span class="apt-tone-chip apt-band--white">11–20 名</span>
       <span class="apt-tone-chip apt-band--yellow">21–30 名</span>
       <span class="apt-tone-chip apt-band--red">31 名以後</span></p>`;
-    const sheetNote = state.result.sheet
+    const sheetNote = wk
+      ? state.result.sheet
+        ? `<p class="apt-sub-note apt-sheet-note">📋 週點數為系統爬取，月累積以表單「${esc(state.result.sheet)}」為準，兩者加總可能不同</p>`
+        : ''
+      : state.result.sheet
       ? `<p class="apt-sub-note apt-sheet-note">📋 本業績月的月累積以表單「${esc(state.result.sheet)}」為準；各項件數仍是系統爬取，跟表單的差額列為「表單校正」（月累積旁的 ± 數字）</p>`
       : '';
     return (
+      monthViewBar(wk) +
       legend +
       sheetNote +
       GROUPS.map((g) => {
         const people = state.result.people.filter((p) => p.group === g.key);
         if (g.key === '非行政' && !people.length) return '';
-        const sum = people.reduce((s, p) => s + p.month.total, 0);
+        /* 週檢視：每人該週每日 tally 加總後依週合計重新排名 */
+        const list = wk ? Core.weekRanking(people, wk.start, wk.end) : people;
+        const sum = wk ? list.reduce((s, x) => s + x.week.total, 0) : people.reduce((s, p) => s + p.month.total, 0);
         if (g.key === '非行政') {
           return `<details class="apt-group-fold" data-fold="nonAdmin"${state.nonAdminOpen ? ' open' : ''}>
-            <summary>${groupTitle(g, people.length, sum)}</summary>${monthTable(people)}</details>`;
+            <summary>${groupTitle(g, people.length, sum)}</summary>${monthTable(list, wk)}</details>`;
         }
-        return groupTitle(g, people.length, sum) + monthTable(people);
+        return groupTitle(g, people.length, sum) + monthTable(list, wk);
       }).join('')
     );
   }
 
-  function monthTable(list) {
+  /** wk＝null：月檢視（list 為 people）；wk：週檢視（list 為 Core.weekRanking 結果） */
+  function monthTable(list, wk) {
     const staff = new Map((state.sb?.staff || []).map((s) => [s.name, s]));
+    const cols = TALLY_COLS + (wk ? 6 : 7);
     const rows = list
-      .map((p, idx) => {
+      .map((x, idx) => {
+        const p = wk ? x.person : x;
         const s = staff.get(p.name) || {};
         const open = state.openPoint === p.name;
         return `<tr class="${rankBand(idx + 1)}${open ? ' apt-pd-on' : ''}">
@@ -788,15 +829,16 @@
           <td class="apt-mt-hire">${s.hireDate ? esc(hireShort(s.hireDate)) : NIL}</td>
           <td class="apt-mt-org">${esc(s.office || '') || NIL}</td>
           <td class="apt-mt-dept">${s.region ? `<span>${esc(s.region)}</span>` : NIL}</td>
-          ${tallyCells(p.month)}
-          <td class="num apt-total"${p.month.adjust ? ` title="系統爬取 ${p.month.total - p.month.adjust} 點，表單校正 ${adjustText(p.month.adjust)} 點"` : ''}><b class="apt-total-n">${p.month.total}</b>${p.month.adjust ? `<small class="apt-adjust">${adjustText(p.month.adjust)}</small>` : ''}</td>
-          <td>${progress(p.month.total)} ${stageBadge(p.stage)}</td>
-        </tr>${open ? `<tr class="apt-pd-row"><td colspan="${TALLY_COLS + 7}">${pointDetail(p)}</td></tr>` : ''}`;
+          ${wk ? tallyCells(x.week) : tallyCells(p.month)}
+          ${wk ? `<td class="num apt-total"><b class="apt-total-n">${x.week.total}</b></td>` : `<td class="num apt-total"${p.month.adjust ? ` title="系統爬取 ${p.month.total - p.month.adjust} 點，表單校正 ${adjustText(p.month.adjust)} 點"` : ''}><b class="apt-total-n">${p.month.total}</b>${p.month.adjust ? `<small class="apt-adjust">${adjustText(p.month.adjust)}</small>` : ''}</td>
+          <td>${progress(p.month.total)} ${stageBadge(p.stage)}</td>`}
+        </tr>${open ? `<tr class="apt-pd-row"><td colspan="${cols}">${wk ? pointDetail(p, { ...wk, tally: x.week }) : pointDetail(p)}</td></tr>` : ''}`;
       })
       .join('');
-    return `<div class="apt-table-wrap"><table class="apt-table apt-month-table">
-      <thead><tr><th>#</th><th>姓名</th><th>報到<small>年月</small></th><th>營業處</th><th>部別</th>${headCells()}<th class="num">月累積</th><th>階段<small>${Core.STAGE_1}／${Core.STAGE_2}</small></th></tr></thead>
-      <tbody>${rows || `<tr><td colspan="${TALLY_COLS + 7}" class="apt-empty">本業績月尚無點數</td></tr>`}</tbody>
+    const stageHead = wk ? '' : `<th>階段<small>${Core.STAGE_1}／${Core.STAGE_2}</small></th>`;
+    return `<div class="apt-table-wrap"><table class="apt-table apt-month-table${wk ? ' apt-month-table--week' : ''}">
+      <thead><tr><th>#</th><th>姓名</th><th>報到<small>年月</small></th><th>營業處</th><th>部別</th>${headCells()}<th class="num">${wk ? '週累積' : '月累積'}</th>${stageHead}</tr></thead>
+      <tbody>${rows || `<tr><td colspan="${cols}" class="apt-empty">${wk ? '這週尚無點數' : '本業績月尚無點數'}</td></tr>`}</tbody>
     </table></div>`;
   }
 
@@ -805,12 +847,17 @@
     return m ? `${Number(m[1]) - 1911}/${m[2]}` : '';
   }
 
-  /** 月累計點人名：各項件數 × 點數；有權限（本人、組長、處長）才列出每一件 */
-  function pointDetail(p) {
-    const t = p.month;
+  /**
+   * 月累計點人名：各項件數 × 點數；有權限（本人、組長、處長）才列出每一件。
+   * wk（週檢視）：{ start, end, label, tally }，只列該週的件數、案件、組長登錄與公會意見
+   */
+  function pointDetail(p, wk) {
+    const t = wk ? wk.tally : p.month;
     const range = state.meta?.range || {};
-    const inRange = (d) => d >= range.start && d <= range.end;
-    const recs = p.records || [];
+    const from = wk ? wk.start : range.start;
+    const to = wk ? wk.end : range.end;
+    const inRange = (d) => d >= from && d <= to;
+    const recs = wk ? (p.records || []).filter((r) => inRange(r.date)) : p.records || [];
     const parts = ITEMS.filter((i) => t.counts[i.key]).map((i) => {
       const list = recs.filter((r) => r.item === i.key).sort((a, b) => (String(a.time || a.date) < String(b.time || b.date) ? -1 : 1));
       return { key: i.key, label: i.label, n: t.counts[i.key], pts: list.reduce((s, r) => s + (r.points || 0), 0), list };
@@ -827,9 +874,9 @@
       .map((x) => `<span class="apt-pd-chip"><b>${esc(x.label)}</b>${x.n} ${x.unit || '件'}<i>${x.pts} 點</i></span>`)
       .join('');
     const adjust = t.adjust ? `<span class="apt-pd-chip apt-pd-chip--adj"><b>表單校正</b><i>${adjustText(t.adjust)} 點</i></span>` : '';
-    const head = `<div class="apt-pd-head"><b>${esc(p.name)} 的點數明細</b><span>${esc(range.month ? `${range.month} 月業績` : '')} · 合計 <strong>${t.total}</strong> 點</span>
+    const head = `<div class="apt-pd-head"><b>${esc(p.name)} 的點數明細</b><span>${esc(range.month ? `${range.month} 月業績` : '')}${wk ? ` · 週 ${esc(wk.label)}` : ''} · 合計 <strong>${t.total}</strong> 點</span>
       <button type="button" class="apt-pd-close" data-point-person="${esc(p.name)}">收合 ▴</button></div>
-      <div class="apt-pd-chips">${chips || '<span class="apt-pd-empty">這個業績月還沒有點數</span>'}${adjust}</div>`;
+      <div class="apt-pd-chips">${chips || `<span class="apt-pd-empty">${wk ? '這週還沒有點數' : '這個業績月還沒有點數'}</span>`}${adjust}</div>`;
     if (!canSee(p.name)) {
       return `${head}<p class="apt-pd-note">每一件的案件明細只有本人、所屬組長和處長看得到。</p>`;
     }
@@ -6696,7 +6743,18 @@
     const s1 = admin.filter((p) => p.stage === 1).length;
     const s2 = admin.filter((p) => p.stage === 2).length;
     const fetched = state.meta?.fetchedAt ? new Date(state.meta.fetchedAt).toLocaleString('zh-TW', { hour12: false }) : '';
-    $('apt-summary').innerHTML = `
+    const wk = monthWeekPick();
+    if (wk) {
+      /* 週檢視：膠囊改為該週數據；第一／第二階段是月門檻，週檢視不顯示 */
+      const weekTotal = (p) => Core.sumTally(p.days, wk.start, wk.end).total;
+      const adminWeek = admin.map(weekTotal);
+      const otherWeek = r.people.filter((p) => p.group === '非行政').reduce((s, p) => s + weekTotal(p), 0);
+      $('apt-summary').innerHTML = `
+      <span class="apt-chip"><strong>${adminWeek.reduce((a, b) => a + b, 0)}</strong>行政總點數</span>
+      <span class="apt-chip"><strong>${adminWeek.filter((n) => n > 0).length}</strong>行政有點數人數</span>
+      <span class="apt-chip"><strong>${otherWeek}</strong>非行政總點數</span>
+      <span class="apt-chip apt-chip--muted">週 ${esc(wk.start)}～${esc(wk.end)}${wk.current ? '（本週）' : ''} · 系統資料時間 ${esc(fetched)}</span>`;
+    } else $('apt-summary').innerHTML = `
       <span class="apt-chip"><strong>${total}</strong>行政總點數</span>
       <span class="apt-chip"><strong>${admin.filter((p) => p.month.total > 0).length}</strong>行政有點數人數</span>
       <span class="apt-chip"><strong>${otherTotal}</strong>非行政總點數</span>
@@ -10416,6 +10474,15 @@
         render();
         return;
       }
+      const monthViewBtn = e.target.closest('[data-month-view]');
+      if (monthViewBtn) {
+        const v = monthViewBtn.dataset.monthView === 'week' ? 'week' : 'month';
+        if (state.monthView !== v) {
+          state.monthView = v;
+          render();
+        }
+        return;
+      }
       const pointBtn = e.target.closest('[data-point-person]');
       if (pointBtn) {
         const name = pointBtn.dataset.pointPerson;
@@ -10470,6 +10537,11 @@
       }
     });
     $('apt-body').addEventListener('change', (e) => {
+      if (e.target.matches?.('[data-month-week]')) {
+        state.monthWeek = e.target.value;
+        render();
+        return;
+      }
       if (e.target.matches?.('[data-lvr-pick]')) {
         const id = String(e.target.getAttribute('data-lvr-pick') || '');
         if (e.target.checked) state.lvrPicked[id] = true;
