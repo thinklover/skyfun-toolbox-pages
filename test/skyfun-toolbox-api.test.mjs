@@ -299,9 +299,10 @@ test('subsidy-notices：?sample=1（或未設定上游）回範例資料，不�
   assert.equal(j.sample, true);
   assert.ok(j.items.length > 0);
   assert.ok(j.items.every((i) => i.type === '退件通知' || i.type === '補件通知'));
-  assert.ok(!j.items.some((i) => i.case_no === '115I000106' || i.case_no === '115I000107'));
+  assert.ok(!j.items.some((i) => i.case_no === '115I000102' || i.case_no === '115I000106' || i.case_no === '115I000107'));
+  assert.ok(j.items.every((i) => i.type !== '補件通知' || i.fix_failed === true || i.fix_failed === false));
   const tn = await (await api.handle(req('/api/subsidy-notices?sample=1&county=台南市', { auth: 'Bearer tok-abc' }), env, deps)).json();
-  assert.deepEqual(tn.items.map((i) => i.case_no).sort(), ['115I000102', '115I000103']);
+  assert.deepEqual(tn.items.map((i) => i.case_no).sort(), ['115I000103', '115I000110']);
   const noUp = await (await api.handle(req('/api/subsidy-notices', { auth: 'Bearer tok-abc' }), ENV, deps)).json();
   assert.equal(noUp.mock, true);
   assert.equal(noUp.sample, false);
@@ -321,5 +322,6 @@ test('前端：subsidy-notices.js 指向 Worker、index.html 快取版本號', (
   assert.ok(bze.includes("rpc: 'escrow_handover_transfer_cs'"));
   assert.ok(bze.includes('auth().rpc(S.rpc, { p_token: token(), p_cases: cases, p_test: test })'));
   assert.ok(bze.includes("rpc('escrow_handover_set_note'"));
-  assert.match(html, /js\/subsidy-notices\.js\?v=20261218-worker1/);
+  assert.match(html, /js\/subsidy-notices\.js\?v=20261221-list1/);
+  assert.match(html, /css\/subsidy-notices\.css\?v=20261221-sn3/);
 });
