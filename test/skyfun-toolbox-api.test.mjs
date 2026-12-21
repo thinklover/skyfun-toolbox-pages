@@ -299,9 +299,10 @@ test('subsidy-notices：?sample=1（或未設定上游）回範例資料，不�
   assert.equal(j.sample, true);
   assert.ok(j.items.length > 0);
   assert.ok(j.items.every((i) => i.type === '退件通知' || i.type === '補件通知'));
-  assert.ok(!j.items.some((i) => i.case_no === '115I000106' || i.case_no === '115I000107'));
+  assert.ok(!j.items.some((i) => i.case_no === '115I000102' || i.case_no === '115I000106' || i.case_no === '115I000107'));
+  assert.ok(j.items.every((i) => i.type !== '補件通知' || i.fix_failed === true || i.fix_failed === false));
   const tn = await (await api.handle(req('/api/subsidy-notices?sample=1&county=台南市', { auth: 'Bearer tok-abc' }), env, deps)).json();
-  assert.deepEqual(tn.items.map((i) => i.case_no).sort(), ['115I000102', '115I000103']);
+  assert.deepEqual(tn.items.map((i) => i.case_no).sort(), ['115I000103', '115I000110']);
   const noUp = await (await api.handle(req('/api/subsidy-notices', { auth: 'Bearer tok-abc' }), ENV, deps)).json();
   assert.equal(noUp.mock, true);
   assert.equal(noUp.sample, false);
@@ -314,6 +315,13 @@ test('前端：subsidy-notices.js 指向 Worker、index.html 快取版本號', (
   const bze = fs.readFileSync(path.join(WT, 'js/biz-escrow-handover.js'), 'utf8');
   assert.ok(bze.includes("fetch(TOOLBOX_API_BASE + '/api/crm-complaints'"));
   const html = fs.readFileSync(path.join(WT, 'index.html'), 'utf8');
-  assert.match(html, /js\/biz-escrow-handover\.js\?v=20261218-worker1/);
-  assert.match(html, /js\/subsidy-notices\.js\?v=20261218-worker1/);
+  assert.match(html, /js\/biz-escrow-handover\.js\?v=20261218-expand4-admin1"/); /* 12/20 admin1（兩段式轉管理員→轉客服）沿用 Worker 網址，只更新快取字串 */
+  assert.doesNotMatch(html, /biz-escrow-handover\.js\?v=20261218-expand3/);
+  /* 轉管理員／轉客服／備註走 Supabase RPC（skyfunAuth.rpc），不經 Worker */
+  assert.ok(bze.includes("rpc: 'escrow_handover_transfer_admin'"));
+  assert.ok(bze.includes("rpc: 'escrow_handover_transfer_cs'"));
+  assert.ok(bze.includes('auth().rpc(S.rpc, { p_token: token(), p_cases: cases, p_test: test })'));
+  assert.ok(bze.includes("rpc('escrow_handover_set_note'"));
+  assert.match(html, /js\/subsidy-notices\.js\?v=20261221-list1/);
+  assert.match(html, /css\/subsidy-notices\.css\?v=20261221-sn3/);
 });

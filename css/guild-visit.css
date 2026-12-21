@@ -1,0 +1,233 @@
+/* 公會實地訪查專區（所有規則限定在 #page-guild-visit，前綴 gv-；風格對齊 biz-case-transfer／admin-zone） */
+
+/* 入口卡片（行政專區 #adz-guild-visit-card、業務主管專區 #bz-guild-visit-card） */
+.apt-entry.gv-entry {
+    margin-top: .25rem;
+    padding: 1rem 1.15rem;
+    border: 1.5px solid #d9c59a;
+    background: linear-gradient(135deg, #fdf8ee 0%, #f5f0ff 100%);
+    box-shadow: 0 6px 18px -10px rgba(120, 90, 30, .35);
+}
+.apt-entry.gv-entry:hover { border-color: #b08d4a; box-shadow: 0 10px 24px -12px rgba(120, 90, 30, .45); }
+.apt-entry.gv-entry .apt-entry-text strong { color: #7a5a1c; font-size: 1.05rem; }
+.apt-entry.gv-entry .apt-entry-arrow { color: #7a5a1c; }
+#page-guild-visit .gv-shell {
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 1.5rem;
+    padding: 1.5rem 1.25rem 1.75rem;
+    box-shadow: 0 10px 30px -18px rgba(15, 23, 42, .35);
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    min-width: 0;
+}
+#page-guild-visit .gv-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: .75rem;
+}
+#page-guild-visit .gv-title {
+    margin: 0;
+    font-size: 1.75rem;
+    line-height: 1.25;
+    font-weight: 800;
+    color: #1f2937;
+    letter-spacing: .02em;
+    padding-left: .75rem;
+    border-left: 4px solid #c9a96a;
+}
+#page-guild-visit .gv-sub { margin: .4rem 0 0; font-size: .88rem; color: #475569; }
+#page-guild-visit .gv-who { display: flex; flex-wrap: wrap; gap: .35rem .75rem; align-items: center; font-size: .85rem; color: #475569; }
+#page-guild-visit .gv-who b { color: #1f2937; }
+#page-guild-visit .gv-role { padding: .1rem .55rem; border-radius: 999px; background: #eef2f7; color: #334155; font-weight: 700; }
+#page-guild-visit .gv-tag--test { padding: .1rem .55rem; border-radius: 999px; background: #fef3c7; color: #92400e; font-weight: 700; }
+
+#page-guild-visit .gv-preview-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem 1rem;
+    padding: .9rem 1.1rem;
+    border-radius: 1rem;
+    border: 2px solid #f59e0b;
+    background: repeating-linear-gradient(135deg, #fffbeb, #fffbeb 14px, #fef3c7 14px, #fef3c7 28px);
+    color: #78350f;
+}
+#page-guild-visit .gv-preview-banner strong { font-size: 1rem; flex: 1 1 100%; }
+#page-guild-visit .gv-preview-banner span { flex: 1 1 auto; font-size: .85rem; }
+
+#page-guild-visit .gv-flash { padding: .65rem .9rem; border-radius: .75rem; font-size: .9rem; font-weight: 600; }
+#page-guild-visit .gv-flash--ok { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+#page-guild-visit .gv-flash--err { background: #fff1f2; color: #9f1239; border: 1px solid #fecdd3; }
+#page-guild-visit .gv-note { color: #64748b; font-size: .9rem; }
+
+#page-guild-visit .gv-stats {
+    display: grid;
+    gap: .6rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (min-width: 640px) { #page-guild-visit .gv-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { #page-guild-visit .gv-stats { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+#page-guild-visit .gv-stat {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: .1rem;
+    padding: .7rem .9rem;
+    border-radius: 1rem;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color .15s, box-shadow .15s;
+}
+#page-guild-visit .gv-stat:hover { border-color: #c9a96a; }
+#page-guild-visit .gv-stat.is-on { border-color: #1f2937; box-shadow: 0 0 0 2px rgba(31, 41, 55, .15); background: #fff; }
+#page-guild-visit .gv-stat-n { font-size: 1.5rem; font-weight: 800; color: #1f2937; line-height: 1.1; }
+#page-guild-visit .gv-stat-l { font-size: .8rem; color: #475569; font-weight: 600; }
+#page-guild-visit .gv-stat--assigned_assoc .gv-stat-n { color: #7c3aed; }
+#page-guild-visit .gv-stat--assigned_manager .gv-stat-n { color: #2563eb; }
+#page-guild-visit .gv-stat--manager_replied .gv-stat-n { color: #d97706; }
+#page-guild-visit .gv-stat--guild_notified .gv-stat-n { color: #0d9488; }
+#page-guild-visit .gv-stat--closed .gv-stat-n { color: #64748b; }
+
+#page-guild-visit .gv-toolbar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+#page-guild-visit .gv-grow { flex: 1 1 auto; }
+#page-guild-visit .gv-search { flex: 1 1 18rem; min-width: 0; }
+#page-guild-visit .gv-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+#page-guild-visit .gv-input {
+    width: 100%;
+    min-width: 0;
+    border: 1px solid #cbd5e1;
+    border-radius: .65rem;
+    padding: .5rem .7rem;
+    font-size: .92rem;
+    background: #fff;
+    color: #1f2937;
+}
+#page-guild-visit .gv-input:focus { outline: 2px solid #c9a96a; outline-offset: 1px; border-color: #c9a96a; }
+#page-guild-visit .gv-input[readonly], #page-guild-visit .gv-input:disabled { background: #f1f5f9; color: #64748b; }
+#page-guild-visit .gv-input--sm { width: auto; }
+#page-guild-visit textarea.gv-input { resize: vertical; }
+
+#page-guild-visit .gv-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .3rem;
+    padding: .5rem .95rem;
+    border-radius: .7rem;
+    font-size: .9rem;
+    font-weight: 700;
+    border: 1px solid transparent;
+    cursor: pointer;
+    white-space: nowrap;
+}
+#page-guild-visit .gv-btn--primary { background: #1f2937; color: #fff; }
+#page-guild-visit .gv-btn--primary:hover { background: #111827; }
+#page-guild-visit .gv-btn--dark { background: #475569; color: #fff; }
+#page-guild-visit .gv-btn--ghost { background: #fff; color: #334155; border-color: #cbd5e1; }
+#page-guild-visit .gv-btn--ghost:hover { border-color: #c9a96a; color: #1f2937; }
+#page-guild-visit .gv-btn--sm { padding: .3rem .65rem; font-size: .8rem; }
+
+#page-guild-visit .gv-card {
+    border: 1px solid #e2e8f0;
+    border-radius: 1rem;
+    background: #fff;
+    padding: 1rem 1.1rem;
+    min-width: 0;
+}
+#page-guild-visit .gv-card-title { margin: 0 0 .75rem; font-size: 1.1rem; font-weight: 800; color: #1f2937; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+#page-guild-visit .gv-form { background: #fcfbf7; border-color: #eadfc6; }
+#page-guild-visit .gv-grid { display: grid; gap: .8rem 1rem; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 760px) { #page-guild-visit .gv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+#page-guild-visit .gv-field { display: flex; flex-direction: column; gap: .35rem; min-width: 0; }
+#page-guild-visit .gv-field--wide { grid-column: 1 / -1; }
+#page-guild-visit .gv-label { font-size: .85rem; font-weight: 700; color: #334155; }
+#page-guild-visit .gv-label i { font-style: normal; color: #be123c; font-size: .75rem; margin-left: .25rem; }
+#page-guild-visit .gv-pair { display: flex; align-items: center; gap: .4rem; }
+#page-guild-visit .gv-pair .gv-input { flex: 1 1 0; }
+#page-guild-visit .gv-check { display: inline-flex; align-items: center; gap: .4rem; font-size: .88rem; color: #1f2937; }
+#page-guild-visit .gv-hint { font-size: .78rem; color: #64748b; }
+#page-guild-visit .gv-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .9rem; }
+
+#page-guild-visit .gv-lookup { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+#page-guild-visit .gv-lookup-status { font-size: .8rem; color: #475569; }
+#page-guild-visit .gv-lookup-status.is-bad { color: #b45309; font-weight: 600; }
+#page-guild-visit .gv-lookup-list { display: flex; flex-direction: column; gap: .35rem; }
+#page-guild-visit .gv-lookup-list:empty { display: none; }
+#page-guild-visit .gv-pick {
+    text-align: left;
+    padding: .5rem .75rem;
+    border-radius: .65rem;
+    border: 1px solid #fcd34d;
+    background: #fff;
+    font-size: .88rem;
+    cursor: pointer;
+    word-break: break-all;
+}
+#page-guild-visit .gv-pick:hover { border-color: #10b981; background: #ecfdf5; }
+
+#page-guild-visit .gv-main { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 1100px) { #page-guild-visit .gv-main { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); } }
+#page-guild-visit .gv-table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid #e2e8f0; border-radius: 1rem; }
+#page-guild-visit .gv-table { width: 100%; min-width: 860px; border-collapse: collapse; font-size: .86rem; }
+#page-guild-visit .gv-table th {
+    background: #eef2f7;
+    color: #1f2937;
+    font-weight: 700;
+    text-align: left;
+    padding: .55rem .6rem;
+    white-space: nowrap;
+}
+#page-guild-visit .gv-table td { padding: .55rem .6rem; border-top: 1px solid #eef2f7; vertical-align: top; color: #1f2937; }
+#page-guild-visit .gv-table tbody tr { cursor: pointer; }
+#page-guild-visit .gv-table tbody tr:hover { background: #fbf8f1; }
+#page-guild-visit .gv-table tbody tr.is-on { background: #fdf6e7; box-shadow: inset 3px 0 0 #c9a96a; }
+#page-guild-visit .gv-addr { max-width: 16rem; word-break: break-all; }
+#page-guild-visit .gv-next { color: #475569; white-space: nowrap; }
+#page-guild-visit .gv-sub2 { font-size: .76rem; color: #64748b; }
+#page-guild-visit .gv-muted { color: #94a3b8; }
+#page-guild-visit .gv-ok { color: #047857; font-weight: 700; }
+#page-guild-visit .gv-empty { padding: 2rem 1rem; text-align: center; color: #64748b; border: 1px dashed #cbd5e1; border-radius: 1rem; }
+
+#page-guild-visit .gv-badge { display: inline-block; padding: .12rem .55rem; border-radius: 999px; font-size: .75rem; font-weight: 700; white-space: nowrap; }
+#page-guild-visit .gv-badge--assigned_assoc { background: #ede9fe; color: #5b21b6; }
+#page-guild-visit .gv-badge--assigned_manager { background: #dbeafe; color: #1e40af; }
+#page-guild-visit .gv-badge--manager_replied { background: #fef3c7; color: #92400e; }
+#page-guild-visit .gv-badge--guild_notified { background: #ccfbf1; color: #115e59; }
+#page-guild-visit .gv-badge--closed { background: #e2e8f0; color: #334155; }
+
+#page-guild-visit .gv-detail-empty { color: #64748b; text-align: center; padding: 2rem 1rem; }
+#page-guild-visit .gv-detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: .5rem; }
+#page-guild-visit .gv-steps { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: .4rem; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 640px) { #page-guild-visit .gv-steps { grid-template-columns: minmax(0, 1fr); } }
+#page-guild-visit .gv-steps li { padding: .45rem .5rem; border-radius: .6rem; background: #f1f5f9; color: #94a3b8; font-size: .78rem; display: flex; flex-direction: column; gap: .1rem; }
+#page-guild-visit .gv-steps li.is-done { background: #ecfdf5; color: #065f46; }
+#page-guild-visit .gv-steps li.is-next { background: #fff7ed; color: #9a3412; outline: 1px dashed #fdba74; }
+#page-guild-visit .gv-steps small { font-size: .7rem; }
+#page-guild-visit .gv-dls { display: grid; gap: .5rem .9rem; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
+@media (max-width: 640px) { #page-guild-visit .gv-dls { grid-template-columns: minmax(0, 1fr); } }
+#page-guild-visit .gv-dl { min-width: 0; }
+#page-guild-visit .gv-dl--wide { grid-column: 1 / -1; }
+#page-guild-visit .gv-dl dt { font-size: .76rem; color: #64748b; font-weight: 700; }
+#page-guild-visit .gv-dl dd { margin: .1rem 0 0; font-size: .9rem; color: #1f2937; word-break: break-word; }
+#page-guild-visit .gv-step { margin-top: 1rem; border: 1px solid #eadfc6; border-radius: .9rem; padding: .9rem 1rem; }
+#page-guild-visit .gv-step h4 { margin: 0 0 .6rem; font-size: .95rem; font-weight: 800; color: #1f2937; }
+
+#page-guild-visit .gv-log ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .6rem; max-height: 26rem; overflow-y: auto; }
+#page-guild-visit .gv-log li { border: 1px solid #e2e8f0; border-radius: .75rem; padding: .6rem .75rem; background: #f8fafc; }
+#page-guild-visit .gv-log-head { display: flex; flex-wrap: wrap; gap: .3rem .8rem; font-size: .8rem; color: #475569; }
+#page-guild-visit .gv-log-head b { color: #1f2937; }
+#page-guild-visit .gv-log pre { margin: .4rem 0 0; white-space: pre-wrap; word-break: break-word; font-family: inherit; font-size: .82rem; color: #334155; }
+
+@media (max-width: 640px) {
+    #page-guild-visit .gv-shell { padding: 1rem .8rem 1.25rem; border-radius: 1.1rem; }
+    #page-guild-visit .gv-title { font-size: 1.35rem; }
+    #page-guild-visit .gv-toolbar .gv-btn { flex: 1 1 auto; }
+    #page-guild-visit .gv-input--sm { width: 100%; }
+}

@@ -72,8 +72,8 @@ test('filesHtml：無分隔符整串當檔名；跳脫；空清單', () => {
   assert.equal(filesHtml(null), '—');
 });
 
-// 正式站沒有測試站的「地址分組明細展開區」，附件只在表格列附件欄顯示
-test('filesHtml 用於表格列附件欄', () => {
-  assert.ok((HTML.match(/filesHtml\(/g) || []).length >= 2, '定義＋至少一處呼叫');
-  assert.match(HTML, /<td class="col-files">' \+ filesHtml\(r\.files\) \+ '<\/td>'/);
+test('filesHtml 同時用於表格列與明細展開區', () => {
+  assert.ok((HTML.match(/filesHtml\(/g) || []).length >= 3);
+  assert.match(HTML, /<td class="col-files">' \+ filesHtml\(/);
+  assert.match(HTML, /<div class="col-files">' \+ filesHtml\(activeRow\.files\)/);
 });

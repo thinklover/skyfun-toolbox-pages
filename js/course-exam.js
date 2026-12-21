@@ -27,6 +27,8 @@
   const ROOT_SEL = '#course-exam-root, [data-cx-root]';
   /** 週會小考（kind: 'meeting'）出自簡報，沒有教學影片 */
   const isMeeting = (d) => d?.kind === 'meeting';
+  /** T-193 業務測驗：滿分通過後才開放逐題解析，通過即鎖定 */
+  const reviewAfterPass = (d) => !!d?.reviewAfterPass;
 
   function esc(s) {
     return String(s == null ? '' : s)
@@ -235,6 +237,9 @@
       return;
     }
     const pr = progress[view.course] && !progress[view.course].error ? progress[view.course] : null;
+    /* T-193：伺服器還沒有這個課程的答案（待套用 SQL）時，只有測試站主機改用「測試站預覽模式」；正式站照常顯示 */
+    if (pr && Number(pr.total) === 0 && window.QuizPreview?.canPreview?.(view.course) && window.QuizPreview.mount(el, view.course)) return;
+    if (el.classList.contains('qpv')) el.classList.remove('qpv');
     const total = Number(pr?.total) || (d.questions || []).length;
     if (!total) {
       el.innerHTML = `<div class="gx-card"><div class="gx-rules">
@@ -256,14 +261,17 @@
         : items.length
           ? `<p class="gx-warn">上次沒有全對，重考一樣是這 ${total} 題（順序重排），全部答對才算通過。</p>`
           : '<p class="gx-muted">建議先看完「教材影片」再開始考試。</p>';
+    const canReview = !!d.review;
     const hist = items.length
-      ? `<div class="gx-hist"><h6>我的考試紀錄</h6><table class="gx-table"><thead><tr><th>考試時間</th><th>次別</th><th>答對</th><th>分數</th><th>結果</th><th>用時</th></tr></thead><tbody>${items
+      ? `<div class="gx-hist"><h6>我的考試紀錄</h6><table class="gx-table"><thead><tr><th>考試時間</th><th>次別</th><th>答對</th><th>分數</th><th>結果</th><th>用時</th>${canReview ? '<th>解析</th>' : ''}</tr></thead><tbody>${items
           .map((it) => {
             const sub = it.status === 'submitted';
             const res = !sub ? '未交卷（作廢）' : it.passed ? '✅ 通過' : '❌ 需重考';
-            return `<tr><td>${fmtTime(it.startedAt)}</td><td>第 ${Number(it.retake) + 1} 次</td><td>${sub ? `${it.correct}／${it.total}` : '—'}</td><td>${sub ? `<b>${scoreOf(it.correct, it.total)}</b> 分` : '—'}</td><td class="${it.passed ? 'is-pass' : sub ? 'is-fail' : ''}">${res}</td><td>${sub ? fmtDuration(it.durationSec) : '—'}${it.autoSubmitted ? '（時間到）' : ''}</td></tr>`;
+            const canSee = sub && (!reviewAfterPass(d) || !!it.passed);
+            const rv = canReview ? `<td>${canSee ? `<button type="button" class="gx-lite" data-cx="review" data-attempt="${esc(it.id)}">看解析</button>` : sub && reviewAfterPass(d) ? '<span class="gx-muted">通過後可看</span>' : '—'}</td>` : '';
+            return `<tr><td>${fmtTime(it.startedAt)}</td><td>第 ${Number(it.retake) + 1} 次</td><td>${sub ? `${it.correct}／${it.total}` : '—'}</td><td>${sub ? `<b>${scoreOf(it.correct, it.total)}</b> 分` : '—'}</td><td class="${it.passed ? 'is-pass' : sub ? 'is-fail' : ''}">${res}</td><td>${sub ? fmtDuration(it.durationSec) : '—'}${it.autoSubmitted ? '（時間到）' : ''}</td>${rv}</tr>`;
           })
-          .join('')}</tbody></table></div>`
+          .join('')}</tbody></table><div class="cx-review" data-cx-review-box></div></div>`
       : '';
     el.innerHTML = `<div class="gx-card">
         ${ring(best, done, pr ? (items.length ? `共考 ${items.filter((x) => x.status === 'submitted').length} 次` : '還沒考過') : '')}
@@ -272,13 +280,19 @@
           <ul>
             <li>共 <b>${total} 題</b>單選題，限時 <b>${d.durationMin} 分鐘</b>，時間到自動交卷。</li>
             <li><b>全部答對（100 分）才算通過</b>；沒全對就用同一份題目重考，次數不限。</li>
-            <li>${isMeeting(d) ? '答錯的題目會標示簡報第幾張，可以回去看那一張。' : '答錯的題目會標示影片時間點，可以回去看那一段。'}</li>
+            ${reviewAfterPass(d)
+              ? '<li><b>滿分通過即完成</b>，通過後可查看各題解析。未通過只顯示分數與答錯題號，不提供正確答案與解析。</li>'
+              : `<li>${isMeeting(d) ? '答錯的題目會標示簡報第幾張，可以回去看那一張。' : '答錯的題目會標示影片時間點，可以回去看那一段。'}</li>`}
           </ul>
           ${status}
           ${message ? `<p class="gx-warn">${esc(message)}</p>` : ''}
           ${done ? '' : `<button type="button" class="gx-start" data-cx="start"${pr || resume ? '' : ' disabled'}>${btnText}</button>`}
         </div>
       </div>${hist}`;
+    if (done && reviewAfterPass(d)) {
+      const passedItem = items.find((it) => it.status === 'submitted' && it.passed);
+      if (passedItem) loadReview(view.course, passedItem.id);
+    }
   }
 
   /* ---------- 作答 ---------- */
@@ -292,6 +306,10 @@
       btn.textContent = '準備考卷中…';
     }
     try {
+      if (reviewAfterPass(data(course)) && progress[course]?.passed) {
+        renderHome('這個課程的考試已經滿分通過，不可再重複作答。');
+        return;
+      }
       const res = await rpc('course_exam_start', { p_token: token(), p_course: course });
       const skew = Date.now() - new Date(res.serverNow).getTime();
       const saved = loadState(course);
@@ -311,6 +329,7 @@
       results[course] = null;
       renderExam(res.resumed);
     } catch (e) {
+      if (/還沒有考試題目/.test(e.message) && window.QuizPreview?.canPreview?.(course) && window.QuizPreview.mount(root(), course)) return;
       if (e.res?.done) loadProgress(course);
       renderHome(e.message);
     }
@@ -458,7 +477,7 @@
           <p class="gx-score-num">${score}<small> 分（答對 ${res.correct}／${res.total} 題）</small></p>
           <p class="gx-score-tag">${res.passed ? `✅ ${esc(d?.title)}考試通過！` : '❌ 還沒全對，需要重考'}</p>
           <p class="gx-muted">用時 ${fmtDuration(res.durationSec)}${res.autoSubmitted ? ' · 時間到自動交卷' : ''}${res.overtime ? ' · 逾時交卷' : ''} · 成績已記錄</p>
-          ${res.passed ? '' : `<p class="gx-warn">答錯 ${wrong.length} 題，重考一樣是這 ${res.total} 題（順序重排），全對才通過。下面列出答錯的題目與${isMeeting(d) ? '簡報頁數' : '影片時間點'}。</p>`}
+          ${res.passed ? '' : `<p class="gx-warn">答錯 ${wrong.length} 題，重考一樣是這 ${res.total} 題（順序重排），全對才通過。${reviewAfterPass(d) ? '通過後才可查看各題解析。' : d?.review ? '下面是逐題解析與正確答案。' : `下面列出答錯的題目與${isMeeting(d) ? '簡報頁數' : '影片時間點'}。`}</p>`}
           <div class="gx-score-btns">
             ${res.passed ? '' : '<button type="button" class="gx-start" data-cx="start">開始重考</button>'}
             <button type="button" class="gx-lite" data-cx="home">回考試首頁</button>
@@ -466,7 +485,65 @@
         </div>
         ${ring(score, res.passed, res.passed ? '已滿分通過' : '這次沒全對', '這次')}
       </div>
-      <details class="gx-review"${res.passed ? '' : ' open'}><summary>逐題檢討</summary>${list}</details>`;
+      ${d?.review && (!reviewAfterPass(d) || res.passed)
+        ? '<div class="cx-review" data-cx-review-box><p class="gx-muted">讀取逐題解析中…</p></div>'
+        : `<details class="gx-review"${res.passed ? '' : ' open'}><summary>${reviewAfterPass(d) ? '答錯題號' : '逐題檢討'}</summary>${list}</details>`}`;
+    if (d?.review && (!reviewAfterPass(d) || res.passed)) loadReview(snapshot.course, res.attemptId);
+  }
+
+  /* ---------- 逐題解析（只限課程資料有 review: true，例如業務「實價登錄錯誤樣態測驗」；由伺服器 course_exam_review 回傳。reviewAfterPass 時僅滿分通過後才呼叫） ---------- */
+
+  async function loadReview(course, attemptId) {
+    const box = () => root()?.querySelector('[data-cx-review-box]');
+    if (reviewAfterPass(data(course))) {
+      const pr = progress[course];
+      const items = pr?.items || [];
+      const row = items.find((it) => String(it.id) === String(attemptId));
+      const passedAttempt = !!(row ? row.passed : results[course]?.res?.passed && String(results[course]?.res?.attemptId) === String(attemptId));
+      if (!passedAttempt && !pr?.passed) {
+        if (box() && view?.course === course) box().innerHTML = '<p class="gx-warn">通過後才可查看各題解析。</p>';
+        return;
+      }
+      if (row && !row.passed) {
+        if (box() && view?.course === course) box().innerHTML = '<p class="gx-warn">通過後才可查看各題解析。</p>';
+        return;
+      }
+    }
+    if (box()) box().innerHTML = '<p class="gx-muted">讀取逐題解析中…</p>';
+    let res;
+    try {
+      res = await rpc('course_exam_review', { p_token: token(), p_attempt_id: Number(attemptId) });
+    } catch (e) {
+      const msg = /通過後才能看/.test(e.message)
+        ? '通過後才可查看各題解析。'
+        : /course_exam_review|function|找不到函式|does not exist/i.test(e.message) ? '逐題解析功能尚未開通（資料庫待套用），分數與作答紀錄已正常記錄。' : '逐題解析讀取失敗：' + e.message;
+      if (box() && view?.course === course) box().innerHTML = `<p class="gx-warn">${esc(msg)}</p>`;
+      return;
+    }
+    if (!box() || view?.course !== course) return;
+    if (reviewAfterPass(data(course)) && !res.passed) {
+      box().innerHTML = '<p class="gx-warn">通過後才可查看各題解析。</p>';
+      return;
+    }
+    const byId = new Map((res.items || []).map((x) => [x.qid, x]));
+    const qs = (data(course)?.questions || []).filter((q) => byId.has(q.id));
+    const opt = (q, oid) => {
+      const o = q.options.find((x) => x.id === oid);
+      return o ? o.text : '（未作答）';
+    };
+    const list = qs
+      .map((q, i) => {
+        const it = byId.get(q.id);
+        const ok = !!it.ok;
+        return `<div class="gx-r ${ok ? 'is-right' : 'is-wrong'}">
+            <p class="gx-q-title"><span class="gx-no">${i + 1}.</span>${esc(q.text)}<span class="qpv-mark ${ok ? 'is-ok' : 'is-bad'}">${ok ? '✔ 答對' : '✘ 答錯'}</span></p>
+            ${ok ? '' : `<p class="qpv-line"><span>你的答案</span>${esc(opt(q, it.yours))}</p>`}
+            <p class="qpv-line is-key"><span>正確答案</span>${esc(opt(q, it.answer))}</p>
+            ${it.explain ? `<p class="qpv-line is-exp"><span>解析</span>${esc(it.explain)}</p>` : ''}
+          </div>`;
+      })
+      .join('');
+    box().innerHTML = `<details class="gx-review" open><summary>逐題解析（第 ${Number(res.retake) + 1} 次・答對 ${res.correct}／${res.total}）</summary>${list}</details>`;
   }
 
   /* ---------- 教學影片（R2 私有影片＋觀看進度） ---------- */
@@ -661,6 +738,13 @@
     const act = btn.dataset.cx;
     if (act === 'start') startExam();
     else if (act === 'submit') submitExam(view?.course, false);
+    else if (act === 'review' && view?.course && data(view.course)?.review) {
+      if (reviewAfterPass(data(view.course))) {
+        const it = (progress[view.course]?.items || []).find((x) => String(x.id) === String(btn.dataset.attempt));
+        if (!it?.passed) return;
+      }
+      loadReview(view.course, btn.dataset.attempt);
+    }
     else if (act === 'home') {
       results[view.course] = null;
       renderHome();
@@ -684,6 +768,7 @@
     if (!opts?.root) mountVideo(opts);
     if (!(opts?.root || document.getElementById('course-exam-root')) || !data(opts?.course)) return;
     view = { course: opts.course, self: !!opts.self, name: opts.name || '', rootEl: opts.root || null };
+    if (view.rootEl && !view.rootEl.hasAttribute('data-cx-root')) view.rootEl.setAttribute('data-cx-root', '');
     if (!view.self) {
       renderHome();
       loadOverview();

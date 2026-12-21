@@ -4664,11 +4664,11 @@
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="./js/supabase-config.js"></script>
-<link rel="stylesheet" href="./css/admin-points.css?v=20261214-mrg1-office1">
+<link rel="stylesheet" href="./css/admin-points.css?v=20261221-weekview1">
 <link rel="stylesheet" href="./css/spot-audit-log.css?v=20261214-mrg1">
 <link rel="stylesheet" href="./css/auto-filing.css?v=20261214-mrg1">
 <link rel="stylesheet" href="./css/admin-zone.css?v=20261218-bizlayout1">
-<link rel="stylesheet" href="./css/biz-case-transfer.css?v=20261217-nocomp1">
+<link rel="stylesheet" href="./css/biz-case-transfer.css?v=20261218-expand4-guide2-admin1">
         <link rel="stylesheet" href="./css/rentmgr-followup.css?v=20261130-term1">
         <link rel="stylesheet" href="./css/rentmgr-arrears.css?v=20261206-rma1">
 <link rel="stylesheet" href="./css/ai-tingting.css?v=20261125-prod3x">
@@ -4679,20 +4679,23 @@
 <link rel="stylesheet" href="./css/business-zone.20261110d.css?v=20261115-go-fix">
 <link rel="stylesheet" href="./css/policy-doc-gate.css?v=20261126-wm1">
 <link rel="stylesheet" href="./css/biz-bonus.css?v=20261111-ackwm">
-<link rel="stylesheet" href="./css/biz-coverage.css?v=20261130-honest4">
+<link rel="stylesheet" href="./css/biz-coverage.css?v=20261130-honest4-senior2-hire2-buy1">
 <link rel="stylesheet" href="./css/notice-ack.css?v=20261111-ackwm">
 <link rel="stylesheet" href="./css/biz-system-change.css?v=20261214-earlyterm3">
 <link rel="stylesheet" href="./css/service-star.css?v=20261209-star6">
 <link rel="stylesheet" href="./css/hr-report.css?v=20261123-sop68">
-<link rel="stylesheet" href="./css/fin-report.css?v=20261214-mrg1-finbo1-ec1-bo1-adm0-c5m1">
+<link rel="stylesheet" href="./css/fin-report.css?v=20261220-am3-20261220-am4">
 <link rel="stylesheet" href="./css/fin-wizard.css?v=20261129-finauto7">
 <link rel="stylesheet" href="./css/meeting-scoreboard.css?v=20261123-bonus-rank-mfee1-mfee2-mfee5-mfee6">
 <link rel="stylesheet" href="./css/rentmgr-matchfee.css?v=20261217-rmmf1">
 <link rel="stylesheet" href="./css/admin-scoreboard.css?v=20261214-asb2">
-<link rel="stylesheet" href="./css/subsidy-notices.css?v=20261217-sn2">
+<link rel="stylesheet" href="./css/cs-scoreboard.css?v=20261221-csb1">
+<link rel="stylesheet" href="./css/subsidy-notices.css?v=20261221-sn3">
+<link rel="stylesheet" href="./css/admin-tele-compare.css?v=20261219-tc6">
 <link rel="stylesheet" href="./css/zone-hub.css?v=20261206-hub1">
 <link rel="stylesheet" href="./css/zone-wide.css?v=20261203-zonewide1">
 <link rel="stylesheet" href="./css/complaint-desk.css?v=20261214-mrg1">
+<link rel="stylesheet" href="./css/guild-visit.css?v=20261219-gv2">
 <link rel="stylesheet" href="./css/toolbox-feedback.css?v=20261214-mrg1-wish1">
 <link rel="stylesheet" href="./css/masterui-scoped.css?v=20261214-mrg1-zmui1-zmui2">
 <link rel="stylesheet" href="./css/admin-weekly-meeting.css?v=20261219-awm1">
@@ -5224,6 +5227,16 @@
             </button>
             </div>
 
+            <!-- 12/19 意見回饋 #8：公會實地訪查專區（行政、業務主管專區共用） -->
+            <button type="button" class="apt-entry gv-entry" id="adz-guild-visit-card" onclick="sessionStorage.setItem('gv-back','administration'); showPage('guild-visit')">
+                <span class="apt-entry-icon" aria-hidden="true">🏢</span>
+                <span class="apt-entry-text">
+                    <strong>公會實地訪查專區</strong>
+                    <small>行政建檔派區協理 → 處長安排日期時間與到場業務 → 通知公會 → 結案；訪視前 3 天／1 天 LINE 提醒</small>
+                </span>
+                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
+
             <div class="adz-folds adz-folds--row3">
             <details class="admin-tools-card admin-tools-card--compact af-fold" id="admin-forms-zone">
                 <summary class="admin-tools-title af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">📋</i>各式表單</span><span class="af-summary-hint">行政 · 系統 · 業務</span><span class="af-chevron" aria-hidden="true">▾</span></summary>
@@ -5392,6 +5405,10 @@
             <button type="button" class="af-fold adz-go-card" id="adz-subsidy-notices-card" onclick="showPage('admin-subsidy-notices')">
                 <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">📮</i>三百億退件通知</span><span class="af-summary-hint">退件通知 · 補件通知 · 各縣市件數（LINE 通知對象設定僅管理員可進）</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
             </button>
+
+            <button type="button" class="af-fold adz-go-card" id="adz-tele-compare-card" onclick="showPage('admin-tele-compare')">
+                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">📞</i>電服案件比對</span><span class="af-summary-hint">電服／客服派案比對公司系統業務與案件類型 · 國字樓層正規化 · 修正追蹤與備註</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
+            </button>
             </div>
             <p class="ait-admin-link"><a href="./admin/ai-tingting-dashboard.html" target="_blank" rel="noopener">管理員：AI婷婷對話紀錄後台 →</a></p>
 
@@ -5399,8 +5416,79 @@
             <section class="adz-org" id="admin-org" aria-label="行政組織總覽"></section>
         </div>
 
+        <!-- 行政專區：電服案件比對（js/tele-compare-core.js + js/admin-tele-compare.js） -->
+        <div id="page-admin-tele-compare" class="hidden max-w-6xl mx-auto space-y-4">
+            <button type="button" onclick="showPage('administration')" class="mb-2 btn btn-sm tone-slate-soft">
+                ← 返回行政專區
+            </button>
+            <header class="adz-head">
+                <div>
+                    <p class="adz-kicker">行政專區</p>
+                    <h2 class="adz-title">📞 電服案件比對</h2>
+                    <p class="adz-sub">貼上或上傳 LINE 群組派案紀錄，自動比對公司系統的「業務姓名」與「案件類型」（支援中文數字與阿拉伯數字樓層互轉），並可註記已修正、不算電服件與備註。</p>
+                    <div class="tc-head-meta">
+                        <span id="tc-mode-pill" class="tc-mode-pill">載入中…</span>
+                    </div>
+                </div>
+            </header>
+
+            <div class="tc-wrap" id="tc-root">
+                <section class="tc-panel" aria-label="匯入與比對">
+                    <div class="tc-panel-title">
+                        <span>1. 匯入群組派案與公司系統資料</span>
+                        <button type="button" class="btn btn-sm tone-slate-soft" id="tc-btn-sample">載入範例資料</button>
+                    </div>
+                    <div class="tc-rules">
+                        <strong>比對對應規則：</strong>
+                        電服-間媒 ↔ 新媒合-電銷-間 ｜ 電服-直媒 ↔ 新媒合-電銷-直 ｜ 電服-爬蟲 ↔ 新媒合-爬蟲 ｜ 客服／客滿派案 ↔ 新媒合-客服-間／直 ｜ 樓層自動正規化（例：15樓之7 ↔ 十五樓之7、四樓之12 ↔ 4樓之12、B1 ↔ 地下1樓）
+                    </div>
+                    <textarea id="tc-chat-input" class="tc-textarea" placeholder="貼上 LINE 群組聊天紀錄（支援電服派案範本、客服／客滿派案範本），或點下方上傳 .txt 檔…"></textarea>
+                    <div class="tc-io-bar">
+                        <label class="tc-file-btn">📄 上傳群組紀錄 (.txt)<input type="file" id="tc-chat-file" accept=".txt,text/plain"></label>
+                        <span id="tc-parse-summary" class="tc-parse-summary">尚未匯入群組派案</span>
+                    </div>
+                    <div class="tc-io-bar">
+                        <button type="button" class="btn btn-sm tone-slate-soft" id="tc-btn-sync">🔄 同步公司系統合約快取</button>
+                        <label class="tc-file-btn">📥 匯入公司系統 CSV／JSON<input type="file" id="tc-sys-file" accept=".csv,.json,text/csv,application/json"></label>
+                        <button type="button" class="btn btn-sm btn-primary" id="tc-btn-run">開始比對並儲存清單</button>
+                        <span id="tc-contracts-badge" class="tc-contracts-badge">尚未載入公司系統合約清單</span>
+                    </div>
+                </section>
+
+                <div id="tc-status-bar" class="tc-status" hidden role="status"></div>
+
+                <section class="tc-years" id="tc-years" role="group" aria-label="起租年份篩選"></section>
+
+                <section class="tc-kpis" id="tc-kpis" aria-label="比對統計"></section>
+
+                <section class="tc-panel" aria-label="比對清單與修正追蹤">
+                    <div class="tc-panel-title">
+                        <span>2. 比對清單與修正追蹤</span>
+                        <div class="tc-search-group">
+                            <button type="button" class="btn btn-sm tone-slate-soft" id="tc-btn-export">匯出 CSV</button>
+                            <button type="button" class="btn btn-sm tone-slate-soft" id="tc-btn-clear">清空本機暫存</button>
+                        </div>
+                    </div>
+                    <div class="tc-kinds" id="tc-kinds" role="group" aria-label="錯誤類型篩選"></div>
+                    <div class="tc-filter-bar">
+                        <div class="tc-chips" id="tc-tabs" role="tablist" aria-label="異常與狀態篩選"></div>
+                        <div class="tc-search-group">
+                            <select id="tc-source-filter" class="tc-select" aria-label="來源篩選">
+                                <option value="all">全部來源</option>
+                                <option value="電服">僅電服派案</option>
+                                <option value="客服">僅客服／客滿派案</option>
+                            </select>
+                            <input type="search" id="tc-search" class="tc-search" placeholder="搜尋地址、業務、派案編號、備註…">
+                        </div>
+                    </div>
+                </section>
+
+                <section id="tc-list" class="tc-list" aria-live="polite"></section>
+            </div>
+        </div>
+
         <!-- 行政專區：三百億退件通知（T-159；js/subsidy-notices.js 進頁時 mount） -->
-        <div id="page-admin-subsidy-notices" class="hidden max-w-5xl mx-auto space-y-4">
+        <div id="page-admin-subsidy-notices" class="hidden max-w-7xl mx-auto space-y-4">
             <button type="button" onclick="showPage('administration')" class="mb-2 btn btn-sm tone-slate-soft">
                 ← 返回行政專區
             </button>
@@ -5577,6 +5665,14 @@
                 <a class="text-sm font-bold text-violet-700 hover:underline" href="./admin/complaint-desk-dashboard.html?v=20261208-editpw2" target="_blank" rel="noopener">客訴後台（查看／刪除）→</a>
             </div>
             <div id="cd-root"></div>
+        </div>
+
+        <!-- 公會實地訪查專區（行政專區、業務主管專區共用；12/19 意見回饋 #8） -->
+        <div id="page-guild-visit" class="hidden max-w-7xl mx-auto space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <button type="button" id="gv-back-btn" class="mb-2 btn btn-sm tone-slate-soft">← 返回首頁</button>
+            </div>
+            <div id="gv-root"></div>
         </div>
 
         <!-- AI婷婷 問答（行政／業務主管／租管師專區共用） -->
@@ -6239,6 +6335,14 @@
                 </span>
                 <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
             </button>
+            <button type="button" class="apt-entry adz-hero adz-hero--indigo hidden" id="cs-scoreboard-card" aria-hidden="true" onclick="showPage('cs-scoreboard')">
+                <span class="apt-entry-icon" aria-hidden="true">📈</span>
+                <span class="apt-entry-text">
+                    <strong>客服計分表</strong>
+                    <small>客服同仁每月分數、獎金與加減分</small>
+                </span>
+                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
             </div>
             </div>
         </div>
@@ -6721,7 +6825,7 @@
             </header>
                 <p class="fin-home-lead">1. 填單後預計三個工作天完成。<br>2. 財務退件會退回填寫人（並 LINE 通知）；請至「補件與資料查詢」重新送件後，案件會回到財務「待處理」。<br>3. 北五處未提供六個月繳租證明不需要簽呈；若未走正常兩押一租，仍需提供領款收據，但不需要照會。<br>4. 送出後會 LINE 通知財務部已綁定的會計；附件請至後台下載。</p>
                 <p class="hr-admin-link">
-                    <a class="hr-admin-btn" href="./admin/fin-report-dashboard.html?v=20261214-mrg1-finbo1-ec1-bo1-adm0-c5m1-ck1-fx2-ro1-rcpt1-both1-payall1" target="_blank" rel="noopener">財務部問題回報後台 →</a>
+                    <a class="hr-admin-btn" href="./admin/fin-report-dashboard.html?v=20261219-am2" target="_blank" rel="noopener">財務部問題回報後台 →</a>
                 </p>
 
                 <section class="fin-block fin-block--dash" aria-label="案件儀表板">
@@ -6731,7 +6835,7 @@
                     <div id="fin-moved-notice" class="fin-moved-notice" hidden>
                         <p class="fin-moved-title">財會處理已改到後台</p>
                         <p class="fin-moved-text">財會處理已改到後台：請用『財務部問題回報後台』處理案件（處理中、通過、退件、退回待處理、止付取消、下載附件）</p>
-                        <a class="hr-admin-btn fin-moved-btn" href="./admin/fin-report-dashboard.html?v=20261214-mrg1-finbo1-ec1-bo1-adm0-c5m1-ck1-fx2-ro1-rcpt1-both1-payall1" target="_blank" rel="noopener">開啟財務部問題回報後台 →</a>
+                        <a class="hr-admin-btn fin-moved-btn" href="./admin/fin-report-dashboard.html?v=20261219-am2" target="_blank" rel="noopener">開啟財務部問題回報後台 →</a>
                     </div>
                     <div class="fin-search-bar">
                         <label class="sr-only" for="fin-dash-search">搜尋案件</label>
@@ -6997,6 +7101,7 @@
                     <div class="hr-checks">
                     <label class="hr-check"><input type="checkbox" name="fin-pkg-docs-path" value="信任租"> 信任租或簽呈</label>
                     <label class="hr-check"><input type="checkbox" name="fin-pkg-docs-path" value="六個月繳租證明"> 六個月繳租證明</label>
+                    <label class="hr-check"><input type="checkbox" name="fin-pkg-docs-path" value="保證人"> 保證人</label>
                     <label class="hr-check"><input type="checkbox" name="fin-pkg-docs-path" value="簽呈"> 無六個月繳租證明，改以簽呈辦理</label>
                     </div>
                     <p class="hr-hint" data-fin-when="docs-to-district">信任租或簽呈：呈至區協理即可。</p>
@@ -8370,6 +8475,206 @@
             </div>
         </div>
 
+        <!-- 客服專區：客服計分表（沿用行政計分表，資料獨立 csb_*） -->
+        <div id="page-cs-scoreboard" class="hidden">
+            <div class="csb-app" id="csb-app">
+                <header class="csb-bar">
+                    <div class="csb-bar-brand">
+                        <strong>客服計分表</strong>
+                        <span>客服部</span>
+                    </div>
+                    <nav class="csb-bar-nav" aria-label="客服計分表導覽">
+                        <button type="button" class="csb-nav-btn is-on" data-csb-view="dash">總表</button>
+                        <button type="button" class="csb-nav-btn" data-csb-view="records">加減分紀錄</button>
+                        <button type="button" class="csb-nav-btn" data-csb-view="settings" hidden>設定</button>
+                    </nav>
+                    <button type="button" class="csb-btn csb-btn--ghost" onclick="showPage('customer-service')">← 返回客服專區</button>
+                </header>
+
+                <p id="csb-msg" class="csb-msg" role="status"></p>
+                <p id="csb-scope-note" class="csb-scope-note" hidden></p>
+                <div id="csb-unavailable" class="csb-unavailable" role="alert" hidden>
+                    <strong>客服計分表尚未啟用（資料庫尚未更新），請洽管理員</strong>
+                    <p>資料庫更新完成後，重新整理頁面即可使用。</p>
+                </div>
+
+                <section class="csb-panel" data-csb-panel="dash">
+                    <div class="csb-head-row">
+                        <h2 class="csb-page-title">總表</h2>
+                        <div class="csb-head-tools">
+                            <div class="csb-period" role="group" aria-label="統計區間">
+                                <button type="button" data-csb-span="month" class="is-on">月份</button>
+                                <button type="button" data-csb-span="year">年度</button>
+                            </div>
+                            <input id="csb-month" type="month" aria-label="統計月份">
+                            <input id="csb-year" type="number" inputmode="numeric" min="2000" max="2100" step="1" aria-label="統計年度" hidden>
+                            <input id="csb-staff-q" type="search" placeholder="搜尋姓名或職別" aria-label="搜尋姓名或職別">
+                        </div>
+                    </div>
+                    <section class="csb-rank-dash" id="csb-rank-dash" aria-label="客服分數排名儀表板"></section>
+                    <div class="csb-people-panel" id="csb-people"></div>
+                    <p id="csb-score-month-note" class="csb-filter-note"></p>
+                </section>
+
+                <section class="csb-panel" data-csb-panel="records" hidden>
+                    <div class="csb-head-row">
+                        <h2 class="csb-page-title">加減分紀錄</h2>
+                        <div class="csb-head-tools">
+                            <button type="button" id="csb-export-records" class="csb-btn csb-btn--ghost">匯出</button>
+                            <button type="button" id="csb-open-add" class="csb-btn csb-btn--primary csb-edit-only" hidden>＋ 加減分</button>
+                        </div>
+                    </div>
+                    <div class="csb-filters">
+                        <input id="csb-q" type="search" placeholder="搜尋人員／項目／備註" aria-label="搜尋">
+                        <select id="csb-filter-project" aria-label="專案篩選"></select>
+                        <input id="csb-date-from" type="date" aria-label="起始日期">
+                        <input id="csb-date-to" type="date" aria-label="結束日期">
+                        <button type="button" id="csb-filter-clear" class="csb-btn csb-btn--ghost">清除</button>
+                    </div>
+                    <p id="csb-records-count" class="csb-filter-note"></p>
+                    <div class="csb-table-wrap"><table id="csb-all-table" class="csb-table"></table></div>
+                </section>
+
+                <section class="csb-panel" data-csb-panel="settings" hidden>
+                    <div class="csb-head-row">
+                        <h2 class="csb-page-title">設定</h2>
+                    </div>
+                    <div class="csb-card" id="csb-editors" hidden>
+                        <h3>加減分權限</h3>
+                        <p class="csb-filter-note">預設沒有人可以加減分（管理員簡為倢、邱奕棋、黃怡婷、蘇崇瑋除外）。搜尋姓名後勾選，才會開啟權限。</p>
+                        <input id="csb-editor-q" type="search" placeholder="搜尋姓名、單位或職稱" aria-label="搜尋可加減分的人">
+                        <div id="csb-editors-list"></div>
+                    </div>
+                    <div class="csb-settings-grid csb-edit-only" hidden>
+                        <div class="csb-card" id="csb-people-card">
+                            <h3>人員</h3>
+                            <p class="csb-filter-note">名單自動同步客服部在職帳號（職稱含工讀生除外，空白職稱也會列入），姓名與職別跟著帳號。沒有帳號的人可在這裡手動新增。</p>
+                            <div class="csb-add-row">
+                                <input id="csb-new-person" type="text" maxlength="40" placeholder="新增人員姓名">
+                                <input id="csb-new-person-title" type="text" maxlength="40" placeholder="職別（選填）" list="csb-title-list">
+                                <datalist id="csb-title-list">
+                                    <option value="主管"></option>
+                                    <option value="客服專員組長"></option>
+                                    <option value="客服專員"></option>
+                                </datalist>
+                                <button type="button" id="csb-add-person" class="csb-btn csb-btn--primary">新增</button>
+                            </div>
+                            <ul class="csb-list" id="csb-people-list"></ul>
+                        </div>
+                        <div class="csb-card" id="csb-projects-card">
+                            <h3>加減分專案</h3>
+                            <p class="csb-filter-note">「一般加減分」為預設專案，不能移除。</p>
+                            <div class="csb-add-row">
+                                <input id="csb-new-project" type="text" maxlength="60" placeholder="新增專案名稱">
+                                <button type="button" id="csb-add-project" class="csb-btn csb-btn--primary">新增</button>
+                            </div>
+                            <ul class="csb-list" id="csb-projects-list"></ul>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <div class="csb-modal" id="csb-modal" hidden>
+                <div class="csb-modal-backdrop" data-csb-close="1"></div>
+                <div class="csb-modal-sheet" role="dialog" aria-modal="true" aria-labelledby="csb-form-title">
+                    <div class="csb-modal-head">
+                        <div>
+                            <h3 id="csb-form-title">加減分</h3>
+                        </div>
+                        <button type="button" class="csb-modal-x" data-csb-close="1" aria-label="關閉">×</button>
+                    </div>
+                    <form id="csb-entry-form" class="csb-form" autocomplete="off">
+                        <div class="csb-form-grid">
+                            <div class="csb-field">
+                                <label class="csb-req" for="csb-person">人員</label>
+                                <select id="csb-person" required></select>
+                            </div>
+                            <div class="csb-field">
+                                <label class="csb-req" for="csb-project">專案</label>
+                                <select id="csb-project"></select>
+                            </div>
+                            <div class="csb-field">
+                                <label class="csb-req" for="csb-date">日期</label>
+                                <input id="csb-date" type="date" required>
+                            </div>
+                            <div class="csb-field">
+                                <label for="csb-score">分數（減分用負數；只改獎金可填 0）</label>
+                                <input id="csb-score" type="number" step="0.01" placeholder="例 6、-2，或 0">
+                            </div>
+                            <div class="csb-field" id="csb-bonus-field">
+                                <label for="csb-bonus">獎金</label>
+                                <input id="csb-bonus" type="number" min="0" step="1" placeholder="選填，寫入當月獎金">
+                            </div>
+                            <div class="csb-field">
+                                <label for="csb-item">項目</label>
+                                <input id="csb-item" type="text" maxlength="80" value="加減分">
+                            </div>
+                            <div class="csb-field csb-field--full">
+                                <label for="csb-note">備註</label>
+                                <textarea id="csb-note" maxlength="500" rows="2" placeholder="選填"></textarea>
+                            </div>
+                        </div>
+                        <p id="csb-form-msg" class="csb-msg" role="status"></p>
+                        <div class="csb-modal-actions">
+                            <button type="button" class="csb-btn csb-btn--ghost" data-csb-close="1">取消</button>
+                            <button type="submit" id="csb-save" class="csb-btn csb-btn--primary">儲存</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <div class="csb-modal" id="csb-month-modal" hidden>
+                <div class="csb-modal-backdrop" data-csb-month-close="1"></div>
+                <div class="csb-modal-sheet" role="dialog" aria-modal="true" aria-labelledby="csb-month-title">
+                    <div class="csb-modal-head">
+                        <div>
+                            <h3 id="csb-month-title">分數／獎金</h3>
+                            <p class="csb-modal-board">當月手動分數與獎金（有加減分紀錄時，分數以紀錄合計為準）</p>
+                        </div>
+                        <button type="button" class="csb-modal-x" data-csb-month-close="1" aria-label="關閉">×</button>
+                    </div>
+                    <form id="csb-month-form" class="csb-form" autocomplete="off">
+                        <div class="csb-form-grid">
+                            <div class="csb-field">
+                                <label class="csb-req" for="csb-month-person">人員</label>
+                                <select id="csb-month-person" required></select>
+                            </div>
+                            <div class="csb-field">
+                                <label class="csb-req" for="csb-month-period">月份</label>
+                                <input id="csb-month-period" type="month" required>
+                            </div>
+                            <div class="csb-field">
+                                <label for="csb-month-score">分數</label>
+                                <input id="csb-month-score" type="number" step="0.01" placeholder="可留空">
+                            </div>
+                            <div class="csb-field">
+                                <label for="csb-month-bonus">獎金</label>
+                                <input id="csb-month-bonus" type="number" min="0" step="1" placeholder="可留空">
+                            </div>
+                            <div class="csb-field">
+                                <label for="csb-month-status">獎金狀態</label>
+                                <select id="csb-month-status">
+                                    <option value="">未指定</option>
+                                    <option value="未發放">未發放</option>
+                                    <option value="待發放">待發放</option>
+                                    <option value="已發放">已發放</option>
+                                </select>
+                            </div>
+                            <div class="csb-field csb-field--full">
+                                <label for="csb-month-note">備註</label>
+                                <textarea id="csb-month-note" maxlength="500" rows="2" placeholder="選填"></textarea>
+                            </div>
+                        </div>
+                        <p id="csb-month-msg" class="csb-msg" role="status"></p>
+                        <div class="csb-modal-actions">
+                            <button type="button" class="csb-btn csb-btn--ghost" data-csb-month-close="1">取消</button>
+                            <button type="submit" id="csb-month-save" class="csb-btn csb-btn--primary">儲存</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
         <!-- 專區頁面：業務主管 -->
         <div id="page-biz-supervisor" class="hidden max-w-6xl mx-auto space-y-5 adz-hub">
             <button type="button" onclick="showPage('home')" class="mb-2 btn btn-sm tone-slate-soft">
@@ -8405,6 +8710,16 @@
                 <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
             </button>
             </div>
+
+            <!-- 12/19 意見回饋 #8：公會實地訪查專區（行政、業務主管專區共用） -->
+            <button type="button" class="apt-entry gv-entry" id="bz-guild-visit-card" onclick="sessionStorage.setItem('gv-back','biz-supervisor'); showPage('guild-visit')">
+                <span class="apt-entry-icon" aria-hidden="true">🏢</span>
+                <span class="apt-entry-text">
+                    <strong>公會實地訪查專區</strong>
+                    <small>區協理接案派處長 · 處長回覆實際日期時間與到場業務 · 訪視前 3 天／1 天 LINE 提醒</small>
+                </span>
+                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
 
             <h3 class="adz-sec">其他工具</h3>
             <!-- 12/18 為倢：4 張彩色卡改對稱 2×2（手機 1 欄），不再 3+1 落單 -->
@@ -10238,6 +10553,9 @@
             </button>
             <button type="button" class="af-fold adz-go-card adz-tone-violet" onclick="showPage('business-guide-exam')">
                 <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">📝</i>執行要點考試</span><span class="af-summary-hint">20 題、補考到滿分、成績公開</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
+            </button>
+            <button type="button" class="af-fold adz-go-card adz-tone-violet" id="bz-lvr-exam-card" onclick="showPage('business-lvr-exam')">
+                <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">🏷️</i>實價登錄錯誤樣態測驗</span><span class="af-summary-hint">20 題、滿分通過即完成，通過後可看解析</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
             </button>
             <button type="button" class="af-fold adz-go-card adz-tone-slate" onclick="showPage('business-handover')">
                 <span class="af-summary"><span class="af-title"><i class="adz-ico" aria-hidden="true">🤝</i>離職交接</span><span class="af-summary-hint">經手案件、進度勾選、匯出 CSV</span><span class="af-chevron adz-go" aria-hidden="true"></span></span>
@@ -12327,6 +12645,20 @@
             </div>
         </div>
 
+        <!-- T-193 業務專區：實價登錄錯誤樣態測驗（與 115/12/21 行政週會小考的實登 20 題同一份；course lvrerr1221） -->
+        <div id="page-business-lvr-exam" class="hidden max-w-4xl mx-auto space-y-6">
+            <button onclick="showPage('business')" class="mb-4 btn btn-sm tone-slate-soft">
+                ← 返回業務專區
+            </button>
+            <div class="bg-white rounded-[2rem] p-6 border border-purple-200 shadow-lg space-y-5">
+                <div>
+                    <h2 class="text-3xl font-bold text-purple-900 mb-2">🏷️ 實價登錄錯誤樣態測驗</h2>
+                    <p class="text-slate-600 text-sm leading-relaxed">題目出自 115/12/21 行政週會會議記錄「上週實價登錄錯誤樣態檢討」與實登錯誤樣態紀錄，與行政週會小考的實價登錄 20 題同一份。共 20 題單選題，全部答對才算通過；滿分通過即完成，通過後可查看各題解析。未通過只顯示分數與答錯題號，可重新作答。下方保留你的作答紀錄。</p>
+                </div>
+                <div id="biz-lvr-exam-root" data-cx-root></div>
+            </div>
+        </div>
+
         <!-- 業務專區：星鴻服務之星 -->
         <div id="page-business-service-star" class="hidden max-w-7xl mx-auto space-y-4">
             <button type="button" onclick="showPage('business')" class="mb-2 btn btn-sm tone-slate-soft">
@@ -12415,8 +12747,62 @@
                 <div class="bze-wrap">
                     <div class="bze-head">
                         <h2>🔁 處長代管案件移轉</h2>
-                        <p>預設顯示你名下的代管案件。要移轉回公司前，逐件確認並勾選六項：客服已在小群、修繕／保險／公證費已申請完畢、房客無呆帳、房客有領取300億、此案件無客訴、客服已確認完成。系統會自動比對「2026業務顧關表」，地址有未結案客訴會標紅色提醒。</p>
+                        <p>預設顯示你名下的代管案件。要移轉回公司前，逐件確認並勾選六項：客服已在小群、修繕／保險／公證費已申請完畢、房客無呆帳、房客有領取300億、此案件無客訴、客服已確認完成。系統會自動比對「2026業務顧關表」，地址有未結案客訴會標紅色提醒。勾完後先轉交管理員（黃怡婷），由管理員確認無誤再轉給客服。</p>
                     </div>
+                    <!-- 12/19 為倢：操作說明圖卡（靜態，放 #bze-root 外，不會被 JS 重畫；內容以 js/biz-escrow-handover.js 實際按鈕為準）
+                         12/20 為倢：改兩段式「先轉交管理員，再交給客服」，4 步 → 5 步 -->
+                    <details class="bze-guide" open>
+                        <summary class="bze-guide-head">
+                            <span class="bze-guide-title"><span class="bze-guide-tag">怎麼用</span>5 步完成移轉：先轉交管理員，再交給客服</span>
+                            <span class="bze-guide-toggle"><span class="bze-guide-when-open">收合操作說明</span><span class="bze-guide-when-closed">展開操作說明</span></span>
+                        </summary>
+                        <ol class="bze-guide-cards">
+                            <li class="bze-guide-card">
+                                <div class="bze-guide-top"><i>1</i>
+                                    <svg class="bze-guide-ico" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><rect x="6" y="9" width="36" height="30" rx="4" fill="#f8fafc" stroke="#94a3b8" stroke-width="2"/><path d="M12 17h16M12 24h20M12 31h14" stroke="#cbd5e1" stroke-width="3" stroke-linecap="round"/><circle cx="33" cy="30" r="6" fill="#fff" stroke="#1b2a49" stroke-width="2.5"/><path d="M37.5 34.5l4 4" stroke="#1b2a49" stroke-width="3" stroke-linecap="round"/></svg>
+                                </div>
+                                <strong>查看與篩選案件</strong>
+                                <p>預設顯示「我的案件」。可用搜尋框找地址、房東、房客、處長，或勾「只看還有未勾的」「隱藏已到期」縮小範圍。</p>
+                            </li>
+                            <li class="bze-guide-card">
+                                <div class="bze-guide-top"><i>2</i>
+                                    <svg class="bze-guide-ico" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><rect x="6" y="7" width="36" height="9" rx="2.5" fill="#efe4cb" stroke="#b08d4a" stroke-width="2"/><path d="M12 11.5h14" stroke="#6b5424" stroke-width="2.5" stroke-linecap="round"/><path d="M33 10l3 3 3-3" fill="none" stroke="#6b5424" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><rect x="10" y="20" width="32" height="22" rx="2.5" fill="#fff" stroke="#cbd5e1" stroke-width="2"/><rect x="14" y="24" width="5" height="5" rx="1" fill="#047857"/><path d="M15 26.5l1.3 1.3 2-2.4" fill="none" stroke="#fff" stroke-width="1.4"/><path d="M22 26.5h15" stroke="#cbd5e1" stroke-width="2.5" stroke-linecap="round"/><rect x="14" y="33" width="5" height="5" rx="1" fill="#fff" stroke="#94a3b8" stroke-width="1.5"/><path d="M22 35.5h12" stroke="#cbd5e1" stroke-width="2.5" stroke-linecap="round"/></svg>
+                                </div>
+                                <strong>點「租賃地址」向下展開勾選</strong>
+                                <p>在該列下方逐項勾五項：客服已在小群、修繕／保險／公證費已申請完畢、房客無呆帳、房客有領取300億、此案件無客訴。勾完狀態會從「缺 N 項」變成「可移交」。</p>
+                            </li>
+                            <li class="bze-guide-card">
+                                <div class="bze-guide-top"><i>3</i>
+                                    <svg class="bze-guide-ico" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><circle cx="15" cy="17" r="6" fill="#efe4cb" stroke="#6b5424" stroke-width="2"/><path d="M5 38c0-6 4.5-10 10-10s10 4 10 10" fill="#efe4cb" stroke="#6b5424" stroke-width="2"/><path d="M24 22h13" stroke="#1b2a49" stroke-width="3" stroke-linecap="round"/><path d="M33 17l5 5-5 5" fill="none" stroke="#1b2a49" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M38 33c2.5 0 4.5 1.8 4.5 4.2S40.5 41.5 38 41.5c-.8 0-1.6-.2-2.3-.5L33 42l.8-2.4c-.5-.7-.8-1.5-.8-2.4 0-2.4 2.2-4.2 5-4.2z" fill="#06c755"/></svg>
+                                </div>
+                                <strong>轉交管理員</strong>
+                                <p>處長在「可移交」的案件按該列最右側「轉管理員」；多筆可勾最左側複選框（表頭可全選）再按「批次轉管理員 (N)」。確認後狀態變「已轉管理員」，合併發一則 LINE 通知管理員（黃怡婷）。</p>
+                            </li>
+                            <li class="bze-guide-card">
+                                <div class="bze-guide-top"><i>4</i>
+                                    <svg class="bze-guide-ico" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path d="M15 6l9 3.5V17c0 5.5-3.8 9.5-9 11-5.2-1.5-9-5.5-9-11V9.5z" fill="#dbeafe" stroke="#1b2a49" stroke-width="2" stroke-linejoin="round"/><path d="M11 17l3 3 5.5-6" fill="none" stroke="#1b2a49" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M26 22h11" stroke="#1b2a49" stroke-width="3" stroke-linecap="round"/><path d="M33 17l5 5-5 5" fill="none" stroke="#1b2a49" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 41v-3a6 6 0 0 1 12 0v3" fill="none" stroke="#6b5424" stroke-width="2" stroke-linecap="round"/><rect x="4" y="37" width="4" height="5" rx="1.5" fill="#6b5424"/><rect x="16" y="37" width="4" height="5" rx="1.5" fill="#6b5424"/><path d="M38 33c2.5 0 4.5 1.8 4.5 4.2S40.5 41.5 38 41.5c-.8 0-1.6-.2-2.3-.5L33 42l.8-2.4c-.5-.7-.8-1.5-.8-2.4 0-2.4 2.2-4.2 5-4.2z" fill="#06c755"/></svg>
+                                </div>
+                                <strong>管理員轉給客服</strong>
+                                <p>管理員（黃怡婷及工具箱系統管理員）確認無誤後，按「轉客服」或勾選後按「批次轉客服 (N)」。狀態變「已轉客服」，合併發一則 LINE 通知客服。</p>
+                            </li>
+                            <li class="bze-guide-card">
+                                <div class="bze-guide-top"><i>5</i>
+                                    <svg class="bze-guide-ico" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><circle cx="24" cy="24" r="17" fill="#ecfdf5" stroke="#047857" stroke-width="2.5"/><path d="M16 24.5l5.5 5.5L33 18.5" fill="none" stroke="#047857" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                                </div>
+                                <strong>等待客服確認完成</strong>
+                                <p>客服處理好會勾主列的「客服已確認完成」。需要備查按「下載 CSV」，要看最新資料按「重新讀取」。</p>
+                            </li>
+                        </ol>
+                        <div class="bze-guide-note" role="note">
+                            <b>重點提醒</b>
+                            <ul>
+                                <li>地址下方出現紅色「<strong>⚠️ 顧關表有未結案客訴（N 筆）</strong>」時，請先確認客訴狀況再勾「此案件無客訴」。</li>
+                                <li>每個階段都只能轉一次：<strong>已轉管理員不能重複轉管理員，已轉客服不能重複轉客服</strong>。</li>
+                                <li>只有管理員能按「轉客服」；處長轉交後該列顯示「已轉管理員」，等管理員處理。</li>
+                                <li>展開區可填「備註」（例如此案件有代理人），按「儲存備註」後地址旁會出現「註」。</li>
+                            </ul>
+                        </div>
+                    </details>
                     <div id="bze-root"><p class="bze-note">讀取中…</p></div>
                 </div>
             </div>
@@ -12430,7 +12816,7 @@
             <div class="cv-shell">
                 <p class="cv-kicker">誠實險</p>
                 <h2 class="cv-title">誠實險投保</h2>
-                <p class="cv-lead">先看全區，再點北區、中區、南區、高雄看各處。「代管」是累積代管件數；「新案」只算 115/11/1 起租的新媒合（預審通過／複審通過／複審退件／待產編／已生效；不含再媒合／續約）。點未投保的人可電訪。處長用公司電話電訪後，勾完五項才留下撥打時間。</p>
+                <p class="cv-lead">先看全區，再點北區、中區、南區、高雄看各處。「代管」是累積代管件數；「新案」只算 115/11/1 起租的新媒合（預審通過／複審通過／複審退件／待產編／已生效；不含再媒合／續約）。點未購買的人可電訪。處長用公司電話電訪後，勾完五項才留下撥打時間。</p>
                 <p class="cv-admin-link"><a href="./admin/coverage-call-dashboard.html" target="_blank" rel="noopener">電訪紀錄後台 ↗</a>　<a href="./admin/coverage-list-dashboard.html">名單後台 ↗</a></p>
                 <div class="cv-body"></div>
             </div>
@@ -15595,7 +15981,7 @@
         <script src="./js/admin-qa.js?v=20261013-5"></script>
         <script src="./js/ai-tingting.js?v=20261125-prod3x"></script>
         <script src="./js/reveal.js?v=20261019-8"></script>
-        <script src="./js/admin-points-core.js?v=20261209-monthly1-nore2"></script>
+        <script src="./js/admin-points-core.js?v=20261221-weekview1-hermit1"></script>
         <script src="./js/admin-points-charts.js?v=20261109-zoom"></script>
         <script src="./js/admin-training-content.js?v=20261118-term-bonus-exam"></script>
         <script src="./js/guide-exam-data.js?v=20261010-1"></script>
@@ -15607,34 +15993,42 @@
         <script src="./js/biz-handover.js?v=20261123-sop-fix2"></script>
         <script src="./js/admin-handover.js?v=20261123-sop-fix2"></script>
         <script src="./js/office-directory.js?v=20261208-bei2"></script>
-        <script src="./js/biz-escrow-handover.js?v=20261218-worker1"></script>
+        <script src="./js/biz-escrow-handover.js?v=20261218-expand4-admin1"></script>
         <script src="./js/complaint-address-match.js?v=20261207-addr2"></script>
         <script src="./js/complaint-ai-review.js?v=20261214-mrg1"></script>
         <script src="./js/complaint-desk.js?v=20261214-mrg1-csent1-cstools2-t150-rel1217"></script>
+        <script src="./js/guild-visit.js?v=20261219-gv2"></script>
         <script src="./js/biz-system-change.js?v=20261214-earlyterm3"></script>
         <script src="./js/service-star-xlsx.js?v=20261202-star5"></script>
         <script src="./js/service-star.js?v=20261209-star6"></script>
         <script src="./js/biz-bonus-data.js?v=20261124-star2bb"></script>
         <script src="./js/biz-bonus.js?v=20261126-wm1"></script>
         <script src="./js/coverage-insured-data.js?v=20261130-honest4"></script>
-        <script src="./js/biz-coverage.js?v=20261130-honest4"></script>
+        <script src="./js/biz-coverage.js?v=20261130-honest4-senior2-hire2-buy1"></script>
         <script src="./js/hr-report.js?v=20261107-hr12"></script>
         <script src="./js/fin-company-compare.js?v=20261214-mrg1-exaddr1-fx1-fin3"></script>
-        <script src="./js/fin-report.js?v=20261214-mrg1-exaddr1-huangsw1-finbo1-ec1-bo1-adm0-c5m1-fx1-fx2-t150-ro1-rel1217-rcpt1-both1-payall1-20261221-gen1-fin3"></script>
+        <script src="./js/fin-addr-merge.js?v=20261220-am3-20261220-am4"></script>
+        <script src="./js/fin-report.js?v=20261218-finmgr1-am2-20261220-am3-20261220-am4-guar1-20261221-gen1-t195"></script>
         <script src="./js/biz-receipt-endorse.js?v=20261216-endorse2"></script>
-        <script src="./js/fin-wizard.js?v=20261129-finauto7"></script>
+        <script src="./js/fin-wizard.js?v=20261129-finauto7-20261220-am3-20261220-am4"></script>
         <script src="./js/meeting-scoreboard.js?v=20261123-bonus-rank-mfee1-mfee2"></script>
         <script src="./js/gm-match-fee.js?v=20261215-mfee5"></script>
         <script src="./js/admin-scoreboard.js?v=20261214-asb2"></script>
-        <script src="./js/subsidy-notices.js?v=20261218-worker1"></script>
+        <script src="./js/cs-scoreboard.js?v=20261221-csb1"></script>
+        <script src="./js/subsidy-notices.js?v=20261221-list1"></script>
+        <script src="./js/tele-compare-core.js?v=20261219-tc6"></script>
+        <script src="./js/admin-tele-compare.js?v=20261219-tc6"></script>
         <script src="./js/course-exam-data.js?v=20261118-term-bonus"></script>
         <script src="./js/admin-meeting-exam-data.js?v=20261214-mrg1-admq1-finq1214-finq2-finq3-finq4-fin10"></script>
-        <script src="./js/course-exam.js?v=20261116-contract"></script>
+        <script src="./js/admin-weekly-quiz-1221-data.js?v=20261221-t193-r4"></script>
+        <script src="./js/weekly-quiz-preview.js?v=20261221-t193-r2"></script>
+        <script src="./js/course-exam.js?v=20261221-t193-r2"></script>
+        <script src="./js/biz-lvr-exam.js?v=20261221-t193-r2"></script>
         <script src="./js/sim-practice.js?v=20261124-nosim"></script>
         <script src="./js/improve-plan.js?v=20261017-61"></script>
         <script src="./js/growth-compass.js?v=20261124-nosim"></script>
         <script src="./js/spot-audit-log.js?v=20261214-mrg1"></script>
-        <script src="./js/admin-points.js?v=20261217-t164"></script>
+        <script src="./js/admin-points.js?v=20261221-weekview1-hermit1"></script>
         <script src="./js/auto-filing-rules.js?v=20261214-mrg1"></script>
         <script src="./js/auto-filing.js?v=20261214-mrg1"></script>
         <script src="./js/spot-notice.js?v=20261013-1"></script>
@@ -15665,8 +16059,8 @@
         <script src="./js/equip-depreciation.js?v=20261005-1"></script>
         <script src="./js/skyfun-job-titles.js"></script>
         <script src="./js/skyfun-departments.js"></script>
-        <script src="./js/toolbox-auth.js?v=20261208-sec1-zmui1-csent1-caoadmin1-csdept1-cstools1-t150-rel1217"></script>
-        <script src="./js/docs-session.js?v=20261126-pdfauth"></script>
+        <script src="./js/toolbox-auth.js?v=20261218-finmgr1-csb1"></script>
+        <script src="./js/docs-session.js?v=20261219-authwall"></script>
         <script src="./js/deep-link.js?v=20261201-noterm2"></script>
         <script src="./js/newbie-exam-data.js?v=20260930-1"></script>
         <script src="./js/newbie-exam.js?v=20261030-1"></script>
@@ -15676,8 +16070,8 @@
         <script src="./js/admin-calendar-sheet.js?v=20261011-1"></script>
         <script src="./js/admin-calendar.js?v=20261011-5"></script>
         <script src="./js/admin-org.js?v=20261218-bizorg1"></script>
-        <script src="./js/doc-ack.js?v=20261218-dack4"></script>
-        <script src="./js/admin-meeting.js?v=20261214-mrg1-office1-admq1-admq1214-finq1214-fin10"></script>
+        <script src="./js/doc-ack.js?v=20261218-finmgr1"></script>
+        <script src="./js/admin-meeting.js?v=20261221-t193"></script>
         <script src="./js/admin-weekly-meeting.js?v=20261219-awm1-roster1"></script>
     <script src="./js/petition.js?v=20261018-35"></script>
         <script src="./js/receipt-endorsement-form.js?v=20261125-1to1b"></script>
@@ -17450,6 +17844,7 @@
             { page: 'business-forms', title: '各式表單', category: '業務專區', keywords: '表單 場勘 押金讓渡 領款收據 切結書 300億切結 115Y 自願撤案 帳戶變更 租金補貼 116 三百億 申請書 包租代管 複審 檢核 還款 協議 欠租' },
             { page: 'business-receipt-print', title: '星華／星鴻領款收據套印', category: '業務專區', keywords: '領款收據 套印 星鴻 星華 媒合 解約 押金 媒合編號' },
             { page: 'business-guide-exam', title: '執行要點考試', category: '業務專區', keywords: '執行要點 考試 題庫 業務考試 補考 成績 公開成績 20題' },
+            { page: 'business-lvr-exam', title: '實價登錄錯誤樣態測驗', category: '業務專區', keywords: '實價登錄 實登 錯誤樣態 測驗 考試 審閱期 領據 管理費 謄本 車位 解析 20題' },
             { page: 'business-handover', title: '業務離職交接', category: '業務專區', keywords: '離職 交接 業務 接手 代管 案件 checklist 匯出' },
             { page: 'business-system-change', title: '系統欄位更改通報', category: '業務專區', keywords: '系統 欄位 更改 修改 通報 媒合編號 物件地址 系統資料' },
             { page: 'business-bonus', title: '業務獎金辦法', category: '業務專區', keywords: '獎金 獎金辦法 高專 星財補 點獎金 激勵 婚育 知悉 儀表板 媒合費 代管費 簽呈 公告 通知 公司 第9 第10 第11 業績月 1150824 服務之星 獎勵 1151120' },
@@ -17463,6 +17858,7 @@
             { file: './admin/biz-system-change-dashboard.html', title: '系統欄位更改通報後台', category: '管理工具', keywords: '後台 admin 系統欄位 更改 通報 業務' },
             { page: 'admin-handover', title: '行政離職交接', category: '行政專區', keywords: '離職 交接 行政 經手 審核 接手 checklist 匯出' },
             { page: 'complaint-desk', title: '客訴處理專區', category: '行政專區', keywords: '客訴 客訴處理 客服專區 公司內部客訴 中心客訴 公會客訴 LINE 通知處長 公會 公會通知 轉送 主管 回覆期限 退件 補件 結案 逾期 處所 處主管 區協理 嘉義市政府 臺南公會 台北公會 新北公會 桃園公會 台中公會 高雄公會' },
+            { page: 'guild-visit', title: '公會實地訪查專區', category: '行政專區', keywords: '公會 實地訪查 訪查 派案 區協理 處長 業務 行政 公會訪查 訪視 到場業務 通知公會 結案 提醒' },
             { page: 'termination', title: '催收解約專區', category: '首頁專區', keywords: '催收 解約 退租 終止 退還 欠租 存證信函' },
             { page: 'equip-dep', title: '設備損壞賠償試算', category: '催收解約專區', keywords: '點交 解約點交 設備 損壞 賠償 折舊 殘值 耐用年限 家電 家具 冷氣 冰箱 洗衣機' },
             { page: 'newbie-business', title: '業務新人專線', category: '新人專區', keywords: '業務 新人 開發房東 場勘 收資料 路線圖 快篩' },
@@ -17522,6 +17918,7 @@
             { page: 'hr-resign', title: '內勤離職通知', category: '人資專區', keywords: '離職 內勤 底薪' },
             { page: 'hr-report', title: '人資問題回報', category: '人資專區', keywords: '人資 出勤 延展休假 加班 資遣 調班 回報表單' },
             { page: 'customer-service', title: '客服專區', category: '首頁專區', keywords: '客服 客戶服務 顧客服務 customer service' },
+            { page: 'cs-scoreboard', title: '客服計分表', category: '客服專區', keywords: '客服 計分 計分表 記分板 分數 獎金 加減分 排名 客服部' },
             { page: 'legal', title: '法務專區', category: '首頁專區', keywords: '法務 法律 法規 契約 legal' },
             { page: 'finance', title: '財會專區', category: '首頁專區', keywords: '財會 會計 財務 請款 發票' },
             { page: 'fin-report', title: '財務部問題回報', category: '財會專區', keywords: '財務 包租 金流 退押 催收 止付 商辦 回報表單' },
@@ -17532,6 +17929,7 @@
             { page: 'gm-office', title: '總經理室專區', category: '首頁專區', keywords: '總經理室 總經理 決策 經營 分數 獎金 記分板 媒合費 媒合費表 開發費 媒合 社宅 包租代管 弱勢戶 一般戶 續約 再媒合 業務 電銷 包管費 代管費' },
             { page: 'meeting-scoreboard', title: '會議計分中心', category: '總經理室專區', keywords: '會議 計分 加減分 排行 系統會議 月會 主管 專案 分數 獎金 記分板' },
             { page: 'admin-subsidy-notices', title: '三百億退件通知', category: '行政專區', keywords: '三百億 300億 租金補貼 退件 退件通知 補件 補件通知 不合格 縣市 郵件 行政' },
+            { page: 'admin-tele-compare', title: '電服案件比對', category: '行政專區', keywords: '電服 電銷 客服 客滿 派案 比對 業務 案件類型 間媒 直媒 爬蟲 樓層 國字 行政' },
             { file: './admin/subsidy-notify-settings.html', title: '三百億退件通知－LINE 通知對象設定（後台）', category: '管理工具', keywords: '後台 admin 三百億 300億 退件通知 補件通知 LINE 通知對象 縣市 行政 管理員' },
             { page: 'admin-scoreboard', title: '行政計分表', category: '行政專區', keywords: '行政 計分 計分表 記分板 分數 獎金 加減分 排名 行政專員' },
 
@@ -17548,7 +17946,7 @@
             { external: 'https://www.etax.nat.gov.tw/etwmain/etw113w1/address/query', title: '營登查詢系統', category: '外部連結', keywords: '營登 營業登記' },
         ];
         </script>
-        <script src="./js/home-search.js?v=20261217-org-loc1"></script>
+        <script src="./js/home-search.js?v=20261219-gv1"></script>
         <script>
         const PAGE_ROUTE_MAP = {
             landlord: 'page-landlord',
@@ -17566,6 +17964,7 @@
             'business-forms': 'page-business-forms',
             'business-receipt-print': 'page-business-receipt-print',
             'business-guide-exam': 'page-business-guide-exam',
+            'business-lvr-exam': 'page-business-lvr-exam',
             'business-handover': 'page-business-handover',
             'business-service-star': 'page-business-service-star',
             'business-system-change': 'page-business-system-change',
@@ -17597,6 +17996,7 @@
             'hr-onboard': 'page-hr-onboard',
             'hr-resign': 'page-hr-resign',
             'customer-service': 'page-customer-service',
+            'cs-scoreboard': 'page-cs-scoreboard',
             legal: 'page-legal',
             finance: 'page-finance',
             'fin-report': 'page-finance',
@@ -17611,7 +18011,9 @@
             'admin-handover': 'page-admin-handover',
             'admin-object-cancel': 'page-admin-object-cancel',
             'admin-subsidy-notices': 'page-admin-subsidy-notices',
+            'admin-tele-compare': 'page-admin-tele-compare',
             'complaint-desk': 'page-complaint-desk',
+            'guild-visit': 'page-guild-visit',
             'bizsup-guide-exam': 'page-bizsup-guide-exam',
             'biz-receipt-endorse': 'page-biz-receipt-endorse',
             'newbie-business': 'page-newbie-business',
@@ -17661,9 +18063,9 @@
             'page-newbie-roadmap', 'page-newbie-glossary', 'page-newbie-screening', 'page-newbie-quest', 'page-newbie-subsidy', 'page-newbie-transcript',
             'page-business', 'page-business-auto-filing', 'page-business-land-value-tax',
             'page-business-income-standards', 'page-business-notary-fee', 'page-business-591-listing', 'page-business-deposit-refund',
-            'page-business-bao-deposit-refund', 'page-business-forms', 'page-business-receipt-print', 'page-business-guide-exam', 'page-business-bonus', 'page-business-coverage', 'page-business-toolbox', 'page-biz-mgr-report', 'page-biz-mgr-case-transfer', 'page-business-handover', 'page-business-service-star', 'page-business-system-change', 'page-termination',
+            'page-business-bao-deposit-refund', 'page-business-forms', 'page-business-receipt-print', 'page-business-guide-exam', 'page-business-lvr-exam', 'page-business-bonus', 'page-business-coverage', 'page-business-toolbox', 'page-biz-mgr-report', 'page-biz-mgr-case-transfer', 'page-business-handover', 'page-business-service-star', 'page-business-system-change', 'page-termination',
             'page-rentmanager', 'page-rentmanager-links', 'page-rentmanager-guide-exam', 'page-rentmanager-crossarea-bonus', 'page-rentmanager-perf', 'page-rentmanager-effective', 'page-rentmanager-matchfee', 'page-rentmanager-line-endorse', 'page-rentmanager-followup', 'page-rentmanager-arrears',
-            'page-announcement', 'page-manager-bonus', 'page-administration', 'page-admin-object-cancel', 'page-admin-subsidy-notices', 'page-hr', 'page-hr-report', 'page-hr-onboard', 'page-hr-resign', 'page-finance', 'page-gm-office', 'page-meeting-scoreboard', 'page-admin-scoreboard', 'page-biz-supervisor', 'page-biz-receipt-endorse', 'page-admin-qa', 'page-ai-tingting', 'page-admin-points', 'page-petition', 'page-complaint-desk', 'page-bizsup-guide-exam', 'page-newbie', 'page-calculator', 'page-rent',
+            'page-announcement', 'page-manager-bonus', 'page-administration', 'page-admin-object-cancel', 'page-admin-subsidy-notices', 'page-admin-tele-compare', 'page-hr', 'page-hr-report', 'page-hr-onboard', 'page-hr-resign', 'page-finance', 'page-gm-office', 'page-meeting-scoreboard', 'page-admin-scoreboard', 'page-cs-scoreboard', 'page-biz-supervisor', 'page-biz-receipt-endorse', 'page-admin-qa', 'page-ai-tingting', 'page-admin-points', 'page-petition', 'page-complaint-desk', 'page-guild-visit', 'page-bizsup-guide-exam', 'page-newbie', 'page-calculator', 'page-rent',
             'page-practice-timeline', 'page-collection-case', 'page-mediation-flow', 'page-equip-dep', 'page-practice-templates', 'page-practice-contacts', 'page-lal-generator', 'page-care-visit-notice'
         ];
 
@@ -17776,6 +18178,7 @@
             'admin-object-cancel': true,
             'admin-scoreboard': true,
             'admin-subsidy-notices': true,
+            'admin-tele-compare': true,
             petition: true
         };
         const BIZ_SUPERVISOR_PAGES = {
@@ -17800,7 +18203,8 @@
             'hr-resign': true
         };
         const CUSTOMER_SERVICE_PAGES = {
-            'customer-service': true
+            'customer-service': true,
+            'cs-scoreboard': true
         };
         const LEGAL_PAGES = {
             legal: true
@@ -17885,6 +18289,16 @@
                 );
                 if (!cdOk) {
                     window.alert('客訴處理專區僅限行政專區、業務主管專區或客服部使用。');
+                    pageName = 'home';
+                }
+            }
+            if (pageName === 'guild-visit') {
+                const gvOk = !!(
+                    window.skyfunAuth?.canEnterAdminZone?.()
+                    || window.skyfunAuth?.canEnterBizSupervisor?.()
+                );
+                if (!gvOk) {
+                    window.alert('公會實地訪查專區僅限行政專區與業務主管專區權限使用。');
                     pageName = 'home';
                 }
             }
@@ -18004,6 +18418,7 @@
             if (pageName === 'admin-object-cancel' && typeof window.adminCancelFormOnShow === 'function') window.adminCancelFormOnShow();
             if (pageName === 'admin-points' && typeof window.adminPointsInit === 'function') window.adminPointsInit();
             if (pageName === 'complaint-desk' && typeof window.complaintDeskInit === 'function') window.complaintDeskInit();
+            if (pageName === 'guild-visit') window.GuildVisit?.onShow?.();
             if (pageName === 'biz-mgr-case-transfer') syncCaseTransferBack(fromPage);
             if (pageName === 'business-auto-filing' && typeof window.autoFilingInit === 'function') window.autoFilingInit();
             if (pageName === 'business-service-star' && window.ServiceStar && typeof window.ServiceStar.onShow === 'function') window.ServiceStar.onShow();
@@ -18033,6 +18448,9 @@
             if (pageName === 'business-guide-exam' && window.BizGuideExam && typeof window.BizGuideExam.mount === 'function') {
                 window.BizGuideExam.mount();
             }
+            if (pageName === 'business-lvr-exam' && window.BizLvrExam && typeof window.BizLvrExam.mount === 'function') {
+                window.BizLvrExam.mount();
+            }
             if (pageName === 'rentmanager-guide-exam' && window.RentmgrGuideExam && typeof window.RentmgrGuideExam.mount === 'function') {
                 window.RentmgrGuideExam.mount();
             }
@@ -18051,6 +18469,9 @@
             }
             if (pageName === 'admin-subsidy-notices' && window.SubsidyNotices && typeof window.SubsidyNotices.mount === 'function') {
                 window.SubsidyNotices.mount();
+            }
+            if (pageName === 'admin-tele-compare' && window.AdminTeleCompare && typeof window.AdminTeleCompare.mount === 'function') {
+                window.AdminTeleCompare.mount();
             }
             if (pageName === 'biz-receipt-endorse' && window.BizReceiptEndorse && typeof window.BizReceiptEndorse.mount === 'function') {
                 window.BizReceiptEndorse.mount();
@@ -18072,6 +18493,9 @@
             }
             if (pageName === 'admin-scoreboard' && window.AdminScoreboard && typeof window.AdminScoreboard.onShow === 'function') {
                 window.AdminScoreboard.onShow();
+            }
+            if (pageName === 'cs-scoreboard' && window.CsScoreboard && typeof window.CsScoreboard.onShow === 'function') {
+                window.CsScoreboard.onShow();
             }
             /* 管報 iframe 若曾被導到工具箱首頁，每次進入強制拉回儀表板 */
             if (pageName === 'biz-mgr-report') {

@@ -26,6 +26,8 @@ function extractFunction(src, name) {
 }
 
 const PURE = ['normMatchNo', 'sameMatchNo', 'isTruncatedMatchNo', 'enrichNameConflict', 'enrichDetailCheck'];
+// T-194 起 enrichLeaseFromCompany 會讀取代管人員，沙盒需一併載入相關輔助函式與常數
+const EXTRA = ['clipEscrowStaff', 'pickEscrowStaffFromLookup'];
 
 /** 建立沙盒：純函式來自原始碼，其餘相依以 stub 取代 */
 function loadSandbox(record) {
@@ -47,7 +49,7 @@ function loadSandbox(record) {
     URLSearchParams,
     fetch: async () => ({ status: 200, ok: true, json: async () => ({ ok: true, record }) })
   };
-  const src = PURE.concat(['enrichLeaseFromCompany']).map((n) => extractFunction(FIN_JS, n)).join('\n');
+  const src = (FIN_JS.match(/const ESCROW_STAFF_MAX\s*=[^;]+;/) || [''])[0] + '\n' + PURE.concat(EXTRA, ['enrichLeaseFromCompany']).map((n) => extractFunction(FIN_JS, n)).join('\n');
   vm.runInNewContext(src + '\nthis.__api = { ' + PURE.join(', ') + ', enrichLeaseFromCompany };', ctx);
   return ctx.__api;
 }

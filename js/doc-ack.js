@@ -25,6 +25,8 @@
     var AUDIENCE_TITLES = ['營業處經理', '處經理', '儲備處經理', '營業區協理', '區協理'];
     /* 為倢指定不列入應閱（與 supabase/pending-doc-ack-20261217/apply.sql 相同） */
     var EXCLUDE_NAMES = ['陳美睿', '蘇崇瑋', '許子緯', '張孟緹', '邱奕澤', '林呈錡'];
+    /* 2026-12-18 為倢：趙韋竣（職稱空白）、陳佩嬋、陳志誠 比照營業處經理，列入應閱 */
+    var MANAGER_EQUIV_NAMES = ['趙韋竣', '陳佩嬋', '陳志誠'];
     var END_SLACK = 6; /* px：捲到底的容許誤差 */
     var modal = { open: false, el: null, loaded: [], failed: [], retried: false, page: 1, unlocked: false, checked: false, msg: '' };
     var state = { loading: false, loaded: false, mineAt: '', status: null, statusMissing: false, statusError: '', error: '', busy: false };
@@ -46,21 +48,32 @@
     }
     function isAudienceTitle(t) { return AUDIENCE_TITLES.indexOf(String(t == null ? '' : t).trim()) >= 0; }
     function isExcludedName(n) { return EXCLUDE_NAMES.indexOf(String(n == null ? '' : n).trim()) >= 0; }
+    /* 2026-12-18 為倢：比照營業處經理的個人名單（與 js/toolbox-auth.js MANAGER_EQUIV_NAMES、
+     * supabase/pending-fin-manager-scope-20261218 相同）；工讀生不算 */
+    function isEquivName(n) { return MANAGER_EQUIV_NAMES.indexOf(String(n == null ? '' : n).trim()) >= 0; }
+    function isAudience(name, title) {
+        if (isExcludedName(name)) return false;
+        if (String(title == null ? '' : title).trim() === '工讀生') return false;
+        return isAudienceTitle(title) || isEquivName(name);
+    }
     function sessionUser() {
         try { return (auth() && auth().getUser && auth().getUser()) || {}; } catch (e) { return {}; }
     }
     function sessionTitle() { var u = sessionUser(); return String(u.jobTitle || u.job_title || '').trim(); }
-    /** 名單裡的應閱者（處經理、區協理）；名單沒帶職稱的資料（理論上不會）照舊算入 */
+    /** 名單裡的應閱者（處經理、區協理、比照名單）；名單沒帶職稱的資料（理論上不會）照舊算入 */
     function audienceUsers(status) {
         var users = (status && Array.isArray(status.users)) ? status.users : [];
-        return users.filter(function (u) { return u && !isExcludedName(u.name) && (u.title == null || isAudienceTitle(u.title)); });
+        return users.filter(function (u) { return u && !isExcludedName(u.name) && (u.title == null || isAudience(u.name, u.title)); });
     }
-    /** 登入者是否需要閱畢知悉：資料庫 v2 回 mustAck 為準；否則看自己在不在篩選後的名單；名單讀不到時用登入資料的職稱 */
+    /** 登入者是否需要閱畢知悉：資料庫 v2 回 mustAck 為準；否則看自己在不在篩選後的名單；名單讀不到時用登入資料的職稱。
+     *  比照名單（趙韋竣等）在舊版 SQL 名單裡可能不存在（職稱空白），所以用登入資料再補判一次。 */
     function mustAck() {
         var st = state.status;
         if (st && typeof st.mustAck === 'boolean') return st.mustAck;
-        if (st && st.me) return audienceUsers(st).some(function (u) { return u.id === st.me; });
-        return isAudienceTitle(sessionTitle()) && !isExcludedName(sessionUser().name);
+        var su = sessionUser();
+        var selfEquiv = isEquivName(su.name) && isAudience(su.name, sessionTitle());
+        if (st && st.me) return selfEquiv || audienceUsers(st).some(function (u) { return u.id === st.me; });
+        return isAudience(su.name, sessionTitle());
     }
     function isMissingFn(e, r) {
         var code = (e && e.code) || '';
@@ -356,7 +369,7 @@
 
     function reload() { if (!state.busy) load(); }
 
-    window.DocAck = { DOC_ID: DOC_ID, PAGES: PAGES, AUDIENCE_TITLES: AUDIENCE_TITLES, EXCLUDE_NAMES: EXCLUDE_NAMES, mustAck: mustAck, paint: paint, reload: reload, summarize: summarize, open: openReader, close: closeReader, _when: when, _state: state, _modal: modal, _evaluate: evaluate, _ack: ack };
+    window.DocAck = { DOC_ID: DOC_ID, PAGES: PAGES, AUDIENCE_TITLES: AUDIENCE_TITLES, EXCLUDE_NAMES: EXCLUDE_NAMES, MANAGER_EQUIV_NAMES: MANAGER_EQUIV_NAMES, mustAck: mustAck, paint: paint, reload: reload, summarize: summarize, open: openReader, close: closeReader, _when: when, _state: state, _modal: modal, _evaluate: evaluate, _ack: ack };
     var start = function () { paint(); load(); };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
     else start();

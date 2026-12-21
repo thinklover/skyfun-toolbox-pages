@@ -1,0 +1,143 @@
+/* 行政專區：電服案件比對（#page-admin-tele-compare） */
+.tc-wrap { display: flex; flex-direction: column; gap: 14px; }
+.tc-head-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.tc-mode-pill { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; border: 1px solid #cbd5e1; background: #f8fafc; color: #475569; }
+.tc-mode-pill--rpc { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
+.tc-mode-pill--local { background: #fffbeb; border-color: #fde68a; color: #b45309; }
+
+.tc-panel { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 16px; box-shadow: 0 2px 8px rgba(15, 23, 42, .04); }
+.tc-panel-title { font-size: 15px; font-weight: 800; color: #0f172a; margin: 0 0 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.tc-rules { font-size: 12px; color: #475569; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 10px; padding: 8px 12px; margin-bottom: 12px; line-height: 1.6; }
+.tc-textarea { width: 100%; min-height: 112px; border: 1px solid #cbd5e1; border-radius: 12px; padding: 10px 12px; font-size: 13px; line-height: 1.5; font-family: inherit; resize: vertical; background: #fcfcfd; }
+.tc-textarea:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37, 99, 235, .12); background: #fff; }
+.tc-io-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.tc-file-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 10px; border: 1px solid #cbd5e1; background: #fff; color: #1e293b; font-size: 13px; font-weight: 700; cursor: pointer; }
+.tc-file-btn:hover { background: #f1f5f9; }
+.tc-file-btn input[type="file"] { display: none; }
+.tc-parse-summary, .tc-contracts-badge { font-size: 12px; color: #475569; font-weight: 600; }
+
+.tc-status { padding: 10px 14px; border-radius: 12px; font-size: 13px; font-weight: 600; border: 1px solid transparent; }
+.tc-status--info { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
+.tc-status--ok { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
+.tc-status--warn { background: #fffbeb; border-color: #fde68a; color: #b45309; }
+.tc-status--error { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
+
+.tc-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.tc-kpi { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
+.tc-kpi--danger { border-color: #fecaca; background: #fffafa; }
+.tc-kpi--ok { border-color: #a7f3d0; background: #f7fefb; }
+.tc-kpi--done { border-color: #bfdbfe; background: #f8fbff; }
+.tc-kpi-lbl { font-size: 12px; color: #64748b; font-weight: 700; }
+.tc-kpi-val { font-size: 24px; font-weight: 800; color: #0f172a; line-height: 1.2; }
+.tc-kpi--danger .tc-kpi-val { color: #dc2626; }
+.tc-kpi--ok .tc-kpi-val { color: #059669; }
+.tc-kpi--done .tc-kpi-val { color: #1d4ed8; }
+.tc-kpi-sub { font-size: 11px; color: #64748b; }
+
+.tc-filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: space-between; }
+.tc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.tc-chip { border: 1px solid #cbd5e1; background: #fff; color: #334155; font-size: 12px; font-weight: 700; padding: 5px 11px; border-radius: 999px; cursor: pointer; }
+.tc-chip.is-active { background: #1e293b; border-color: #1e293b; color: #fff; }
+.tc-search-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tc-select, .tc-search { border: 1px solid #cbd5e1; border-radius: 10px; padding: 6px 10px; font-size: 13px; background: #fff; }
+.tc-search { min-width: 210px; }
+
+.tc-list { display: flex; flex-direction: column; gap: 10px; }
+.tc-empty { text-align: center; padding: 32px 16px; color: #64748b; font-size: 14px; background: #fff; border: 1px dashed #cbd5e1; border-radius: 14px; }
+
+.tc-item { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.tc-item--fixed { border-left: 4px solid #10b981; background: #f9fefb; }
+.tc-item--not_tele { border-left: 4px solid #64748b; background: #f8fafc; opacity: .92; }
+.tc-item-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.tc-item-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tc-src { font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 6px; }
+.tc-src--tele { background: #dbeafe; color: #1d4ed8; }
+.tc-src--cs { background: #ede9fe; color: #6d28d9; }
+.tc-badge { font-size: 12px; font-weight: 800; padding: 2px 9px; border-radius: 999px; }
+.tc-badge--ok { background: #dcfce7; color: #15803d; }
+.tc-badge--danger { background: #fee2e2; color: #b91c1c; }
+.tc-badge--warn { background: #ffedd5; color: #c2410c; }
+.tc-badge--muted { background: #f1f5f9; color: #475569; }
+.tc-track-tag { font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; }
+.tc-track-tag--fixed { background: #d1fae5; color: #047857; }
+.tc-track-tag--not-tele { background: #e2e8f0; color: #334155; }
+.tc-date, .tc-no, .tc-sys-no { font-size: 12px; color: #64748b; font-weight: 600; }
+
+.tc-addr-row { font-size: 13px; color: #1e293b; display: flex; flex-direction: column; gap: 2px; }
+.tc-sys-addr { color: #475569; font-size: 12px; }
+
+.tc-diff-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.tc-diff-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 10px; }
+.tc-diff-box.is-diff { background: #fef2f2; border-color: #fca5a5; }
+.tc-diff-lbl { display: block; font-size: 11px; color: #64748b; font-weight: 700; margin-bottom: 3px; }
+.tc-diff-val { font-size: 13px; color: #0f172a; }
+.tc-diff-box.is-diff .tc-diff-val strong { color: #b91c1c; }
+.tc-arrow { color: #94a3b8; margin: 0 4px; }
+
+.tc-track-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid #f1f5f9; }
+.tc-track-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.tc-tbtn { font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; color: #334155; cursor: pointer; }
+.tc-tbtn.is-on { background: #1e293b; border-color: #1e293b; color: #fff; }
+.tc-tbtn--fixed.is-on { background: #059669; border-color: #059669; color: #fff; }
+.tc-tbtn--not-tele.is-on { background: #475569; border-color: #475569; color: #fff; }
+.tc-note-wrap { display: flex; gap: 6px; flex: 1; min-width: 220px; }
+.tc-note-input { flex: 1; border: 1px solid #cbd5e1; border-radius: 8px; padding: 5px 10px; font-size: 13px; }
+.tc-audit { font-size: 11px; color: #64748b; }
+
+@media (max-width: 820px) {
+  .tc-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tc-diff-grid { grid-template-columns: 1fr; }
+}
+
+/* 錯誤類型篩選（全部錯誤／案件類型不符／業務不符／兩者皆不符） */
+.tc-kinds { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; padding: 8px; border-radius: 12px; background: #f8fafc; border: 1px solid #e2e8f0; }
+.tc-kind-lbl { font-size: 12px; font-weight: 800; color: #475569; margin-right: 2px; }
+.tc-kind { border: 1px solid #cbd5e1; background: #fff; color: #334155; font-size: 13px; font-weight: 700; padding: 7px 12px; border-radius: 999px; cursor: pointer; min-height: 36px; }
+.tc-kind--type { border-color: #fdba74; color: #c2410c; }
+.tc-kind--sales, .tc-kind--both { border-color: #fca5a5; color: #b91c1c; }
+.tc-kind.is-active { background: #1e293b; border-color: #1e293b; color: #fff; }
+.tc-kind--type.is-active { background: #c2410c; border-color: #c2410c; }
+.tc-kind--sales.is-active, .tc-kind--both.is-active { background: #b91c1c; border-color: #b91c1c; }
+@media (max-width: 640px) {
+  .tc-kinds { gap: 6px; }
+  .tc-kind { flex: 1 1 calc(50% - 6px); text-align: center; }
+  .tc-kind-lbl { flex: 1 1 100%; }
+}
+
+/* 統計卡可直接點擊篩選，與篩選按鈕同步高亮 */
+.tc-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tc-kpi--btn { cursor: pointer; text-align: left; font: inherit; min-height: 64px; transition: box-shadow .12s, transform .12s; }
+.tc-kpi--btn:hover { box-shadow: 0 3px 10px rgba(15, 23, 42, .10); }
+.tc-kpi--btn.is-active { outline: 3px solid #1e293b; outline-offset: 1px; background: #f1f5f9; }
+.tc-kpi--btn.tc-kpi--danger.is-active { outline-color: #b91c1c; background: #fef2f2; }
+.tc-kpi--btn.tc-kpi--warn.is-active { outline-color: #c2410c; background: #fff7ed; }
+.tc-kpi--btn.tc-kpi--ok.is-active { outline-color: #059669; background: #ecfdf5; }
+.tc-kpi--btn.tc-kpi--done.is-active { outline-color: #1d4ed8; background: #eff6ff; }
+.tc-chip, .tc-kind { cursor: pointer; }
+@media (max-width: 640px) { .tc-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .tc-kpi--btn { padding: 8px; min-height: 56px; } .tc-kpi-val { font-size: 20px; } }
+
+/* 起租年份篩選（預設 115 年起租）與卡片起租日標示 */
+.tc-years { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; padding: 10px; border-radius: 12px; background: #eff6ff; border: 1px solid #bfdbfe; }
+.tc-year-lbl { font-size: 13px; font-weight: 800; color: #1e3a8a; margin-right: 2px; }
+.tc-year { border: 1px solid #93c5fd; background: #fff; color: #1e40af; font-size: 14px; font-weight: 700; padding: 8px 14px; border-radius: 999px; cursor: pointer; min-height: 40px; }
+.tc-year .tc-year-n { font-weight: 800; margin-left: 2px; }
+.tc-year.is-active { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+.tc-year-hint { flex: 1 1 100%; font-size: 12px; color: #475569; }
+.tc-lease { display: inline-block; font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 6px; background: #dbeafe; color: #1e3a8a; white-space: nowrap; }
+.tc-lease--before { background: #fef3c7; color: #92400e; }
+.tc-lease--none { background: #f1f5f9; color: #64748b; font-weight: 600; }
+@media (max-width: 640px) {
+  .tc-years { gap: 6px; padding: 8px; }
+  .tc-year-lbl { flex: 1 1 100%; }
+  .tc-year { flex: 1 1 100%; text-align: center; }
+}
+
+/* tc6：四個起租年份選項＋排序切換 */
+.tc-sort-btn { margin-left: auto; border: 1px solid #94a3b8; background: #fff; color: #0f172a; font-size: 13px; font-weight: 800; padding: 7px 12px; border-radius: 999px; cursor: pointer; min-height: 38px; white-space: nowrap; }
+.tc-sort-btn:hover { background: #f1f5f9; }
+.tc-sort-swap { color: #64748b; margin-left: 2px; }
+.tc-lease--y116 { background: #ede9fe; color: #5b21b6; }
+@media (max-width: 640px) {
+  .tc-year { flex: 1 1 calc(50% - 6px); }
+  .tc-sort-btn { margin-left: 0; flex: 1 1 100%; text-align: center; }
+}

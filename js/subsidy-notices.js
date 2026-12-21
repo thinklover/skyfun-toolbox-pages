@@ -2,7 +2,8 @@
  * T-159 行政專區：三百億退件通知
  * - 呼叫 Worker skyfun-toolbox-api 的 GET /api/subsidy-notices（Bearer 工具箱登入 token）；?county= ?type=fix|rejection ?sample=1
  * - proxy 另查行政專區權限，403 顯示無權限訊息
- * - 類型只有「退件通知」「補件通知」；前端與後端（functions/api/subsidy-notices.js filterNotices）同一套過濾
+ * - 類型只有「退件通知」「補件通知」；前端與後端（Worker subsidy-notices.js filterNotices）同一套過濾
+ * - 補件通知若補件結果未知（fix_failed 不是 true／false）不顯示；退件通知不受此限
  * - 全部用 createElement／textContent 建 DOM，不以 HTML 字串插入資料
  */
 (function () {
@@ -48,8 +49,15 @@
     return '';
   }
 
+  /** 補件通知但補件結果未知：fix_failed 不是 true／false。退件通知即使未知仍保留。 */
+  function isUnknownFixNotice(it) {
+    if (!it || typeof it !== 'object') return false;
+    if (String(it.type || '').trim() !== '補件通知') return false;
+    return it.fix_failed !== true && it.fix_failed !== false;
+  }
+
   /**
-   * 只留退件通知／補件通知，排除「已完成申請且無待處理」；
+   * 只留退件通知／補件通知，排除「已完成申請且無待處理」與「補件結果未知」的補件通知；
    * county 有值時只留該縣市（台／臺同一）；typeCode（fix／rejection）有值時只留該類型
    */
   function filterItems(items, county, typeCode) {
@@ -60,10 +68,22 @@
       const t = String(it.type || '').trim();
       if (NOTICE_TYPES.indexOf(t) < 0) return false;
       if (wantType && t !== wantType) return false;
+      if (isUnknownFixNotice(it)) return false;
       if (String(it.status || '').trim() === DONE_STATUS && !pendingOf(it)) return false;
       if (want && normCounty(it.county) !== want) return false;
       return true;
     });
+  }
+
+  /** 類型件數（以過濾後有效項目計數；county 有值時只算該縣市）→ { all, fix, rejection } */
+  function countByType(items, county) {
+    const valid = filterItems(items, county, '');
+    const out = { all: valid.length, fix: 0, rejection: 0 };
+    valid.forEach(function (it) {
+      if (it.type === '補件通知') out.fix += 1;
+      else if (it.type === '退件通知') out.rejection += 1;
+    });
+    return out;
   }
 
   /** 各縣市件數（以過濾後資料計數）→ [{ county, count }]，依 22 縣市順序，其他排最後 */
@@ -126,9 +146,9 @@
 
   /* ---------- 畫面 ---------- */
 
-  const state = { county: '', type: '', sample: false, counts: [], countsKey: null, loading: false, seq: 0 };
+  const state = { county: '', type: '', sample: false, counts: [], typeCounts: { all: 0, fix: 0, rejection: 0 }, countsKey: null, loading: false, seq: 0 };
 
-  function filterKey() { return state.type + '|' + (state.sample ? '1' : '0'); }
+  function filterKey() { return state.county + '|' + state.type + '|' + (state.sample ? '1' : '0'); }
 
   function $(id) { return document.getElementById(id); }
 
@@ -179,12 +199,16 @@
     const box = $('sn-type-chips');
     if (!box) return;
     box.textContent = '';
+    const tc = state.typeCounts || { all: 0, fix: 0, rejection: 0 };
     TYPE_FILTERS.forEach(function (f) {
       const on = state.type === f.code;
-      const b = el('button', 'sn-chip sn-type-chip' + (on ? ' is-active' : ''), f.label);
+      const n = f.code === 'fix' ? tc.fix : f.code === 'rejection' ? tc.rejection : tc.all;
+      const b = el('button', 'sn-chip sn-type-chip' + (on ? ' is-active' : ''));
       b.type = 'button';
       b.setAttribute('data-type', f.code);
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.appendChild(el('span', 'sn-chip-label', f.label));
+      b.appendChild(el('span', 'sn-chip-badge', n));
       b.addEventListener('click', function () { selectType(f.code); });
       box.appendChild(b);
     });
@@ -195,45 +219,41 @@
     if (cb) cb.checked = !!state.sample;
   }
 
-  function field(dl, label, value, cls) {
-    const row = el('div', 'sn-row');
-    row.appendChild(el('dt', 'sn-k', label));
-    const dd = el('dd', 'sn-v' + (cls ? ' ' + cls : ''), value);
-    row.appendChild(dd);
-    dl.appendChild(row);
-    return dd;
+  const LIST_COLS = ['通知類型', '縣市', '案件編號', '申請人', '補件結果', '不合格原因', '聯絡資訊', '收信時間', '原文'];
+  const DASH = '—';
+
+  function cell(tr, label, cls, text) {
+    const td = el('td', cls, text);
+    td.setAttribute('data-label', label);
+    tr.appendChild(td);
+    return td;
   }
 
-  function renderCard(it) {
-    const card = el('article', 'sn-card');
-    card.setAttribute('data-case', String(it.case_no || ''));
-    const head = el('div', 'sn-card-head');
-    head.appendChild(el('span', 'sn-type sn-type--' + (it.type === '退件通知' ? 'reject' : 'fix'), it.type || UNKNOWN));
-    head.appendChild(el('span', 'sn-county', normCounty(it.county) || UNKNOWN));
-    card.appendChild(head);
-    const dl = el('dl', 'sn-dl');
-    field(dl, '案件編號', it.case_no || UNKNOWN, 'sn-case');
-    field(dl, '申請人', it.applicant_name || UNKNOWN, 'sn-name');
+  function renderRow(it) {
+    const tr = el('tr', 'sn-item');
+    tr.setAttribute('data-case', String(it.case_no || ''));
+    const typeTd = cell(tr, '通知類型', 'sn-col-type');
+    typeTd.appendChild(el('span', 'sn-type sn-type--' + (it.type === '退件通知' ? 'reject' : 'fix'), it.type || UNKNOWN));
+    cell(tr, '縣市', 'sn-county', normCounty(it.county) || UNKNOWN);
+    cell(tr, '案件編號', 'sn-case', it.case_no || UNKNOWN);
+    cell(tr, '申請人', 'sn-name', it.applicant_name || UNKNOWN);
     const fx = fixLabel(it.fix_failed);
-    field(dl, '補件結果', fx, 'sn-fix sn-fix--' + (it.fix_failed === true ? 'bad' : it.fix_failed === false ? 'ok' : 'unknown'));
+    cell(tr, '補件結果', 'sn-fix sn-fix--' + (it.fix_failed === true ? 'bad' : it.fix_failed === false ? 'ok' : 'unknown'), fx);
     const reason = String(it.reason == null ? '' : it.reason).trim();
-    field(dl, '不合格原因', reason || UNKNOWN, 'sn-reason');
+    cell(tr, '不合格原因', 'sn-reason', reason || UNKNOWN);
     const contact = String(it.contact == null ? '' : it.contact).trim();
-    field(dl, '聯絡資訊', contact || UNKNOWN, 'sn-contact');
-    field(dl, '縣市', normCounty(it.county) || UNKNOWN, 'sn-county-v');
-    field(dl, '通知類型', it.type || UNKNOWN, 'sn-type-v');
-    field(dl, '收信時間', fmtTaipei(it.received_at), 'sn-time');
+    cell(tr, '聯絡資訊', 'sn-contact', contact || DASH);
+    cell(tr, '收信時間', 'sn-time', fmtTaipei(it.received_at));
     const href = safeLink(it.link);
-    const linkDd = field(dl, '原文連結', href ? '' : '無', 'sn-link');
+    const linkTd = cell(tr, '原文', 'sn-link', href ? '' : '無');
     if (href) {
       const a = el('a', 'sn-link-a', '開啟原文 ↗');
       a.href = href;
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
-      linkDd.appendChild(a);
+      linkTd.appendChild(a);
     }
-    card.appendChild(dl);
-    return card;
+    return tr;
   }
 
   function renderList(items, data) {
@@ -247,7 +267,19 @@
       list.appendChild(box);
       return;
     }
-    items.forEach(function (it) { list.appendChild(renderCard(it)); });
+    const wrap = el('div', 'sn-table-wrap');
+    const table = el('table', 'sn-table');
+    table.setAttribute('aria-label', '三百億退件與補件通知');
+    const thead = el('thead');
+    const hr = el('tr');
+    LIST_COLS.forEach(function (label) { hr.appendChild(el('th', '', label)); });
+    thead.appendChild(hr);
+    table.appendChild(thead);
+    const tbody = el('tbody');
+    items.forEach(function (it) { tbody.appendChild(renderRow(it)); });
+    table.appendChild(tbody);
+    wrap.appendChild(table);
+    list.appendChild(wrap);
   }
 
   function renderMeta(data) {
@@ -307,20 +339,18 @@
       if (seq === state.seq) state.loading = false;
     }
     const items = filterItems(data.items, county, type);
-    /* 「全部縣市」查詢時更新徽章件數；選單一縣市時保留全部的計數（類型／範例切換後計數過期 → 另查一次全部） */
-    if (!county) {
-      state.counts = countByCounty(data.items, type);
-      state.countsKey = key;
-    } else if (state.countsKey !== key) {
+    /* 件數一律以過濾後有效項目計算；列表若已帶縣市／類型條件，另查一次全部再計數，確保與條列筆數一致 */
+    let pool = data.items;
+    if (county || type) {
       try {
-        const all = await fetchJson(buildUrl('', type, sample), token);
+        const all = await fetchJson(buildUrl('', '', sample), token);
         if (seq !== state.seq) return null;
-        if (all.res.ok && all.data && all.data.ok === true) {
-          state.counts = countByCounty(all.data.items, type);
-          state.countsKey = key;
-        }
+        if (all.res.ok && all.data && all.data.ok === true) pool = all.data.items;
       } catch (e) { /* 計數失敗不影響列表 */ }
     }
+    state.counts = countByCounty(pool, type);
+    state.typeCounts = countByType(pool, county);
+    state.countsKey = key;
     setMsg('', false);
     renderMeta(data);
     renderChips();
@@ -369,11 +399,13 @@
     selectType: selectType,
     setSample: setSample,
     filterItems: filterItems,
+    isUnknownFixNotice: isUnknownFixNotice,
     typeLabelOf: typeLabelOf,
     syncedAtOf: syncedAtOf,
     pendingOf: pendingOf,
     normCounty: normCounty,
     countByCounty: countByCounty,
+    countByType: countByType,
     fixLabel: fixLabel,
     fmtTaipei: fmtTaipei,
     safeLink: safeLink,

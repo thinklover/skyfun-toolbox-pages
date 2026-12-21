@@ -3056,3 +3056,64 @@ div.apt-lease-rg { cursor: default; padding-bottom: 0.4rem; }
 .apt-lvr-notify-bad { color: #b45309; font-weight: 800; }
 .apt-lvr-notify-none { color: #6b7280; }
 .apt-lvr-notify-btn { font-size: 0.74rem; }
+
+/* 複審稽核：當初的複審檢核表（2026-12-19） */
+.apt-lvr-fixed-zone {
+  margin: 0 0 0.6rem; padding: 0.5rem 0.55rem 0.4rem;
+  border: 1px solid #d1fae5; border-radius: 0.7rem; background: #fff;
+}
+.apt-lvr-fixed-zone.is-paste { border-color: #6ee7b7; box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.18); }
+.apt-lvr-fixed-zone--chk { border-color: #bfdbfe; }
+.apt-lvr-fixed-zone--chk.is-paste { border-color: #60a5fa; box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.2); }
+.apt-lvr-fixed-zone--chk .apt-lvr-fixed-drop { border-color: #93c5fd; background: #eff6ff; }
+.apt-lvr-fixed-zone--chk .apt-lvr-fixed-drop.is-over,
+.apt-lvr-fixed-zone--chk .apt-lvr-fixed-drop:hover { border-color: #1d4ed8; background: #dbeafe; }
+.apt-lvr-fixed-zone--chk .apt-lvr-fixed-drop strong { color: #1d4ed8; }
+.apt-lvr-fixed-zone.is-missing { border-color: #dc2626; box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.18); }
+.apt-lvr-fixed-zone-title {
+  display: flex; align-items: center; gap: 0.35rem;
+  margin: 0 0 0.35rem; font-size: 0.86rem; font-weight: 800; color: #065f46;
+}
+.apt-lvr-fixed-zone--chk .apt-lvr-fixed-zone-title { color: #1e3a8a; }
+.apt-lvr-fixed-zone-title em {
+  font-style: normal; font-size: 0.66rem; font-weight: 800; color: #b91c1c;
+  padding: 0.05rem 0.35rem; border-radius: 999px; background: #fee2e2;
+}
+.apt-lvr-fixed-dlg-pdf {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  width: 4.4rem; height: 4.4rem; border-radius: 0.4rem; border: 1px solid #bfdbfe;
+  background: #eff6ff; font-size: 1.4rem; line-height: 1;
+}
+.apt-lvr-fixed-dlg-pdf b { font-size: 0.62rem; color: #1d4ed8; margin-top: 0.2rem; }
+#apt-lvr-rec-root .apt-lvr-fixed-chks .apt-lvr-fixed-proof-kicker { color: #1e3a8a; }
+#apt-lvr-rec-root .apt-lvr-fixed-chks .apt-lvr-fixed-proof { border-color: #93c5fd; }
+#apt-lvr-rec-root .apt-lvr-fixed-pdf {
+  display: inline-flex; align-items: center; gap: 0.2rem;
+  min-height: 2.8rem; max-width: 12rem; padding: 0 0.55rem;
+  border: 1.5px solid #93c5fd; border-radius: 0.35rem; background: #eff6ff;
+  color: #1d4ed8; font-size: 0.74rem; font-weight: 800; text-decoration: none;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#apt-lvr-rec-root a.apt-lvr-fixed-pdf:hover { background: #dbeafe; }
+#apt-lvr-rec-root .apt-lvr-fixed-pdf.is-nofile { color: #64748b; border-style: dashed; }
+#apt-lvr-rec-root .apt-lvr-fixed-local {
+  margin-left: 0.35rem; font-size: 0.66rem; font-weight: 800; color: #b45309;
+}
+
+/* 點數月累計：月｜週切換（2026-12-21） */
+.apt-mv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: 0 0 0.6rem; max-width: 100%; }
+.apt-seg.apt-mv-seg { display: inline-flex; flex: 0 0 auto; margin: 0; overflow: visible; }
+.apt-mv-seg .apt-seg-item, .apt-mv-seg .apt-seg-item:first-child {
+  flex: 0 0 auto; min-width: 3.4rem; min-height: 2.25rem; align-items: center; padding: 0.35rem 1rem;
+  font-size: 0.92rem; color: var(--ap-sub);
+}
+.apt-mv-seg .apt-seg-item.is-active { color: var(--ap-ink); }
+.apt-mv-week { display: inline-flex; align-items: center; gap: 0.4rem; min-width: 0; max-width: 100%; font-size: 0.85rem; font-weight: 600; color: #475569; }
+.apt-mv-week select {
+  min-width: 0; max-width: 100%; min-height: 2.25rem; padding: 0.3rem 0.6rem; border: 1px solid #d5dbe5; border-radius: 0.6rem;
+  background: #fff; font: inherit; font-size: 0.92rem; color: #1e293b; cursor: pointer;
+}
+@media (max-width: 480px) {
+  .apt-mv-week { flex: 1 1 10rem; }
+  .apt-mv-week select { flex: 1 1 auto; }
+}

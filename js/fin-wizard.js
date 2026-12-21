@@ -360,7 +360,10 @@
       if (sub) {
         sub.hidden = !isFinal;
         sub.disabled = !!(realSub && realSub.disabled);
-        sub.textContent = realSub && /核對|送出中|上傳/.test(realSub.textContent) ? cleanText(realSub.textContent) : '確認送出';
+        // 12/20 明細內就地新增類別：fin-report.js 在真正的送出鈕標 data-wiz-label（「送出新增類別」）
+        sub.textContent = realSub && /核對|送出中|上傳/.test(realSub.textContent)
+          ? cleanText(realSub.textContent)
+          : ((realSub && realSub.getAttribute('data-wiz-label')) || '確認送出');
       }
       ui.nav.classList.toggle('is-final', isFinal);
       if (st.steps[st.idx] && st.steps[st.idx].key === 'items') {
@@ -380,12 +383,16 @@
     document.querySelectorAll('#page-finance .fin-wiz-msg').forEach((el) => { el.textContent = t || ''; });
   }
 
+  /**
+   * 只在「上一步／下一步／點步驟卡」切換步驟時呼叫；開啟類別卡片、「← 換類別」都不會呼叫（12/20 am4 不動向下展開）。
+   * 也只在步驟標題已捲出畫面上方時才拉回，標題還看得到就完全不動頁面。
+   */
   function scrollTop() {
     const card = openCard();
     const head = card && card.querySelector('.fin-wiz-top');
     if (!head) return;
     const r = head.getBoundingClientRect();
-    if (r.top < 0 || r.top > window.innerHeight * 0.5) {
+    if (r.top < 0) {
       try { head.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (_) { head.scrollIntoView(); }
     }
   }

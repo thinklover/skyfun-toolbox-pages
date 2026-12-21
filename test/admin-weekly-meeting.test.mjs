@@ -49,7 +49,7 @@ test('index.html：保留既有行政周會、加入會議記錄區塊與快取�
   assert.ok(INDEX.includes('<section id="admin-weekly-meeting-root" class="awm" aria-label="每週會議記錄"></section>'));
   assert.ok(INDEX.includes('<script src="./js/admin-weekly-meeting.js?v=20261219-awm1-roster1"></script>'));
   assert.ok(INDEX.includes('<link rel="stylesheet" href="./css/admin-weekly-meeting.css?v=20261219-awm1">'));
-  assert.ok(INDEX.includes('./js/admin-meeting.js?v=20261214-mrg1-office1-admq1-admq1214-finq1214-fin10'));
+  assert.ok(INDEX.includes('./js/admin-meeting.js?v=20261221-t193')); // T-193 新增 115/12/21 週會後更新快取版本
   const zone = INDEX.slice(INDEX.indexOf('id="admin-meeting-zone"'), INDEX.indexOf('id="admin-meeting-root"'));
   assert.ok(zone.includes('admin-weekly-meeting-root'), '會議記錄區塊在行政周會摺疊內');
 });

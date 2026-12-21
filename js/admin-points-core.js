@@ -1042,6 +1042,43 @@
     return out;
   }
 
+  /**
+   * 點數表「週」檢視用的週別：weeksOf（週一～週日），頭尾截在業績月內；有給 today 時只列已開始的週
+   * （業績月還沒開始時至少回傳第一週）。current＝today 落在這週。
+   */
+  function perfWeeks(range, today) {
+    const all = weeksOf(range).map((w) => {
+      const start = w.start < range.start ? range.start : w.start;
+      const end = w.end > range.end ? range.end : w.end;
+      return { start, end, current: !!today && today >= start && today <= end };
+    });
+    if (!today) return all;
+    const started = all.filter((w) => w.start <= today);
+    return started.length ? started : all.slice(0, 1);
+  }
+
+  /** 把 days（Map 或 [日期, tally] 陣列）在 from～to 內的每日 tally 加總成一個 tally（不含表單校正） */
+  function sumTally(days, from, to) {
+    const t = emptyTally();
+    for (const [d, x] of days || []) {
+      if (d < from || d > to || !x) continue;
+      t.auto += x.auto || 0;
+      t.qa += x.qa || 0;
+      t.manual += x.manual || 0;
+      for (const [k, v] of Object.entries(x.counts || {})) t.counts[k] = (t.counts[k] || 0) + (v || 0);
+      for (const [k, v] of Object.entries(x.manualCounts || {})) t.manualCounts[k] = (t.manualCounts[k] || 0) + (v || 0);
+      for (const [k, v] of Object.entries(x.manualPoints || {})) t.manualPoints[k] = (t.manualPoints[k] || 0) + (v || 0);
+    }
+    return finish(t);
+  }
+
+  /** 週排名：[{ person, week }]，依週合計由大到小（同分依姓名），不改動 people 本身 */
+  function weekRanking(people, from, to) {
+    return (people || [])
+      .map((p) => ({ person: p, week: sumTally(p.days, from, to) }))
+      .sort((a, b) => b.week.total - a.week.total || a.person.name.localeCompare(b.person.name, 'zh-Hant'));
+  }
+
   /** 新人到職滿一個月（以週結束日判斷）才列入考核 */
   function eligibleAt(hireDate, asOf) {
     if (!hireDate) return true;
@@ -1387,32 +1424,6 @@
     return !!(code && PERIOD_5.has(code.period));
   }
 
-  /**
-   * 寄居蟹轉銜案：公會審件良率預設不計入；下列媒合代碼依公會期數例外保留
-   * （115/09 新北 11 件當月起租；115/08 的 B2M10500408）
-   */
-  const GUILD_HERMIT_KEEP = {
-    '115/08': new Set(['B2M10500408']),
-    '115/09': new Set([
-      'B2M10500419',
-      'B2M10500420',
-      'B2M10500428',
-      'B2M10500430',
-      'B2M10500435',
-      'B2M10500437',
-      'B2M30500276',
-      'B2M30500278',
-      'B2M30500282',
-      'B2M30500283',
-      'B2M30500294'
-    ])
-  };
-
-  function hermitKeep(period, code) {
-    const set = GUILD_HERMIT_KEEP[String(period || '')];
-    return !!(set && code && set.has(code));
-  }
-
   function isHermitCaseNo(no) {
     return /寄居/.test(String(no || ''));
   }
@@ -1424,13 +1435,12 @@
     return /寄居蟹|寄居/.test(String(r.caseType || ''));
   }
 
-  /** 起租案是否計入該公會期數審件良率（寄居蟹預設排除，保留名單除外） */
-  function leaseInGuildAudit(r, period) {
-    if (!isHermitLeaseRow(r)) return true;
-    return hermitKeep(period, opinionCaseCode(r.no));
+  /** 起租案是否計入該公會期數審件良率（全區含寄居蟹轉銜案） */
+  function leaseInGuildAudit() {
+    return true;
   }
 
-  /** 當月起租案媒合代碼（已排除不計入的寄居蟹）→ 審件意見只認這些 */
+  /** 當月起租案媒合代碼（含寄居蟹轉銜案）→ 審件意見只認這些 */
   function leaseCodesForGuildAudit(leaseRows, period) {
     const codes = new Set();
     for (const r of leaseRows || []) {
@@ -1441,7 +1451,7 @@
     return codes;
   }
 
-  /** 由逐筆起租案重算審件分母（同地址包租／轉租只算一件；已排除寄居蟹） */
+  /** 由逐筆起租案重算審件分母（同地址包租／轉租只算一件；含寄居蟹轉銜案） */
   function auditTotalsFromLeaseRows(leaseRows, period) {
     const regions = ['全區', ...KPI_REGIONS];
     const audit = Object.fromEntries(regions.map((g) => [g, { total: 0, err: 0 }]));
@@ -1464,20 +1474,18 @@
   }
 
   /**
-   * 公會良率分子：意見去重；審件意見還須對到當月起租案（leaseCodes），
-   * 寄居蟹意見僅保留名單內可計。
+   * 公會良率分子：意見去重；審件意見還須對到當月起租案（leaseCodes）。
+   * 寄居蟹轉銜案的意見一併計入。
    */
   function opinionsForGuildQuality(opinions, opts) {
     let list = dedupeOpinionsByCase(opinions || []);
-    const period = opts?.period || '';
     const leaseCodes = opts?.leaseCodes;
     list = list.filter((o) => {
       if (o.kind !== 'case') return true;
-      const code = opinionCaseCode(o.caseNo);
       if (leaseCodes) {
+        const code = opinionCaseCode(o.caseNo);
         if (!code || !leaseCodes.has(code)) return false;
       }
-      if (isHermitCaseNo(o.caseNo) && !hermitKeep(period, code)) return false;
       return true;
     });
     return list;
@@ -2454,8 +2462,6 @@
     kpiQualityFromSnapshot,
     isPeriod5CaseNo,
     opinionsForGuildQuality,
-    GUILD_HERMIT_KEEP,
-    hermitKeep,
     isHermitCaseNo,
     isHermitLeaseRow,
     leaseInGuildAudit,
@@ -2486,6 +2492,9 @@
     canSpotCheck,
     spotLeadersFor,
     weeksOf,
+    perfWeeks,
+    sumTally,
+    weekRanking,
     takeupWeeks,
     takeupReport,
     tenantReviewerReport,

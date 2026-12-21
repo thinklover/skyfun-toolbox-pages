@@ -126,6 +126,15 @@ function makeDom(opts) {
   return { w, calls };
 }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms || 30));
+/* 2026-12-18 版面：其餘勾選項目要點地址展開才會出現 → 測試先把每一列都展開 */
+function expandAll(root) {
+  const keys = Array.from(root.querySelectorAll('[data-bze-toggle]')).map((b) => b.getAttribute('data-bze-toggle'));
+  for (const k of keys) {
+    const b = Array.from(root.querySelectorAll('[data-bze-toggle]')).find((x) => x.getAttribute('data-bze-toggle') === k);
+    if (b.getAttribute('aria-expanded') !== 'true') b.click();
+  }
+}
+const detailOf = (row) => (row && row.nextElementSibling && row.nextElementSibling.matches('.bze-detail') ? row.nextElementSibling : null);
 const CASES = [
   { caseKey: 'k1', manager: '處長丁', office: '桃一處', kind: '包租', address: '桃園市桃園區大興西路二段55號4樓之3', landlordName: 'L', tenantName: 'T', leaseStart: '2026-01-01', leaseEnd: '2027-01-01' },
   { caseKey: 'k2', manager: '處長丁', office: '桃一處', kind: '包租', address: '桃園市桃園區大興西路二段55號5樓', landlordName: 'L', tenantName: 'T', leaseStart: '2026-01-01', leaseEnd: '2027-01-01' },
@@ -164,9 +173,12 @@ test('畫面：新欄位、未結案客訴警示、多筆摘要、XSS、統計�
   await wait(60);
   const root = w.document.getElementById('bze-root');
   const ths = Array.from(root.querySelectorAll('th')).map((t) => t.textContent);
-  assert.ok(ths.includes('此案件無客訴'), ths.join('|'));
-  assert.equal(root.querySelectorAll('input[data-bze-field="noComplaint"]').length, 3);
-  const rows = Array.from(root.querySelectorAll('tbody tr'));
+  assert.ok(ths.includes('客服已確認完成'), ths.join('|'));
+  assert.ok(!ths.includes('此案件無客訴'), '無客訴改到展開區');
+  assert.equal(root.querySelectorAll('input[data-bze-field="noComplaint"]').length, 0, '收合時不顯示');
+  expandAll(root);
+  assert.equal(root.querySelectorAll('.bze-detail input[data-bze-field="noComplaint"]').length, 3);
+  const rows = Array.from(root.querySelectorAll('tbody tr.bze-row'));
   const r1 = rows.find((r) => r.textContent.includes('55號4樓之3'));
   const r2 = rows.find((r) => r.textContent.includes('55號5樓'));
   const r3 = rows.find((r) => r.textContent.includes('和平東路1號'));
@@ -175,14 +187,17 @@ test('畫面：新欄位、未結案客訴警示、多筆摘要、XSS、統計�
   assert.match(r1.textContent, /2\/1｜繳租問題｜B級/);
   assert.match(r1.textContent, /客服：客服甲／負責：負責戊/);
   assert.equal(r1.querySelector('img'), null, 'XSS 不能變成標籤');
-  assert.ok(r1.querySelector('.bze-chkcell--alert input[data-bze-field="noComplaint"]'));
-  assert.equal(r1.querySelector('input[data-bze-field="noComplaint"]').checked, false);
+  assert.ok(detailOf(r1).querySelector('.bze-chkcell--alert input[data-bze-field="noComplaint"]'));
+  assert.match(detailOf(r1).querySelector('.bze-chkcell--alert').textContent, /有客訴/);
+  assert.equal(detailOf(r1).querySelector('input[data-bze-field="noComplaint"]').checked, false);
+  assert.equal(detailOf(r2).querySelector('.bze-chkcell--alert'), null);
   assert.equal(r2.querySelector('.bze-crm'), null, '不同樓層不能誤判');
   assert.equal(r3.querySelector('.bze-crm'), null, '和平東路一段1號 ≠ 和平東路1號');
   const sum = root.querySelector('.bze-crm-sum').textContent;
   assert.match(sum, /共比對 12978 筆，掃到 3 筆未結案客訴/);
   assert.match(sum, /有 1 件案件地址對到未結案客訴/);
-  assert.match(root.textContent, /六項都勾完/);
+  assert.match(root.textContent, /五項都勾完/); /* expand3：不含客服已確認完成 */
+  assert.doesNotMatch(root.textContent, /六項都勾完/);
 });
 
 test('前端顧關表請求指向 Worker skyfun-toolbox-api（不再走同源 ./api）', async () => {
@@ -204,7 +219,8 @@ test('勾選：有客訴要先確認，取消就不存；資料庫未加欄位�
   await wait(60);
   const root = ctx.w.document.getElementById('bze-root');
   assert.match(root.textContent, /此案件無客訴」欄位尚未啟用/);
-  assert.match(root.textContent, /五項都勾完/);
+  assert.match(root.textContent, /四項都勾完/); /* 缺 c_no_complaint 且不含客服已確認完成 */
+  expandAll(root);
   let cb = root.querySelector('.bze-chkcell--alert input');
   cb.checked = true;
   cb.dispatchEvent(new ctx.w.Event('change', { bubbles: true }));
@@ -228,6 +244,8 @@ test('顧關表讀取失敗：明確提示、不顯示假資料，勾選照常',
   const root = w.document.getElementById('bze-root');
   assert.match(root.textContent, /顧關表讀取失敗，這次沒有比對客訴/);
   assert.equal(root.querySelectorAll('.bze-crm').length, 0);
+  expandAll(root);
+  assert.equal(root.querySelectorAll('input[data-bze-field="noComplaint"]').length, 3);
   assert.equal(root.querySelectorAll('input[data-bze-field="noComplaint"]:disabled').length, 0);
 });
 
@@ -235,9 +253,35 @@ test('列印樣式與快取字串', () => {
   const css = fs.readFileSync(path.join(WT, 'css/biz-case-transfer.css'), 'utf8');
   assert.match(css, /@media print[\s\S]*bze-crm-badge[\s\S]*print-color-adjust: exact/);
   const html = fs.readFileSync(path.join(WT, 'index.html'), 'utf8');
-  assert.match(html, /biz-escrow-handover\.js\?v=20261218-worker1/);
-  assert.match(html, /biz-case-transfer\.css\?v=20261217-nocomp1/);
+  assert.match(html, /biz-escrow-handover\.js\?v=20261218-expand4-admin1"/);
+  assert.match(html, /biz-case-transfer\.css\?v=20261218-expand4-guide2-admin1"/);
   assert.match(html, /此案件無客訴/);
+});
+
+test('admin1：「此案件無客訴」未勾 → 轉管理員停用（缺 1 項）、複選框停用；有客訴確認後勾選 → 可轉管理員', async () => {
+  const base = { manager: '處長丁', group: true, apply: true, arrears: true, subsidy300: true, noComplaint: false, transferredToAdminAt: null, transferredToCsAt: null, note: '' };
+  const ctx = makeDom({ cases: CASES, crm: CRM, confirm: () => true, items: [Object.assign({ caseKey: 'k1' }, base)],
+    setReply: (a) => ({ ok: true, item: Object.assign({ caseKey: a.p_case_key }, base, { [a.p_field]: a.p_value }) }) });
+  ctx.w.BizEscrowHandover.onShow();
+  await wait(60);
+  const root = ctx.w.document.getElementById('bze-root');
+  const row = () => Array.from(root.querySelectorAll('tr.bze-row')).find((r) => r.textContent.includes('55號4樓之3'));
+  let btn = row().querySelector('.bze-cs-btn');
+  assert.equal(btn.disabled, true);
+  assert.equal(btn.textContent, '轉管理員');
+  assert.equal(btn.getAttribute('title'), '尚有 1 項未勾選，全數完成後才能轉管理員');
+  assert.equal(row().querySelector('input[data-bze-sel]').disabled, true);
+  expandAll(root);
+  const cb = detailOf(row()).querySelector('input[data-bze-field="noComplaint"]');
+  cb.checked = true;
+  cb.dispatchEvent(new ctx.w.Event('change', { bubbles: true }));
+  await wait(50);
+  btn = row().querySelector('.bze-cs-btn');
+  assert.equal(btn.disabled, false);
+  assert.equal(btn.getAttribute('data-bze'), 'admin');
+  assert.equal(row().querySelector('input[data-bze-sel]').disabled, false);
+  assert.equal(root.querySelector('[data-bze="batch-admin"]').textContent, '批次轉管理員 (0)');
+  assert.equal(root.querySelector('[data-bze="batch-cs"]'), null, '處長丁不是管理員，沒有批次轉客服');
 });
 
 /* ---- 2026-12-18：勾選框打勾值、強制重整、重新讀取按鈕 ---- */
@@ -306,7 +350,7 @@ test('前端「重新讀取」：立即 disabled＋讀取中…、防連點、re
   ctx.w.BizEscrowHandover.onShow();
   await wait(60);
   const root = ctx.w.document.getElementById('bze-root');
-  const btn = () => root.querySelector('.bze-bar [data-bze="reload"]');
+  const btn = () => root.querySelector('thead [data-bze="reload"]');
   assert.equal(btn().textContent, '重新讀取');
   assert.equal(btn().disabled, false);
 
@@ -358,9 +402,9 @@ test('前端「重新讀取」失敗：顯示錯誤提示，按鈕恢復，不�
   await wait(60);
   const root = ctx.w.document.getElementById('bze-root');
   mode = 'fail';
-  root.querySelector('.bze-bar [data-bze="reload"]').click();
+  root.querySelector('thead [data-bze="reload"]').click();
   await wait(60);
-  const btn = root.querySelector('.bze-bar [data-bze="reload"]');
+  const btn = root.querySelector('thead [data-bze="reload"]');
   assert.equal(btn.disabled, false);
   assert.equal(btn.textContent, '重新讀取');
   assert.match(root.textContent, /顧關表讀取失敗，這次沒有比對客訴（讀不到顧關表）/);

@@ -285,6 +285,12 @@
                 || window.skyfunAuth?.isCustomerServiceDept?.()
             );
         }
+        if (page === 'guild-visit') {
+            return !!(
+                window.skyfunAuth?.canEnterAdminZone?.()
+                || window.skyfunAuth?.canEnterBizSupervisor?.()
+            );
+        }
         if (page === 'ai-tingting') {
             return !!(
                 window.skyfunAuth?.canEnterAdminZone?.()

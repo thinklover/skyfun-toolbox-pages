@@ -141,6 +141,8 @@ test('一般業務仍被擋在行政專區外（行政績效中心屬行政專�
     AUTH.match(/function hasZonesExceptGmBizSupAccess\(\) \{[\s\S]*?\n  \}/)[0] + '\n' +
     AUTH.match(/const FULL_ACCESS_NAMES = [^\n]*/)[0] + '\n' + AUTH.match(/const ZONES_EXCEPT_GM_BIZSUP_NAMES = [^\n]*/)[0] + '\n' +
     AUTH.match(/const ADMIN_ZONE_EXTRA_NAMES = [^\n]*/)[0] + '\n' +
+    AUTH.match(/const MANAGER_EQUIV_NAMES = [^\n]*/)[0] + '\n' +
+    AUTH.match(/function isBranchManagerOrEquiv\(me\) \{[\s\S]*?\n  \}/)[0] + '\n' +
     AUTH.match(/function canEnterAdminZone\(\) \{[\s\S]*?\n  \}/)[0] + '\nreturn canEnterAdminZone();');
   assert.equal(fn({ user: { name: '葉芮恩', team: '南一處', jobTitle: '營業區協理' } }), true);
   assert.equal(fn({ user: { name: '某業務', team: '南一處', jobTitle: '業務專員' } }), false);
@@ -152,5 +154,8 @@ test('首頁搜尋、路由與快取：搜尋「行政教育訓練」可找到�
   const entry = INDEX.match(/\{ page: 'admin-points', title: '行政績效中心'[^\n]*\}/)[0];
   assert.match(entry, /行政教育訓練/);
   assert.match(INDEX, /'admin-points': 'page-admin-points'/);
-  assert.match(INDEX, /js\/admin-points\.js\?v=20261217-t164"/);
+  // 2026-12-19 複審檢核表改版後版本字串變成 20261217-t164-chk1（T-164 之後的版本）
+  // 2026-12-21 點數月累計月／週切換後改為 20261221-weekview1（仍含 T-164 內容）
+  // 公會審件良率納入寄居蟹轉銜案後尾端加上 -hermit1
+  assert.match(INDEX, /js\/admin-points\.js\?v=(20261217-t164(-[a-z0-9]+)?|20261221-weekview1(-hermit1)?)"/);
 });
