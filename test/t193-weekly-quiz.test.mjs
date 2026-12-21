@@ -97,8 +97,11 @@ test('r01–r20 改為實務情境題：題幹與選項不含特定地址、縣�
   }
   assert.equal(lvr[0].text, '簽約案件若採「領款收據（領據）」處理費用時，進件與系統填報應特別注意什麼？');
   assert.equal(lvr[15].id, 'r16');
-  assert.equal(lvr[15].text, '辦理社宅包租代管案件時，若房東本身附有車位，關於社宅合約與實價登錄的「車位」欄位應如何處理？');
-  assert.equal(lvr[15].options[2].text, '社宅一律不出租車位，合約與系統車位欄皆勾「無」，不得將車位租金或車位面積計入社宅合約');
+  assert.equal(lvr[15].topic, '管理費填報');
+  assert.equal(lvr[15].text, '簽約時房東與房客約定「租金含管理費」，但社區實際上有收管理費且有管委會，關於契約書與系統的「管理費」欄位，實務上應如何填報才不會造成實價登錄錯誤？');
+  assert.equal(lvr[15].options[2].text, '須依契約實際約定正確勾選「租金是否包含管理費」並如實填寫管理費金額，且紙本契約、表單與系統三者須完全一致');
+  assert.equal(keys.r16.answer, '3');
+  assert.doesNotMatch([lvr[15].text, lvr[15].topic, lvr[15].at, ...lvr[15].options.map((o) => o.text), keys.r16.explain].join('\n'), /車位/, 'r16 不可再出車位相關內容');
   assert.equal(lvr[19].text, '案件若已經辦理實價登錄，後續想更改租期或契約內容時，下列哪一項做法才正確？');
   const assumeSocialParking = /社宅合約有出租車位|社宅.*有出租車位時/;
   for (const q of lvr) {
