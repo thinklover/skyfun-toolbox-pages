@@ -10,6 +10,7 @@
  *   · type 只接受白名單，轉發給上游，本地也再濾一次
  *   · last_synced_at：上游有 last_synced_at 用它，否則用 generated_at
  * - 一律套用 filterNotices（與前端 js/subsidy-notices.js 同義）
+ * - 補件通知若補件結果未知（fix_failed 不是 true／false）不回傳；退件通知不受此限
  * - 絕不回傳、也不記錄任何 token
  */
 import { reply, supabaseConfig, CONFIG_ERROR } from './util.js';
@@ -59,7 +60,18 @@ export function pendingOf(item) {
 }
 
 /**
+ * 補件通知但補件結果未知：fix_failed 不是 true（不合格）也不是 false（合格）。
+ * 退件通知即使 fix_failed 為 null 仍保留，避免誤殺真正的退件。
+ */
+export function isUnknownFixNotice(item) {
+  if (!item || typeof item !== 'object') return false;
+  if (String(item.type || '').trim() !== '補件通知') return false;
+  return item.fix_failed !== true && item.fix_failed !== false;
+}
+
+/**
  * 保留：類型為退件通知／補件通知，且不是「已完成申請且無待處理」；
+ * 補件通知若補件結果未知則排除；
  * county 有值時只留該縣市（台／臺視為同一）；typeLabel 有值時只留該類型
  */
 export function filterNotices(items, county, typeLabel) {
@@ -70,6 +82,7 @@ export function filterNotices(items, county, typeLabel) {
     const t = String(it.type || '').trim();
     if (NOTICE_TYPES.indexOf(t) < 0) return false;
     if (wantType && t !== wantType) return false;
+    if (isUnknownFixNotice(it)) return false;
     if (String(it.status || '').trim() === DONE_STATUS && !pendingOf(it)) return false;
     if (want && normCounty(it.county) !== want) return false;
     return true;
@@ -129,7 +142,7 @@ export const MOCK_ITEMS = [
     received_at: '2026-12-16T02:15:00.000Z', link: 'https://example.com/mail/115I049713'
   },
   {
-    /* 補件結果未知、沒有原因、沒有聯絡資訊 → 前端顯示「未知」；「台」南市應與「臺」南市合併 */
+    /* 補件結果未知 → 必須被過濾掉（補件結果未知不列入）；「台」南市仍用來測台／臺正規化時應被排除 */
     case_no: '115I000102', applicant_name: '王小明（範例）', county: '台南市', county_source: 'body', type: '補件通知', type_code: 'fix', status: '審核中',
     fix_failed: null, has_pending_fix: true, contact: '',
     received_at: '2026-12-15T09:40:00.000Z', link: 'https://example.com/mail/115I000102'
@@ -138,6 +151,12 @@ export const MOCK_ITEMS = [
     case_no: '115I000103', applicant_name: '測試乙', county: '臺南市', county_source: 'subject', type: '退件通知', type_code: 'rejection', status: '退件',
     fix_failed: true, has_pending_fix: true, reason: '資格不符：家庭年所得超過標準（範例）', contact: '06-000-0000（範例）',
     received_at: '2026-12-14T03:05:00.000Z', link: 'https://example.com/mail/115I000103'
+  },
+  {
+    /* 真正的退件通知即使補件結果未知也要保留，不可被「補件結果未知」規則誤殺 */
+    case_no: '115I000110', applicant_name: '測試壬', county: '臺南市', county_source: 'subject', type: '退件通知', type_code: 'rejection', status: '退件',
+    fix_failed: null, reason: '文件逾期未補（範例）', contact: '',
+    received_at: '2026-12-14T04:10:00.000Z', link: 'https://example.com/mail/115I000110'
   },
   {
     /* 缺 has_pending_fix：以 fix_failed 判斷；連結為 javascript:，前端必須擋掉 */
