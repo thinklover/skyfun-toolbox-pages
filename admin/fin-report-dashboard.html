@@ -24,7 +24,7 @@
       white-space: nowrap;
     }
     .case-table .col-nowr { width: 1%; }
-    .case-table .col-files { width: 1%; }
+    .case-table .col-files { width: 1%; min-width: 11rem; max-width: 16rem; }
     .case-table .col-act { width: 14.8rem; }
     .st { white-space: nowrap; }
     .body { word-break: break-word; width: 20rem; max-width: 20rem; min-width: 12rem; }
@@ -33,13 +33,29 @@
     .body-k { color: #64748b; font-size: 0.75rem; font-weight: 800; line-height: 1.4; }
     .body-v { color: #0f172a; font-size: 0.82rem; font-weight: 700; line-height: 1.45; white-space: pre-wrap; }
     .body-empty { color: #94a3b8; font-size: 0.8rem; }
+    /* 2026-12-21 附件改為小圓角檔案清單（不再是擠成圓球的實心膠囊） */
+    .atts { display: flex; flex-direction: column; align-items: stretch; gap: 0.3rem; min-width: 11rem; max-width: 16rem; }
     .atts a {
-      display: inline-block; margin: 0.15rem 0.35rem 0.15rem 0;
-      padding: 0.2rem 0.55rem; border-radius: 999px;
-      background: #059669; color: #fff; font-size: 0.75rem; font-weight: 800;
-      text-decoration: none;
+      display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem;
+      box-sizing: border-box; width: 100%; min-width: 0; margin: 0;
+      padding: 0.3rem 0.5rem; border-radius: 6px;
+      background: #f0fdf4; border: 1px solid #bbf7d0; color: #14532d;
+      font-size: 0.75rem; font-weight: 700; line-height: 1.35; text-align: left;
+      text-decoration: none; transition: background 0.12s, border-color 0.12s;
     }
-    .atts a:hover { background: #047857; }
+    .atts a:hover, .atts a:focus-visible { background: #dcfce7; border-color: #16a34a; color: #052e16; }
+    .atts a:hover .att-name { text-decoration: underline; }
+    .atts .att-cat {
+      display: inline-block; max-width: 100%; box-sizing: border-box;
+      padding: 0.02rem 0.35rem; border-radius: 4px;
+      background: #e2ebe5; color: #3f6b52; font-size: 0.66rem; font-weight: 800;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .atts .att-name { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    @media (max-width: 640px) {
+      .case-table .col-files, .atts { min-width: 9rem; max-width: 100%; }
+      .atts .att-name { white-space: normal; word-break: break-all; }
+    }
     .type { font-weight: 900; color: #047857; }
     .muted { color: #64748b; font-size: 0.78rem; }
     .st { display: inline-block; padding: 0.12rem 0.45rem; border-radius: 999px; font-size: 0.72rem; font-weight: 800; }
@@ -1418,9 +1434,16 @@
       function filesHtml(files) {
         const list = Array.isArray(files) ? files : [];
         if (!list.length) return '—';
-        return '<div class="atts">' + list.map((f) =>
-          '<a href="' + esc(f.url || '') + '" target="_blank" rel="noopener" download="' + esc(f.name || '附件') + '">' + esc(f.name || '下載') + '</a>'
-        ).join('') + '</div>';
+        return '<div class="atts">' + list.map((f) => {
+          const full = String(f.name || '下載');
+          // 「分類｜檔名」→ 分類小標 + 檔名；無分隔符則整串當檔名
+          const pipe = full.indexOf('｜');
+          const cat = pipe > 0 ? full.slice(0, pipe).trim() : '';
+          const fname = pipe > 0 ? (full.slice(pipe + 1).trim() || full) : full;
+          return '<a href="' + esc(f.url || '') + '" target="_blank" rel="noopener" download="' + esc(f.name || '附件') + '" title="' + esc(full) + '">' +
+            (cat ? '<span class="att-cat">' + esc(cat) + '</span>' : '') +
+            '<span class="att-name">' + esc(fname) + '</span></a>';
+        }).join('') + '</div>';
       }
       function statusLabel(st) {
         const s = String(st || 'submitted');
@@ -1563,7 +1586,7 @@
       }
       /* ===== 處長 12/15 案件類型篩選 ===== */
       const CASE_KIND_OTHER = '其他';
-      const CASE_KIND_ORDER = ['新媒合', '續約', '轉包', '轉租', '包租', '代管', '解約再媒合'];
+      const CASE_KIND_ORDER = ['新媒合', '續約', '轉包', '轉租', '包租', '代管', '解約再媒合', '到期再媒合'];
       /** 案件類型：payload.caseType（去頭尾空白）→ 空的話用 payload.bizCase → 都沒有＝「其他」 */
       function caseKindOf(r) {
         const p = (r && r.payload && typeof r.payload === 'object') ? r.payload : {};

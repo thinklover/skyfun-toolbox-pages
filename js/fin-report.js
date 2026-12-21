@@ -1987,6 +1987,9 @@
     const parts = Array.from(arguments).map((x) => String(x == null ? '' : x).trim()).filter(Boolean);
     if (!parts.length) return '';
     const aliases = [
+      // 再媒合兩類排最前（在 /新媒合/、/續約/ 之前），名稱含這兩個詞的公司回傳一律先對到這兩類
+      ['解約再媒合', /解約再媒合/],
+      ['到期再媒合', /到期再媒合/],
       ['轉包', /代管轉包|轉包租|轉包/],
       ['續約', /續約/],
       ['新媒合', /新媒合|新件/],
@@ -2433,17 +2436,47 @@
    * - 轉租 lookup：明細月租（monthlyRent）、管理費（feeHoaRelet）要與合約列表同編號那一列相同；
    * - 包租 bao-lookup：回傳的包租約編號要與所選相同（舊版 Worker 依編號搜尋後直接取第一筆）。
    */
+  /**
+   * 12/21：殘缺合約編號（催收明細少了後段流水號，例「星鴻臺中D2M305」）→ Worker 曾因此抓到別筆合約明細。
+   * 與 Worker 一致：去掉 -N 後綴後，結尾是「英數英＋1~5 碼數字」，或星鴻／星華開頭卻沒有至少 6 碼連續結尾數字。
+   */
+  function isTruncatedMatchNo(no) {
+    const t = normMatchNo(no).replace(/-\d+$/, '');
+    if (!t) return false;
+    if (/[A-Z]\d[A-Z]\d{1,5}$/.test(t)) return true;
+    if (/^(星鴻|星華)/.test(t) && !/\d{6,}$/.test(t)) return true;
+    return false;
+  }
+
+  /** 姓名明確不符：去空白、轉半形後不相等也不互含（任一邊空白不算不符） */
+  function enrichNameConflict(a, b) {
+    const norm = (v) => {
+      let t = String(v == null ? '' : v);
+      try { t = t.normalize('NFKC'); } catch (_) {}
+      return t.replace(/\s+/g, '');
+    };
+    const x = norm(a);
+    const y = norm(b);
+    if (!x || !y) return false;
+    return x !== y && !x.includes(y) && !y.includes(x);
+  }
+
   function enrichDetailCheck(rec, ref, path) {
     const out = { mismatch: false, reason: '', listRent: null, listFee: null };
     if (!rec || !ref) return out;
     out.listRent = Number(ref.rent) > 0 ? Number(ref.rent) : null;
     out.listFee = Number(ref.managementFee) > 0 ? Number(ref.managementFee) : null;
     const bad = (why) => { out.mismatch = true; out.reason = out.reason || why; };
+    // 12/21：明細合約編號殘缺 → 一律視為可能抓錯（即使所選編號空白或相同）
+    if (rec.sysMatchNo && isTruncatedMatchNo(rec.sysMatchNo)) bad('明細合約編號殘缺 ' + rec.sysMatchNo);
     if (rec.sysMatchNo && ref.matchNo && !sameMatchNo(rec.sysMatchNo, ref.matchNo)) bad('明細合約編號 ' + rec.sysMatchNo + ' ≠ ' + ref.matchNo);
     if (path === '/termination/bao-lookup') {
+      if (rec.matchNo && isTruncatedMatchNo(rec.matchNo)) bad('包租約編號殘缺 ' + rec.matchNo);
       if (rec.matchNo && ref.matchNo && !sameMatchNo(rec.matchNo, ref.matchNo)) bad('包租約編號 ' + rec.matchNo + ' ≠ ' + ref.matchNo);
+      if (enrichNameConflict(rec.landlordName, ref.name)) bad('明細房東 ' + rec.landlordName + ' ≠ ' + ref.name);
       return out;
     }
+    if (path === '/termination/lookup' && enrichNameConflict(rec.tenantName, ref.name)) bad('明細房客 ' + rec.tenantName + ' ≠ ' + ref.name);
     if (rec.rentSystem != null && rec.rentSystem !== '' && out.listRent != null && Number(rec.rentSystem) !== out.listRent) {
       bad('明細月租 ' + rec.rentSystem + '、列表月租 ' + out.listRent);
     }
@@ -2509,7 +2542,9 @@
     if (chk.mismatch) {
       dep = '';
       if (chk.listRent != null) rent = chk.listRent;
-      if (chk.listFee != null) mgmt = chk.listFee;
+      else if (rec.rentSystem != null && rec.rentSystem !== '') rent = '';
+      // 12/21：列表沒有管理費時不可殘留別份合約的 mgmtFeeAmount（下方會自動帶 0）
+      mgmt = chk.listFee != null ? chk.listFee : '';
       opt.enrichWarn = '公司系統合約明細與合約列表不一致（' + chk.reason + '），押租金未自動帶入，請對照公司系統人工確認';
     }
     if (pkgDepositFromBao) {
@@ -2533,7 +2568,8 @@
       depositSource,
       detailMismatch: !!chk.mismatch,
       depositMonths: rec.depositMonths || '',
-      mgmtInCompany: rec.mgmtInCompanyRaw,
+      // 12/21：明細不一致時「入公司應收」也可能是別份合約的 → 不採用
+      mgmtInCompany: chk.mismatch ? null : rec.mgmtInCompanyRaw,
       caseType: mapCompanyCaseType(
         rec.contratFromType, rec.caseType, rec.contratTypeName, rec.contractType, rec.contratType
       ) || caseTypeFromCodes(rec.contractType, rec.contratType),

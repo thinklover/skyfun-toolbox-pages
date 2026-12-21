@@ -112,6 +112,24 @@
     return !!na && na === nb;
   }
 
+  /* 案件類型「解約再媒合／到期再媒合」：公司回傳帶有這兩個詞（如「解約再媒合-客服-間」）一律視為該類型；
+   * 其他類型維持原本 nameEqual，不改既有比對結果。 */
+  function canonRematchCaseType(s) {
+    const n = normName(s);
+    if (/解約再媒合/.test(n)) return '解約再媒合';
+    if (/到期再媒合/.test(n)) return '到期再媒合';
+    return n;
+  }
+
+  function caseTypeEqual(a, b) {
+    const ca = canonRematchCaseType(a);
+    const cb = canonRematchCaseType(b);
+    if (ca === '解約再媒合' || ca === '到期再媒合' || cb === '解約再媒合' || cb === '到期再媒合') {
+      return ca === cb;
+    }
+    return nameEqual(a, b);
+  }
+
   function dateEqual(a, b) {
     const da = toIsoDate(a);
     const db = toIsoDate(b);
@@ -245,6 +263,8 @@
         ok = moneyEqual(userVal, companyVal);
       } else if (kind === 'date') {
         ok = dateEqual(userVal, companyVal);
+      } else if (key === 'caseType') {
+        ok = caseTypeEqual(userVal, companyVal);
       } else {
         ok = nameEqual(userVal, companyVal);
       }

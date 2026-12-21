@@ -269,6 +269,6 @@ test('ISSUE_GEN：切換到一般宅（暫存還原／新增類別）時清掉�
   assert.equal(st.textContent, '');
 });
 
-test('index.html 的 fin-report.js 快取字串加上 -20261221-gen1', () => {
-  assert.match(HTML, /js\/fin-report\.js\?v=[^"]*-20261221-gen1"/);
+test('index.html 的 fin-report.js 快取字串加上 -20261221-gen1-fin3', () => {
+  assert.match(HTML, /js\/fin-report\.js\?v=[^"]*-20261221-gen1-fin3"/);
 });
