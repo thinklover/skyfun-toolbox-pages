@@ -213,5 +213,5 @@ test('明細卡片「證明文件類型」顯示保證人', async () => {
 });
 
 test('index.html 的 fin-report.js 快取字串加上 -guar1', () => {
-  assert.match(HTML, /js\/fin-report\.js\?v=[^"]*-guar1"/);
+  assert.match(HTML, /js\/fin-report\.js\?v=[^"]*-guar1[^"]*"/);
 });

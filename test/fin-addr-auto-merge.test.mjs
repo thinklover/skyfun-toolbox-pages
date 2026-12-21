@@ -291,7 +291,7 @@ test('12/20 版本號：css/fin-report.css、js/fin-addr-merge.js、js/fin-repor
   assert.match(INDEX_HTML, /js\/fin-addr-merge\.js\?v=[^"]*20261220-am4[^"]*"/);
   assert.match(INDEX_HTML, /js\/fin-report\.js\?v=[^"]*20261220-am3[^"]*20261220-am4[^"]*"/);
   assert.match(INDEX_HTML, /js\/fin-wizard\.js\?v=20261129-finauto7[^"]*20261220-am4[^"]*"/);
-  assert.match(INDEX_HTML, /js\/fin-report\.js\?v=[^"]*-guar1"/, '保留既有 -guar1 版本標記');
+  assert.match(INDEX_HTML, /js\/fin-report\.js\?v=[^"]*-guar1[^"]*"/, '保留既有 -guar1 版本標記');
   assert.ok(!FIN_JS.includes('fin-add-cat-banner'), 'fin-report.js 不再產生下方填單區的 #fin-add-cat-banner');
   assert.ok(!INDEX_HTML.includes('fin-add-cat-banner'));
   const CSS_TEXT = fs.readFileSync(path.join(ROOT, 'css/fin-report.css'), 'utf8');

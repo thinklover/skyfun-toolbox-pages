@@ -140,6 +140,15 @@
   function payLookupOptionalActive() {
     return payLookupOptional(checked('fin-issue'));
   }
+  /** 12/21 為倢「一般宅不用比對公司系統」：ISSUE_GEN 一律手填、不查不比對 */
+  const GEN_SKIP_REASON = '一般宅免查公司系統，手填';
+  function genNoCompareActive() {
+    return checked('fin-issue') === ISSUE_GEN;
+  }
+  /** 檢核表只留「管理費是否入公司應收帳款」的大類（ISSUE_PAY 可查可手填、ISSUE_GEN 免查） */
+  function inlineCheckArOnly() {
+    return payLookupOptionalActive() || genNoCompareActive();
+  }
 
   const PKG_NEW = '新媒合申請';
   const PKG_RENEW_SUB = '續約轉包租申請';
@@ -1704,6 +1713,8 @@
    */
   function needsCompanyCompare(issue) {
     if (!issue || issue === ISSUE_OFFICE) return false;
+    /* 12/21 為倢：一般宅不用比對公司系統（送出改帶 buildSkippedCompanyCompare） */
+    if (issue === ISSUE_GEN) return false;
     if (payLookupOptional(issue)) return false;
     return true;
   }
@@ -1796,8 +1807,8 @@
     /* T-155：查過又改欄位 → 記下「比對失效」，ISSUE_PAY 送出時據此寫略過原因 */
     if (reason && state.companyCompare) state.cmpStale = true;
     state.companyCompare = null;
-    /* ISSUE_PAY 查詢可選：不顯示「請重新查公司資料」之類的紅字（改了就當手填） */
-    if (reason && !payLookupOptionalActive()) setCmpStatus(reason, true);
+    /* ISSUE_PAY 查詢可選／ISSUE_GEN 免查：不顯示「請重新查公司資料」之類的紅字（改了就當手填） */
+    if (reason && !payLookupOptionalActive() && !genNoCompareActive()) setCmpStatus(reason, true);
     else setCmpStatus('');
     syncSubmitEnabled();
   }
@@ -2169,16 +2180,17 @@
     if (payLookupOptional(issue)) {
       return !!(state.companySnapshot || state.companyCompare || val('fin-address') || val('fin-landlord') || val('fin-tenant'));
     }
+    /* ISSUE_GEN 免比對公司系統，但檢核表仍要顯示（只留「管理費是否入公司應收帳款」）；須排在 needsCompanyCompare 之前 */
+    if (issue === ISSUE_GEN) return true;
     if (!needsCompanyCompare(issue)) return false;
     if (state.companySnapshot || state.companyCompare) return true;
-    if (issue === ISSUE_GEN) return true;
     return !!(val('fin-landlord') || val('fin-tenant') || val('fin-cmp-rent') || val('fin-cmp-deposit') || val('fin-cmp-mgmt'));
   }
 
   function inlineCheckMissing() {
     if (!shouldShowInlineCheck()) return '';
     const a = state.inlineAck || {};
-    if (!payLookupOptionalActive()) {
+    if (!inlineCheckArOnly()) {
       if (!a.lease) return '請先在本頁最下方檢核表確認「紙本租期是否與系統相符」';
       if (!a.deposit) return '請先在本頁最下方檢核表確認「紙本押租金是否與系統相符」';
       if (!a.managementFee) return '請先在本頁最下方檢核表確認「紙本管理費是否與系統相符」';
@@ -2190,7 +2202,7 @@
   function inlineCheckNextMessage() {
     const m = inlineCheckMissing();
     if (!m) return '';
-    return m + (payLookupOptionalActive() ? '。確認後才能按下一步。' : '。四項都確認後才能按下一步。');
+    return m + (inlineCheckArOnly() ? '。確認後才能按下一步。' : '。四項都確認後才能按下一步。');
   }
 
   function paperPrefix(label) {
@@ -2207,11 +2219,14 @@
     }
     root.hidden = false;
     const ack = state.inlineAck || (state.inlineAck = { lease: false, deposit: false, managementFee: false, mgmtInAr: false });
-    const noLookup = payLookupOptionalActive();
-    /* ISSUE_PAY：有查到公司資料就沿用系統提示，沒查／查不到就請自行選擇 */
-    const hints = noLookup && !state.companySnapshot && !state.companyCompare
-      ? { mgmtInAr: '未查公司資料（手填），請自行選擇是或否' }
-      : companyHintParts();
+    const isGen = genNoCompareActive();
+    const noLookup = inlineCheckArOnly();
+    /* ISSUE_PAY：有查到公司資料就沿用系統提示，沒查／查不到就請自行選擇；ISSUE_GEN 一律手填 */
+    const hints = isGen
+      ? { mgmtInAr: '一般宅免查公司系統（手填），請自行選擇是或否' }
+      : noLookup && !state.companySnapshot && !state.companyCompare
+        ? { mgmtInAr: '未查公司資料（手填），請自行選擇是或否' }
+        : companyHintParts();
     const yn = collectMgmtInCompany();
     /* T-155 ISSUE_PAY：不強制三項「與系統相符」（可能是手填，無從比對） */
     const rows = noLookup ? [] : [
@@ -2221,7 +2236,9 @@
     ];
     root.innerHTML =
       '<h3 class="fin-inline-check-title">檢核表</h3>' +
-      (noLookup
+      (isGen
+        ? '<p class="fin-inline-check-lead">一般宅不需比對公司系統，直接手填即可；請確認下列項目後才能按下一步。</p>'
+        : noLookup
         ? '<p class="fin-inline-check-lead">補匯／退款／更正可查公司資料帶入，也可直接手填，不需勾選「與系統相符」；請確認下列項目後才能按下一步。</p>'
         : '<p class="fin-inline-check-lead">請逐項對照公司系統後點擊打勾確認。四項都確認後才能按下一步。</p>') +
       '<div class="fin-ack-list">' +
@@ -2915,6 +2932,8 @@
 
   async function lookupCompanyByAddress() {
     if (state.addrLooking) return;
+    /* ISSUE_GEN（一般宅）等不比對公司系統的大類：不打公司系統查詢 */
+    if (!canCompanyCompare(checked('fin-issue'))) return;
     // 包租金流：地址旁必須先選「這次要查哪種約」（新約／舊約）
     if (checked('fin-issue') === ISSUE_PKG && !hideCompanyAddrFields() && !checked('fin-lookup-mode')) {
       setLookupStatus('請先在地址上方選「這次要查哪種約」（新約＝續約／新媒合；舊約＝到期點交／解約）', true);
@@ -6765,6 +6784,13 @@
     return issue === ISSUE_OFFICE || issue === ISSUE_GEN;
   }
 
+  function clearGenCompareResidue() {
+    state.companyCompare = null;
+    state.cmpAddrNoMatch = null;
+    state.cmpStale = false;
+    setCmpStatus('');
+  }
+
   function placeSharedPropertyFields() {
     const isOffice = checked('fin-issue') === ISSUE_OFFICE;
     const isGen = checked('fin-issue') === ISSUE_GEN;
@@ -6786,6 +6812,8 @@
     if (addrBlock) addrBlock.hidden = !!hideAddr;
     /* 導引第①步是包租金流「新約／舊約」，ISSUE_PAY 改用下方提示 */
     if (addrGuide) addrGuide.hidden = !!(hideLookup || isPayOpt);
+    /* 一般宅免比對：暫存還原／新增案件類別切過來時，清掉舊的比對結果與紅字，不殘留阻擋 */
+    if (isGen) clearGenCompareResidue();
     if (addrHint) {
       if (isGen) {
         addrHint.hidden = false;
@@ -8401,6 +8429,10 @@
     if (payLookupOptional(issueType)) {
       payload.companyCompare = payCompanyComparePayload(payload.address || val('fin-address'));
       payload.systemDataPendingFix = false;
+    } else if (issueType === ISSUE_GEN) {
+      /* 12/21 為倢「一般宅不用比對公司系統」：誠實寫略過紀錄（fin_report_submit 需 comparedAt＋allOk 才放行） */
+      payload.companyCompare = buildSkippedCompanyCompare(payload.address || val('fin-address'), GEN_SKIP_REASON);
+      payload.systemDataPendingFix = false;
     }
     state.busy = true;
     const btn = $('fin-submit');
@@ -8643,6 +8675,7 @@
     $('fin-address')?.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
+        if (!canCompanyCompare(checked('fin-issue'))) return;
         void lookupCompanyByAddress();
       }
     });
@@ -9410,7 +9443,8 @@
       applyReceivableUi();
       renderInlineCheck();
       renderFiles();
-      if (state.companyCompare) setCmpStatus('已還原上次比對結果，欄位仍可再改', false);
+      if (genNoCompareActive()) clearGenCompareResidue();
+      else if (state.companyCompare) setCmpStatus('已還原上次比對結果，欄位仍可再改', false);
       try {
         if (window.FinWizard) {
           if (typeof window.FinWizard.init === 'function') window.FinWizard.init();
@@ -9574,6 +9608,8 @@
       canAddCategory, addCategoryInlineHtml, startAddCategory, pickAddCategoryType, backToAddCategoryPick,
       clearAddCategoryContext, finishAddCategory, renderCaseList, renderDetail, applyOpenCaseDetailDom,
       scheduleFinDraftSave, doActualSubmit, getState: () => state,
+      /* 12/21 一般宅免比對測試用 */
+      needsCompanyCompare, canCompanyCompare, buildSkippedCompanyCompare, lookupCompanyByAddress, resetCompanyCompare, confirmCheckModalSubmit,
       /* 12/20 am4 模式切換／不捲動測試用 */
       bind, bindDash, renderDash, syncFinModeUi, openIssueCard, exitFinListMode
     },
