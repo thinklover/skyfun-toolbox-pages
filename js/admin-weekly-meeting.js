@@ -362,7 +362,7 @@
             ? '<button type="button" class="awm-btn awm-btn--primary" data-awm="new">＋ 新增會議記錄</button>' : '';
         return '<div class="awm-head"><h3 class="awm-title">📝 每週會議記錄</h3>' + badge +
             '<div class="awm-head-actions">' + add + '<button type="button" class="awm-btn" data-awm="reload">重新整理</button></div></div>' +
-            '<p class="awm-sub">每週一行政週會的會議記錄。在職行政管理部同仁請閱讀後按「已閱讀並知悉」；每週三 14:00 會以 LINE 提醒尚未簽收的同仁。</p>';
+            '<p class="awm-sub">每週一行政週會的會議記錄。行政人力明細表在職同仁請閱讀後按「已閱讀並知悉」；每週三 14:00 會以 LINE 提醒尚未簽收的同仁。</p>';
     }
     function msgHtml() {
         if (!state.msg) return '';
@@ -398,12 +398,12 @@
             '<div class="awm-stats"><span>應閱 <b>' + (s.total || 0) + '</b> 人</span><span>已閱 <b>' + (s.readCount || 0) + '</b></span>' +
             '<span>未閱 <b>' + (s.unreadCount || 0) + '</b></span><span><b>' + pct + '%</b></span></div>' +
             '<div class="awm-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + pct + '%"></i></div>' +
-            '<p class="awm-note">應閱名單＝全部在職行政管理部同仁。' + (noLine ? '標示「未綁 LINE」的 ' + noLine + ' 位未閱同仁收不到週三自動提醒，請另行通知。' : '') + '</p>' +
+            '<p class="awm-note">應閱名單＝行政人力明細表在職同仁。' + (noLine ? '標示「未綁 LINE」的 ' + noLine + ' 位未閱同仁收不到週三自動提醒，請另行通知。' : '') + '</p>' +
             '<div class="awm-cols"><div><h5>⚠️ 未閱（' + (s.unread || []).length + '）</h5><ul class="awm-people">' + (s.unread || []).map(function (u) { return personHtml(u, false); }).join('') + '</ul></div>' +
             '<div><h5>✅ 已閱（' + (s.read || []).length + '）</h5><ul class="awm-people">' + (s.read || []).map(function (u) { return personHtml(u, true); }).join('') + '</ul></div></div></div>';
     }
     function ackHtml(d) {
-        if (!state.isAudience) return '<div class="awm-ack awm-ack--na">你不在應閱名單（在職行政管理部），不需簽收；可查看下方閱畢名單。</div>';
+        if (!state.isAudience) return '<div class="awm-ack awm-ack--na">你不在應閱名單（行政人力明細表在職同仁），不需簽收；可查看下方閱畢名單。</div>';
         if (d.acked) return '<div class="awm-ack awm-ack--ok">✅ 你已於 ' + esc(fmtWhen(d.ackedAt)) + ' 閱讀並知悉。</div>';
         if (d.published === false) return '<div class="awm-ack awm-ack--na">這篇尚未發布，發布後才能簽收。</div>';
         return '<div class="awm-ack"><button type="button" class="awm-btn awm-btn--primary" data-awm="ack"' + (state.busy ? ' disabled' : '') + '>已閱讀並知悉</button>' +
