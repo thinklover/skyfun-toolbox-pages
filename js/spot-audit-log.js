@@ -10,12 +10,24 @@
  *   1. window.SpotAuditLog.ingest(json)  —— 一筆、陣列，或 { records: [...] }
  *   2. 頁面上「匯入 JSON」貼上或選檔
  *   3. 正式版（資料庫建好後）：Supabase RPC admin_points_spot_log_ingest（見 supabase/admin-points-spot-log.sql）
- * 紀錄存在 Supabase admin_points_spot_log；示範資料只在測試站畫面顯示（勾選才出現），不會寫進資料庫。任何情況都不發 LINE，只產草稿。
+ * 紀錄存在 Supabase admin_points_spot_log；示範資料只在測試站畫面顯示（勾選才出現），不會寫進資料庫。
+ *
+ * 處理流程（20261222-spotwf1，SQL 見 supabase/admin-points-spot-log-workflow.sql）：
+ *   抽查寫入 → 即時 LINE 通知小組長 → 隔天 12:00 提醒、再隔天起 09:30／13:30／18:30 催辦
+ *   → 小組長填意見後「標示已處理」（結案停催）或「轉管理員」（通知簡為倢、邱奕棋、黃怡婷）
+ *   → 管理員「確認無誤／結案」或「確認有錯・通知處長與小組長」。
+ * 畫面不顯示案號與 PRE-18 等內部代碼（stripCode），以地址辨識案件。
  */
 (function () {
   'use strict';
 
+  const BUILD = '20261222-spotwf1';
   const TEST_SITE = !/^toolbox\.skyfunsystem\.com$/i.test(location.hostname);
+  const ADMINS = ['簡為倢', '邱奕棋', '黃怡婷'];
+  const WF = { open: '待處理', escalated: '待管理員覆核', resolved: '已處理結案', confirmed_error: '確認有錯・已通知處長與小組長' };
+  const WF_SHORT = { open: '待處理', escalated: '待管理員覆核', resolved: '已處理', confirmed_error: '確認有錯已通報' };
+  const PREVIEW_MSG = '目前為測試站畫面預覽（共享資料庫尚未套用新版 SQL，未寫入資料庫、未發送 LINE）';
+  const TOOLBOX_URL = 'https://toolbox.skyfunsystem.com/?page=admin-points';
   const DEMO_URL = './data/spot-audit-log-demo.json?v=20261126-spotday';
   const CASE_TYPES = ['物審', '房客審核', '合約預審', '複審', '修繕審核', '解約審核', '其他'];
   const RESULT = { pass: '通過', fail: '不通過', pending: '待確認' };
@@ -26,11 +38,36 @@
   const DAY_SPAN = 14;
   const RANGE_DAYS = 120;
 
-  const st = { leader: '', showDemo: false, db: null, dbLoading: false, dbError: '', local: null, demo: null, demoLoading: false, open: '', filter: 'all', importOpen: false, msg: '', msgTone: '', rerender: null, dateMode: 'day', day: '', rangeStart: '', rangeEnd: '' };
+  const st = { leader: '', showDemo: false, db: null, dbLoading: false, dbError: '', local: null, demo: null, demoLoading: false, open: '', filter: 'all', importOpen: false, msg: '', msgTone: '', rerender: null, dateMode: 'day', day: '', rangeStart: '', rangeEnd: '', me: '', dbMe: '', drafts: {}, busy: '' };
 
   const esc = (s) =>
     String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const pad = (n) => String(n).padStart(2, '0');
+
+  /** 移除 PRE-18、OBJ-01、TEN-02、REV-03 等內部代碼（含「第 PRE-18 點」「[PRE-18]」「PRE-18：」），與 SQL admin_points_spot_strip_code 同規則 */
+  function stripCode(str) {
+    return String(str == null ? '' : str)
+      .replace(/第\s*[A-Z]{1,10}-\d+\s*點?\s*[:：、.．|｜\-－—]?\s*/g, '')
+      .replace(/[[［【(（]?\s*(?<![A-Za-z0-9])[A-Z]{1,10}-\d+(?![0-9])\s*[\]］】)）]?\s*[:：、.．|｜\-－—]?\s*/g, '')
+      .replace(/^[\s:：、，,.．|｜\-－—]+/, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+  const isAdminName = (n) => ADMINS.includes(String(n == null ? '' : n).trim());
+  const normWf = (v) => (Object.prototype.hasOwnProperty.call(WF, v) ? v : 'open');
+
+  /** 舊格式（SQL 未套用）或示範資料：補齊工作流欄位安全預設值 */
+  function wfDefaults(rec) {
+    rec.workflowStatus = normWf(rec.workflowStatus);
+    rec.opinion = rec.opinion == null ? '' : String(rec.opinion);
+    ['opinionBy', 'opinionAt', 'escalatedAt', 'escalatedBy', 'adminActionBy', 'adminActionAt', 'resolvedAt', 'resolvedBy', 'initialLineNotifiedAt', 'lastRemindSlot', 'lastRemindedAt'].forEach((k) => {
+      if (rec[k] === undefined || rec[k] === '') rec[k] = null;
+    });
+    rec.adminNotifiedTargets = Array.isArray(rec.adminNotifiedTargets) ? rec.adminNotifiedTargets : [];
+    const n = Number(rec.remindCount);
+    rec.remindCount = Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+    return rec;
+  }
 
   function zonedParts(iso) {
     const d = iso instanceof Date ? iso : new Date(iso);
@@ -143,8 +180,15 @@
       total: raw.total ?? raw.totalItems ?? raw.itemCount ?? raw.totalN ?? raw.total_items ?? raw['總數'] ?? raw['檢查點總數'] ?? raw.stats?.total,
       items,
       overall,
-      notify: null
+      notify: null,
+      workflowStatus: raw.workflowStatus,
+      opinion: raw.opinion,
+      opinionBy: raw.opinionBy,
+      opinionAt: raw.opinionAt,
+      remindCount: raw.remindCount,
+      initialLineNotifiedAt: raw.initialLineNotifiedAt
     };
+    wfDefaults(rec);
     if (overall === 'fail') {
       const prev = raw.notify && typeof raw.notify === 'object' ? raw.notify : {};
       rec.notify = {
@@ -160,13 +204,16 @@
   }
 
   function notifyDraft(r) {
-    const bad = r.items.filter((x) => x.result === 'fail');
+    const bad = (Array.isArray(r.items) ? r.items : []).filter((x) => x.result === 'fail');
     const lines = [
       `【自動化抽查未通過】${fmtTime(r.checkedAt)}`,
-      `案號：${r.caseNo}${r.address ? `（${r.address}）` : ''}`,
-      `類別：${r.caseType}　審件人：${r.reviewer}　抽查人：${r.checker}`,
+      `物件地址：${String(r.address || '').trim() || '（未填地址）'}`,
+      `環節：${r.caseType}　審件人：${r.reviewer}　抽查人：${r.checker}`,
       `未通過 ${bad.length} 項：`,
-      ...bad.map((x, i) => `${i + 1}. 第 ${x.no} 點 ${x.content}：${x.reason}${x.rule ? `（依據：${x.rule}）` : ''}`),
+      ...bad.map((x, i) => {
+        const rule = stripCode(x.rule);
+        return `${i + 1}. ${stripCode(x.content) || '（未填項目）'}：${stripCode(x.reason)}${rule ? `（依據：${rule}）` : ''}`;
+      }),
       '請確認後補正，並回覆小組長處理結果。'
     ];
     return lines.join('\n');
@@ -175,9 +222,10 @@
   const token = () => window.skyfunAuth?.getToken?.() || '';
   const rpc = (name, args) => window.skyfunAuth.rpc(name, args);
 
-  /** 從資料庫補上通知對象姓名與草稿（小幫手可以不帶草稿） */
+  /** 從資料庫補上通知對象姓名與草稿；舊格式（沒有 workflowStatus 等欄位）自動補預設值。
+   *  通知草稿一律依紀錄重新產生（資料庫內的舊草稿可能含案號與內部代碼，不直接顯示）。 */
   function fromDb(r) {
-    const rec = { ...r, items: Array.isArray(r.items) ? r.items : [] };
+    const rec = wfDefaults({ ...(r || {}), items: Array.isArray(r?.items) ? r.items : [] });
     if (rec.overall === 'fail') {
       const n = rec.notify || { status: 'todo' };
       rec.notify = {
@@ -186,10 +234,17 @@
           { role: '該組小組長', name: rec.leader || '（人力明細查無組長）' },
           { role: '案件本人（審件人）', name: rec.reviewer }
         ],
-        draft: n.draft || notifyDraft(rec)
+        draft: notifyDraft(rec)
       };
     } else rec.notify = null;
     return rec;
+  }
+
+  /** 後端 RPC 不存在（新版 SQL 尚未套用） */
+  function rpcMissing(err) {
+    const code = String(err?.code || err?.status || '');
+    const msg = String(err?.message || err || '');
+    return code === 'PGRST202' || code === '404' || code === '42883' || /could not find the function|schema cache|PGRST202|\b404\b|does not exist/i.test(msg);
   }
 
   function loadLocal() {
@@ -206,6 +261,7 @@
       const start = addDays(end, -RANGE_DAYS);
       const res = await rpc('admin_points_spot_log_list', { p_token: token(), p_start: start, p_end: end });
       if (!res?.ok) throw new Error(res?.error || '讀取失敗');
+      if (res.me) st.dbMe = String(res.me);
       st.db = (res.records || []).map(fromDb);
     } catch (e) {
       st.dbError = String(e.message || e);
@@ -343,7 +399,7 @@
   function buildGroups(recs) {
     const by = new Map();
     recs.forEach((r) => {
-      const k = r.caseNo || r.id;
+      const k = r.caseNo || r.address || r.id;
       if (!by.has(k)) by.set(k, []);
       by.get(k).push(r);
     });
@@ -384,7 +440,7 @@
         });
       });
       out.push({
-        key: caseNo,
+        key: groupKeyOf(caseNo),
         caseNo,
         records: sorted,
         stages,
@@ -405,10 +461,25 @@
         sent: list.filter((r) => r.notify?.status === 'sent').length,
         demo: list.every((r) => r.demo),
         test: list.some((r) => r.test),
-        sources: uniq(list.map((r) => r.source))
+        sources: uniq(list.map((r) => r.source)),
+        wf: groupWf(stages),
+        wfCounts: ['open', 'escalated', 'resolved', 'confirmed_error'].reduce((o, k) => ((o[k] = stages.filter((r) => r.overall !== 'pass' && normWf(r.workflowStatus) === k).length), o), {})
       });
     });
     return out.sort((a, b) => String(b.checkedAt || b.caseDate).localeCompare(String(a.checkedAt || a.caseDate)));
+  }
+  /** 列的識別鍵：用案號雜湊（DOM 屬性不出現案號原文） */
+  function groupKeyOf(s) {
+    let h = 5381;
+    const str = String(s == null ? '' : s);
+    for (let i = 0; i < str.length; i++) h = ((h * 33) ^ str.charCodeAt(i)) >>> 0;
+    return `g${h.toString(36)}${str.length.toString(36)}`;
+  }
+  /** 一案的處理狀態：只看各環節最新一筆中「不通過／待確認」的；有待處理→待處理，其次待管理員覆核、確認有錯、已處理；全通過＝null */
+  function groupWf(stages) {
+    const ks = stages.filter((r) => r.overall !== 'pass').map((r) => normWf(r.workflowStatus));
+    if (!ks.length) return null;
+    return ['open', 'escalated', 'confirmed_error', 'resolved'].find((k) => ks.includes(k)) || 'open';
   }
   const leaderOk = (g) => !st.leader || g.records.some((r) => r.leader === st.leader);
 
@@ -547,10 +618,11 @@
             const k = itemKind(x);
             const label = k === 'fail' ? '不通過' : '待確認';
             const mark = k === 'fail' ? '✕' : '!';
-            const reason = String(x.reason || '').trim();
+            const reason = stripCode(x.reason);
+            const content = stripCode(x.content) || '（未填項目）';
             return `<li class="sal-finding sal-finding--${k}">
           <span class="sal-finding-mark" aria-label="${label}" title="${label}">${mark}</span>
-          <span class="sal-finding-body"><span class="sal-finding-id">${esc(x.no)}</span><span class="sal-finding-content">${esc(x.content)}</span>${reason ? `<span class="sal-finding-reason">${esc(reason)}</span>` : ''}</span>
+          <span class="sal-finding-body"><span class="sal-finding-content">${esc(content)}</span>${reason ? `<span class="sal-finding-reason">${esc(reason)}</span>` : ''}</span>
         </li>`;
           })
           .join('')}</ul>`
@@ -572,7 +644,71 @@
           </div>
         </div>`
       : '';
-    return `<div class="sal-detail">${rows}${notify}</div>`;
+    return `<div class="sal-detail">${rows}${notify}${wfHtml(r)}</div>`;
+  }
+
+  function currentMe() {
+    return String(st.me || st.dbMe || '').trim();
+  }
+  const wfBadge = (k) => `<span class="sal-wf-badge is-${k}">${esc(WF[k] || WF.open)}</span>`;
+  const byAt = (who, at) => [who ? esc(who) : '', at ? esc(fmtTime(at)) : ''].filter(Boolean).join(' · ');
+
+  /** 展開明細每個環節的「處理狀態與意見」卡片 */
+  function wfHtml(r) {
+    const k = normWf(r.workflowStatus);
+    const id = esc(r.id);
+    const actionable = r.overall !== 'pass';
+    let info = '';
+    if (k === 'escalated') info = `轉交人：${byAt(r.escalatedBy, r.escalatedAt) || '—'}`;
+    else if (k === 'resolved') info = `結案：${byAt(r.adminActionBy || r.resolvedBy, r.adminActionAt || r.resolvedAt) || '—'}${r.adminActionBy ? '（管理員覆核）' : ''}`;
+    else if (k === 'confirmed_error') info = `覆核管理員：${byAt(r.adminActionBy, r.adminActionAt) || '—'}`;
+    const targets = k === 'confirmed_error' && r.adminNotifiedTargets.length
+      ? `<div class="sal-wf-targets">已通報：${r.adminNotifiedTargets
+          .map((t) => `<span class="sal-target">${esc(t.name)}<small>${esc([t.role, t.office].filter(Boolean).join('・'))}${t.error ? `・${esc(t.error)}` : ''}</small></span>`)
+          .join('')}</div>`
+      : '';
+    const line = [];
+    if (r.initialLineNotifiedAt) line.push(`已即時 LINE 通知小組長（${esc(fmtTime(r.initialLineNotifiedAt))}）`);
+    if (r.remindCount > 0) line.push(`已催辦 ${r.remindCount} 次${r.lastRemindedAt ? `（最近 ${esc(fmtTime(r.lastRemindedAt))}）` : ''}`);
+    const draft = Object.prototype.hasOwnProperty.call(st.drafts, r.id) ? st.drafts[r.id] : r.opinion;
+    const busy = st.busy === r.id ? ' disabled' : '';
+    const btns = [`<button type="button" class="apt-btn-lite" data-sal-op="save" data-sal-id="${id}"${busy}>儲存意見</button>`];
+    if (actionable && k === 'open') {
+      btns.push(`<button type="button" class="apt-btn sal-op-resolve" data-sal-op="resolve" data-sal-id="${id}"${busy}>標示已處理</button>`);
+      btns.push(`<button type="button" class="apt-btn-lite sal-op-escalate" data-sal-op="escalate" data-sal-id="${id}"${busy}>轉管理員</button>`);
+    }
+    const adminBtns = isAdminName(currentMe()) && actionable && (k === 'escalated' || k === 'open')
+      ? `<div class="sal-wf-admin" data-sal-admin-ops="${id}"><span class="sal-wf-admin-label">管理員覆核</span>
+          <button type="button" class="apt-btn sal-op-admin-ok" data-sal-op="admin_ok" data-sal-id="${id}"${busy}>確認無誤／結案</button>
+          <button type="button" class="apt-btn sal-op-admin-err" data-sal-op="admin_err" data-sal-id="${id}"${busy}>確認有錯・通知處長與小組長</button>
+        </div>`
+      : '';
+    return `<div class="sal-wf is-${k}" data-sal-wf="${id}">
+        <div class="sal-wf-head"><b>處理狀態與意見</b>${actionable ? wfBadge(k) : '<span class="sal-wf-badge is-pass">通過・不需處理</span>'}${info ? `<small class="sal-wf-info">${info}</small>` : ''}</div>
+        ${line.length ? `<div class="sal-wf-line">📣 ${line.join('；')}</div>` : ''}
+        ${targets}
+        <label class="sal-wf-label">意見（備註）
+          <textarea class="sal-opinion-input" data-sal-opinion-input="${id}" rows="2" placeholder="例如：已請審件人補正權狀、已與房東確認…">${esc(draft)}</textarea>
+        </label>
+        ${r.opinionBy || r.opinionAt ? `<div class="sal-wf-by">最後填寫：${byAt(r.opinionBy, r.opinionAt)}</div>` : ''}
+        <div class="sal-actions sal-wf-actions">${btns.join('')}</div>
+        ${adminBtns}
+      </div>`;
+  }
+
+  /** 處理流程說明（可收合） */
+  function flowHtml() {
+    const steps = [
+      ['1', '抽查寫入', '抽查小幫手每抽一件寫入一筆紀錄'],
+      ['2', '即時 LINE 通知小組長', '不通過當下，同批同組長合併一則'],
+      ['3', '自動催辦', '隔天 12:00 提醒 → 再隔天起每天 09:30／13:30／18:30 催辦'],
+      ['4', '小組長處理', '填寫意見 →「標示已處理」（結案停催）或「轉管理員」（通知簡為倢、邱奕棋、黃怡婷並停小組長催辦）'],
+      ['5', '管理員覆核', '「確認無誤／結案」或「確認有錯・通知處長與小組長（LINE）」']
+    ];
+    const body = steps
+      .map(([n, t, d], i) => `${i ? '<span class="sal-flow-arrow" aria-hidden="true">➜</span>' : ''}<div class="sal-flow-step" data-sal-flow-step="${n}"><span class="sal-flow-no">${n}</span><b>${esc(t)}</b><small>${esc(d)}</small></div>`)
+      .join('');
+    return `<details class="sal-flow" open><summary>處理流程說明</summary><div class="sal-flow-steps">${body}</div></details>`;
   }
 
   const clip = (t, n) => {
@@ -581,9 +717,10 @@
   };
   const typesHtml = (g) => g.types.map((t) => `<span class="apt-spot-node sal-stage">${esc(t)}</span>`).join(' ');
   function errorsHtml(g) {
-    const parts = g.fails.map(
-      (f) => `<div class="sal-err" title="${esc(`${f.stage}｜${f.no} ${f.content}｜${f.reviewer}\n原因：${f.reason}`)}"><span class="sal-err-stage">${esc(f.stage)}</span>｜${esc(f.no)} ${esc(clip(f.content, 28))}｜${esc(f.reviewer) || '—'}</div>`
-    );
+    const parts = g.fails.map((f) => {
+      const content = stripCode(f.content) || '（未填項目）';
+      return `<div class="sal-err" title="${esc(`${f.stage}｜${content}｜${f.reviewer}\n原因：${stripCode(f.reason)}`)}"><span class="sal-err-stage">${esc(f.stage)}</span>｜${esc(clip(content, 28))}｜${esc(f.reviewer) || '—'}</div>`;
+    });
     if (g.pendingN) parts.push(`<div class="sal-pend">⏳ 待確認 ${g.pendingN} 項</div>`);
     return parts.length ? parts.join('') : '<span class="sal-dim">—</span>';
   }
@@ -596,7 +733,7 @@
         const c = recCounts(r);
         const revs = uniq([r.reviewer, ...r.items.map((x) => String(x['該環節審件人'] || '').trim())]);
         const meta = [
-          r.caseNo ? `案號 ${r.caseNo}` : '',
+          r.address ? `地址 ${r.address}` : '',
           r.caseDate ? `案件日期 ${r.caseDate}` : '',
           r.leader ? `小組長 ${r.leader}` : '小組長 —',
           fmtTime(r.checkedAt) || '時間未記'
@@ -631,6 +768,8 @@
   /** ctx: { me, staff } —— 自動化抽查整頁 */
   function page(ctx, rerender) {
     st.rerender = wrapRerender(rerender);
+    ctx = ctx || {};
+    st.me = String(ctx.me || '').trim();
     window.__spotAuditStaff = ctx.staff || [];
     loadDb();
     loadDemo();
@@ -641,13 +780,23 @@
       .map((l) => `<option value="${esc(l)}"${l === st.leader ? ' selected' : ''}>${l ? esc(l) : '全部'}</option>`)
       .join('')}</select></label>`;
     const all = allGroups();
-    const list = st.filter === 'all' ? all : st.filter === 'todo' ? all.filter((g) => g.todo > 0) : all.filter((g) => g.overall === st.filter);
+    const FILTERS = {
+      all: () => true,
+      fail: (g) => g.overall === 'fail',
+      pending: (g) => g.overall === 'pending',
+      todo: (g) => g.todo > 0,
+      wf_open: (g) => g.wfCounts.open > 0,
+      wf_escalated: (g) => g.wfCounts.escalated > 0
+    };
+    const list = all.filter(FILTERS[st.filter] || FILTERS.all);
     const cnt = (f) => all.filter(f).length;
     const tabs = [
       ['all', `全部 ${all.length}`],
-      ['fail', `不通過 ${cnt((g) => g.overall === 'fail')}`],
-      ['pending', `待確認 ${cnt((g) => g.overall === 'pending')}`],
-      ['todo', `待通知 ${cnt((g) => g.todo > 0)}`]
+      ['fail', `不通過 ${cnt(FILTERS.fail)}`],
+      ['pending', `待確認 ${cnt(FILTERS.pending)}`],
+      ['wf_open', `待處理 ${cnt(FILTERS.wf_open)}`],
+      ['wf_escalated', `待管理員覆核 ${cnt(FILTERS.wf_escalated)}`],
+      ['todo', `待通知 ${cnt(FILTERS.todo)}`]
     ]
       .map(([k, t]) => `<button type="button" class="apt-sub-tab${st.filter === k ? ' is-active' : ''}" data-sal-filter="${k}">${t}</button>`)
       .join('');
@@ -655,21 +804,23 @@
       .map((g) => {
         const open = st.open === g.key;
         const srcText = g.demo ? '示範資料' : g.test ? `測試（可刪）· ${g.sources.join('、')}` : g.sources.join('、');
-        const notifyCell = g.todo || g.sent
-          ? `${g.todo ? `<span class="sal-tag is-todo">待通知${g.todo > 1 ? ` ${g.todo}` : ''}</span>` : ''}${g.sent ? ` <span class="sal-tag is-sent">已通知${g.sent > 1 ? ` ${g.sent}` : ''}</span>` : ''}`
+        const statusCell = g.wf
+          ? ['open', 'escalated', 'confirmed_error', 'resolved']
+              .filter((k) => g.wfCounts[k] > 0)
+              .map((k) => `<span class="sal-wf-badge is-${k}">${esc(WF_SHORT[k])}${g.wfCounts[k] > 1 ? ` ${g.wfCounts[k]}` : ''}</span>`)
+              .join(' ')
           : '<span class="sal-dim">—</span>';
         return `<tr class="sal-row${open ? ' is-open' : ''}" data-sal-open="${esc(g.key)}" tabindex="0">
             <td>${esc(fmtTime(g.checkedAt)) || `<span class="sal-dim">${esc(g.caseDate)}</span>`}</td>
-            <td><b>${esc(g.caseNo) || '—'}</b></td>
-            <td class="sal-addr">${esc(g.address) || '<span class="sal-dim">—</span>'}</td>
+            <td class="sal-addr"><b>${esc(g.address) || '<span class="sal-dim">（未填地址）</span>'}</b></td>
             <td class="sal-types">${g.failStages.length ? g.failStages.map((t) => `<span class="apt-spot-node sal-stage is-fail">${esc(t)}</span>`).join(' ') : '<span class="sal-dim">—</span>'}</td>
             <td>${esc(g.checkers.join('、')) || '—'}</td>
             <td class="num">${g.passN}／${g.totalN}</td>
             <td>${badge(g.overall)}</td>
             <td class="sal-errs">${errorsHtml(g)}</td>
-            <td>${notifyCell}</td>
+            <td class="sal-wf-cell">${statusCell}</td>
             <td><span class="sal-src${g.demo || g.test ? ' is-demo' : ''}">${esc(srcText)}</span></td>
-          </tr>${open ? `<tr class="sal-detail-row"><td colspan="10">${groupDetailHtml(g)}</td></tr>` : ''}`;
+          </tr>${open ? `<tr class="sal-detail-row"><td colspan="9">${groupDetailHtml(g)}</td></tr>` : ''}`;
       })
       .join('');
     const empty =
@@ -678,12 +829,13 @@
         : st.dateMode === 'range'
           ? '這個區間還沒有抽查紀錄'
           : '還沒有抽查紀錄';
-    return `<section class="sal" id="sal-root" data-sal-build="20261207-spotslim1">
+    return `<section class="sal" id="sal-root" data-sal-build="${BUILD}">
         <h4 class="apt-sec-title">自動化抽查<small>抽查小幫手每抽一件就留一筆：抽查時間、案件、每個檢查點與整體結果；與「小組長抽查」分開，不影響內部審件良率與點數</small></h4>
-        ${TEST_SITE ? '<p class="sal-banner">🧪 測試版：紀錄讀寫資料庫的自動化抽查紀錄表（與小組長抽查、內部審件良率分開）；不發 LINE，只產通知草稿。「示範資料」是假資料，只在畫面上顯示、不寫入資料庫。</p>' : ''}
+        ${TEST_SITE ? '<p class="sal-banner">🧪 測試版：紀錄讀寫資料庫的自動化抽查紀錄表（與小組長抽查、內部審件良率分開）。共享資料庫尚未套用新版 SQL 前，意見、標示已處理、轉管理員與管理員覆核只在畫面預覽，不寫入資料庫、不發 LINE。「示範資料」是假資料，只在畫面上顯示、不寫入資料庫。</p>' : ''}
         ${st.dbLoading ? '<p class="apt-sub-note">讀取抽查紀錄中…</p>' : ''}
         ${st.dbError ? `<p class="sal-msg is-err">抽查紀錄讀取失敗：${esc(st.dbError)}</p>` : ''}
         ${st.msg ? `<p class="sal-msg is-${st.msgTone}">${esc(st.msg)}</p>` : ''}
+        ${flowHtml()}
         ${dateBarHtml()}
         ${dailyHtml()}
         <p class="sal-date-caption">${esc(dateCaption(all.length, all.reduce((n, g) => n + g.records.length, 0)))}</p>
@@ -691,10 +843,10 @@
           <div class="sal-bar-l">${TEST_SITE ? `<label class="sal-leader"><input type="checkbox" data-sal-demo${st.showDemo ? ' checked' : ''} /> 顯示示範資料</label>` : ''}<button type="button" class="apt-btn-lite" data-sal-reload>重新讀取</button><button type="button" class="apt-btn" data-sal-import-toggle>匯入 JSON（抽查小幫手）</button></div></div>
         ${importHtml()}
         <div class="apt-table-wrap"><table class="apt-table sal-table">
-          <thead><tr><th>最新抽查時間</th><th>案號</th><th>地址</th><th>錯誤節點</th><th>抽查人</th><th class="num">檢查點通過</th><th>整體</th><th>錯處（環節｜檢查點｜審件人）</th><th>通知</th><th>來源</th></tr></thead>
-          <tbody>${rows || `<tr><td colspan="10" class="apt-empty">${empty}</td></tr>`}</tbody>
+          <thead><tr><th>最新抽查時間</th><th>地址</th><th>錯誤節點</th><th>抽查人</th><th class="num">檢查點通過</th><th>整體</th><th>錯處（環節｜檢查點｜審件人）</th><th>處理狀態</th><th>來源</th></tr></thead>
+          <tbody>${rows || `<tr><td colspan="9" class="apt-empty">${empty}</td></tr>`}</tbody>
         </table></div>
-        <p class="apt-sub-note">一個案號一列，整體取各環節最嚴重的結果（任一環節不通過＝不通過；沒有不通過但有待確認＝待確認）；點任一列展開各環節檢查點明細。不通過的環節會列出待通知對象（該組小組長、審件人本人）與通知草稿，「標示為已通知」按各環節那一筆分別記錄。列表與上方數字依所選日期、小組長一起篩選。</p>
+        <p class="apt-sub-note">一件案子一列（以地址辨識），整體取各環節最嚴重的結果（任一環節不通過＝不通過；沒有不通過但有待確認＝待確認）；點任一列展開各環節檢查點明細、處理狀態與意見。小組長填寫意見後可「標示已處理」或「轉管理員」；管理員可「確認無誤／結案」或「確認有錯・通知處長與小組長」。列表與上方數字依所選日期、小組長一起篩選。</p>
       </section>`;
   }
 
@@ -772,7 +924,7 @@
           const tr = document.createElement('tr');
           tr.className = 'sal-detail-row';
           const td = document.createElement('td');
-          td.colSpan = 10;
+          td.colSpan = 9;
           td.innerHTML = groupDetailHtml(g);
           tr.appendChild(td);
           row.classList.add('is-open');
@@ -860,12 +1012,118 @@
       }
       return;
     }
+    const op = t.closest('[data-sal-op]');
+    if (op) {
+      if (op.disabled) return;
+      runOp(op.dataset.salOp, op.dataset.salId);
+      return;
+    }
     const row = t.closest('[data-sal-open]');
     if (row && !t.closest('a,button,input,textarea,label')) {
       const key = row.dataset.salOpen;
       setOpenRow(row, st.open === key ? '' : key);
     }
   });
+  document.addEventListener('input', (e) => {
+    const ta = e.target?.closest?.('#sal-root [data-sal-opinion-input]');
+    if (ta) st.drafts[ta.dataset.salOpinionInput] = ta.value;
+  });
+
+  const OPS = {
+    save: { rpc: 'admin_points_spot_log_save_opinion', ok: '意見已儲存。' },
+    resolve: { rpc: 'admin_points_spot_log_resolve', ok: '已標示已處理（結案），停止催辦。' },
+    escalate: { rpc: 'admin_points_spot_log_escalate', ok: '已轉管理員覆核，已 LINE 通知簡為倢、邱奕棋、黃怡婷，小組長催辦已停止。', confirm: '確定轉管理員？會 LINE 通知簡為倢、邱奕棋、黃怡婷，並停止小組長催辦。' },
+    admin_ok: { rpc: 'admin_points_spot_log_admin_decide', decision: 'ok', ok: '已確認無誤並結案。' },
+    admin_err: { rpc: 'admin_points_spot_log_admin_decide', decision: 'error_notify', ok: '已確認有錯，已 LINE 通知處長與小組長。', confirm: '確定「確認有錯」？會 LINE 通知該營業處處長與小組長。' }
+  };
+
+  function opinionOf(id) {
+    const ta = [...document.querySelectorAll('#sal-root [data-sal-opinion-input]')].find((x) => x.dataset.salOpinionInput === id);
+    if (ta) return ta.value;
+    if (Object.prototype.hasOwnProperty.call(st.drafts, id)) return st.drafts[id];
+    return null;
+  }
+
+  /** 測試站預覽：照後端規則在記憶體更新，不寫資料庫、不發 LINE */
+  function localApply(kind, r, opinion) {
+    const me = currentMe() || '（測試預覽）';
+    const now = new Date().toISOString();
+    const setOp = (force) => {
+      if (force || (opinion != null && String(opinion).trim() !== '')) {
+        r.opinion = opinion == null ? '' : String(opinion);
+        r.opinionBy = me;
+        r.opinionAt = now;
+      }
+    };
+    if (kind === 'save') return setOp(true);
+    setOp(false);
+    if (kind === 'resolve') Object.assign(r, { workflowStatus: 'resolved', resolvedBy: me, resolvedAt: now });
+    else if (kind === 'escalate') Object.assign(r, { workflowStatus: 'escalated', escalatedBy: me, escalatedAt: now });
+    else if (kind === 'admin_ok') Object.assign(r, { workflowStatus: 'resolved', adminActionBy: me, adminActionAt: now, resolvedBy: me, resolvedAt: now });
+    else if (kind === 'admin_err')
+      Object.assign(r, {
+        workflowStatus: 'confirmed_error', adminActionBy: me, adminActionAt: now, resolvedBy: me, resolvedAt: now,
+        adminNotifiedTargets: [
+          { role: '處長', office: '', name: '（依行政人力明細表的營業處處長）', recipients: 0, error: '預覽未發送' },
+          { role: '小組長', office: '', name: r.leader || '（人力明細查無組長）', recipients: 0, error: '預覽未發送' }
+        ]
+      });
+    if ((kind === 'resolve' || kind === 'admin_err') && r.notify) r.notify.status = 'sent';
+  }
+
+  function applyServer(kind, r, res) {
+    const pick = (k) => (res[k] !== undefined ? res[k] : r[k]);
+    ['opinion', 'opinionBy', 'opinionAt', 'workflowStatus', 'resolvedBy', 'resolvedAt', 'escalatedBy', 'escalatedAt', 'adminActionBy', 'adminActionAt'].forEach((k) => (r[k] = pick(k)));
+    if (Array.isArray(res.notifiedTargets)) r.adminNotifiedTargets = res.notifiedTargets;
+    if ((kind === 'resolve' || kind === 'admin_err') && r.notify && r.overall === 'fail') r.notify.status = 'sent';
+    wfDefaults(r);
+  }
+
+  /** 處理狀態操作：save／resolve／escalate／admin_ok／admin_err */
+  async function runOp(kind, id, opts) {
+    const def = OPS[kind];
+    const r = find(id);
+    if (!def || !r) return { ok: false, error: '找不到這筆' };
+    if (def.decision && !isAdminName(currentMe())) {
+      flash('只有管理員（簡為倢、邱奕棋、黃怡婷）可以執行覆核操作', 'err');
+      return { ok: false, error: 'not admin' };
+    }
+    if (def.confirm && !opts?.skipConfirm && typeof window.confirm === 'function') {
+      let yes = true;
+      try { yes = window.confirm(def.confirm); } catch (_) { yes = true; }
+      if (!yes) return { ok: false, error: 'cancelled' };
+    }
+    const typed = opts && 'opinion' in opts ? opts.opinion : opinionOf(id);
+    const opinion = typed == null ? r.opinion : typed;
+    const preview = () => {
+      localApply(kind, r, opinion);
+      delete st.drafts[id];
+      flash(`${def.ok.replace(/，?已 LINE 通知[^，。]*/, '')} ${PREVIEW_MSG}`, 'warn');
+      return { ok: true, preview: true };
+    };
+    if (r.demo) return preview();
+    const args = { p_token: token(), p_ext_id: r.id };
+    if (def.decision) args.p_decision = def.decision;
+    args.p_opinion = kind === 'save' ? String(opinion ?? '') : opinion == null || String(opinion).trim() === '' ? null : String(opinion);
+    if (typed != null) st.drafts[id] = String(typed);
+    st.busy = id;
+    st.rerender?.();
+    try {
+      const res = await rpc(def.rpc, args);
+      if (!res?.ok) throw Object.assign(new Error(res?.error || '沒有權限或找不到這筆'), { fromServer: true });
+      applyServer(kind, r, res);
+      delete st.drafts[id];
+      st.busy = '';
+      flash(def.ok, 'ok');
+      return { ok: true, res };
+    } catch (e) {
+      st.busy = '';
+      if (TEST_SITE && !e.fromServer && rpcMissing(e)) return preview();
+      flash(`操作失敗：${e.message || e}`, 'err');
+      return { ok: false, error: String(e.message || e) };
+    }
+  }
+
   async function runImport(text) {
     try {
       flash('寫入中…', 'ok');
@@ -917,16 +1175,33 @@
   });
 
   window.SpotAuditLog = {
-    BUILD: '20261207-spotslim1',
+    BUILD,
     TEST_SITE,
     CASE_TYPES,
+    ADMINS,
+    WF,
+    PREVIEW_MSG,
+    TOOLBOX_URL,
     page,
     ingest,
     normalize,
+    stripCode,
+    isAdminName,
+    fromDb,
+    wfDefaults,
+    notifyDraft,
+    buildGroups,
+    groupWf,
+    groupKeyOf,
+    rpcMissing,
+    runOp,
+    records: () => poolRecords(),
     reload: () => loadDb(true),
     showDemo: (on) => ((st.showDemo = !!on), on || (st.demo = null), st.rerender?.()),
     open: (id) => {
-      const key = id || '';
+      // 可傳列鍵，或案號／地址（內部轉成列鍵）
+      const g = id ? allGroups().find((x) => x.key === id || x.caseNo === id || x.address === id) : null;
+      const key = g ? g.key : id || '';
       const match = key
         ? [...document.querySelectorAll('#sal-root [data-sal-open]')].find((r) => r.dataset.salOpen === key)
         : document.querySelector('#sal-root .sal-row.is-open');
