@@ -155,7 +155,7 @@ test('前端畫面：條列表格、未知補件不顯示、徽章件數與列�
 
 test('index.html 快取版本與頁寬已更新，控制項仍在', () => {
   const html = fs.readFileSync(path.join(WT, 'index.html'), 'utf8');
-  assert.match(html, /js\/subsidy-notices\.js\?v=20261222-addr1/);
+  assert.match(html, /js\/subsidy-notices\.js\?v=20261222-addr2/);
   assert.match(html, /css\/subsidy-notices\.css\?v=20261222-addr1/);
   assert.match(html, /id="page-admin-subsidy-notices" class="hidden max-w-7xl mx-auto space-y-4"/);
   for (const id of ['sn-type-chips', 'sn-county-chips', 'sn-synced', 'sn-sample-toggle', 'sn-refresh', 'sn-list']) {

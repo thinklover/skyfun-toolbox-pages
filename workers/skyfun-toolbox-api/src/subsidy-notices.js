@@ -11,6 +11,7 @@
  *   · last_synced_at：上游有 last_synced_at 用它，否則用 generated_at
  * - 一律套用 filterNotices（與前端 js/subsidy-notices.js 同義）
  * - 補件通知若補件結果未知（fix_failed 不是 true／false）不回傳；退件通知不受此限
+ * - T-206：reason 回傳前以 cleanReason 清理（去掉「如有疑問…電話…傳真」；與 subsidy-mail-scan 同規則）
  * - 絕不回傳、也不記錄任何 token
  */
 import { reply, supabaseConfig, CONFIG_ERROR } from './util.js';
@@ -89,6 +90,27 @@ export function filterNotices(items, county, typeLabel) {
   });
 }
 
+/**
+ * T-206 不合格原因清理（與 subsidy-mail-scan parse.ts cleanReason 同規則）：
+ * 1. null／undefined → null
+ * 2. 從第一個「如有疑問」起，連同前面緊鄰的標點與空白截到結尾
+ * 3. 既有「如有問題」截斷（同樣連同前面標點空白）
+ * 4. 換行轉空白、去頭尾空白、去掉結尾殘留的「，,。；;、」與空白
+ * 5. 結果為空 → null；長度上限 800
+ */
+export function cleanReason(s) {
+  if (s === null || s === undefined) return null;
+  let r = String(s)
+    .replace(/[\s，,。.；;、]*如有疑問[\s\S]*$/, '')
+    .replace(/[\s，,。.；;、]*如有問題[\s\S]*$/, '')
+    .replace(/\s*[\r\n]+\s*/g, ' ')
+    .trim()
+    .replace(/[，,。；;、\s]+$/, '');
+  if (!r) return null;
+  if (r.length > 800) r = r.slice(0, 800);
+  return r;
+}
+
 function str(v, max) {
   if (v == null) return '';
   return String(v).slice(0, max || 500);
@@ -112,7 +134,8 @@ export function normalizeItem(raw) {
     type_code: typeCode,
     status: str(r.status, 40).trim(),
     fix_failed: r.fix_failed === true ? true : r.fix_failed === false ? false : null,
-    reason: str(r.reason, 1000),
+    /* T-206：先清理再截長度（維持字串型別：空 → ''） */
+    reason: cleanReason(r.reason) || '',
     contact: str(r.contact, 500),
     received_at: r.received_at ? str(r.received_at, 40) : null,
     link: str(r.link, 2000)

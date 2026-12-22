@@ -108,6 +108,22 @@
     return s || '—';
   }
 
+  /** T-206 不合格原因清理（防呆；與 subsidy-mail-scan cleanReason 同規則）：
+   * 從第一個「如有疑問」（或舊格式「如有問題」）起連同前面緊鄰的標點／空白截掉；
+   * 換行轉空白、去頭尾空白與結尾殘留標點；空 → null；上限 800 字 */
+  function cleanReason(v) {
+    if (v === null || v === undefined) return null;
+    let r = String(v)
+      .replace(/[\s，,。.；;、]*如有疑問[\s\S]*$/, '')
+      .replace(/[\s，,。.；;、]*如有問題[\s\S]*$/, '')
+      .replace(/\s*[\r\n]+\s*/g, ' ')
+      .trim()
+      .replace(/[，,。；;、\s]+$/, '');
+    if (!r) return null;
+    if (r.length > 800) r = r.slice(0, 800);
+    return r;
+  }
+
   /** 補件結果三態 */
   function fixLabel(v) {
     if (v === true) return '不合格';
@@ -249,7 +265,7 @@
     cell(tr, '租屋地址', 'sn-address', rentAddressOf(it));
     const fx = fixLabel(it.fix_failed);
     cell(tr, '補件結果', 'sn-fix sn-fix--' + (it.fix_failed === true ? 'bad' : it.fix_failed === false ? 'ok' : 'unknown'), fx);
-    const reason = String(it.reason == null ? '' : it.reason).trim();
+    const reason = cleanReason(it.reason) || '';
     cell(tr, '不合格原因', 'sn-reason', reason || UNKNOWN);
     const contact = String(it.contact == null ? '' : it.contact).trim();
     cell(tr, '聯絡資訊', 'sn-contact', contact || DASH);
@@ -418,6 +434,7 @@
     countByType: countByType,
     fixLabel: fixLabel,
     rentAddressOf: rentAddressOf,
+    cleanReason: cleanReason,
     fmtTaipei: fmtTaipei,
     safeLink: safeLink,
     buildUrl: buildUrl,
