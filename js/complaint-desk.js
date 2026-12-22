@@ -1036,7 +1036,9 @@
   function supabaseClient() {
     var c = global.SKYFUN_SUPABASE || {};
     if (!global.supabase || !c.url || !(c.anonKey || c.anon_key)) return null;
-    return global.supabase.createClient(c.url, c.anonKey || c.anon_key);
+    /* T-207：全站共用單一 client；舊版 supabase-config.js 沒有 getSkyfunSupabase 時 fallback */
+    return (typeof global.getSkyfunSupabase === 'function' ? global.getSkyfunSupabase() : null) ||
+      global.supabase.createClient(c.url, c.anonKey || c.anon_key); /* T-207 fallback */
   }
   /* 檢查選的檔案；回傳錯誤文字，沒問題回傳空字串 */
   function checkFiles(files) {

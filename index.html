@@ -4662,8 +4662,6 @@
 #toolbox-auth-admin-link{display:block;margin-top:.65rem;text-align:center;font-size:.72rem;color:#94a3b8}
         .deep-link-hit { outline: 3px solid rgba(147, 51, 234, 0.55); outline-offset: 4px; border-radius: 6px; transition: outline-color 0.6s ease; }
 </style>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="./js/supabase-config.js"></script>
 <link rel="stylesheet" href="./css/admin-points.css?v=20261221-weekview1">
 <link rel="stylesheet" href="./css/spot-audit-log.css?v=20261222-spotwf1">
 <link rel="stylesheet" href="./css/auto-filing.css?v=20261214-mrg1">
@@ -4759,6 +4757,11 @@
             <a id="toolbox-auth-admin-link" href="./admin.html">管理員核准帳號</a>
         </div>
     </div>
+
+    <!-- T-207：登入提早綁定＋本機鎖版 supabase-js（2.121.0）＋全站單一 client；不加 defer（後面 inline script 依賴同步載入順序） -->
+    <script src="./js/vendor/supabase-js-2.min.js?v=20261222-stab1"></script>
+    <script src="./js/supabase-config.js?v=20261222-stab1"></script>
+    <script src="./js/toolbox-auth.js?v=20261218-finmgr1-csb1-stab1"></script>
 
 <!-- 開站彈窗：金句 -->
     <div id="motivation-modal" class="fixed inset-0 z-[9999] hidden">
@@ -15957,15 +15960,15 @@
            title="開啟 Google 表單留下建議與回饋">💬 意見回饋</a>
 
         <script src="./js/pdf-libs-loader.js?v=20261123-perf1"></script>
-        <script src="./js/lal-letter-templates.js"></script>
-        <script src="./js/pip-contacts-115.js"></script>
-        <script src="./js/enforcement-petition-regions.js"></script>
-        <script src="./js/enforcement-petition-draw.js"></script>
+        <script src="./js/lal-letter-templates.js?v=20261222-stab1"></script>
+        <script src="./js/pip-contacts-115.js?v=20261222-stab1"></script>
+        <script src="./js/enforcement-petition-regions.js?v=20261222-stab1"></script>
+        <script src="./js/enforcement-petition-draw.js?v=20261222-stab1"></script>
         <script src="./js/enforcement-petition.js?v=20261123-perf1"></script>
         <script src="./js/lal-generator.js?v=20261208-lalname1"></script>
         <script src="./js/care-visit-notice.js?v=20261123-perf1"></script>
-        <script src="./js/practice-tools.js"></script>
-        <script src="./js/rentmgr-flow-guide.js"></script>
+        <script src="./js/practice-tools.js?v=20261222-stab1"></script>
+        <script src="./js/rentmgr-flow-guide.js?v=20261222-stab1"></script>
         <script src="./js/rentmgr-perf-data.js?v=20261207-kpicron1"></script>
         <script src="./js/rentmgr-org.js?v=20261026-org-v5"></script>
         <script src="./js/rentmgr-perf.js?v=20261207-kpicron1"></script>
@@ -15974,7 +15977,7 @@
         <script src="./js/rentmgr-followup.js?v=20261130-term1"></script>
         <script src="./js/rentmgr-arrears.js?v=20261206-rma2"></script>
         <script src="./js/newbie-tools.js?v=20261201-noterm2"></script>
-        <script src="./js/admin-qa.js?v=20261013-5"></script>
+        <script src="./js/admin-qa.js?v=20261013-5-stab1"></script>
         <script src="./js/ai-tingting.js?v=20261125-prod3x"></script>
         <script src="./js/reveal.js?v=20261019-8"></script>
         <script src="./js/admin-points-core.js?v=20261221-weekview1-hermit1"></script>
@@ -15992,19 +15995,19 @@
         <script src="./js/biz-escrow-handover.js?v=20261218-expand4-admin1"></script>
         <script src="./js/complaint-address-match.js?v=20261207-addr2"></script>
         <script src="./js/complaint-ai-review.js?v=20261214-mrg1"></script>
-        <script src="./js/complaint-desk.js?v=20261214-mrg1-csent1-cstools2-t150-rel1217"></script>
+        <script src="./js/complaint-desk.js?v=20261214-mrg1-csent1-cstools2-t150-rel1217-stab1"></script>
         <script src="./js/guild-visit.js?v=20261219-gv2"></script>
-        <script src="./js/biz-system-change.js?v=20261214-earlyterm3"></script>
+        <script src="./js/biz-system-change.js?v=20261214-earlyterm3-stab1"></script>
         <script src="./js/service-star-xlsx.js?v=20261202-star5"></script>
-        <script src="./js/service-star.js?v=20261209-star6"></script>
+        <script src="./js/service-star.js?v=20261209-star6-stab1"></script>
         <script src="./js/biz-bonus-data.js?v=20261124-star2bb"></script>
         <script src="./js/biz-bonus.js?v=20261126-wm1"></script>
         <script src="./js/coverage-insured-data.js?v=20261130-honest4"></script>
         <script src="./js/biz-coverage.js?v=20261130-honest4-senior2-hire2-buy1"></script>
-        <script src="./js/hr-report.js?v=20261107-hr12"></script>
+        <script src="./js/hr-report.js?v=20261107-hr12-stab1"></script>
         <script src="./js/fin-company-compare.js?v=20261214-mrg1-exaddr1-fx1-20261222-fin4"></script>
         <script src="./js/fin-addr-merge.js?v=20261220-am3-20261220-am4"></script>
-        <script src="./js/fin-report.js?v=20261218-finmgr1-am2-20261220-am3-20261220-am4-guar1-20261221-gen1-t195-20261222-fin4"></script>
+        <script src="./js/fin-report.js?v=20261218-finmgr1-am2-20261220-am3-20261220-am4-guar1-20261221-gen1-t195-20261222-fin4-stab1"></script>
         <script src="./js/biz-receipt-endorse.js?v=20261216-endorse2"></script>
         <script src="./js/fin-wizard.js?v=20261129-finauto7-20261220-am3-20261220-am4"></script>
         <script src="./js/meeting-scoreboard.js?v=20261123-bonus-rank-mfee1-mfee2"></script>
@@ -16022,17 +16025,17 @@
         <script src="./js/biz-lvr-exam.js?v=20261221-t193-r2"></script>
         <script src="./js/sim-practice.js?v=20261124-nosim"></script>
         <script src="./js/improve-plan.js?v=20261017-61"></script>
-        <script src="./js/growth-compass.js?v=20261124-nosim"></script>
+        <script src="./js/growth-compass.js?v=20261124-nosim-stab1"></script>
         <script src="./js/spot-audit-log.js?v=20261222-spotwf1"></script>
-        <script src="./js/admin-points.js?v=20261221-weekview1-hermit1"></script>
+        <script src="./js/admin-points.js?v=20261221-weekview1-hermit1-stab1"></script>
         <script src="./js/auto-filing-rules.js?v=20261214-mrg1"></script>
         <script src="./js/auto-filing.js?v=20261214-mrg1"></script>
         <script src="./js/spot-notice.js?v=20261013-1"></script>
         <script src="./js/upload-size-note.js?v=20261208-upsizenote1"></script>
-        <script src="./js/photo-guide-data.js"></script>
-        <script src="./js/photo-guide-preview.js"></script>
-        <script src="./js/nb-api-config.js"></script>
-        <script src="./js/nb-api-base.js"></script>
+        <script src="./js/photo-guide-data.js?v=20261222-stab1"></script>
+        <script src="./js/photo-guide-preview.js?v=20261222-stab1"></script>
+        <script src="./js/nb-api-config.js?v=20261222-stab1"></script>
+        <script src="./js/nb-api-base.js?v=20261222-stab1"></script>
         <script src="./js/termination-agreement-pdf.js?v=20261123-perf1"></script>
         <script src="./js/receipt-print.js?v=20261123-perf1"></script>
         <script src="./js/termination-case.js?v=20260920-bao-mode1"></script>
@@ -16053,9 +16056,9 @@
         </script>
         <script src="./js/termination-hub.js?v=20260921-end-tenant1"></script>
         <script src="./js/equip-depreciation.js?v=20261005-1"></script>
-        <script src="./js/skyfun-job-titles.js"></script>
-        <script src="./js/skyfun-departments.js"></script>
-        <script src="./js/toolbox-auth.js?v=20261218-finmgr1-csb1"></script>
+        <script src="./js/skyfun-job-titles.js?v=20261222-stab1"></script>
+        <script src="./js/skyfun-departments.js?v=20261222-stab1"></script>
+        <script>/* T-207：toolbox-auth.js 已移到登入框之後；在原位置註冊 DOMContentLoaded，維持原執行順序 */window.skyfunAuth && window.skyfunAuth.armDomReady && window.skyfunAuth.armDomReady();</script>
         <script src="./js/docs-session.js?v=20261219-authwall"></script>
         <script src="./js/deep-link.js?v=20261201-noterm2"></script>
         <script src="./js/newbie-exam-data.js?v=20260930-1"></script>
@@ -16073,9 +16076,9 @@
         <script src="./js/receipt-endorsement-form.js?v=20261125-1to1b"></script>
 <script src="./js/lite-hide-api.js?v=20261109-newbie"></script>
 <script src="./js/site-file-search-index.js?v=20261214-mrg1"></script>
-        <script src="./js/tenant-eligibility-legal.js"></script>
-        <script src="./js/tenant-eligibility-regions.js"></script>
-        <script src="./js/tenant-eligibility-calc.js"></script>
+        <script src="./js/tenant-eligibility-legal.js?v=20261222-stab1"></script>
+        <script src="./js/tenant-eligibility-regions.js?v=20261222-stab1"></script>
+        <script src="./js/tenant-eligibility-calc.js?v=20261222-stab1"></script>
         <script>
             let taxRate = 0.05; // 預設5%
 
@@ -19370,7 +19373,7 @@
             });
         }
         </script>
-        <script src="./js/qa-knowledge-35plan.js"></script>
+        <script src="./js/qa-knowledge-35plan.js?v=20261222-stab1"></script>
 </div>
     </div>
 
@@ -19464,6 +19467,6 @@
             </div>
         </div>
     </div>
-<script src="./js/toolbox-feedback.js?v=20261214-mrg1-wish1" defer></script>
+<script src="./js/toolbox-feedback.js?v=20261214-mrg1-wish1-stab1" defer></script>
 </body>
 </html>

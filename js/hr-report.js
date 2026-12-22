@@ -48,7 +48,8 @@
   function sbClient() {
     const c = window.SKYFUN_SUPABASE || {};
     if (!window.supabase || !c.url || !(c.anonKey || c.anon_key)) return null;
-    return window.supabase.createClient(c.url, c.anonKey || c.anon_key);
+    /* T-207：全站共用單一 client；舊版 supabase-config.js 沒有 getSkyfunSupabase 時 fallback */
+    return (typeof window.getSkyfunSupabase === 'function' ? window.getSkyfunSupabase() : null) || window.supabase.createClient(c.url, c.anonKey || c.anon_key); /* T-207 fallback */
   }
 
   async function rpc(name, args) {

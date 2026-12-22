@@ -306,7 +306,9 @@
     uploadShots: async function (dataUrls) {
       const c = g.SKYFUN_SUPABASE || {};
       if (!g.supabase || !g.supabase.createClient || !c.url || !c.anonKey) throw new Error('目前無法上傳圖片，請重新整理頁面再試');
-      const sb = g.supabase.createClient(c.url, c.anonKey);
+      /* T-207：全站共用單一 client；舊版 supabase-config.js 沒有 getSkyfunSupabase 時 fallback */
+      const sb = (typeof g.getSkyfunSupabase === 'function' ? g.getSkyfunSupabase() : null) ||
+        g.supabase.createClient(c.url, c.anonKey); /* T-207 fallback */
       const paths = [];
       for (let i = 0; i < dataUrls.length; i++) {
         const prep = await call('service_star_prepare_upload', { p_ext: 'jpg' });

@@ -69,7 +69,9 @@
         if (!client) {
           const c = window.SKYFUN_SUPABASE || {};
           if (!window.supabase || !window.supabase.createClient) throw new Error('Supabase SDK 未載入');
-          client = window.supabase.createClient(String(c.url || '').trim(), String(c.anonKey || c.anon_key || '').trim());
+          /* T-207：全站共用單一 client；舊版 supabase-config.js 沒有 getSkyfunSupabase 時 fallback */
+          client = (typeof window.getSkyfunSupabase === 'function' ? window.getSkyfunSupabase() : null) ||
+            window.supabase.createClient(String(c.url || '').trim(), String(c.anonKey || c.anon_key || '').trim()); /* T-207 fallback */
         }
         const r = await client.rpc(name, args);
         if (r.error) {

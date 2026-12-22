@@ -2844,9 +2844,11 @@
       return;
     }
     state.cmpBusy = true;
+    state.cmpLastError = null;
     setCmpStatus('核對中…');
     try {
-      const snap = await fetchCompanySnapshot(address);
+      /* T-207 步驟 1/3：公司系統查詢遇網路瞬斷自動重試 1 次 */
+      const snap = await withNetRetry(() => fetchCompanySnapshot(address));
       state.companySnapshot = snap;
       if (snap.escrowStaff) fillEscrowStaffField(snap.escrowStaff, { keepUser: true });
       const options = buildLeaseOptions(snap);
@@ -2931,7 +2933,8 @@
         state.companySnapshot = null;
         markAddressNoMatch(address, ex.excludedCount);
       } else {
-        setCmpStatus(ex.message || String(ex), true);
+        state.cmpLastError = ex; /* T-207：讓送出流程顯示「[步驟 1/3 公司系統核對]」訊息 */
+        setCmpStatus(isNetworkError(ex) ? stageError(1, ex).message : (ex.message || String(ex)), true);
       }
       syncSubmitEnabled();
     } finally {
@@ -3260,10 +3263,171 @@
     return nameMatches('邱奕棋') || nameMatches('黃怡婷');
   }
 
+  /* ===== T-207 送出防呆：網路瞬斷自動重試 1 次、附件選檔後立即建立記憶體複本 ===== */
+  const T207 = { retryDelayMs: 800 };
+  const NET_ERR_RE = /Failed to fetch|NetworkError|Load failed/i;
+  const NET_ERR_LOOSE_RE = /Failed to fetch|NetworkError|Load failed|network/i;
+
+  /**
+   * 是否為「fetch 層」網路瞬斷（請求沒有拿到任何 HTTP 回應）：
+   * - TypeError 且訊息含 Failed to fetch／NetworkError／Load failed／network（瀏覽器 fetch 失敗的標準型態）
+   * - supabase-js 包裝後的錯誤（postgrest／storage 訊息為「TypeError: Failed to fetch」等）
+   * - StorageUnknownError 且底層 originalError 是 fetch 失敗
+   * 逾時（「連線逾時」）、HTTP 4xx／5xx、資料庫回的錯誤都「不是」網路瞬斷，不重試。
+   */
+  function isNetworkError(err) {
+    if (!err) return false;
+    if (err.finNetworkError === true) return true;
+    const name = String(err.name || '');
+    const msg = String(err.message || err.error || '');
+    if (name === 'TypeError' && NET_ERR_LOOSE_RE.test(msg)) return true;
+    if (name === 'StorageUnknownError') {
+      const orig = err.originalError || err.cause;
+      if (orig && orig !== err && isNetworkError(orig)) return true;
+      return NET_ERR_LOOSE_RE.test(msg);
+    }
+    if (/^Storage/.test(name) && NET_ERR_LOOSE_RE.test(msg)) return true;
+    return NET_ERR_RE.test(msg);
+  }
+
+  function netSleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  /** 執行 fn(attempt)；第一次是網路瞬斷就等 800ms 再試 1 次（第二次失敗照樣丟出） */
+  async function withNetRetry(fn) {
+    try {
+      return await fn(0);
+    } catch (err) {
+      if (!isNetworkError(err)) throw err;
+      await netSleep(T207.retryDelayMs);
+      return fn(1);
+    }
+  }
+
+  const SUBMIT_STAGES = {
+    1: { label: '[步驟 1/3 公司系統核對]', net: '網路連線中斷，已自動重試 1 次仍失敗，請確認網路後再按一次送出（資料不會重複送出）' },
+    2: { label: '[步驟 2/3 附件上傳]', net: '網路連線中斷或附件讀取失敗，已自動重試 1 次仍失敗，請確認網路後再按一次送出（資料不會重複送出）' },
+    3: { label: '[步驟 3/3 表單送出]', net: '網路連線中斷，已自動重試 1 次仍失敗，請確認網路後再按一次送出（再次送出前會先檢查同地址未結案案件，避免重複送件）' }
+  };
+
+  /** 依階段包裝錯誤訊息：網路瞬斷 → 清楚中文；其他錯誤 → 原訊息前加階段標籤 */
+  function stageError(stage, err) {
+    const st = SUBMIT_STAGES[stage];
+    if (err && err.finStage) return err;
+    const raw = String((err && err.message) || err || '');
+    const out = new Error(isNetworkError(err) ? st.label + ' ' + st.net : st.label + ' ' + (raw || '發生錯誤'));
+    out.finStage = stage;
+    out.cause = err;
+    return out;
+  }
+
+  function fileReadFailMsg(name) {
+    return '附件「' + String(name || '') + '」讀取失敗，可能是檔案已被移動或修改，請重新選擇檔案';
+  }
+
+  function readFileAsArrayBuffer(f) {
+    if (f && typeof f.arrayBuffer === 'function') return f.arrayBuffer();
+    return new Promise((resolve, reject) => {
+      try {
+        const fr = new FileReader();
+        fr.onload = () => resolve(fr.result);
+        fr.onerror = () => reject(fr.error || new Error('read failed'));
+        fr.readAsArrayBuffer(f);
+      } catch (ex) {
+        reject(ex);
+      }
+    });
+  }
+
+  /** 把使用者選的 File 讀進記憶體，建立獨立的 File 複本（保留 name、type、lastModified） */
+  async function copyFileToMemory(f) {
+    const buf = await readFileAsArrayBuffer(f);
+    const opts = { type: f.type || '', lastModified: Number(f.lastModified) || Date.now() };
+    try {
+      return new File([buf], f.name, opts);
+    } catch (_) {
+      const b = new Blob([buf], { type: opts.type });
+      try {
+        Object.defineProperty(b, 'name', { value: f.name });
+        Object.defineProperty(b, 'lastModified', { value: opts.lastModified });
+      } catch (_e) { /* ignore */ }
+      return b;
+    }
+  }
+
+  /** 讀檔進行中的工作（送出前要等完成，避免選完立刻按送出漏檔） */
+  const pendingFileCopies = new Set();
+  function trackFileCopy(job) {
+    pendingFileCopies.add(job);
+    const done = () => { pendingFileCopies.delete(job); };
+    job.then(done, done);
+    return job;
+  }
+  async function waitFileCopies() {
+    while (pendingFileCopies.size) {
+      await Promise.all(Array.from(pendingFileCopies).map((j) => j.catch(() => {})));
+    }
+  }
+
+  /** files → { copies, failed }（failed 為讀取失敗的檔名，順序與原選檔相同） */
+  async function copyPickedFiles(files) {
+    const settled = await Promise.all(files.map((f) => copyFileToMemory(f).then(
+      (copy) => ({ ok: true, copy, f }),
+      () => ({ ok: false, f })
+    )));
+    return {
+      copies: settled.filter((r) => r.ok).map((r) => r.copy),
+      failed: settled.filter((r) => !r.ok).map((r) => String((r.f && r.f.name) || ''))
+    };
+  }
+
+  /** 同一路徑重傳時，Storage 回「已存在」 */
+  function isDuplicateUploadError(error) {
+    if (!error) return false;
+    const code = String(error.statusCode || error.status || '');
+    const msg = String(error.message || error.error || '');
+    return code === '409' || /already exists|duplicate/i.test(msg);
+  }
+
+  async function storageUploadOnce(sb, bucket, path, file, opts) {
+    try {
+      const res = await sb.storage.from(bucket).upload(path, file, opts);
+      return res || {};
+    } catch (ex) {
+      return { error: ex, thrown: true };
+    }
+  }
+
+  /**
+   * 上傳到 Storage（supabase-js 失敗通常不 throw，而是回 { error }）：
+   * 第一次是網路瞬斷 → 等 800ms 用「同一路徑」重傳 1 次。
+   * 重傳回 already exists／Duplicate：路徑是 fin_report_prepare_upload 每次產生的唯一路徑，只有本次上傳會用到，
+   * 且 Storage 物件只有完整上傳成功才會存在 → 代表第一次其實已寫入成功，視為成功（不換路徑、不重複上傳）。
+   * 回傳 null 表示成功；否則回傳 error 物件（finNetworkError 標記網路瞬斷）。
+   */
+  async function storageUploadWithRetry(sb, bucket, path, file, opts) {
+    const first = await storageUploadOnce(sb, bucket, path, file, opts);
+    if (!first.error) return null;
+    if (!isNetworkError(first.error)) return first.error;
+    await netSleep(T207.retryDelayMs);
+    const second = await storageUploadOnce(sb, bucket, path, file, opts);
+    if (!second.error) return null;
+    if (isDuplicateUploadError(second.error)) return null;
+    if (isNetworkError(second.error)) {
+      const e = new Error(String(second.error.message || 'Failed to fetch'));
+      e.finNetworkError = true;
+      e.originalError = second.error;
+      return e;
+    }
+    return second.error;
+  }
+
   function sbClient() {
     const c = window.SKYFUN_SUPABASE || {};
     if (!window.supabase || !c.url || !(c.anonKey || c.anon_key)) return null;
-    return window.supabase.createClient(c.url, c.anonKey || c.anon_key);
+    /* T-207：全站共用單一 client；舊版 supabase-config.js 沒有 getSkyfunSupabase 時 fallback */
+    return (typeof window.getSkyfunSupabase === 'function' ? window.getSkyfunSupabase() : null) || window.supabase.createClient(c.url, c.anonKey || c.anon_key); /* T-207 fallback */
   }
 
   async function rpc(name, args) {
@@ -5078,21 +5242,39 @@
     });
   }
 
-  /** 選檔：檢查格式、單檔 10MB、總數上限（含已存在的財務檔案） */
+  /** T-207：財務提供檔案讀檔中的數量（依 key） */
+  const finFilesCopying = {};
+
+  /**
+   * 選檔：檢查格式、單檔 10MB、總數上限（含已存在的財務檔案）
+   * T-207：通過檢查的檔案立刻讀進記憶體建立複本後才加入；讀取失敗的不加入並提示重新選擇。回傳 Promise（完成後已重繪）。
+   */
   function addFinPicked(key, caseId, fileList, existingCount) {
-    const arr = (state.finFiles[key] = finPickedList(key).slice());
     const errs = [];
     const max = FIN_FILE_MAX - (Number(existingCount) || 0);
+    const accepted = [];
+    const base = finPickedList(key).length + (finFilesCopying[key] || 0);
     for (const file of Array.from(fileList || [])) {
       const name = String((file && file.name) || '');
       if (!finFileExt(name, file && file.type)) { errs.push('「' + name + '」格式不支援（可傳 PDF、Excel、CSV、Word 或圖片）'); continue; }
       if ((Number(file.size) || 0) > FIN_FILE_MAX_BYTES) { errs.push('「' + name + '」超過 10MB，請壓縮或分割後再上傳'); continue; }
-      if (arr.length >= max) { errs.push('財務提供檔案最多 ' + FIN_FILE_MAX + ' 個'); break; }
-      arr.push({ file, name, size: Number(file.size) || 0, up: null });
+      if (base + accepted.length >= max) { errs.push('財務提供檔案最多 ' + FIN_FILE_MAX + ' 個'); break; }
+      accepted.push(file);
     }
-    rerenderFinPicker(key, caseId);
-    if (errs.length) setMsg(errs.join('；'), 'err');
-    else if (arr.length) setMsg('');
+    finFilesCopying[key] = (finFilesCopying[key] || 0) + accepted.length;
+    const job = copyPickedFiles(accepted).then(({ copies, failed }) => {
+      finFilesCopying[key] = Math.max(0, (finFilesCopying[key] || 0) - accepted.length);
+      const arr = (state.finFiles[key] = finPickedList(key).slice());
+      for (const copy of copies) {
+        if (arr.length >= max) break;
+        arr.push({ file: copy, name: String(copy.name || ''), size: Number(copy.size) || 0, up: null });
+      }
+      failed.forEach((n) => errs.push(fileReadFailMsg(n)));
+      rerenderFinPicker(key, caseId);
+      if (errs.length) setMsg(errs.join('；'), 'err');
+      else if (arr.length) setMsg('');
+    });
+    return trackFileCopy(job);
   }
 
   function finUploadErrorText(name, ext, msg) {
@@ -5203,6 +5385,7 @@
   async function approveFinanceFileCase(id) {
     const key = String(id);
     if (state.finBusy[key]) return;
+    if (pendingFileCopies.size) { await waitFileCopies(); if (state.finBusy[key]) return; } /* T-207：等選檔複本完成 */
     const items = finPickedList(key);
     const noteEl = document.getElementById('fin-approve-note-' + key);
     const note = String((noteEl ? noteEl.value : state.finApproveNote[key]) || '').trim();
@@ -5261,6 +5444,7 @@
   async function manageFinanceFiles(id, mode, fileId, fileName) {
     const key = String(id);
     if (state.finBusy[key]) return;
+    if (pendingFileCopies.size) { await waitFileCopies(); if (state.finBusy[key]) return; } /* T-207：等選檔複本完成 */
     const row = (state.mine || []).find((x) => String(x.id) === key);
     if (!canManageFinanceFiles(row)) { setMsg('沒有管理財務提供檔案的權限', 'err'); return; }
     const addKey = 'add-' + key;
@@ -7198,13 +7382,18 @@
     for (const file of files) {
       const ext = fileExt(file.name, file.type);
       if (!ext) throw new Error('不支援的檔案：' + (file.name || ''));
-      const prep = await rpc('fin_report_prepare_upload', { p_token: token(), p_ext: ext });
+      /* T-207：準備上傳與上傳本身遇網路瞬斷各自自動重試 1 次 */
+      const prep = await withNetRetry(() => rpc('fin_report_prepare_upload', { p_token: token(), p_ext: ext }));
       if (!prep?.ok) throw new Error(prep?.error || '無法準備上傳');
-      const { error } = await sb.storage.from('fin-report').upload(prep.path, file, {
+      const error = await storageUploadWithRetry(sb, 'fin-report', prep.path, file, {
         contentType: file.type || 'application/octet-stream',
         upsert: false
       });
-      if (error) throw new Error(error.message || '上傳失敗');
+      if (error) {
+        const e = new Error(error.message || '上傳失敗');
+        if (isNetworkError(error)) e.finNetworkError = true;
+        throw e;
+      }
       out.push({
         path: prep.path,
         url: prep.publicUrl,
@@ -7216,6 +7405,7 @@
   }
 
   /* ===== 已退回案件：「修改／補件」視窗（處長 12/10 15:25：直接在已退回那邊加按鈕讓他們修改補件） ===== */
+  let reditCopying = 0; /* T-207：補件視窗讀檔中的檔案數 */
   const REDIT_HIDDEN_KEYS = new Set([
     'companyCompare', 'systemDataPendingFix', 'leaseStart', 'leaseEnd', 'leasePick', 'editHistory', 'resubmittedAt',
     /* 暫停止付紀錄（處長 12/11）：由 fin_report_pause_stop 寫入，補件時不可編輯、不送出 */
@@ -7705,15 +7895,29 @@
         e.target.value = '';
         let skipped = 0;
         let full = false;
+        const accepted = [];
+        /* T-207：讀檔中的也算進上限；選檔後立即建立記憶體複本 */
         for (const f of picked) {
-          if (state.reditFiles.length >= MAX_FILES) { full = true; break; }
+          if (state.reditFiles.length + reditCopying + accepted.length >= MAX_FILES) { full = true; break; }
           if (!fileExt(f.name, f.type)) { skipped += 1; continue; }
-          state.reditFiles.push(f);
+          accepted.push(f);
         }
-        renderReditFiles();
-        if (full) setReditStatus('最多補傳 ' + MAX_FILES + ' 個檔案', 'err');
-        else if (skipped) setReditStatus('有 ' + skipped + ' 個檔案格式不支援，已略過', 'err');
-        else setReditStatus('');
+        const reditRef = state.reditFiles;
+        reditCopying += accepted.length;
+        const job = copyPickedFiles(accepted).then(({ copies, failed }) => {
+          reditCopying = Math.max(0, reditCopying - accepted.length);
+          if (state.reditFiles !== reditRef) return; /* 視窗已關閉／換案件：丟棄 */
+          for (const c of copies) {
+            if (state.reditFiles.length >= MAX_FILES) { full = true; break; }
+            state.reditFiles.push(c);
+          }
+          renderReditFiles();
+          if (failed.length) setReditStatus(failed.map(fileReadFailMsg).join('；'), 'err');
+          else if (full) setReditStatus('最多補傳 ' + MAX_FILES + ' 個檔案', 'err');
+          else if (skipped) setReditStatus('有 ' + skipped + ' 個檔案格式不支援，已略過', 'err');
+          else setReditStatus('');
+        });
+        trackFileCopy(job);
         return;
       }
       syncReditMarks();
@@ -7766,6 +7970,7 @@
   }
 
   async function submitRejectEdit() {
+    if (pendingFileCopies.size) await waitFileCopies(); /* T-207：等選檔複本完成 */
     const ctx = state.redit;
     if (!ctx || state.reditBusy) return;
     const c = reditCollect();
@@ -8535,20 +8740,51 @@
     return '';
   }
 
+  /** T-207：讀檔中（尚未放進 state.files）的檔案數，用來維持 MAX_FILES 上限 */
+  const filesCopying = {};
+
+  /**
+   * T-207：選檔後立刻把每個 File 讀成 ArrayBuffer 並建立記憶體複本，state.files 存複本；
+   * 原檔之後被移動／OneDrive／NAS 改動也不影響送出。讀取失敗的檔不加入並提示重新選擇。
+   * 格式檢查、MAX_FILES 上限維持原樣（申請人附件原本就沒有 10MB 檢查，不新增）。
+   */
+  function addPickedFiles(key, picked) {
+    if (!state.files[key]) state.files[key] = [];
+    const accepted = [];
+    let full = false;
+    for (const f of picked) {
+      if (state.files[key].length + (filesCopying[key] || 0) + accepted.length >= MAX_FILES) {
+        full = true;
+        break;
+      }
+      const ext = fileExt(f.name, f.type);
+      if (!ext) continue;
+      accepted.push(f);
+    }
+    if (full) setMsg('最多上傳 ' + MAX_FILES + ' 個檔案', 'err');
+    if (!accepted.length) {
+      renderFiles(key);
+      return Promise.resolve();
+    }
+    filesCopying[key] = (filesCopying[key] || 0) + accepted.length;
+    const job = copyPickedFiles(accepted).then(({ copies, failed }) => {
+      filesCopying[key] = Math.max(0, (filesCopying[key] || 0) - accepted.length);
+      if (!state.files[key]) state.files[key] = [];
+      for (const c of copies) {
+        if (state.files[key].length >= MAX_FILES) break;
+        state.files[key].push(c);
+      }
+      if (failed.length) setMsg(failed.map(fileReadFailMsg).join('；'), 'err');
+      renderFiles(key);
+    });
+    return trackFileCopy(job);
+  }
+
   function bindFileInput(inputId, key) {
     $(inputId)?.addEventListener('change', (e) => {
       const picked = Array.from(e.target.files || []);
       e.target.value = '';
-      for (const f of picked) {
-        if (state.files[key].length >= MAX_FILES) {
-          setMsg('最多上傳 ' + MAX_FILES + ' 個檔案', 'err');
-          break;
-        }
-        const ext = fileExt(f.name, f.type);
-        if (!ext) continue;
-        state.files[key].push(f);
-      }
-      renderFiles(key);
+      void addPickedFiles(key, picked);
     });
   }
 
@@ -8619,9 +8855,15 @@
         { key: 'change', label: '異動附件' }
       ].concat(llDocGroups).concat([{ key: 'supp', label: '補件附件' }]);
       let files = [];
-      for (const g of groups) {
-        const uploaded = await uploadSelected(state.files[g.key] || []);
-        files = files.concat(uploaded.map((f) => Object.assign({}, f, { name: g.label + '｜' + f.name })));
+      /* T-207 步驟 2/3 附件上傳：先等選檔的記憶體複本完成；每個檔的準備／上傳遇網路瞬斷各自重試 1 次 */
+      try {
+        await waitFileCopies();
+        for (const g of groups) {
+          const uploaded = await uploadSelected(state.files[g.key] || []);
+          files = files.concat(uploaded.map((f) => Object.assign({}, f, { name: g.label + '｜' + f.name })));
+        }
+      } catch (ex) {
+        throw stageError(2, ex);
       }
       if (!payload.originSerial && window.FinAddrMerge && typeof window.FinAddrMerge.findSameTypeOpen === 'function') {
         const subNow = window.FinAddrMerge.rowSubItem({ payload });
@@ -8630,15 +8872,32 @@
           throw new Error('此地址已有相同類別（' + issueShort(issueType) + (subNow ? '・' + subNow : '') + '，#' + dup.id + '）的未結案申請，請直接查看或修改原案件，避免重複送件');
         }
       }
-      const res = await rpc('fin_report_submit', {
-        p_token: token(),
-        p_data: { fullName, office, issueType, payload, files }
-      });
+      /*
+       * T-207 步驟 3/3 表單送出：只有確定是 fetch 層失敗（沒拿到任何 HTTP 回應）才重試 1 次，
+       * 重試用同一份 p_data（不改 payload）；逾時、HTTP／資料庫錯誤一律不重試。
+       * 若第一次其實已寫入（回應在路上斷掉），重試會被既有「同地址未結案」檢查（ADDR_OPEN）擋下 → 提示到列表確認。
+       */
+      const submitArgs = { p_token: token(), p_data: { fullName, office, issueType, payload, files } };
+      let retriedSubmit = false;
+      let res;
+      try {
+        res = await withNetRetry((attempt) => {
+          if (attempt) retriedSubmit = true;
+          return rpc('fin_report_submit', submitArgs);
+        });
+      } catch (ex) {
+        throw stageError(3, ex);
+      }
       if (!res?.ok) {
-        if (res?.code === 'ADDR_OPEN') {
-          throw new Error('此地址已有未結案申請（資料庫待套用同地址多類別更新後即可同地址補送不同類別）');
+        if (res?.code === 'ADDR_OPEN' && retriedSubmit) {
+          state.mineLoaded = false;
+          loadMine().catch(() => {});
+          throw stageError(3, new Error('第一次送出時網路中斷，系統顯示此地址已有未結案申請，可能第一次其實已送出成功；請先到「我的申請」確認是否已有這筆案件，不要重複送件'));
         }
-        throw new Error(res?.error || '送出失敗');
+        if (res?.code === 'ADDR_OPEN') {
+          throw stageError(3, new Error('此地址已有未結案申請（資料庫待套用同地址多類別更新後即可同地址補送不同類別）'));
+        }
+        throw stageError(3, new Error(res?.error || '送出失敗'));
       }
       const line = res.line || {};
       const inlineCtx = addCatFormMounted() ? state.addCatContext : null;
@@ -8971,6 +9230,12 @@
       if (state.busy || state.pendingSubmit) return;
       setMsg('');
       if (!token()) { setMsg('請先登入工具箱再送出', 'err'); return; }
+      /* T-207：選完檔立刻按送出 → 先等記憶體複本完成，避免漏檔或附件數檢查誤判 */
+      if (pendingFileCopies.size) {
+        if (state.busy || state.pendingSubmit) return;
+        await waitFileCopies();
+        if (state.busy || state.pendingSubmit) return;
+      }
       const fullName = val('fin-full-name');
       const issueType = checked('fin-issue');
       let office = resolveOffice();
@@ -8994,6 +9259,10 @@
         if (btn) { btn.disabled = true; btn.textContent = '核對中…'; }
         try {
           await runCompanyCompare();
+          if (state.cmpLastError) {
+            setMsg(stageError(1, state.cmpLastError).message, 'err');
+            return;
+          }
           const gate = evaluateCompareGate(true);
           if (!gate.ok) {
             setMsg(gate.reason || '欄位與公司系統不符，請修正後再送出', 'err');
@@ -9008,7 +9277,7 @@
             ctx.payload.companyCompare.reverifiedAt = new Date().toISOString();
           }
         } catch (ex) {
-          setMsg(ex.message || String(ex), 'err');
+          setMsg(stageError(1, ex).message, 'err');
           return;
         } finally {
           if (btn) btn.textContent = addCatSubmitLabel();
@@ -9772,6 +10041,8 @@
       scheduleFinDraftSave, doActualSubmit, getState: () => state,
       /* 12/21 一般宅免比對測試用 */
       needsCompanyCompare, canCompanyCompare, buildSkippedCompanyCompare, lookupCompanyByAddress, resetCompanyCompare, confirmCheckModalSubmit,
+      /* T-207 送出防呆測試用 */
+      t207: { T207, isNetworkError, withNetRetry, stageError, copyFileToMemory, addPickedFiles, addFinPicked, waitFileCopies, uploadSelected, runCompanyCompare, isDuplicateUploadError, openRejectEdit },
       /* 12/20 am4 模式切換／不捲動測試用 */
       bind, bindDash, renderDash, syncFinModeUi, openIssueCard, exitFinListMode
     },

@@ -9168,7 +9168,8 @@
     const url = window.SKYFUN_SUPABASE?.url;
     const anonKey = window.SKYFUN_SUPABASE?.anonKey;
     if (!url || !anonKey || !window.supabase?.createClient) throw new Error('Supabase 未載入');
-    lvrAuditSb = window.supabase.createClient(url, anonKey);
+    /* T-207：全站共用單一 client；舊版 supabase-config.js 沒有 getSkyfunSupabase 時 fallback */
+    lvrAuditSb = (typeof window.getSkyfunSupabase === 'function' ? window.getSkyfunSupabase() : null) || window.supabase.createClient(url, anonKey); /* T-207 fallback */
     return lvrAuditSb;
   }
 

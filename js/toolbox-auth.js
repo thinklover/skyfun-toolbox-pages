@@ -72,11 +72,18 @@
     return '進入工具箱';
   }
 
-  function setGateLoading(on) {
+  /** T-207：送出中按鈕文字（登入／申請／忘記密碼） */
+  function submitLoadingLabel() {
+    if (mode === 'register') return '申請中…';
+    if (mode === 'forgot') return '處理中…';
+    return '登入中…';
+  }
+
+  function setGateLoading(on, label) {
     const btn = $('toolbox-auth-submit');
     if (btn) {
       btn.disabled = on;
-      btn.textContent = on ? '連線中…' : submitLabel();
+      btn.textContent = on ? (label || '連線中…') : submitLabel();
     }
   }
 
@@ -95,7 +102,12 @@
       throw new Error('請先設定 js/supabase-config.js');
     }
     if (!window.supabase?.createClient) throw new Error('Supabase SDK 未載入');
-    client = window.supabase.createClient(url, anonKey);
+    /* T-207：全站共用單一 Supabase client（js/supabase-config.js）；舊版設定檔沒有 getSkyfunSupabase 時 fallback */
+    const shared = typeof window.getSkyfunSupabase === 'function'
+      ? window.getSkyfunSupabase()
+      : window.supabase.createClient(url, anonKey); /* T-207 fallback */
+    if (!shared) throw new Error('Supabase SDK 未載入');
+    client = shared;
     return client;
   }
 
@@ -1159,6 +1171,19 @@
     });
     if (!data?.ok || !data.token) throw new Error(data?.error || '無法登入');
     applySupabaseSession(data.token, data.user);
+    await finishAuthEntryWhenReady();
+  }
+
+  /**
+   * T-207：登入表單提早綁定後，使用者可能在頁面還沒解析完（DOMContentLoaded 前）就登入成功。
+   * 此時後面的業務模組尚未載入、還沒監聽 skyfun-auth-ready，所以先記下、等 DOMContentLoaded 再進站。
+   */
+  async function finishAuthEntryWhenReady() {
+    if (!domReady) {
+      pendingFinish = true;
+      setGateMessage('登入成功，正在載入工具箱…', false);
+      return;
+    }
     await finishAuthEntry();
   }
 
@@ -1218,6 +1243,24 @@
     window.showPage._skyfunAuthPatched = true;
   }
 
+  /** 使用者列的登出／修改密碼按鈕在登入框後面的 DOM；提早 init 時還不存在，DOMContentLoaded 再補綁（只綁一次） */
+  function bindUserBarButtons() {
+    const logoutBtn = $('toolbox-logout');
+    if (logoutBtn && logoutBtn.dataset.authBound !== '1') {
+      logoutBtn.dataset.authBound = '1';
+      logoutBtn.addEventListener('click', () => {
+        logout().catch(() => {});
+      });
+    }
+    const chpwBtn = $('toolbox-change-pw');
+    if (chpwBtn && chpwBtn.dataset.authBound !== '1') {
+      chpwBtn.dataset.authBound = '1';
+      chpwBtn.addEventListener('click', () => {
+        showChangePwGate();
+      });
+    }
+  }
+
   function bindGate() {
     if (!document.getElementById('toolbox-auth-username')) {
       rebuildGateForm();
@@ -1249,16 +1292,18 @@
           return;
         }
         setGateMessage('');
-        setGateLoading(true);
+        setGateLoading(true, submitLoadingLabel());
+        loginInFlight = true;
         try {
           const data = await rpc('toolbox_reset_password', { p_username: username, p_name: realname });
           if (!data?.ok || !data.token) throw new Error(data?.error || '重設失敗');
           applySupabaseSession(data.token, data.user);
           setGateMessage(data.message || '密碼已重設，已直接登入', false);
-          await finishAuthEntry();
+          await finishAuthEntryWhenReady();
         } catch (e) {
           setGateMessage(e.message || '重設失敗', true);
         } finally {
+          loginInFlight = false;
           setGateLoading(false);
         }
         return;
@@ -1291,7 +1336,8 @@
       }
 
       setGateMessage('');
-      setGateLoading(true);
+      setGateLoading(true, submitLoadingLabel());
+      loginInFlight = true;
       try {
         if (mode === 'register') {
           const data = await register(username, password, displayName, team);
@@ -1309,17 +1355,12 @@
           setGateMessage(msg || '操作失敗', true);
         }
       } finally {
+        loginInFlight = false;
         setGateLoading(false);
       }
     });
 
-    $('toolbox-logout')?.addEventListener('click', () => {
-      logout().catch(() => {});
-    });
-
-    $('toolbox-change-pw')?.addEventListener('click', () => {
-      showChangePwGate();
-    });
+    bindUserBarButtons();
 
     ['toolbox-auth-username', 'toolbox-auth-password', 'toolbox-auth-password2', 'toolbox-auth-realname'].forEach((id) => {
       $(id)?.addEventListener('keydown', (e) => {
@@ -1400,8 +1441,22 @@
     }
   }
 
+  /*
+   * T-207：init 分兩段
+   *   init()        ：登入框（#toolbox-auth-gate）一出現就執行（script 緊接在 gate 之後），立刻綁定送出鈕，
+   *                   使用者不用等整頁上萬行 HTML／上百支 JS 載完才能按「進入工具箱」。只執行一次。
+   *   onDomReady()  ：DOMContentLoaded 後才做需要後段 DOM 或會通知其他模組的事（還原登入、解鎖、
+   *                   skyfun-auth-ready 事件、使用者列按鈕、處別下拉重填），時機與修改前相同。
+   */
+  let initDone = false;
+  let domReady = false;
+  let domReadyDone = false;
+  let loginInFlight = false;
+  let pendingFinish = false;
+
   function init() {
-    document.body.classList.add('toolbox-auth-pending', 'toolbox-pages-lite');
+    if (initDone) return;
+    initDone = true;
     try {
       sessionStorage.setItem('motivation-shown', '1');
     } catch {
@@ -1412,11 +1467,58 @@
 
     const stored = loadStored();
     const prefill = stored?.supabaseUser?.username || stored?.user?.username || '';
-    if (prefill && $('toolbox-auth-username')) {
+    if (prefill && $('toolbox-auth-username') && !$('toolbox-auth-username').value) {
       $('toolbox-auth-username').value = prefill;
     }
+  }
 
+  function onDomReady() {
+    if (domReadyDone) return;
+    domReadyDone = true;
+    domReady = true;
+    document.body.classList.add('toolbox-auth-pending', 'toolbox-pages-lite');
+    document.getElementById('motivation-modal')?.classList.add('hidden');
+    /* 提早 init 時 js/skyfun-departments.js 尚未載入（用 fallback 清單）；載入後重填一次，保留使用者已選值 */
+    const teamSel = $('toolbox-auth-team');
+    if (teamSel && typeof window.buildSkyfunDepartmentSelectHtml === 'function') {
+      populateDepartmentSelect(teamSel, teamSel.value);
+    }
+    bindUserBarButtons();
+    if (pendingFinish && session) {
+      /* DOMContentLoaded 前已登入成功：現在才進站（各模組此時已載入並監聽 skyfun-auth-ready） */
+      pendingFinish = false;
+      void finishAuthEntry();
+      return;
+    }
+    if (loginInFlight) {
+      /* 登入請求仍在進行：不要再跑 restoreSession（避免按鈕狀態被改、重複連線），結果出來後由送出流程處理 */
+      lockApp();
+      return;
+    }
     void restoreSession();
+  }
+
+  /*
+   * DOMContentLoaded 的執行順序要與修改前相同：修改前本檔在頁尾（js/skyfun-departments.js 之後）才註冊
+   * DOMContentLoaded，所以排在它前面的模組的 DOMContentLoaded handler 先跑、之後才還原登入／發 skyfun-auth-ready。
+   * index.html 在原位置留一行 inline「window.skyfunAuth.armDomReady()」→ 在原位置註冊 onDomReady，順序完全不變。
+   * 保險：頁面沒有這行時，等所有 DOMContentLoaded handler 跑完（setTimeout 0）再執行。onDomReady 只會執行一次。
+   */
+  function armDomReady() {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', onDomReady, { once: true });
+    } else {
+      onDomReady();
+    }
+  }
+
+  function boot() {
+    init();
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', () => { setTimeout(onDomReady, 0); }, { once: true });
+    } else {
+      onDomReady();
+    }
   }
 
   window.skyfunAuth = {
@@ -1454,12 +1556,14 @@
     patchShowPage,
     logout,
     toggleRegisterMode,
+    armDomReady,
     mode: 'supabase-password-static'
   };
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
+  /* T-207：登入框已存在（index.html 把本檔放在 #toolbox-auth-gate 之後）就立刻綁定；否則等 DOMContentLoaded */
+  if (document.getElementById('toolbox-auth-gate') || document.readyState !== 'loading') {
+    boot();
   } else {
-    init();
+    document.addEventListener('DOMContentLoaded', boot, { once: true });
   }
 })();

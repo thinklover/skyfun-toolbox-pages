@@ -77,7 +77,8 @@
     var url = String(c.url || '').trim();
     var key = String(c.anonKey || c.anon_key || '').trim();
     if (!window.supabase || typeof window.supabase.createClient !== 'function' || !url || !key) return null;
-    sbClient = window.supabase.createClient(url, key);
+    /* T-207：全站共用單一 client；舊版 supabase-config.js 沒有 getSkyfunSupabase 時 fallback */
+    sbClient = (typeof window.getSkyfunSupabase === 'function' ? window.getSkyfunSupabase() : null) || window.supabase.createClient(url, key); /* T-207 fallback */
     return sbClient;
   }
 

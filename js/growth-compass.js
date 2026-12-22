@@ -96,8 +96,11 @@
 
   function sb() {
     if (client) return client;
+    /* T-207：全站共用單一 client；舊版 supabase-config.js 沒有 getSkyfunSupabase 時 fallback */
+    const shared = typeof window.getSkyfunSupabase === 'function' ? window.getSkyfunSupabase() : null;
+    if (shared) return (client = shared);
     const c = window.SKYFUN_SUPABASE || {};
-    client = window.supabase.createClient(String(c.url || '').trim(), String(c.anonKey || '').trim());
+    client = window.supabase.createClient(String(c.url || '').trim(), String(c.anonKey || '').trim()); /* T-207 fallback */
     return client;
   }
   async function rpc(name, args) {
