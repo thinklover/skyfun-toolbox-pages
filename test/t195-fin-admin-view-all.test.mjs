@@ -122,10 +122,10 @@ function listCalls(rpcCalls, limit) {
   return rpcCalls.filter((c) => c.name === 'fin_report_list_for_finance' && (!limit || c.args.p_limit === limit));
 }
 
-test('index.html 的 fin-report.js 快取版本尾端為 -t195，並保留既有標記', () => {
-  assert.match(INDEX_HTML, /js\/fin-report\.js\?v=[^"]*-t195"/);
-  assert.match(INDEX_HTML, /js\/fin-report\.js\?v=[^"]*-guar1[^"]*-t195"/);
-  assert.match(INDEX_HTML, /js\/fin-report\.js\?v=[^"]*-gen1-t195"/);
+test('index.html 的 fin-report.js 快取版本含 -t195（T-204 後尾端為 -t195-20261222-fin4），並保留既有標記', () => {
+  assert.match(INDEX_HTML, /js\/fin-report\.js\?v=[^"]*-t195-20261222-fin4"/);
+  assert.match(INDEX_HTML, /js\/fin-report\.js\?v=[^"]*-guar1[^"]*-t195[^"]*"/);
+  assert.match(INDEX_HTML, /js\/fin-report\.js\?v=[^"]*-gen1-t195[^"]*"/);
   assert.match(FIN_JS, /function canViewAllInAdminDash\(/);
   assert.match(FIN_JS, /p_limit: 300/);
 });

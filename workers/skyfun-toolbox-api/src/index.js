@@ -2,13 +2,15 @@
  * skyfun-toolbox-api：工具箱共用 API Worker（測試站與正式站前端都直接呼叫這個 Worker）
  *   GET /health
  *   GET /api/crm-complaints   顧關表未結案客訴比對（T-162，./crm-complaints.js）
- *   GET /api/subsidy-notices  三百億退件通知（T-159，./subsidy-notices.js）
+ *   GET /api/subsidy-notices  三百億退件通知（T-159，./subsidy-notices.js；T-203 成功時由 ./subsidy-address.js
+ *                             從 D1 env.SUBSIDY_DB 只讀補 rent_address）
  * - CORS：只對 env.ALLOWED_ORIGINS 白名單內的 Origin 回 Access-Control-Allow-Origin（所有回應都套用，含錯誤）
  * - 密鑰（SUPABASE_URL、SUPABASE_ANON_KEY、SUBSIDY_MAIL_SCAN_URL、SUBSIDY_MAIL_SCAN_TOKEN）只從 env 讀，
  *   用 wrangler secret put 設定；不回傳、不記錄
  */
 import * as crm from './crm-complaints.js';
 import * as subsidy from './subsidy-notices.js';
+import * as address from './subsidy-address.js';
 import { reply } from './util.js';
 
 export const SERVICE = 'skyfun-toolbox-api';
@@ -54,11 +56,12 @@ function preflight(request, env) {
 const ROUTES = {
   '/health': () => reply(200, { ok: true, service: SERVICE }),
   '/api/crm-complaints': (request, env, deps) => crm.handle(request, env, deps),
-  '/api/subsidy-notices': (request, env, deps) => subsidy.handle(request, env, deps)
+  /* T-203：成功回應再由 ./subsidy-address.js 從 D1（env.SUBSIDY_DB）只讀補 rent_address */
+  '/api/subsidy-notices': async (request, env, deps) => address.withRentAddress(await subsidy.handle(request, env, deps), env, deps)
 };
 
 /**
- * 路由（未加 CORS）；deps 可注入 { authFetch, sheetFetch, upstreamFetch }（測試用）
+ * 路由（未加 CORS）；deps 可注入 { authFetch, sheetFetch, upstreamFetch, subsidyDb }（測試用）
  */
 async function route(request, env, deps) {
   const pathname = new URL(request.url).pathname.replace(/\/+$/, '') || '/';

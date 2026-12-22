@@ -322,6 +322,6 @@ test('前端：subsidy-notices.js 指向 Worker、index.html 快取版本號', (
   assert.ok(bze.includes("rpc: 'escrow_handover_transfer_cs'"));
   assert.ok(bze.includes('auth().rpc(S.rpc, { p_token: token(), p_cases: cases, p_test: test })'));
   assert.ok(bze.includes("rpc('escrow_handover_set_note'"));
-  assert.match(html, /js\/subsidy-notices\.js\?v=20261221-list1/);
-  assert.match(html, /css\/subsidy-notices\.css\?v=20261221-sn3/);
+  assert.match(html, /js\/subsidy-notices\.js\?v=20261222-addr1/);
+  assert.match(html, /css\/subsidy-notices\.css\?v=20261222-addr1/);
 });

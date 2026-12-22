@@ -155,10 +155,44 @@ test('前端畫面：條列表格、未知補件不顯示、徽章件數與列�
 
 test('index.html 快取版本與頁寬已更新，控制項仍在', () => {
   const html = fs.readFileSync(path.join(WT, 'index.html'), 'utf8');
-  assert.match(html, /js\/subsidy-notices\.js\?v=20261221-list1/);
-  assert.match(html, /css\/subsidy-notices\.css\?v=20261221-sn3/);
+  assert.match(html, /js\/subsidy-notices\.js\?v=20261222-addr1/);
+  assert.match(html, /css\/subsidy-notices\.css\?v=20261222-addr1/);
   assert.match(html, /id="page-admin-subsidy-notices" class="hidden max-w-7xl mx-auto space-y-4"/);
   for (const id of ['sn-type-chips', 'sn-county-chips', 'sn-synced', 'sn-sample-toggle', 'sn-refresh', 'sn-list']) {
     assert.match(html, new RegExp('id="' + id + '"'));
   }
+});
+
+test('T-203 租屋地址欄：表頭在申請人後、有地址顯示（去空白）、多筆原字串、沒有欄位或空值顯示「—」', async () => {
+  const items = MIXED.map((it) => Object.assign({}, it));
+  items[0].rent_address = '  桃園市桃園區範例路 1 號  ';
+  items[1].rent_address = '臺北市甲路1號／臺北市乙路2號';
+  items[3].rent_address = null;
+  /* items[4]（REJ-UNK）完全沒有 rent_address 欄位 */
+  const w = loadFrontend(items);
+  await w.SubsidyNotices.mount();
+  const doc = w.document;
+  const heads = [...doc.querySelectorAll('#sn-list thead th')].map((th) => th.textContent);
+  assert.equal(heads[heads.indexOf('申請人') + 1], '租屋地址');
+  assert.equal(heads.length, 10);
+  const a = (cn) => doc.querySelector('[data-case="' + cn + '"] td.sn-address');
+  assert.equal(a('FIX-BAD').textContent, '桃園市桃園區範例路 1 號');
+  assert.equal(a('FIX-BAD').getAttribute('data-label'), '租屋地址');
+  assert.equal(a('FIX-BAD').previousElementSibling.className, 'sn-name');
+  assert.equal(a('FIX-OK').textContent, '臺北市甲路1號／臺北市乙路2號');
+  assert.equal(a('REJ-OK').textContent, '—');
+  assert.equal(a('REJ-UNK').textContent, '—');
+  assert.equal(w.SubsidyNotices.rentAddressOf({}), '—');
+  assert.equal(w.SubsidyNotices.rentAddressOf(null), '—');
+  assert.equal(w.SubsidyNotices.rentAddressOf({ rent_address: '   ' }), '—');
+});
+
+test('T-203 API 預設走正式共用 Worker（不走 preview），仍可用 SKYFUN_TOOLBOX_API_BASE 覆寫', () => {
+  const w = loadFrontend([]);
+  assert.match(w.SubsidyNotices.buildUrl('', '', false), /^https:\/\/skyfun-toolbox-api\.dahwork123\.workers\.dev\/api\/subsidy-notices$/);
+  const src = fs.readFileSync(path.join(WT, 'js/subsidy-notices.js'), 'utf8');
+  assert.ok(!src.includes('skyfun-toolbox-api-preview'));
+  assert.match(src, /window\.SKYFUN_TOOLBOX_API_BASE \|\|/);
+  const css = fs.readFileSync(path.join(WT, 'css/subsidy-notices.css'), 'utf8');
+  assert.match(css, /\.sn-address \{[^}]*overflow-wrap: anywhere/);
 });

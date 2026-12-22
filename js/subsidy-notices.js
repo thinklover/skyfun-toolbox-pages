@@ -9,7 +9,9 @@
 (function () {
   'use strict';
 
-  /* 獨立 Worker skyfun-toolbox-api（測試站與正式站統一走 Worker） */
+  /* 獨立 Worker skyfun-toolbox-api（測試站與正式站統一走 Worker）。
+   * T-203：租屋地址 rent_address 由共用 Worker 自己從 D1（subsidy_mail_db）只讀帶出，前端不另外呼叫其他服務。
+   * window.SKYFUN_TOOLBOX_API_BASE 仍可覆寫。 */
   const API = String(window.SKYFUN_TOOLBOX_API_BASE || 'https://skyfun-toolbox-api.dahwork123.workers.dev').replace(/\/$/, '') + '/api/subsidy-notices';
   const NOTICE_TYPES = ['退件通知', '補件通知'];
   const DONE_STATUS = '已完成申請';
@@ -97,6 +99,13 @@
       const ia = COUNTY_ORDER.indexOf(a); const ib = COUNTY_ORDER.indexOf(b);
       return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b, 'zh-Hant');
     }).map(function (c) { return { county: c, count: map[c] }; });
+  }
+
+  /** 租屋地址（共用 Worker 補的 rent_address）：去前後空白；沒有欄位／空值回「—」 */
+  function rentAddressOf(item) {
+    const v = item && typeof item === 'object' ? item.rent_address : null;
+    const s = v == null ? '' : String(v).trim();
+    return s || '—';
   }
 
   /** 補件結果三態 */
@@ -219,7 +228,7 @@
     if (cb) cb.checked = !!state.sample;
   }
 
-  const LIST_COLS = ['通知類型', '縣市', '案件編號', '申請人', '補件結果', '不合格原因', '聯絡資訊', '收信時間', '原文'];
+  const LIST_COLS = ['通知類型', '縣市', '案件編號', '申請人', '租屋地址', '補件結果', '不合格原因', '聯絡資訊', '收信時間', '原文'];
   const DASH = '—';
 
   function cell(tr, label, cls, text) {
@@ -237,6 +246,7 @@
     cell(tr, '縣市', 'sn-county', normCounty(it.county) || UNKNOWN);
     cell(tr, '案件編號', 'sn-case', it.case_no || UNKNOWN);
     cell(tr, '申請人', 'sn-name', it.applicant_name || UNKNOWN);
+    cell(tr, '租屋地址', 'sn-address', rentAddressOf(it));
     const fx = fixLabel(it.fix_failed);
     cell(tr, '補件結果', 'sn-fix sn-fix--' + (it.fix_failed === true ? 'bad' : it.fix_failed === false ? 'ok' : 'unknown'), fx);
     const reason = String(it.reason == null ? '' : it.reason).trim();
@@ -407,6 +417,7 @@
     countByCounty: countByCounty,
     countByType: countByType,
     fixLabel: fixLabel,
+    rentAddressOf: rentAddressOf,
     fmtTaipei: fmtTaipei,
     safeLink: safeLink,
     buildUrl: buildUrl,

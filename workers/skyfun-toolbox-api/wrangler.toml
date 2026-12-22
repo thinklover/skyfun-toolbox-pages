@@ -16,3 +16,9 @@ ALLOWED_ORIGINS = "https://toolbox.skyfunsystem.com,https://skyfun-toolbox-previ
 [[services]]
 binding = "SUBSIDY_MAIL_SCAN"
 service = "subsidy-mail-scan"
+
+# T-203 三百億通知頁「租屋地址」：只讀 SELECT subsidy_reject_cases／subsidy_reject_address_cache
+[[d1_databases]]
+binding = "SUBSIDY_DB"
+database_name = "subsidy_mail_db"
+database_id = "f6ceef7f-4a6e-469b-8b73-7d1fca1f3c27"

@@ -1650,14 +1650,19 @@
       }
       /* ===== 處長 12/15 案件類型篩選 ===== */
       const CASE_KIND_OTHER = '其他';
-      const CASE_KIND_ORDER = ['新媒合', '續約', '轉包', '轉租', '包租', '代管', '解約再媒合', '到期再媒合'];
+      /* T-204（12/22 處長）：只留媒合四類；舊「解約再媒合／到期再媒合」歸「再媒合」，舊「包租／轉租／代管」歸「其他」 */
+      const CASE_KIND_ORDER = ['新媒合', '續約', '轉包', '再媒合'];
+      const CASE_KIND_LEGACY_OTHER = ['包租', '轉租', '代管'];
       /** 案件類型：payload.caseType（去頭尾空白）→ 空的話用 payload.bizCase → 都沒有＝「其他」 */
       function caseKindOf(r) {
         const p = (r && r.payload && typeof r.payload === 'object') ? r.payload : {};
         const ct = p.caseType == null ? '' : String(p.caseType).trim();
-        if (ct) return ct;
         const bc = p.bizCase == null ? '' : String(p.bizCase).trim();
-        return bc || CASE_KIND_OTHER;
+        const v = ct || bc;
+        if (!v) return CASE_KIND_OTHER;
+        if (/再媒合/.test(v)) return '再媒合';
+        if (CASE_KIND_LEGACY_OTHER.indexOf(v) >= 0) return CASE_KIND_OTHER;
+        return v;
       }
       /** 固定順序在前，其餘未知值依筆數（多→少，同數依字）排在後面，「其他」最後；只列出 counts 內有的 */
       function caseKindKeys(counts) {

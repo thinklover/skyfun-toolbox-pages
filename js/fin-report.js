@@ -1977,11 +1977,23 @@
     return String(n);
   }
 
+  /* T-204：財會案件類型只留媒合四類 */
+  const FIN_CASE_TYPES = ['新媒合', '續約', '轉包', '再媒合'];
+
+  /* 暫存／草稿還原用：舊「解約再媒合／到期再媒合」→「再媒合」；舊「包租／轉租／代管」等不在四類內 → ''（讓使用者重選） */
+  function normalizeDraftCaseType(v) {
+    const s = String(v == null ? '' : v).trim();
+    if (!s) return '';
+    if (/再媒合/.test(s)) return '再媒合';
+    return FIN_CASE_TYPES.indexOf(s) >= 0 ? s : '';
+  }
+
   function setCaseTypeFromCompany() {
     const el = $('fin-cmp-case-type');
     if (!el) return;
+    // T-204：一律先經 mapCompanyCaseType，只會得到 新媒合／續約／轉包／再媒合／''，不會把包租／轉租／代管加回選項
     const mapped = mapCompanyCaseType.apply(null, Array.from(arguments));
-    if (!mapped) {
+    if (!mapped || FIN_CASE_TYPES.indexOf(mapped) < 0) {
       el.value = '';
       return;
     }
@@ -1998,33 +2010,17 @@
   function mapCompanyCaseType() {
     const parts = Array.from(arguments).map((x) => String(x == null ? '' : x).trim()).filter(Boolean);
     if (!parts.length) return '';
+    // T-204（12/22 處長）：案件類型只留媒合四類；包租／轉租／代管是合約型態，不再對應（回 ''）
     const aliases = [
-      // 再媒合兩類排最前（在 /新媒合/、/續約/ 之前），名稱含這兩個詞的公司回傳一律先對到這兩類
-      ['解約再媒合', /解約再媒合/],
-      ['到期再媒合', /到期再媒合/],
+      // 再媒合排最前（在 /新媒合/、/續約/ 之前）；解約再媒合、到期再媒合一律合併為「再媒合」
+      ['再媒合', /再媒合/],
       ['轉包', /代管轉包|轉包租|轉包/],
       ['續約', /續約/],
-      ['新媒合', /新媒合|新件/],
-      ['轉租', /轉租/],
-      ['代管', /代管/],
-      ['包租', /包租/]
+      ['新媒合', /新媒合|新件/]
     ];
     for (const s of parts) {
       const hit = aliases.find((a) => a[1].test(s));
       if (hit) return hit[0];
-    }
-    return '';
-  }
-
-  /* 只吃合約類型欄位（contractType／contratType）的數字：0 代管、1 包租、2 轉租；來源代碼不能拿來對 */
-  function caseTypeFromCodes() {
-    for (const x of Array.from(arguments)) {
-      const s = String(x == null ? '' : x).trim();
-      if (!/^\d+$/.test(s)) continue;
-      const n = Number(s);
-      if (n === 0) return '代管';
-      if (n === 1) return '包租';
-      if (n === 2) return '轉租';
     }
     return '';
   }
@@ -2426,16 +2422,14 @@
     if (rentEl) rentEl.value = moneyText(rent);
     if (mgmtEl) mgmtEl.value = moneyText(mgmt);
     if (depEl) depEl.value = moneyText(dep);
-    if (isBao) setCaseTypeFromCompany('包租');
-    else setCaseTypeFromCompany(
-      mapCompanyCaseType(
-        en.caseType,
-        tn?.caseType, ll?.caseType,
-        tn?.contratTypeName, ll?.contratTypeName,
-        tn?.contratFromType, ll?.contratFromType,
-        tn?.contractType, ll?.contractType,
-        tn?.contratType, ll?.contratType
-      ) || caseTypeFromCodes(tn?.contractType, ll?.contractType, tn?.contratType, ll?.contratType)
+    // T-204：選包租約也走同一套媒合類型對照（不再帶入「包租」，也不再用合約型態代碼回填）
+    setCaseTypeFromCompany(
+      en.caseType,
+      tn?.caseType, ll?.caseType,
+      tn?.contratTypeName, ll?.contratTypeName,
+      tn?.contratFromType, ll?.contratFromType,
+      tn?.contractType, ll?.contractType,
+      tn?.contratType, ll?.contratType
     );
     if (opt.enrichment && Object.prototype.hasOwnProperty.call(en, 'mgmtInCompany')) {
       setMgmtInCompany(en.mgmtInCompany);
@@ -2659,7 +2653,7 @@
       mgmtInCompany: chk.mismatch ? null : rec.mgmtInCompanyRaw,
       caseType: mapCompanyCaseType(
         rec.contratFromType, rec.caseType, rec.contratTypeName, rec.contractType, rec.contratType
-      ) || caseTypeFromCodes(rec.contractType, rec.contratType),
+      ),
       source: path
     };
     attachEnrichmentToSnap(state.companySnapshot, opt);
@@ -9165,6 +9159,7 @@
       const el = $(id);
       if (!el) return;
       if (el.type === 'checkbox') el.checked = !!value;
+      else if (id === 'fin-cmp-case-type') el.value = normalizeDraftCaseType(value); // T-204：舊草稿案件類型轉新四類
       else if (el.type !== 'radio' && el.type !== 'file') el.value = value == null ? '' : String(value);
     });
     Object.entries(fields.checks || {}).forEach(([name, values]) => {

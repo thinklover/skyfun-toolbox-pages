@@ -112,19 +112,18 @@
     return !!na && na === nb;
   }
 
-  /* 案件類型「解約再媒合／到期再媒合」：公司回傳帶有這兩個詞（如「解約再媒合-客服-間」）一律視為該類型；
-   * 其他類型維持原本 nameEqual，不改既有比對結果。 */
+  /* 案件類型「再媒合」（T-204）：含「再媒合」一律視為「再媒合」，使用者選「再媒合」與公司回傳
+   * 「解約再媒合…」「到期再媒合…」比對為相符；其他類型維持原本 nameEqual，不改既有比對結果。 */
   function canonRematchCaseType(s) {
     const n = normName(s);
-    if (/解約再媒合/.test(n)) return '解約再媒合';
-    if (/到期再媒合/.test(n)) return '到期再媒合';
+    if (/再媒合/.test(n)) return '再媒合';
     return n;
   }
 
   function caseTypeEqual(a, b) {
     const ca = canonRematchCaseType(a);
     const cb = canonRematchCaseType(b);
-    if (ca === '解約再媒合' || ca === '到期再媒合' || cb === '解約再媒合' || cb === '到期再媒合') {
+    if (ca === '再媒合' || cb === '再媒合') {
       return ca === cb;
     }
     return nameEqual(a, b);
@@ -181,7 +180,7 @@
    * @param {string[]} keys - 要比對的欄位
    */
   /**
-   * opts.prefer：'bao'＝使用者在「帶入合約」選了包租約（解約／退押），租金、管理費、押金、案件類型、入應收以包租約（房東）為準；
+   * opts.prefer：'bao'＝使用者在「帶入合約」選了包租約（解約／退押），租金、管理費、押金、入應收以包租約（房東）為準（案件類型 T-204 起不強制包租）；
    * 未給或其他值＝維持原本（轉租約優先）。
    */
   /**
@@ -230,8 +229,7 @@
       companyMap.rent = ll.rent ?? '';
       companyMap.managementFee = ll.managementFee ?? '';
       companyMap.deposit = ll.deposit ?? ll.depositAmount ?? ll.totalDeposit ?? '';
-      // 選包租約：案件類型就是「包租」（處長 12/09）
-      companyMap.caseType = '包租';
+      // T-204：案件類型不再強制「包租」（取代處長 12/09 舊規則），維持上面原本的公司資料來源（媒合類型）
       companyMap.mgmtInCompany = yesNo(ll.mgmtInCompany);
     }
     const kinds = {

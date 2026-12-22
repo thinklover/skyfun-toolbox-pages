@@ -56,8 +56,8 @@ test('index.html 表單有選填「案件代管人員」，且 fin-report.js 快
   assert.ok(/案件代管人員/.test(INDEX_HTML) || /案件代管人員/.test(FIN_JS));
   assert.ok(INDEX_HTML.includes(HINT) || FIN_JS.includes(HINT));
   assert.match(INDEX_HTML, /js\/fin-report\.js\?v=[^"]*-t19[45]/);
-  assert.match(INDEX_HTML, /js\/fin-report\.js\?v=[^"]*-guar1[^"]*-t19[45]"/);
-  assert.match(INDEX_HTML, /js\/fin-report\.js\?v=[^"]*-gen1[^"]*-t19[45]"/);
+  assert.match(INDEX_HTML, /js\/fin-report\.js\?v=[^"]*-guar1[^"]*-t19[45][^"]*"/);
+  assert.match(INDEX_HTML, /js\/fin-report\.js\?v=[^"]*-gen1[^"]*-t19[45][^"]*"/);
 });
 
 test('admin/fin-report-dashboard.html 含案件明細顯示、退件框代管人員輸入欄、p_escrow_staff 與 3 參數 fallback、主管通知文案', () => {
