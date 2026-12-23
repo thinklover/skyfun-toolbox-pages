@@ -201,6 +201,7 @@
   async function fetchWorker(path, label, range, refresh) {
     const q = new URLSearchParams({ start: range.start, end: range.end });
     if (refresh) q.set('refresh', '1');
+    if (path === '/admin-points/audit-log') q.set('unmask', '1');
     const run = refreshRun;
     if (run?.stopped) throw refreshAborted();
     let res;

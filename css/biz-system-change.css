@@ -1532,3 +1532,74 @@ body > .bsc-modal #bsc-edit-earlyterm-direct[hidden] {
 #page-business-system-change .bsc-modal .bsc-issue-more {
   margin: 0.25rem 0 0.45rem;
 }
+
+/* ---------- T224：月份預設當月＋較早月份未處理提醒＋搜尋清除鈕 ---------- */
+/* index.html 的 .btn { display: inline-flex } 會蓋過瀏覽器預設 [hidden]；只修這顆按鈕 */
+#page-business-system-change #bsc-search-clear[hidden] {
+  display: none;
+}
+#page-business-system-change .bsc-search-bar #bsc-search-clear {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+#page-business-system-change .bsc-earlier-alert {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 0 0 0.7rem;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid #fcd34d;
+  border-radius: 0.7rem;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.45;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+#page-business-system-change .bsc-earlier-alert::before {
+  content: '⏰';
+  flex: 0 0 auto;
+}
+#page-business-system-change .bsc-earlier-alert::after {
+  content: '查看 ›';
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-size: 0.82rem;
+  text-decoration: underline;
+}
+#page-business-system-change .bsc-earlier-alert:hover {
+  background: #fef3c7;
+  border-color: #f59e0b;
+}
+#page-business-system-change .bsc-earlier-alert:focus-visible {
+  outline: 2px solid #f59e0b;
+  outline-offset: 2px;
+}
+#page-business-system-change .bsc-earlier-alert[hidden] {
+  display: none;
+}
+@media (max-width: 480px) {
+  #page-business-system-change .bsc-search-bar {
+    flex-wrap: wrap;
+  }
+  #page-business-system-change .bsc-search-bar #bsc-month {
+    flex: 1 1 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+  #page-business-system-change .bsc-search-bar input[type="search"] {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  #page-business-system-change .bsc-earlier-alert {
+    font-size: 0.86rem;
+  }
+}

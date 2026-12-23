@@ -211,7 +211,7 @@
     editNewFiles: [],
     detailKey: '', // sales: sent | returned | done｜handler: sent | pending | done | transferred
     search: '',
-    month: '', // ''＝全部；YYYY-MM（台北時區、依送出時間）
+    month: currentTaipeiMonthKey(), // ''＝全部；YYYY-MM（台北時區、依送出時間）；開頁預設台北當月，使用者手動選擇後保留
     role: { name: '', team: '', title: '', role: 'guest' }
   };
 
@@ -242,6 +242,18 @@
       year: 'numeric',
       month: '2-digit'
     }).formatToParts(d);
+    const y = parts.find((x) => x.type === 'year')?.value;
+    const m = parts.find((x) => x.type === 'month')?.value;
+    return y && m ? `${y}-${m}` : '';
+  }
+
+  /** 台北時區「現在」的 YYYY-MM（即時計算，跨月／跨年以台北時間為準） */
+  function currentTaipeiMonthKey(now) {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Taipei',
+      year: 'numeric',
+      month: '2-digit'
+    }).formatToParts(now || new Date());
     const y = parts.find((x) => x.type === 'year')?.value;
     const m = parts.find((x) => x.type === 'month')?.value;
     return y && m ? `${y}-${m}` : '';
@@ -1253,8 +1265,14 @@
     return searchableRows();
   }
 
+  const MONTH_KEY_RE = /^\d{4}-\d{2}$/;
+
+  /** 月份選項：資料列的月份＋台北當月（0 件也列）＋使用者目前選的月份；新到舊 */
   function availableMonths() {
     const set = new Set();
+    const cur = currentTaipeiMonthKey();
+    if (cur) set.add(cur);
+    if (MONTH_KEY_RE.test(String(state.month || ''))) set.add(state.month);
     monthSourceRows().forEach((r) => {
       const k = createdMonthKey(r);
       if (k) set.add(k);
@@ -1266,8 +1284,8 @@
     const sel = $('bsc-month');
     if (!sel) return;
     const months = availableMonths();
-    if (state.month && !months.includes(state.month)) state.month = '';
     const prev = state.month || '';
+    if (prev && !months.includes(prev)) months.unshift(prev);
     const opts = ['<option value="">全部月份</option>'].concat(
       months.map((k) => `<option value="${esc(k)}">${esc(monthLabel(k))}</option>`)
     );
@@ -1280,6 +1298,75 @@
     if (clear) clear.hidden = !String(state.search || '').trim();
   }
 
+  /* ---------- 較早月份未處理案件提醒 ---------- */
+  const CLOSED_STATUSES = new Set(['done', 'closed', 'withdrawn', 'cancelled', 'canceled']);
+
+  function isOpenCase(r) {
+    const s = String((r && r.status) || '').trim();
+    return !!s && !CLOSED_STATUSES.has(s);
+  }
+
+  /** 依角色儀表板的未處理來源桶（順序＝點提醒時打開明細的優先順序） */
+  function earlierOpenBuckets() {
+    if (isSalesDash()) {
+      return [
+        ['returned', myReturnedRows().filter(isOpenCase)],
+        ['sent', mySentInProgress().filter(isOpenCase)]
+      ];
+    }
+    return [
+      ['pending', (state.inbox || []).filter(isOpenCase)],
+      ['sent', handlerOpenRows().filter(isOpenCase)],
+      ['transferred', openTransferredRows().filter(isOpenCase)]
+    ];
+  }
+
+  /** 目前選定特定月份時，較早月份且未處理（並符合目前搜尋）的案件數；以 String(r.id) 去重 */
+  function earlierOpenInfo() {
+    const cur = String(state.month || '');
+    const info = { count: 0, keys: [] };
+    if (!MONTH_KEY_RE.test(cur)) return info;
+    const seen = new Set();
+    earlierOpenBuckets().forEach(([key, rows]) => {
+      let hit = false;
+      rows.forEach((r) => {
+        if (!r) return;
+        const k = createdMonthKey(r);
+        if (!k || !(k < cur)) return;
+        if (!matchSearch(r, state.search)) return;
+        hit = true;
+        seen.add(String(r.id));
+      });
+      if (hit) info.keys.push(key);
+    });
+    info.count = seen.size;
+    return info;
+  }
+
+  function renderEarlierAlert() {
+    const btn = $('bsc-earlier-alert');
+    if (!btn) return;
+    const { count } = earlierOpenInfo();
+    if (count > 0) {
+      btn.textContent = `另有 ${count} 件較早月份的案件還沒處理`;
+      btn.hidden = false;
+    } else {
+      btn.textContent = '';
+      btn.hidden = true;
+    }
+  }
+
+  function onEarlierAlertClick() {
+    const { count, keys } = earlierOpenInfo();
+    if (!count) {
+      renderEarlierAlert();
+      return;
+    }
+    state.month = '';
+    state.detailKey = keys[0] || (isSalesDash() ? 'sent' : 'pending');
+    renderLists();
+  }
+
   function renderDetail() {
     const wrap = $('bsc-detail');
     const title = $('bsc-detail-title');
@@ -1287,6 +1374,7 @@
     if (!wrap || !list) return;
     const q = String(state.search || '').trim();
     syncSearchClear();
+    renderEarlierAlert();
     if (!state.detailKey && !q) {
       wrap.hidden = true;
       wrap.classList.add('hidden');
@@ -2448,6 +2536,7 @@
       renderDetail();
       input?.focus();
     });
+    $('bsc-earlier-alert')?.addEventListener('click', onEarlierAlertClick);
     $('bsc-month')?.addEventListener('change', (e) => {
       state.month = String(e.target.value || '');
       renderLists();

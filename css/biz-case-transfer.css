@@ -396,6 +396,42 @@
 #page-biz-mgr-case-transfer .bze-stage-cell { display: inline-flex; flex-direction: column; align-items: flex-end; gap: .2rem; }
 #page-biz-mgr-case-transfer .bze-batch-group { display: inline-flex; flex-wrap: wrap; gap: .35rem; }
 #page-biz-mgr-case-transfer .bze-admin-hint { margin: .2rem 0 0; color: #92400e; font-size: .82rem; }
+/* 2026-12-23 cardfilter1：統計卡（button）與顧關表紅框可點擊篩選；選中＝深藍外框＋淡藍底＋右上「篩選中」 */
+#page-biz-mgr-case-transfer .bze-stat {
+    position: relative; width: 100%; min-width: 0; margin: 0; box-sizing: border-box; font: inherit; text-align: left; color: inherit;
+    cursor: pointer; -webkit-appearance: none; appearance: none;
+    transition: border-color .15s, background-color .15s, box-shadow .15s, transform .15s;
+}
+#page-biz-mgr-case-transfer .bze-stat span { overflow-wrap: anywhere; }
+#page-biz-mgr-case-transfer .bze-stat:hover { background: #eef2f7; border-color: #94a3b8; box-shadow: 0 2px 8px -3px rgba(15, 23, 42, .25); }
+#page-biz-mgr-case-transfer .bze-stat:active { transform: translateY(1px); }
+#page-biz-mgr-case-transfer .bze-stat:focus-visible { outline: 2px solid #1b2a49; outline-offset: 2px; }
+#page-biz-mgr-case-transfer .bze-stat--on,
+#page-biz-mgr-case-transfer .bze-stat--on:hover { background: #eef4ff; border-color: #1b2a49; box-shadow: inset 0 0 0 1px #1b2a49, 0 2px 8px -3px rgba(27, 42, 73, .35); }
+#page-biz-mgr-case-transfer .bze-stat--on span { color: #1b2a49; font-weight: 700; }
+#page-biz-mgr-case-transfer .bze-stat--on:not([data-bze-card="all"])::after {
+    content: '篩選中'; position: absolute; top: .4rem; right: .45rem;
+    font-size: .66rem; font-weight: 800; line-height: 1.3; padding: .05rem .4rem; border-radius: 999px; background: #1b2a49; color: #fff;
+}
+#page-biz-mgr-case-transfer .bze-crm-sum--click { cursor: pointer; transition: box-shadow .15s, border-color .15s; }
+#page-biz-mgr-case-transfer .bze-crm-sum--click:hover { border-color: #f87171; box-shadow: 0 2px 8px -3px rgba(153, 27, 27, .35); }
+#page-biz-mgr-case-transfer .bze-crm-sum--click:focus-visible { outline: 2px solid #991b1b; outline-offset: 2px; }
+#page-biz-mgr-case-transfer .bze-crm-sum--on,
+#page-biz-mgr-case-transfer .bze-crm-sum--on:hover { border-color: #dc2626; box-shadow: inset 0 0 0 1px #dc2626; background: #fee2e2; }
+#page-biz-mgr-case-transfer .bze-crm-sum--on::after {
+    content: '篩選中'; display: inline-block; margin-left: .45rem; vertical-align: middle;
+    font-size: .66rem; font-weight: 800; line-height: 1.3; padding: .05rem .4rem; border-radius: 999px; background: #dc2626; color: #fff;
+}
+#page-biz-mgr-case-transfer .bze-clear-filter { margin-left: .4rem; padding: .15rem .55rem; font-size: .78rem; vertical-align: middle; }
+@media (max-width: 640px) {
+    #page-biz-mgr-case-transfer .bze-stat { padding: .6rem .7rem; }
+    #page-biz-mgr-case-transfer .bze-stat--on:not([data-bze-card="all"])::after { top: .3rem; right: .3rem; }
+}
+@media print {
+    #page-biz-mgr-case-transfer .bze-stat--on::after,
+    #page-biz-mgr-case-transfer .bze-crm-sum--on::after,
+    #page-biz-mgr-case-transfer .bze-clear-filter { display: none; }
+}
 @media (max-width: 640px) {
     #page-biz-mgr-case-transfer .bze-detail > td { padding-left: .6rem; }
     #page-biz-mgr-case-transfer .bze-dchk { white-space: normal; }

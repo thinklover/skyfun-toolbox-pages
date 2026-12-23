@@ -26,7 +26,9 @@
  * 管理員（黃怡婷、簡為倢；優先用 list 回傳的 isAdmin，沒有時以姓名判斷）：已轉管理員 → 「轉客服」／「批次轉客服 (N)」
  * （escrow_handover_transfer_cs，合併發一則 LINE 給客服）。非正式站兩段都帶 p_test: true。
  * 資料庫還沒套用 supabase/pending-transfer-admin-then-cs-20261220/（list 沒有 isAdmin／transferredToAdminAt，或函式不存在）時，
- * 兩段轉交與備註都改存本機 localStorage（不發 LINE）並明確提示。 */
+ * 兩段轉交與備註都改存本機 localStorage（不發 LINE）並明確提示。
+ * 2026-12-23 cardfilter1（為倢）：上方 4 張統計卡與顧關表紅框可點擊篩選（案件數＝全部／可移交／還有未勾＝「只看還有未勾的」／契約已到期；
+ * 紅框＝只看地址對到未結案客訴，可與卡片疊加），篩選併入 visibleList()，CSV 與表頭全選只針對篩選後的列。 */
 (function (global) {
     'use strict';
 
@@ -85,6 +87,8 @@
         q: '',
         onlyOpen: false,
         hideExpired: false,
+        cardFilter: '', /* 統計卡篩選：''＝無、'full'＝可移交、'expired'＝契約已到期（「還有未勾」直接用 onlyOpen） */
+        crmOnly: false, /* 顧關表紅框篩選：只看地址對到未結案客訴的案件（可與卡片疊加） */
         expanded: {}, /* 點地址展開的列（caseKey → true），重畫後仍保持展開 */
         flash: '',
         flashOk: false,
@@ -444,11 +448,32 @@
             return c.manager === who;
         });
     }
+    /* 回到全部：清掉卡片篩選、「只看還有未勾的」與紅框篩選（不動搜尋／看誰的案件／隱藏已到期） */
+    function clearCardFilter() {
+        state.cardFilter = '';
+        state.onlyOpen = false;
+        state.crmOnly = false;
+    }
+    function anyCardFilter() { return !!(state.cardFilter || state.onlyOpen || state.crmOnly); }
+    /* 點統計卡：all＝全部；full／open／expired 三選一，再點一次已選中的卡片＝回到全部 */
+    function clickCard(card) {
+        var cur = state.onlyOpen ? 'open' : state.cardFilter;
+        if (card === 'all' || card === cur) { clearCardFilter(); return; }
+        if (card === 'open') { state.cardFilter = ''; state.onlyOpen = true; return; }
+        state.onlyOpen = false; /* 可移交＋只看還有未勾的會變空白 */
+        state.cardFilter = card;
+        if (card === 'expired') state.hideExpired = false; /* 確保看得到已到期案件 */
+    }
+    function crmFilterOn() { return !!(state.crmOnly && state.crm); }
     function visibleList() {
         var q = state.q.trim().toLowerCase();
+        var crmOn = crmFilterOn();
         return baseList().filter(function (c) {
             if (state.onlyOpen && innerLeft(c) <= 0) return false;
+            if (state.cardFilter === 'full' && innerLeft(c) > 0) return false;
+            if (state.cardFilter === 'expired' && !c.expired) return false;
             if (state.hideExpired && c.expired) return false;
+            if (crmOn && !crmHitsOf(c).length) return false;
             if (!q) return true;
             return [c.address, c.landlordName, c.tenantName, c.manager, c.office, (c.matchNos || []).join(' ')]
                 .join(' ').toLowerCase().indexOf(q) >= 0;
@@ -478,7 +503,7 @@
     }
 
     /* 重畫前記住焦點所在的備註框／按鈕，重畫後還原（鍵盤操作與輸入不會跳掉） */
-    var FOCUS_ATTRS = ['data-bze-note', 'data-bze-note-save', 'data-bze-sel', 'data-bze-cs', 'data-bze-admin'];
+    var FOCUS_ATTRS = ['data-bze-note', 'data-bze-note-save', 'data-bze-sel', 'data-bze-cs', 'data-bze-admin', 'data-bze-card', 'data-bze-crm-filter'];
     function render() {
         var root = $('bze-root');
         if (!root) return;
@@ -556,19 +581,22 @@
         }
 
         var base = baseList();
-        var list = visibleList();
         var TOTAL = innerTotal(); /* 只算展開區檢核項（不含客服已確認完成） */
         var full = base.filter(function (c) { return innerLeft(c) <= 0; }).length;
         var hitMap = {};
         var hitCases = 0;
         base.forEach(function (c) { var h = crmHitsOf(c); hitMap[c.caseKey] = h; if (h.length) hitCases++; });
         var expired = base.filter(function (c) { return c.expired; }).length;
+        /* 這個範圍沒有對到客訴（紅框消失）時，紅框篩選自動解除，避免清單莫名空白 */
+        if (state.crmOnly && (!state.crm || !hitCases)) state.crmOnly = false;
+        var list = visibleList();
+        var cardOn = state.onlyOpen ? 'open' : state.cardFilter;
 
-        html += '<div class="bze-stats">' +
-            stat('案件數', base.length, '') +
-            stat((TOTAL === 5 ? '五' : TOTAL === 4 ? '四' : String(TOTAL)) + '項都勾完，可移交', full, 'ok') +
-            stat('還有未勾', base.length - full, base.length - full ? 'warn' : '') +
-            stat('契約已到期', expired, expired ? 'warn' : '') +
+        html += '<div class="bze-stats" role="group" aria-label="點統計卡篩選下方清單">' +
+            stat('案件數', base.length, '', 'all', !cardOn, '顯示全部案件（清除卡片篩選）') +
+            stat((TOTAL === 5 ? '五' : TOTAL === 4 ? '四' : String(TOTAL)) + '項都勾完，可移交', full, 'ok', 'full', cardOn === 'full', '只看可移交的案件') +
+            stat('還有未勾', base.length - full, base.length - full ? 'warn' : '', 'open', cardOn === 'open', '只看還有未勾的案件') +
+            stat('契約已到期', expired, expired ? 'warn' : '', 'expired', cardOn === 'expired', '只看契約已到期的案件') +
             '</div>';
 
         if (state.error) html += '<p class="bze-warn">' + esc(state.error) + '</p>';
@@ -587,7 +615,10 @@
             html += '<p class="bze-warn bze-cs-local" role="status">' + esc(CS_LOCAL_MSG) + '</p>';
         }
         if (state.crm) {
-            html += '<p class="bze-crm-sum' + (hitCases ? ' bze-crm-sum--hit' : '') + '">顧關表（' + esc(state.crm.source || '2026業務顧關表') + '）：共比對 ' +
+            var crmOn = hitCases && state.crmOnly;
+            html += '<p class="bze-crm-sum' + (hitCases ? ' bze-crm-sum--hit bze-crm-sum--click' + (crmOn ? ' bze-crm-sum--on' : '') : '') + '"' +
+                (hitCases ? ' role="button" tabindex="0" data-bze-crm-filter="1" aria-pressed="' + (crmOn ? 'true' : 'false') + '" title="' +
+                    (crmOn ? '篩選中：只看地址對到未結案客訴的案件，再點一下取消' : '點一下只看地址對到未結案客訴的案件') + '"' : '') + '>顧關表（' + esc(state.crm.source || '2026業務顧關表') + '）：共比對 ' +
                 Number(state.crm.scanned || 0) + ' 筆，掃到 ' + Number(state.crm.openCount || 0) + ' 筆未結案客訴' +
                 (hitCases ? '；這個範圍有 <b>' + hitCases + '</b> 件案件地址對到未結案客訴' : '；這個範圍沒有案件對到未結案客訴') +
                 (state.crm.partial ? '（部分分頁沒讀到：' + esc((state.crm.tabs || []).filter(function (t) { return !t.ok; }).map(function (t) { return t.tab; }).join('、')) + '）' : '') +
@@ -639,7 +670,8 @@
 
         if (!list.length) {
             /* 沒有表格時，兩個按鈕放在空清單訊息旁 */
-            html += '<div class="bze-empty"><p class="bze-note">' + (base.length ? '沒有符合條件的案件。' : '這個範圍沒有案件（無資料）。') + '</p>' +
+            html += '<div class="bze-empty"><p class="bze-note">' + (base.length ? '沒有符合條件的案件。' : '這個範圍沒有案件（無資料）。') +
+                (base.length && anyCardFilter() ? ' <button type="button" class="bze-btn bze-clear-filter" data-bze="clear-filter">顯示全部</button>' : '') + '</p>' +
                 toolsHtml() + '</div>';
             root.innerHTML = html;
             return;
@@ -819,8 +851,12 @@
         return html;
     }
 
-    function stat(label, n, cls) {
-        return '<div class="bze-stat' + (cls ? ' bze-stat--' + cls : '') + '"><b>' + n + '</b><span>' + esc(label) + '</span></div>';
+    /* 統計卡（可點擊篩選）：button 原生支援 Enter／Space；選中時 aria-pressed＝true，CSS 顯示「篩選中」 */
+    function stat(label, n, cls, card, on, tip) {
+        return '<button type="button" class="bze-stat' + (cls ? ' bze-stat--' + cls : '') + (on ? ' bze-stat--on' : '') + '"' +
+            ' data-bze-card="' + card + '" aria-pressed="' + (on ? 'true' : 'false') + '"' +
+            ' title="' + esc(on && card !== 'all' ? '篩選中：' + tip + '，再點一下回到全部' : tip) + '">' +
+            '<b>' + n + '</b><span>' + esc(label) + '</span></button>';
     }
 
     function flash(msg, ok, ms) {
@@ -1041,8 +1077,14 @@
         root.addEventListener('change', function (e) {
             var t = e.target;
             if (t.matches('[data-bze-who]')) { state.who = t.value; render(); return; }
-            if (t.matches('[data-bze-open]')) { state.onlyOpen = t.checked; render(); return; }
-            if (t.matches('[data-bze-expired]')) { state.hideExpired = t.checked; render(); return; }
+            /* 「只看還有未勾的」＝第 3 張卡（共用 onlyOpen）：勾上＝選中、取消＝回到全部 */
+            if (t.matches('[data-bze-open]')) { if (t.checked) clickCard('open'); else clearCardFilter(); render(); return; }
+            if (t.matches('[data-bze-expired]')) {
+                state.hideExpired = t.checked;
+                if (t.checked && state.cardFilter === 'expired') clearCardFilter(); /* 隱藏已到期＋只看已到期會空白 */
+                render();
+                return;
+            }
             if (t.matches('[data-bze-sel-all]')) {
                 visibleList().filter(canTransfer).forEach(function (c) {
                     if (t.checked) state.selected[c.caseKey] = true; else delete state.selected[c.caseKey];
@@ -1080,6 +1122,13 @@
         });
         root.addEventListener('keydown', function (e) {
             var t = e.target;
+            /* 顧關表紅框（role="button"）：Enter／Space 切換篩選 */
+            if ((e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') && t && t.matches && t.matches('[data-bze-crm-filter]')) {
+                e.preventDefault();
+                state.crmOnly = !state.crmOnly;
+                render();
+                return;
+            }
             if (e.key === 'Enter' && t && t.matches && t.matches('[data-bze-note]') && !t.disabled) {
                 e.preventDefault();
                 saveNote(t.getAttribute('data-bze-note'), t.getAttribute('data-bze-mgr'), t.value, false);
@@ -1101,6 +1150,11 @@
             }
         });
         root.addEventListener('click', function (e) {
+            /* 統計卡／顧關表紅框：點擊篩選 */
+            var card = e.target.closest('[data-bze-card]');
+            if (card) { clickCard(card.getAttribute('data-bze-card')); render(); return; }
+            var cf = e.target.closest('[data-bze-crm-filter]');
+            if (cf) { state.crmOnly = !state.crmOnly; render(); return; }
             /* 點租賃地址：展開／收合該列的勾選項目（button 本身支援 Enter／Space） */
             var tg = e.target.closest('[data-bze-toggle]');
             if (tg) {
@@ -1133,6 +1187,7 @@
                 load(true);
             }
             else if (act === 'csv') downloadCsv();
+            else if (act === 'clear-filter') { clearCardFilter(); render(); }
             else if (act === 'admin') { if (!b.disabled) transferAdmin([b.getAttribute('data-bze-admin')], false); }
             else if (act === 'cs') { if (!b.disabled) transferCs([b.getAttribute('data-bze-cs')], false); }
             else if (act === 'batch-admin') { if (!b.disabled) transferAdmin(selectedCases('admin').map(function (c) { return c.caseKey; }), true); }

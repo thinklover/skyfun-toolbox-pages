@@ -4669,6 +4669,26 @@
     return true;
   }
 
+  /** T-216：案件狀態（空值視為 submitted） */
+  function caseStatusOf(r) {
+    return String((r && r.status) || 'submitted').trim() || 'submitted';
+  }
+
+  /**
+   * T-216 待處理案件（submitted／resubmitted）能不能「修改案件」（只決定顯示按鈕；Worker skyfun-finance-edit 會再驗狀態與權限）：
+   * 權限判斷與 canEditRejected 相同（本人、viaProxy、viaMember 可以；viaArea、viaOffice 只能看），只是狀態條件不同。
+   */
+  function canEditPending(r) {
+    if (!r) return false;
+    const st = caseStatusOf(r);
+    if (st !== 'submitted' && st !== 'resubmitted') return false;
+    if (r.viaArea) return false;
+    if (r.viaOffice) return false;
+    if (r.viaProxy || r.viaMember) return true;
+    if (state.mineAll && !state.leaderHandle) return nameMatches(r.userName);
+    return true;
+  }
+
   /* ===== 2026-12-19 未結案案件「＋ 新增類別」與同地址自動合併提示 ===== */
   function finAddrNormLocal(v) {
     if (window.FinAddrMerge && typeof window.FinAddrMerge.finAddrNorm === 'function') {
@@ -5618,11 +5638,17 @@
       const rejectNote = r.status === 'rejected'
         ? (canEditRejected(r)
           ? '<div class="fin-redit-cta">' +
-            '<button type="button" class="fin-act-btn is-redit" data-fin-act="edit-rejected" data-fin-id="' + esc(r.id) + '">修改／補件</button>' +
-            '<span class="fin-redit-cta-hint">點此直接修改欄位或補傳附件，送出後回到財務待處理</span>' +
+            '<button type="button" class="fin-act-btn is-redit" data-fin-act="edit-rejected" data-fin-id="' + esc(r.id) + '">修改並重送</button>' +
+            '<span class="fin-redit-cta-hint">點此直接修改欄位或補傳附件，重送後回到財務待處理</span>' +
             '</div>'
-          : '<div class="fin-detail-type">已退回填寫人；補件重新送出後會回到財務待處理。</div>')
-        : '';
+          : '<div class="fin-detail-type">已退回填寫人；修改並重送後會回到財務待處理。</div>')
+        : (canEditPending(r)
+          /* T-216：待處理／已補件・待處理 → 「修改案件」（儲存後狀態不變） */
+          ? '<div class="fin-redit-cta is-pending">' +
+            '<button type="button" class="fin-act-btn is-redit" data-fin-act="edit-pending" data-fin-id="' + esc(r.id) + '">修改案件</button>' +
+            '<span class="fin-redit-cta-hint">送出後若發現填錯，財務開始處理前可在這裡修改</span>' +
+            '</div>'
+          : '');
       const zipBtn = (isFinanceDash() && canFinanceHandle())
         ? '<button type="button" class="fin-act-btn is-zip" data-fin-act="zip" data-fin-id="' + esc(r.id) + '">一鍵下載</button>'
         : '';
@@ -6538,12 +6564,22 @@
       }
       if (act === 'edit-rejected') {
         /* 一般填寫人 canHandleRow 為 false，所以放在 canHandleRow 之前，自己再檢查一次 */
-        const row = (state.mine || []).find((x) => String(x.id) === String(id));
+        const row = findCaseRow(id);
         if (!row || !canEditRejected(row)) {
-          setMsg('只有填寫人本人、代理人或組長可以修改補件', 'err');
+          setMsg('只有填寫人本人、代理人或組長可以修改並重送', 'err');
           return;
         }
-        void openRejectEdit(row, actBtn);
+        void openRejectEdit(row, actBtn, 'rejected');
+        return;
+      }
+      if (act === 'edit-pending') {
+        /* T-216 待處理案件「修改案件」：同樣放在 canHandleRow 之前；後端 Worker 會再驗狀態與權限 */
+        const row = findCaseRow(id);
+        if (!row || !canEditPending(row)) {
+          setMsg('只有填寫人本人、代理人或組長可以修改案件', 'err');
+          return;
+        }
+        void openRejectEdit(row, actBtn, 'pending');
         return;
       }
       if (!canHandleRow((state.mine || []).find((x) => String(x.id) === String(id)))) return;
@@ -6620,7 +6656,7 @@
           setMsg(
             lineOk
               ? ('已退件 #' + id + '，已 LINE 通知填寫人（共 ' + Number(line.recipients) + ' 人）')
-              : ('已退件 #' + id + '（LINE 未送出：填寫人尚未綁定 LINE 或通知失敗，請自行告知對方至『已退回』案件點『修改／補件』）'),
+              : ('已退件 #' + id + '（LINE 未送出：填寫人尚未綁定 LINE 或通知失敗，請自行告知對方至『已退回』案件點『修改並重送』）'),
             lineOk ? 'ok' : 'err'
           );
         }
@@ -7442,6 +7478,60 @@
   const REDIT_MISSING_MSG = '修改補件功能尚未啟用（後端更新中），請先聯絡財務部協助處理';
   const REDIT_MAX_TEXT = 500;
 
+  /* ===== T-216 待處理案件「修改案件」：get／save 走獨立 Worker skyfun-finance-edit（資料庫函式未新增，防呆在 Worker） ===== */
+  const FIN_EDIT_BASE = String(window.SKYFUN_FIN_EDIT_BASE || 'https://skyfun-finance-edit.dahwork123.workers.dev').replace(/\/+$/, '');
+  /** 兩種模式的文字：rejected＝已退回「修改並重送」（既有 RPC）、pending＝待處理「修改案件」（Worker） */
+  const REDIT_MODE_TEXT = {
+    rejected: {
+      btn: '修改並重送',
+      title: '修改並重送',
+      noteLabel: '重送說明（選填）',
+      notePh: '例如：已更正押金金額、補上存摺影本',
+      submit: '修改並重送',
+      busy: '重送中…',
+      openFail: '無法開啟修改並重送',
+      empty: '請修改欄位或補傳附件，再按修改並重送',
+      noField: '此案件沒有可修改的欄位，可直接補傳附件或填重送說明。'
+    },
+    pending: {
+      btn: '修改案件',
+      title: '修改案件',
+      noteLabel: '修改說明（選填）',
+      notePh: '例如：押金金額填錯，已更正',
+      submit: '儲存修改',
+      busy: '儲存中…',
+      openFail: '無法開啟修改案件',
+      empty: '請修改欄位或附件，再按儲存',
+      noField: '此案件沒有可修改的欄位，可直接補傳附件或填修改說明。'
+    }
+  };
+  const FIN_STATUS_TEXT = { submitted: '待處理', resubmitted: '已補件・待處理', processing: '處理中', rejected: '已退回', closed: '已結案' };
+
+  function reditModeText(mode) {
+    return REDIT_MODE_TEXT[mode === 'pending' ? 'pending' : 'rejected'];
+  }
+
+  /** 呼叫 Worker；回傳 JSON（{ok,...}），HTTP 狀態碼放在 res.httpStatus。不把 token 放進網址。 */
+  async function finEditCall(path, body) {
+    let resp;
+    try {
+      resp = await fetch(FIN_EDIT_BASE + path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.assign({ token: token() }, body || {}))
+      });
+    } catch (_) {
+      throw new Error('無法連線到修改服務，請稍後再試');
+    }
+    let data = null;
+    try { data = await resp.json(); } catch (_) { data = null; }
+    if (!data || typeof data !== 'object') {
+      return { ok: false, error: '修改服務暫時無法使用（HTTP ' + resp.status + '），請稍後再試', httpStatus: resp.status };
+    }
+    data.httpStatus = resp.status;
+    return data;
+  }
+
   function reditMissingRpc(msg, code) {
     return String(code || '') === 'PGRST202' ||
       /Could not find the function|PGRST202|does not exist/i.test(String(msg || ''));
@@ -7750,23 +7840,31 @@
     }
     document.removeEventListener('keydown', onReditKey, true);
     const back = state.redit.returnFocusId;
+    const backAct = state.redit.mode === 'pending' ? 'edit-pending' : 'edit-rejected';
+    const needReload = !!state.redit.needReload;
     state.redit = null;
     state.reditFiles = [];
     state.reditBusy = false;
-    if (back) {
-      const btn = document.querySelector('#page-finance [data-fin-act="edit-rejected"][data-fin-id="' + back + '"]');
+    if (needReload) {
+      /* T-216：儲存時發現狀態已被財務變更 → 關閉後重新載入清單，按鈕會依新狀態隱藏 */
+      state.mineLoaded = false;
+      void loadMine();
+    } else if (back) {
+      const btn = document.querySelector('#page-finance [data-fin-act="' + backAct + '"][data-fin-id="' + attrVal(back) + '"]');
       try { btn && btn.focus(); } catch (_) {}
     }
     return true;
   }
 
-  function buildRejectEditModal(row) {
+  function buildRejectEditModal(row, mode) {
+    mode = mode === 'pending' ? 'pending' : 'rejected';
+    const mt = reditModeText(mode);
     const page = $('page-finance') || document.body;
     $('fin-redit-modal')?.remove();
     const p = (row.payload && typeof row.payload === 'object') ? row.payload : {};
     const fields = reditFieldDefs(p, row.issueType);
     const files = Array.isArray(row.files) ? row.files : [];
-    state.redit = { id: String(row.id), row, fields, returnFocusId: String(row.id), uploaded: new Map() };
+    state.redit = { id: String(row.id), row, fields, mode, returnFocusId: String(row.id), uploaded: new Map() };
     state.reditFiles = [];
     state.reditBusy = false;
     const emgOn = reditEmergencyEnabled(row);
@@ -7798,7 +7896,20 @@
             '<label class="fin-redit-label" for="fin-redit-f-' + idx + '">' + esc(f.label) + '</label>' +
             reditFieldInputHtml(f, idx) + '</div>';
         }).join('')
-      : '<p class="fin-redit-empty">此案件沒有可修改的欄位，可直接補傳附件或填補件說明。</p>';
+      : '<p class="fin-redit-empty">' + esc(mt.noField) + '</p>';
+    /* T-216：已退回顯示退件原因；待處理顯示目前狀態（儲存後不變） */
+    const st = caseStatusOf(row);
+    const topHtml = mode === 'pending'
+      ? '<section class="fin-redit-reject is-pending" aria-label="目前狀態">' +
+          '<div class="fin-redit-reject-lab">目前狀態：' + esc(FIN_STATUS_TEXT[st] || st) + '</div>' +
+          '<p class="fin-redit-reject-text">儲存後只更新這張案件，狀態維持「' + esc(FIN_STATUS_TEXT[st] || st) + '」，不會重新送件。財務開始處理後就無法在這裡修改。</p>' +
+          '<p class="fin-redit-reject-meta">' + esc('原單號 #' + row.id + (row.createdAt ? '｜送出時間：' + reditWhen(row.createdAt) : '')) + '</p>' +
+        '</section>'
+      : '<section class="fin-redit-reject" aria-label="退件原因">' +
+          '<div class="fin-redit-reject-lab">退件原因</div>' +
+          '<p class="fin-redit-reject-text">' + esc(reason || '（無退件原因文字）') + '</p>' +
+          '<p class="fin-redit-reject-meta">' + esc(meta.join('｜')) + '</p>' +
+        '</section>';
     const filesHtml = files.length
       ? '<ul class="fin-redit-files">' + files.map((f) => {
           const url = String(f.url || '');
@@ -7818,16 +7929,12 @@
     modal.innerHTML =
       '<div class="fin-redit-dialog" role="dialog" aria-modal="true" aria-labelledby="fin-redit-title">' +
         '<div class="fin-redit-head">' +
-          '<div class="fin-redit-head-copy"><h3 id="fin-redit-title" class="fin-redit-title">修改／補件 #' + esc(row.id) + '</h3>' +
+          '<div class="fin-redit-head-copy"><h3 id="fin-redit-title" class="fin-redit-title">' + esc(mt.title) + ' #' + esc(row.id) + '</h3>' +
           (row.issueType ? '<p class="fin-redit-type">' + esc(row.issueType) + '</p>' : '') + '</div>' +
           '<button type="button" class="fin-redit-x" data-redit-close aria-label="關閉">×</button>' +
         '</div>' +
         '<div class="fin-redit-body">' +
-          '<section class="fin-redit-reject" aria-label="退件原因">' +
-            '<div class="fin-redit-reject-lab">退件原因</div>' +
-            '<p class="fin-redit-reject-text">' + esc(reason || '（無退件原因文字）') + '</p>' +
-            '<p class="fin-redit-reject-meta">' + esc(meta.join('｜')) + '</p>' +
-          '</section>' +
+          topHtml +
           '<section class="fin-redit-sec"><h4 class="fin-redit-sec-title">案件欄位</h4>' +
             '<p class="fin-redit-lead">請直接修改寫錯的欄位；沒改的欄位會維持原樣（改過的欄位會以淡色底標示）。</p>' +
             '<div class="fin-redit-fields">' + fieldsHtml + '</div>' +
@@ -7844,14 +7951,14 @@
             '</div>' +
           '</section>' +
           '<section class="fin-redit-sec">' +
-            '<label class="fin-redit-label" for="fin-redit-note">補件說明（選填）</label>' +
-            '<textarea id="fin-redit-note" rows="3" maxlength="' + REDIT_MAX_TEXT + '" placeholder="例如：已更正押金金額、補上存摺影本"></textarea>' +
+            '<label class="fin-redit-label" for="fin-redit-note">' + esc(mt.noteLabel) + '</label>' +
+            '<textarea id="fin-redit-note" rows="3" maxlength="' + REDIT_MAX_TEXT + '" placeholder="' + esc(mt.notePh) + '"></textarea>' +
           '</section>' +
         '</div>' +
         '<p id="fin-redit-status" class="fin-redit-status" aria-live="polite"></p>' +
         '<div class="fin-redit-actions">' +
           '<button type="button" class="btn tone-slate-soft" data-redit-close>取消</button>' +
-          '<button type="button" id="fin-redit-submit" class="btn tone-teal">送出補件</button>' +
+          '<button type="button" id="fin-redit-submit" class="btn tone-teal">' + esc(mt.submit) + '</button>' +
         '</div>' +
       '</div>';
     page.appendChild(modal);
@@ -7954,25 +8061,44 @@
     } catch (_) {}
   }
 
-  async function openRejectEdit(row, btn) {
+  /** mode：'rejected'（已退回，既有 RPC fin_report_get_for_edit）或 'pending'（待處理，Worker /pending-edit/get） */
+  async function openRejectEdit(row, btn, mode) {
+    mode = mode === 'pending' ? 'pending' : 'rejected';
+    const mt = reditModeText(mode);
     if (state.redit || state.reditOpening) return;
     state.reditOpening = true;
-    const prev = btn ? btn.textContent : '';
     if (btn) { btn.disabled = true; btn.textContent = '載入中…'; }
+    let reload = false;
     try {
+      if (mode === 'pending') {
+        const res = await finEditCall('/pending-edit/get', { id: Number(row.id) });
+        if (!res || !res.ok || !res.row) {
+          setMsg((res && res.error) || mt.openFail, 'err');
+          /* 409：狀態已被財務變更 → 重新載入清單，讓按鈕依新狀態更新 */
+          if (res && res.httpStatus === 409) reload = true;
+          return;
+        }
+        buildRejectEditModal(res.row, 'pending');
+        return;
+      }
       const res = await rpc('fin_report_get_for_edit', { p_token: token(), p_id: Number(row.id) });
       if (!res || !res.ok || !res.row) {
-        const err = (res && res.error) || '無法開啟修改補件';
+        const err = (res && res.error) || mt.openFail;
         setMsg(reditMissingRpc(err) ? REDIT_MISSING_MSG : err, 'err');
         return;
       }
-      buildRejectEditModal(res.row);
+      buildRejectEditModal(res.row, 'rejected');
     } catch (err) {
       const m = (err && err.message) || String(err);
-      setMsg(reditMissingRpc(m, err && err.code) ? REDIT_MISSING_MSG : m, 'err');
+      setMsg(mode === 'rejected' && reditMissingRpc(m, err && err.code) ? REDIT_MISSING_MSG : m, 'err');
     } finally {
       state.reditOpening = false;
-      if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = prev || '修改／補件'; }
+      /* 按鈕文字固定還原成該模式的文字（不依賴點擊前的文字） */
+      if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = mt.btn; }
+      if (reload) {
+        state.mineLoaded = false;
+        void loadMine();
+      }
     }
   }
 
@@ -7989,7 +8115,8 @@
       }
     });
     const btn = $('fin-redit-submit');
-    if (btn) btn.textContent = on ? '送出中…' : '送出補件';
+    const mt = reditModeText(state.redit && state.redit.mode);
+    if (btn) btn.textContent = on ? mt.busy : mt.submit;
   }
 
   async function submitRejectEdit() {
@@ -7997,8 +8124,9 @@
     const ctx = state.redit;
     if (!ctx || state.reditBusy) return;
     const c = reditCollect();
+    const mt = reditModeText(ctx.mode);
     if (!c.changedKeys.length && !c.removeFileIds.length && !c.newFiles.length && !c.note) {
-      setReditStatus('請修改欄位或補傳附件，再按送出', 'err');
+      setReditStatus(mt.empty, 'err');
       return;
     }
     if (c.emptyErr) {
@@ -8026,24 +8154,46 @@
         todo.forEach((f, i) => { if (done[i]) ctx.uploaded.set(f, done[i]); });
         uploaded = c.newFiles.map((f) => ctx.uploaded.get(f)).filter(Boolean);
       }
-      setReditStatus('送出中…');
+      setReditStatus(mt.busy);
+      const data = { payload: c.payload, removeFileIds: c.removeFileIds, files: uploaded, note: c.note };
+      if (ctx.mode === 'pending') {
+        /* T-216 待處理案件：Worker 更新原案件，狀態維持 submitted／resubmitted，不建立新單 */
+        const res = await finEditCall('/pending-edit/save', { id: Number(ctx.id), data });
+        if (!res || !res.ok) {
+          const e = new Error((res && res.error) || '儲存失敗');
+          if (res && res.httpStatus === 409) e.finConflict = true;
+          throw e;
+        }
+        const id = ctx.id;
+        closeRejectEdit(true);
+        setMsg('已儲存修改 #' + id + '（狀態維持「' + (FIN_STATUS_TEXT[res.status] || FIN_STATUS_TEXT[caseStatusOf(ctx.row)] || '待處理') + '」）', 'ok');
+        state.mineLoaded = false;
+        await loadMine();
+        return;
+      }
       const res = await rpc('fin_report_resubmit_edit', {
         p_token: token(),
         p_id: Number(ctx.id),
-        p_data: { payload: c.payload, removeFileIds: c.removeFileIds, files: uploaded, note: c.note }
+        p_data: data
       });
       if (!res || !res.ok) throw new Error((res && res.error) || '送出失敗');
       const id = ctx.id;
       closeRejectEdit(true);
       const lineOk = !!(res.line && Number(res.line.recipients || 0) > 0 && !res.line.error);
-      setMsg('已送出修改補件 #' + id + '，案件已回到財務待處理' + (lineOk ? '，並已通知財務部' : ''), 'ok');
+      setMsg('已修改並重送 #' + id + '，案件已回到財務待處理' + (lineOk ? '，並已通知財務部' : ''), 'ok');
       state.mineLoaded = false;
       await loadMine();
     } catch (err) {
       const m = (err && err.message) || String(err);
       if (state.redit === ctx) {
         setReditBusy(false);
-        setReditStatus(reditMissingRpc(m, err && err.code) ? REDIT_MISSING_MSG : m, 'err');
+        setReditStatus(ctx.mode !== 'pending' && reditMissingRpc(m, err && err.code) ? REDIT_MISSING_MSG : m, 'err');
+        if (err && err.finConflict) {
+          /* 狀態已被財務變更：不能再儲存；關閉視窗時重新載入清單 */
+          ctx.needReload = true;
+          const sb = $('fin-redit-submit');
+          if (sb) sb.disabled = true;
+        }
       }
     }
   }

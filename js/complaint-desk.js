@@ -531,7 +531,7 @@
         '<td class="cd-flowcell"><b>' + esc(fl.node) + '</b>' +
           (fl.owner && fl.owner !== '—' ? '<small>在 ' + esc(fl.owner) + ' 手上' + (fl.since ? '・' + stayText(fl.since, now) : '') + '</small>' : '') +
           (replyCount ? '<small>主管回覆 ' + replyCount + ' 則</small>' : '') +
-          (stuck ? '<small class="cd-line cd-line-miss">⚠️ ' + esc(stuck) + '</small>' : '') + '</td>' +
+          (stuck ? '<small class="cd-line cd-line-miss cd-stuck-clamp" title="' + esc(stuck) + '">⚠️ ' + esc(stuck) + '</small>' : '') + '</td>' +
         '<td class="cd-nowrap">' + displayTime(item.returned ? item.returned.deadline : item.deadline) + '</td>' +
         '<td><span class="cd-badge cd-' + e.status + '">' + label + '</span>' + lineNote + guildNote + fileNote + reopenNote + '</td>' +
         '<td><button type="button" class="cd-link" data-cd-id="' + esc(item.id) + '">查看</button></td>' +
@@ -1385,27 +1385,52 @@
       lines.push('<li><b>' + esc(blockerTypeLabel(item.blocker) + item.blocker.text) + '</b><small>' + esc([item.blocker.by, displayTime(item.blocker.time)].filter(Boolean).join('・')) + ' 標記</small></li>');
     }
     f.auto.forEach(function (t) { lines.push('<li>' + esc(t) + '<small>系統判斷</small></li>'); });
-    return lines.length ? '<div class="cd-stuck"><strong>⚠️ 卡住原因</strong><ul>' + lines.join('') + '</ul></div>' : '';
+    /* T-223：卡住原因按鈕（原本在底部）移到流程區；草稿與已結案不顯示（與 actionsFor 原條件相同） */
+    var canMark = f.state !== 'closed' && f.state !== 'draft';
+    var btns = canMark
+      ? '<button type="button" class="cd-btn cd-mini" id="cd-blocker">' + (item.blocker ? '更新卡住原因' : '標記卡住原因') + '</button>' +
+        (item.blocker ? '<button type="button" class="cd-btn cd-mini" id="cd-blockerClear">卡住原因已排除</button>' : '')
+      : '';
+    if (lines.length) {
+      return '<div class="cd-stuck"><div class="cd-stuck-head"><strong>⚠️ 卡住原因</strong>' +
+        (btns ? '<span class="cd-stuck-btns">' + btns + '</span>' : '') + '</div><ul>' + lines.join('') + '</ul></div>';
+    }
+    return btns ? '<div class="cd-blocker-bar">' + btns + '</div>' : '';
+  }
+
+  function flowSummaryHtml(f, now) {
+    var node = '目前「<strong>' + esc(f.node) + '</strong>」';
+    var owner = '，在 <strong>' + esc(f.owner) + '</strong> 手上';
+    var stay = '已停留 ' + esc(stayText(f.since, now));
+    if (f.state === 'closed') return '目前「<strong>已結案</strong>」（' + esc(displayTime(f.since)) + ' 結案）。';
+    if (f.state === 'draft') return node + owner + '（' + esc(displayTime(f.since)) + ' 建檔，' + stay + '）。';
+    if (f.state === 'replied') return node + owner + '（' + esc(displayTime(f.since)) + ' 進入，' + stay + '）。';
+    return node + owner + '（' + esc(displayTime(f.since)) + ' 進入，' + stay + '）' +
+      (f.deadline
+        ? '，回覆期限 <span class="cd-deadline' + (f.state === 'overdue' ? ' cd-deadline-over' : '') + '">' + esc(displayTime(f.deadline)) + '</span>。'
+        : '。');
   }
 
   function flowHtml(item) {
     var now = taipeiTime();
     var f = flowOf(item, now);
     var filler = fillerOf(item);
-    var rows = [
-      ['填單人', filler || '未記錄（舊案件；資料庫補件 SQL 套用後會顯示登錄帳號）'],
-      ['目前節點', f.node],
-      ['目前在誰手上', f.owner],
-      ['進入這一關', f.since ? displayTime(f.since) + '，已停留 ' + stayText(f.since, now) : '—']
-    ];
-    if (f.deadline) rows.push(['回覆期限', displayTime(f.deadline)]);
-    if (f.lastProgress && ['waiting', 'returned', 'overdue'].indexOf(f.state) >= 0) rows.push(['主管最近一次進度回報', displayTime(f.lastProgress.time) + '　' + replyText(f.lastProgress)]);
+    var active = ['waiting', 'returned', 'overdue'].indexOf(f.state) >= 0;
+    var progress = '';
+    if (f.lastProgress && active) {
+      progress = '<div class="cd-flow-progress"><div class="cd-flow-progress-head"><b>主管最近一次進度回報</b>' +
+        '<small>' + esc([f.lastProgress.by, displayTime(f.lastProgress.time)].filter(function (v) { return v && v !== '—'; }).join('・')) + '</small></div>' +
+        '<p class="cd-clamp-2" id="cd-progressText">' + esc(replyText(f.lastProgress)) + '</p>' +
+        '<button type="button" class="cd-link cd-progress-toggle" data-cd-toggle-progress aria-expanded="false" aria-controls="cd-progressText" hidden>展開全文</button></div>';
+    }
+    var meta = '';
     if ((item.reassignments || []).length) {
       var ra = item.reassignments[item.reassignments.length - 1];
-      rows.push(['改派', displayTime(ra.time) + '　' + (ra.from || '未填') + ' → ' + ra.to + '（' + ra.reason + '）']);
+      meta = '<p class="cd-flow-meta">改派：' + esc(displayTime(ra.time) + '　' + (ra.from || '未填') + ' → ' + ra.to + '（' + ra.reason + '）') + '</p>';
     }
-    return '<div class="cd-flow cd-flow-' + f.state + '"><h4>流程追蹤</h4>' + stepsHtml(item, f) +
-      '<dl class="cd-grid">' + rows.map(function (r) { return '<div><dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd></div>'; }).join('') + '</dl>' +
+    return '<div class="cd-flow cd-flow-' + f.state + '"><div class="cd-flow-head"><h4>流程追蹤</h4>' +
+      '<span class="cd-filler" title="填單人">填單：' + esc(filler || '未記錄') + '</span></div>' + stepsHtml(item, f) +
+      '<p class="cd-flow-summary">' + flowSummaryHtml(f, now) + '</p>' + progress + meta +
       blockerHtml(item, f) + lineWarnHtml(item, f) + '</div>';
   }
 
@@ -1444,10 +1469,98 @@
     }).join('') + '</ol></div>';
   }
 
-  function actHtml(o) {
+  /* T-223：按鈕本體維持 <button id="cd-<id>">純文字</button>（事件用 event.target.id 判斷）；
+     inMenu=true 時（「更多」選單）在按鈕下方附 help 說明小字 */
+  function actBtn(o, extraClass) {
     var attrs = o.form ? ' type="submit" form="' + o.form + '" value="' + o.value + '"' : ' type="button"';
-    return '<div class="cd-act"><button' + attrs + ' class="cd-btn' + (o.primary ? ' cd-primary' : '') + '" id="cd-' + o.id + '">' + esc(o.label) + '</button>' +
-      '<small>' + esc(o.help) + '</small></div>';
+    return '<button' + attrs + ' class="cd-btn' + (o.primary ? ' cd-primary' : '') + (extraClass ? ' ' + extraClass : '') +
+      '" id="cd-' + o.id + '" title="' + esc(o.help) + '">' + esc(o.label) + '</button>';
+  }
+  function actHtml(o, inMenu) {
+    if (!inMenu) return actBtn(o);
+    return '<div class="cd-more-item">' + actBtn(o) + '<small>' + esc(o.help) + '</small></div>';
+  }
+
+  /* T-223：把 actionsFor 的動作（集合不變）分配到「底部主要／次要」與「更多」；卡住原因按鈕另外放在流程區 */
+  function layoutActions(item, list) {
+    var st = stateOf(item);
+    var role = rolesFor(item);
+    var internal = typeOf(item) === 'internal';
+    var admin = role.admin;
+    var sup = role.supervisor;
+    var active = ['waiting', 'returned', 'overdue'].indexOf(st) >= 0;
+    var replyOpen = active && (sup || proxyOpen[item.id]);
+    var by = {};
+    var used = {};
+    var bar = [];
+    var more = [];
+    list.forEach(function (o) { by[o.id] = o; });
+    function take(id, primary) {
+      var o = by[id];
+      if (!o || used[id]) return null;
+      used[id] = true;
+      return Object.assign({}, o, { primary: !!primary });
+    }
+    function toBar(id, primary) { var o = take(id, primary); if (o) bar.push(o); }
+    function toMore(id) { var o = take(id, false); if (o) more.push(o); }
+    function supOnly() {
+      if (by.withdrawReply) { toBar('withdrawReply'); toMore('reassign'); } else toBar('reassign');
+    }
+    ['blocker', 'blockerClear'].forEach(function (id) { used[id] = true; });
+    if (st === 'draft') {
+      toBar('editDraft', true);
+    } else if (active) {
+      if (replyOpen) {
+        toBar('replyFinal', true);
+        toBar('replyProgress');
+        toMore('reassign');
+        toMore('renotify');
+      } else if (admin && !sup && !proxyOpen[item.id]) {
+        var urgent = st === 'overdue' || !!(item.lineNotice && !item.lineNotice.ok);
+        if (urgent && lineNotifyOn()) {
+          toBar('renotify', true);
+          toBar('proxyReply');
+        } else if (urgent) {
+          toBar('proxyReply');
+        } else {
+          toBar('proxyReply');
+          toBar('renotify');
+        }
+        toMore('reassign');
+      }
+    } else if (st === 'replied') {
+      if (internal) {
+        if (admin) {
+          toBar('finishCase', true);
+          toMore('reassign');
+          toMore('withdrawReply');
+        } else if (sup) supOnly();
+      } else if (!item.guildReplied) {
+        if (admin && canGuildReply()) {
+          toBar('guildReply', true);
+          toBar('returnCase');
+          toMore('finishCase');
+        } else if (admin) {
+          toBar('returnCase');
+          toBar('finishCase');
+        } else if (sup) supOnly();
+        toMore('reassign');
+        toMore('withdrawReply');
+      } else {
+        if (admin) {
+          toBar('finishCase', true);
+          toBar('returnCase');
+          toMore('guildReply');
+        } else if (sup) supOnly();
+        toMore('reassign');
+        toMore('withdrawReply');
+      }
+    } else if (st === 'closed') {
+      toBar('returnCase');
+    }
+    /* 保險：任何沒有分配到的動作一律收進「更多」，確保可用動作集合與原本完全相同 */
+    list.forEach(function (o) { if (!used[o.id]) { used[o.id] = true; more.push(Object.assign({}, o, { primary: false })); } });
+    return { bar: bar, more: more };
   }
 
   /* 依目前節點與角色，只列出「此刻能做的動作」；建議的下一步設成主要按鈕 */
@@ -1506,13 +1619,63 @@
     return list;
   }
 
+  /* T-223：「下一步」依身分分開寫（flowOf 的 f.next 欄位保留不動，供相容） */
+  function nextStepText(item, f, role) {
+    var st = f.state;
+    var internal = typeOf(item) === 'internal';
+    var admin = role.admin;
+    var sup = role.supervisor;
+    if (st === 'draft') {
+      return admin ? '填好負責主管與回覆期限，按「編輯並轉送給主管」。' : '目前由行政建檔中，等待行政轉送主管。';
+    }
+    if (['waiting', 'returned', 'overdue'].indexOf(st) >= 0) {
+      if (sup) return '處理完按「送出正式回覆（交回行政）」；還沒處理完可先「只回報進度」。';
+      if (admin && proxyOpen[item.id]) return '填好回覆內容後，按「送出正式回覆（交回行政）」或「只回報進度」。';
+      if (admin) {
+        var urgent = st === 'overdue' || !!(item.lineNotice && !item.lineNotice.ok);
+        if (urgent && lineNotifyOn()) {
+          return '案件' + (st === 'overdue' ? '已逾期' : 'LINE 未送達') + '，建議先按「再發一次 LINE 催處長」；若主管已透過電話或 LINE 回覆，可按「代主管登錄回覆」。';
+        }
+        return '目前等待主管回覆；若主管已透過電話或 LINE 回覆，可按「代主管登錄回覆」' + (lineNotifyOn() ? '，或「再發一次 LINE 催處長」' : '') + '。';
+      }
+      return '目前等待主管回覆中。';
+    }
+    if (st === 'replied') {
+      if (!internal && !item.guildReplied) {
+        return admin
+          ? '把主管回覆轉給公會後，按「記錄已回覆公會」；公會不接受就按「公會退件，退回主管補件」。'
+          : '已交回行政處理，等待行政回覆公會' + (canWithdraw(item) ? '；如需更正可先「撤回正式回覆」' : '') + '。';
+      }
+      return admin
+        ? '確認處理沒問題就按「確認結案」' + (!internal ? '；若公會退件則按「公會退件，退回主管補件」' : '') + '。'
+        : '已交回行政確認結案。';
+    }
+    if (st === 'closed') {
+      if (!admin) return '案件已結案，無需操作。';
+      return internal ? '已處理完畢。' : '已處理完畢。之後若公會又退件，可按「公會再次退件，重新開啟」。';
+    }
+    return f.next || '';
+  }
+
   function actionsHtml(item) {
     var f = flowOf(item);
     var list = actionsFor(item);
-    return '<p class="cd-next"><b>👉 下一步</b>' + esc(f.next) + '</p>' +
-      '<div class="cd-acts">' + list.map(actHtml).join('') +
-      (list.length ? '' : '<p class="cd-helper">目前這個節點不需要你操作。</p>') + '</div>' +
-      '<div class="cd-act-close"><button type="button" class="cd-btn" data-cd-close="detailDialog">關閉視窗</button></div>';
+    var lay = layoutActions(item, list);
+    var shown = lay.bar.concat(lay.more);
+    var html = '<p class="cd-next"><b>👉 下一步</b>' + esc(nextStepText(item, f, rolesFor(item))) + '</p>';
+    if (!shown.length) return html + '<p class="cd-helper cd-act-none">目前這個節點不需要你操作。</p>';
+    html += '<div class="cd-act-bar">' + lay.bar.map(function (o) { return actHtml(o); }).join('') +
+      (lay.more.length
+        ? '<button type="button" class="cd-btn cd-more-toggle" id="cd-moreToggle" aria-expanded="false" aria-controls="cd-moreMenu">更多 ▾</button>'
+        : '') + '</div>';
+    if (lay.more.length) {
+      html += '<div class="cd-more"><div class="cd-more-menu" id="cd-moreMenu" hidden role="group" aria-label="更多動作">' +
+        lay.more.map(function (o) { return actHtml(o, true); }).join('') + '</div></div>';
+    }
+    html += '<details class="cd-act-helps"><summary>按鈕說明</summary><dl>' + shown.map(function (o) {
+      return '<div><dt>' + esc(o.label) + '</dt><dd>' + esc(o.help) + '</dd></div>';
+    }).join('') + '</dl></details>';
+    return html;
   }
 
   function confirmAction(message) {
@@ -1675,8 +1838,9 @@
     /* 時間軸：處理歷程（含轉派、退件、卡住原因、結案、LINE 通知）＋主管回覆的修改／恢復版本，依時間排序；預設收合 */
     var active = ['waiting', 'returned', 'overdue'].indexOf(status) >= 0;
     var replyLabel = returned ? '補件回覆' : '主管回覆';
-        var role = rolesFor(item);
-    var replyVisible = active && (role !== 'admin' || proxyOpen[item.id]);
+    var role = rolesFor(item);
+    /* T-223：role 是 { demo, admin, supervisor } 物件；與 actionsFor 的 replyOpen 一致（主管，或行政已按「代主管登錄回覆」） */
+    var replyVisible = active && (role.supervisor || proxyOpen[item.id]);
     var replyForm = replyVisible
       ? '<form class="cd-block" id="cd-replyForm"><h4>' + (role.admin && !role.supervisor ? '代主管登錄回覆' : '回覆這個案件') + '</h4>' +
         '<p class="cd-helper">寫完按下方「送出正式回覆（交回行政）」或「只回報進度」。每一次回覆都會保留，之後可以修改，原文不會被蓋掉。</p>' +
@@ -1692,6 +1856,42 @@
       timelineHtml(item);
     $('detailActions').innerHTML = actionsHtml(item);
     if (!$('detailDialog').open) $('detailDialog').showModal();
+    checkProgressClamp();
+  }
+
+  /* T-223：進度回報預設兩行截斷；實際超過兩行（或還量不到高度但文字較長）才顯示「展開全文」 */
+  function checkProgressClamp() {
+    var text = $('progressText');
+    var btn = document.querySelector('#cd-detailBody [data-cd-toggle-progress]');
+    if (!text || !btn) return;
+    var long = text.clientHeight
+      ? text.scrollHeight > text.clientHeight + 1
+      : String(text.textContent || '').length > 60;
+    btn.hidden = !long;
+  }
+  function toggleProgress(btn) {
+    var text = $('progressText');
+    if (!text) return;
+    var expand = btn.getAttribute('aria-expanded') !== 'true';
+    text.classList.toggle('cd-clamp-2', !expand);
+    btn.setAttribute('aria-expanded', expand ? 'true' : 'false');
+    btn.textContent = expand ? '收合' : '展開全文';
+  }
+
+  /* T-223：底部「更多」選單（行內展開面板） */
+  function moreOpen() {
+    var menu = $('moreMenu');
+    return !!(menu && !menu.hidden);
+  }
+  function setMore(open, focusToggle) {
+    var menu = $('moreMenu');
+    var toggle = $('moreToggle');
+    if (!menu || !toggle) return;
+    menu.hidden = !open;
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    toggle.textContent = open ? '更多 ▴' : '更多 ▾';
+    if (open && typeof menu.scrollIntoView === 'function') menu.scrollIntoView({ block: 'nearest' });
+    if (focusToggle) toggle.focus();
   }
 
   function updateDetails(item, changes, action, details, time) {
@@ -1923,6 +2123,11 @@
       if (item) openDetails(item);
     });
     root.addEventListener('click', function (event) {
+      /* T-223：「更多」選單開關；點選單以外的地方收合 */
+      if (event.target.closest('#cd-moreToggle')) setMore(!moreOpen());
+      else if (moreOpen() && !event.target.closest('#cd-moreMenu')) setMore(false);
+      var progressBtn = event.target.closest('[data-cd-toggle-progress]');
+      if (progressBtn) toggleProgress(progressBtn);
       var closing = event.target.closest('[data-cd-close]');
       if (closing) $(closing.getAttribute('data-cd-close')).close();
       if (event.target.id === 'cd-editDraft') {
@@ -1971,6 +2176,21 @@
         $('decisionDialog').showModal();
       }
     });
+    /* T-223：「更多」展開時按 Esc 只收合選單，不關閉明細視窗；未展開時照原生 Esc 關閉視窗 */
+    $('detailDialog').addEventListener('keydown', function (event) {
+      if ((event.key === 'Escape' || event.key === 'Esc') && moreOpen()) {
+        event.preventDefault();
+        event.stopPropagation();
+        setMore(false, true);
+      }
+    }, true);
+    $('detailDialog').addEventListener('cancel', function (event) {
+      if (moreOpen()) {
+        event.preventDefault();
+        setMore(false, true);
+      }
+    });
+    $('detailDialog').addEventListener('close', function () { setMore(false); });
     $('detailDialog').addEventListener('submit', submitReply);
     $('textForm').addEventListener('submit', submitText);
     $('reassignForm').addEventListener('submit', submitReassign);

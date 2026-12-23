@@ -3016,7 +3016,7 @@ body.fin-check-open { overflow: hidden; }
 #page-finance .fin-region-bar + .fin-month-bar { margin-top: -0.35rem; }
 #page-finance .fin-month-bar .fin-region-chip { font-variant-numeric: tabular-nums; }
 
-/* 已退回案件：「修改／補件」按鈕與視窗（處長 12/10 15:25） */
+/* 已退回案件：「修改並重送」按鈕與視窗（處長 12/10 15:25；T-216 待處理案件「修改案件」共用 .fin-redit-cta） */
 #page-finance .fin-redit-cta {
   display: flex;
   flex-wrap: wrap;
@@ -3144,6 +3144,16 @@ body.fin-check-open { overflow: hidden; }
   color: #9a3412;
   opacity: 0.85;
 }
+/* T-216 待處理案件「修改案件」：視窗頂端改顯示目前狀態（藍綠色，與退件橘色區隔） */
+#page-finance .fin-redit-reject.is-pending {
+  border-color: #99f6e4;
+  border-left-color: #0f766e;
+  background: #f0fdfa;
+}
+#page-finance .fin-redit-reject.is-pending .fin-redit-reject-lab,
+#page-finance .fin-redit-reject.is-pending .fin-redit-reject-text,
+#page-finance .fin-redit-reject.is-pending .fin-redit-reject-meta { color: #115e59; }
+#page-finance .fin-redit-reject.is-pending .fin-redit-reject-text { font-size: 0.86rem; font-weight: 700; }
 #page-finance .fin-redit-sec { display: grid; gap: 0.45rem; }
 #page-finance .fin-redit-sec-title {
   margin: 0;
