@@ -3,8 +3,9 @@
  *
  * 策略：
  * - 資料庫一律不改：各表存的仍是 Supabase 公開網址／原路徑；私有桶仍由 edge function 回傳 Supabase 簽名網址。
- *   正式站完全不受影響。
- * - 只在測試站（skyfun-toolbox-preview.pages.dev 與其部署子網域）、localhost、127.0.0.1 啟用：
+ *   R2 沒有的檔案 Worker 會 302 回 Supabase，因此讀取永遠有退路。
+ * - 啟用網域：正式站（toolbox.skyfunsystem.com，完全相等比對）、測試站（skyfun-toolbox-preview.pages.dev
+ *   與其部署子網域）、localhost、127.0.0.1。啟用時：
  *   - 上傳「雙寫」：先 PUT 到 Worker（R2），再照原流程寫 Supabase（原流程仍為必要步驟）；
  *     R2 失敗只 console.warn，不擋使用者。
  *   - 讀取：Supabase 公開網址（9 個公開桶）→ Worker /f/<bucket>/<key>（R2 沒有時 Worker 會 302 回 Supabase）；
@@ -12,10 +13,11 @@
  *   - 私有桶由 edge function 寫入 Supabase 後，呼叫 mirrorSigned(urls) 依桶分組 POST /mirror/<bucket>
  *     （每批最多 10 個）把剛存的私有檔同步到 R2。mirrorSubsidy 為第一階段舊名，仍可使用。
  *   - 刪除：Supabase 原檔刪除成功後，呼叫 DELETE /f/<bucket>/<key> 同步刪 R2 複本。
- * - 正式站網域 enabled() 一律為 false，所有函式原樣回傳輸入、不發任何額外請求。
+ * - 其他未知網域（例如 skyfun-toolbox.pages.dev、偽裝子網域）enabled() 為 false，所有函式原樣回傳輸入、
+ *   不發任何額外請求。
  * - Worker 只接受 [A-Za-z0-9._/-] 組成的 key；含其他字元（例如中文檔名）的網址維持原網址不轉換。
  *
- * 緊急關閉（測試站）：瀏覽器 console 執行 localStorage.setItem('toolboxR2Off', '1') 後重新整理；
+ * 緊急關閉（正式站、測試站、本機皆有效；僅影響該瀏覽器）：瀏覽器 console 執行 localStorage.setItem('toolboxR2Off', '1') 後重新整理；
  * 恢復：localStorage.removeItem('toolboxR2Off')。
  * 本檔不含任何金鑰；上傳用的是使用者自己的工具箱登入 token。
  */
@@ -59,6 +61,7 @@
     } catch (e) { /* localStorage 不可用時視同未關閉 */ }
     var h = '';
     try { h = String((window.location && window.location.hostname) || '').toLowerCase(); } catch (e) { h = ''; }
+    if (h === 'toolbox.skyfunsystem.com') return true;
     if (h === 'skyfun-toolbox-preview.pages.dev') return true;
     if (/^[a-z0-9-]+\.skyfun-toolbox-preview\.pages\.dev$/.test(h)) return true;
     if (h === 'localhost' || h === '127.0.0.1') return true;
