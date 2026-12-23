@@ -9,15 +9,23 @@
  * T-211｜公開成績板（所有人成績）：#biz-lvr-exam-board
  * 資料來自 CourseExam.boardOf('lvrerr1221')（course_exam_overview；只列本課程、已隱藏特定姓名），
  * 只顯示姓名、處所、最高成績、次數與交卷時間，不顯示作答內容與正解。可依處所、狀態篩選，可手動重新整理。
+ *
+ * T-222｜租管師專區 › 實價登錄錯誤樣態測驗：#rentmgr-lvr-exam-root ＋ #rentmgr-lvr-exam-board
+ * 與業務版共用同一 course（lvrerr1221：題目、評分、成績相同），成績板沿用同一套 T-211 邏輯，兩邊篩選狀態各自獨立。
+ * CourseExam 是單例（作答畫面有固定 id cx-clock／cx-count）：進入其中一頁時先清空另一個 root，再掛載目前頁面的 root；
+ * 進行中的作答與計時由 CourseExam 的狀態接續。
  */
 (function () {
   'use strict';
   const COURSE = 'lvrerr1221';
-  const BOARD_ID = 'biz-lvr-exam-board';
+  const SIDES = {
+    biz: { root: 'biz-lvr-exam-root', board: 'biz-lvr-exam-board' },
+    rentmgr: { root: 'rentmgr-lvr-exam-root', board: 'rentmgr-lvr-exam-board' }
+  };
   const EMPTY_TEAM = '__empty__';
 
-  let filterTeam = '';
-  let filterState = '';
+  /** 每個成績板各自的篩選狀態 */
+  const filters = { biz: { team: '', state: '' }, rentmgr: { team: '', state: '' } };
   let bound = false;
   let listening = false;
 
@@ -65,8 +73,15 @@
   const STATE_LABEL = { done: ['is-done', '✅ 滿分通過'], retake: ['is-retake', '待補考'], none: ['is-none', '尚未交卷'] };
 
   function renderBoard() {
-    const el = document.getElementById(BOARD_ID);
+    Object.keys(SIDES).forEach(renderSide);
+  }
+
+  function renderSide(side) {
+    const el = document.getElementById(SIDES[side].board);
     if (!el) return;
+    const f = filters[side];
+    let filterTeam = f.team;
+    let filterState = f.state;
     const board = window.CourseExam?.boardOf?.(COURSE);
     if (!board || !board.loaded) {
       el.innerHTML = '<p class="gx-muted">讀取全員成績中…</p>';
@@ -85,6 +100,8 @@
     const withEmpty = hasEmpty && teams.length > 0;
     if (filterTeam && !(teams.includes(filterTeam) || (filterTeam === EMPTY_TEAM && withEmpty))) filterTeam = '';
     if (!['', 'passed', 'retake'].includes(filterState)) filterState = '';
+    f.team = filterTeam;
+    f.state = filterState;
 
     const items = all.filter((r) => {
       const team = String(r.team || '').trim();
@@ -145,21 +162,40 @@
     </div>`;
   }
 
-  const inBoard = (t) => !!(t && t.closest && t.closest('#' + BOARD_ID));
+  /** 事件目標所在的成績板（'biz'／'rentmgr'），不在成績板內回傳 '' */
+  const sideOf = (t) => (t && t.closest ? Object.keys(SIDES).find((k) => t.closest('#' + SIDES[k].board)) || '' : '');
 
   function onBoardChange(e) {
     const t = e.target;
-    if (!inBoard(t)) return;
-    if (t.matches('[data-blvr-team]')) filterTeam = t.value || '';
-    else if (t.matches('[data-blvr-state]')) filterState = t.value || '';
+    const side = sideOf(t);
+    if (!side) return;
+    if (t.matches('[data-blvr-team]')) filters[side].team = t.value || '';
+    else if (t.matches('[data-blvr-state]')) filters[side].state = t.value || '';
     else return;
-    renderBoard();
+    renderSide(side);
   }
 
   function onBoardClick(e) {
     const btn = e.target?.closest?.('[data-blvr-refresh]');
-    if (!btn || !inBoard(btn)) return;
+    if (!btn || !sideOf(btn)) return;
     window.CourseExam?.loadOverview?.(true);
+  }
+
+  /** T-222：租管師 root 題目左對齊，比照 weekly-quiz-preview.js 的 #biz-lvr-exam-root 規則 */
+  function injectCss() {
+    if (document.getElementById('blvr-t222-style') || !document.head) return;
+    const el = document.createElement('style');
+    el.id = 'blvr-t222-style';
+    el.textContent = '#rentmgr-lvr-exam-root .gx-q,#rentmgr-lvr-exam-root .gx-r{text-align:left;padding:.7rem .2rem;border-bottom:1px dashed #e2e8f0}';
+    document.head.appendChild(el);
+  }
+
+  /** 清空另一個 root，避免重複 id（cx-clock／cx-count）與兩邊同時有作答畫面 */
+  function clearRoot(el) {
+    if (!el) return;
+    el.innerHTML = '';
+    el.classList.remove('qpv');
+    if (el.dataset) delete el.dataset.qpvCourse;
   }
 
   function bindOnce() {
@@ -174,8 +210,13 @@
     document.addEventListener('click', onBoardClick);
   }
 
-  function mount() {
-    const el = document.getElementById('biz-lvr-exam-root');
+  function mount(side) {
+    if (!SIDES[side]) side = 'biz';
+    injectCss();
+    Object.keys(SIDES).forEach((k) => {
+      if (k !== side) clearRoot(document.getElementById(SIDES[k].root));
+    });
+    const el = document.getElementById(SIDES[side].root);
     if (el) {
       if (window.CourseExam?.has?.(COURSE)) window.CourseExam.mount({ course: COURSE, self: true, root: el });
       else el.innerHTML = '<p class="gx-muted">測驗題目準備中。</p>';
@@ -185,5 +226,6 @@
     window.CourseExam?.loadOverview?.(true);
   }
 
-  window.BizLvrExam = { mount, renderBoard, COURSE };
+  window.BizLvrExam = { mount: () => mount('biz'), renderBoard, COURSE };
+  window.RentmgrLvrExam = { mount: () => mount('rentmgr'), renderBoard, COURSE };
 })();

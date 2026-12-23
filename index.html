@@ -4486,7 +4486,7 @@
             #page-business, #page-business-forms, #page-business-receipt-print, #page-business-591-listing, #page-business-notary-fee,
             #page-business-deposit-refund, #page-business-bao-deposit-refund, #page-business-income-standards,
             #page-business-guide-exam, #page-business-land-value-tax,
-            #page-admin-object-cancel, #page-bizsup-guide-exam, #page-rentmanager-guide-exam, #page-rentmanager-links, #page-rentmanager-crossarea-bonus, #page-rentmanager-line-endorse, #page-rentmanager-followup
+            #page-admin-object-cancel, #page-bizsup-guide-exam, #page-rentmanager-guide-exam, #page-rentmanager-lvr-exam, #page-rentmanager-links, #page-rentmanager-crossarea-bonus, #page-rentmanager-line-endorse, #page-rentmanager-followup
         ) h2 {
             font-family: var(--font-display);
             letter-spacing: 0.02em;
@@ -4498,7 +4498,7 @@
             #page-business, #page-business-forms, #page-business-receipt-print, #page-business-591-listing, #page-business-notary-fee,
             #page-business-deposit-refund, #page-business-bao-deposit-refund, #page-business-income-standards,
             #page-business-guide-exam, #page-business-land-value-tax,
-            #page-admin-object-cancel, #page-bizsup-guide-exam, #page-rentmanager-guide-exam, #page-rentmanager-links, #page-rentmanager-crossarea-bonus, #page-rentmanager-line-endorse, #page-rentmanager-followup
+            #page-admin-object-cancel, #page-bizsup-guide-exam, #page-rentmanager-guide-exam, #page-rentmanager-lvr-exam, #page-rentmanager-links, #page-rentmanager-crossarea-bonus, #page-rentmanager-line-endorse, #page-rentmanager-followup
         ) > div.rounded-\[2rem\],
         .app-panel :is(
             #page-landlord, #page-announcement, #page-manager-bonus, #page-landlord-house-tax,
@@ -4506,7 +4506,7 @@
             #page-business, #page-business-forms, #page-business-receipt-print, #page-business-591-listing, #page-business-notary-fee,
             #page-business-deposit-refund, #page-business-bao-deposit-refund, #page-business-income-standards,
             #page-business-guide-exam, #page-business-land-value-tax,
-            #page-admin-object-cancel, #page-bizsup-guide-exam, #page-rentmanager-guide-exam, #page-rentmanager-links, #page-rentmanager-crossarea-bonus, #page-rentmanager-line-endorse, #page-rentmanager-followup
+            #page-admin-object-cancel, #page-bizsup-guide-exam, #page-rentmanager-guide-exam, #page-rentmanager-lvr-exam, #page-rentmanager-links, #page-rentmanager-crossarea-bonus, #page-rentmanager-line-endorse, #page-rentmanager-followup
         ) > .bg-gradient-to-br.rounded-\[2rem\] {
             border: 1px solid var(--line);
             box-shadow: var(--shadow-card);
@@ -13344,6 +13344,14 @@
                 </span>
                 <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
             </button>
+            <button type="button" class="apt-entry adz-hero adz-hero--indigo adz-hero--mid" id="rm-lvr-exam-card" onclick="showPage('rentmanager-lvr-exam')">
+                <span class="apt-entry-icon" aria-hidden="true">🏷️</span>
+                <span class="apt-entry-text">
+                    <strong>實價登錄錯誤樣態測驗</strong>
+                    <small>20 題、滿分通過即完成，通過後可看解析</small>
+                </span>
+                <span class="apt-entry-arrow" aria-hidden="true">進入 →</span>
+            </button>
             <button type="button" class="apt-entry adz-hero adz-hero--gold adz-hero--mid" onclick="showPage('rentmanager-crossarea-bonus')">
                 <span class="apt-entry-icon" aria-hidden="true">🏆</span>
                 <span class="apt-entry-text">
@@ -14222,6 +14230,24 @@
                 <div>
                     <h3 class="text-lg font-bold text-slate-800 mb-2">公開成績板</h3>
                     <div id="rentmgr-guide-exam-board"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- T-222 租管師專區：實價登錄錯誤樣態測驗（與業務專區同一份 course lvrerr1221：題目、評分、成績共用；成績板沿用 T-211，js/biz-lvr-exam.js 掛載） -->
+        <div id="page-rentmanager-lvr-exam" class="hidden max-w-4xl mx-auto space-y-6">
+            <button onclick="showPage('rentmanager')" class="mb-4 btn btn-sm tone-slate-soft">
+                ← 返回租管師專區
+            </button>
+            <div class="bg-white rounded-[2rem] p-6 border border-purple-200 shadow-lg space-y-5">
+                <div>
+                    <h2 class="text-3xl font-bold text-purple-900 mb-2">🏷️ 實價登錄錯誤樣態測驗</h2>
+                    <p class="text-slate-600 text-sm leading-relaxed">題目出自 115/12/21 行政週會會議記錄「上週實價登錄錯誤樣態檢討」與實登錯誤樣態紀錄，與業務專區的實價登錄錯誤樣態測驗同一份（成績共用）。共 20 題單選題，全部答對才算通過；滿分通過即完成，通過後可查看各題解析。未通過只顯示分數與答錯題號，可重新作答。下方保留你的作答紀錄。下方公開成績板顯示所有已考同仁的姓名、處所與最高分。</p>
+                </div>
+                <div id="rentmgr-lvr-exam-root" data-cx-root></div>
+                <div>
+                    <h3 class="text-lg font-bold text-slate-800 mb-2">公開成績板（所有人成績）</h3>
+                    <div id="rentmgr-lvr-exam-board"></div>
                 </div>
             </div>
         </div>
@@ -16027,7 +16053,7 @@
         <script src="./js/admin-weekly-quiz-1221-data.js?v=20261221-t193-r4"></script>
         <script src="./js/weekly-quiz-preview.js?v=20261221-t193-r2"></script>
         <script src="./js/course-exam.js?v=20261221-t193-r2"></script>
-        <script src="./js/biz-lvr-exam.js?v=20261222-t211-board1"></script>
+        <script src="./js/biz-lvr-exam.js?v=20261223-t222"></script>
         <script src="./js/sim-practice.js?v=20261124-nosim"></script>
         <script src="./js/improve-plan.js?v=20261017-61"></script>
         <script src="./js/growth-compass.js?v=20261124-nosim-stab1"></script>
@@ -17877,6 +17903,7 @@
             { page: 'rentmanager-links', title: '會議表單連結', category: '租管師專區', keywords: '表單 連結 續約明細 星鴻系統' },
             { page: 'bizsup-guide-exam', title: '執行要點考試', category: '業務主管專區', keywords: '執行要點 考試 題庫 主管考試 業務主管 補考 成績 公開成績 196題 全部 通過' },
             { page: 'rentmanager-guide-exam', title: '執行要點考試', category: '租管師專區', keywords: '執行要點 考試 題庫 租管考試 補考 成績 公開成績 196題 全部' },
+            { page: 'rentmanager-lvr-exam', title: '實價登錄錯誤樣態測驗', category: '租管師專區', keywords: '實價登錄 實登 錯誤樣態 測驗 考試 審閱期 領據 管理費 謄本 車位 解析 20題 公開成績' },
             { page: 'rentmanager-crossarea-bonus', title: '租賃管理部獎金辦法', category: '租管師專區', keywords: '獎金 kpi 考核 獎金辦法 續轉包 跨區' },
             { external: 'https://forms.gle/ZFwBJa2ps6TK2RCv5', title: '跨區派案回報表單', category: '表單連結 · 業務', keywords: '跨區 派案 回報 表單 漏件 跨區派案 填表' },
             { external: 'https://docs.google.com/spreadsheets/d/12l-Il_Sw268H4IKW4CSsHtrz9hiKbejZsUHCNNTzeW0/edit?usp=sharing', title: '跨區派案後台報表', category: '表單連結 · 業務', keywords: '跨區 派案 後台 報表 漏件 試算表' },
@@ -17950,7 +17977,7 @@
             { external: 'https://www.etax.nat.gov.tw/etwmain/etw113w1/address/query', title: '營登查詢系統', category: '外部連結', keywords: '營登 營業登記' },
         ];
         </script>
-        <script src="./js/home-search.js?v=20261219-gv1"></script>
+        <script src="./js/home-search.js?v=20261223-t222"></script>
         <script>
         const PAGE_ROUTE_MAP = {
             landlord: 'page-landlord',
@@ -17983,6 +18010,7 @@
             rentmanager: 'page-rentmanager',
             'rentmanager-links': 'page-rentmanager-links',
             'rentmanager-guide-exam': 'page-rentmanager-guide-exam',
+            'rentmanager-lvr-exam': 'page-rentmanager-lvr-exam',
             'rentmanager-crossarea-bonus': 'page-rentmanager-crossarea-bonus',
             'rentmanager-perf': 'page-rentmanager-perf',
             'rentmanager-effective': 'page-rentmanager-effective',
@@ -18068,7 +18096,7 @@
             'page-business', 'page-business-auto-filing', 'page-business-land-value-tax',
             'page-business-income-standards', 'page-business-notary-fee', 'page-business-591-listing', 'page-business-deposit-refund',
             'page-business-bao-deposit-refund', 'page-business-forms', 'page-business-receipt-print', 'page-business-guide-exam', 'page-business-lvr-exam', 'page-business-bonus', 'page-business-coverage', 'page-business-toolbox', 'page-biz-mgr-report', 'page-biz-mgr-case-transfer', 'page-business-handover', 'page-business-service-star', 'page-business-system-change', 'page-termination',
-            'page-rentmanager', 'page-rentmanager-links', 'page-rentmanager-guide-exam', 'page-rentmanager-crossarea-bonus', 'page-rentmanager-perf', 'page-rentmanager-effective', 'page-rentmanager-matchfee', 'page-rentmanager-line-endorse', 'page-rentmanager-followup', 'page-rentmanager-arrears',
+            'page-rentmanager', 'page-rentmanager-links', 'page-rentmanager-guide-exam', 'page-rentmanager-lvr-exam', 'page-rentmanager-crossarea-bonus', 'page-rentmanager-perf', 'page-rentmanager-effective', 'page-rentmanager-matchfee', 'page-rentmanager-line-endorse', 'page-rentmanager-followup', 'page-rentmanager-arrears',
             'page-announcement', 'page-manager-bonus', 'page-administration', 'page-admin-object-cancel', 'page-admin-subsidy-notices', 'page-admin-tele-compare', 'page-hr', 'page-hr-report', 'page-hr-onboard', 'page-hr-resign', 'page-finance', 'page-gm-office', 'page-meeting-scoreboard', 'page-admin-scoreboard', 'page-cs-scoreboard', 'page-biz-supervisor', 'page-biz-receipt-endorse', 'page-admin-qa', 'page-ai-tingting', 'page-admin-points', 'page-petition', 'page-complaint-desk', 'page-guild-visit', 'page-bizsup-guide-exam', 'page-newbie', 'page-calculator', 'page-rent',
             'page-practice-timeline', 'page-collection-case', 'page-mediation-flow', 'page-equip-dep', 'page-practice-templates', 'page-practice-contacts', 'page-lal-generator', 'page-care-visit-notice'
         ];
@@ -18217,6 +18245,7 @@
             rentmanager: true,
             'rentmanager-links': true,
             'rentmanager-guide-exam': true,
+            'rentmanager-lvr-exam': true,
             'rentmanager-crossarea-bonus': true,
             'rentmanager-perf': true,
             'rentmanager-effective': true,
@@ -18457,6 +18486,9 @@
             }
             if (pageName === 'rentmanager-guide-exam' && window.RentmgrGuideExam && typeof window.RentmgrGuideExam.mount === 'function') {
                 window.RentmgrGuideExam.mount();
+            }
+            if (pageName === 'rentmanager-lvr-exam' && window.RentmgrLvrExam && typeof window.RentmgrLvrExam.mount === 'function') {
+                window.RentmgrLvrExam.mount();
             }
             /* T-163：行政專區與業務主管專區共用同一份人力名冊，進頁時重抓最新資料，避免看到舊內容 */
             if ((pageName === 'administration' || pageName === 'biz-supervisor') && window.AdminOrg && typeof window.AdminOrg.reload === 'function') {
