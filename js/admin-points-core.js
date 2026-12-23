@@ -2054,6 +2054,9 @@
     ['童翊桓', '中區'],
     ['李芷琳', '南區']
   ]);
+  /** 唯讀看全部點數明細（T-212 處長：「總經理室劉毅威幫我開可以看點數表明細」）：
+   *  只開「看」所有人的點數明細與個人績效，不含任何修改權（不進 VIEW_ALL，isSupervisor／canEditProject／canSpotCheck 都不受影響） */
+  const VIEW_DETAIL_ALL = new Set(['劉毅威']);
 
   function areaOfRegion(region) {
     const r0 = takeupRegionOfStaff(region);
@@ -2069,6 +2072,7 @@
     const who = String(target || '').trim();
     if (!me || !who) return false;
     if (me === who || VIEW_ALL.has(me)) return true;
+    if (VIEW_DETAIL_ALL.has(me)) return true; // 唯讀：只能看，不含修改權
     const area = VIEW_AREA.get(me);
     if (!area) return false;
     const s = (staff || []).find((x) => x.name === who);
