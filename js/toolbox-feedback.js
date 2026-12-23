@@ -580,10 +580,16 @@
         if (!prep || !prep.ok) throw new Error((prep && prep.error) || '無法準備上傳圖片');
         var sb = client();
         if (!sb || !sb.storage) throw new Error(MSG_UNAVAILABLE);
-        return Promise.resolve(sb.storage.from(BUCKET).upload(prep.path, img.file, {
-          contentType: img.file.type || contentTypeOf(img.ext),
-          upsert: false
-        })).then(function (r) {
+        /* R2 雙寫（測試站）：先寫 R2（uploadQuiet 失敗只 warn、不會 reject），Supabase 上傳仍為必要步驟 */
+        var r2 = window.ToolboxR2
+          ? Promise.resolve(window.ToolboxR2.uploadQuiet(BUCKET, prep.path, img.file, img.file.type || contentTypeOf(img.ext), token)).catch(function () { /* ignore */ })
+          : Promise.resolve();
+        return r2.then(function () {
+          return sb.storage.from(BUCKET).upload(prep.path, img.file, {
+            contentType: img.file.type || contentTypeOf(img.ext),
+            upsert: false
+          });
+        }).then(function (r) {
           if (r && r.error) throw new Error('圖片上傳失敗：' + (r.error.message || ''));
           out.push({ path: prep.path, url: prep.publicUrl });
         });

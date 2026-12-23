@@ -8,6 +8,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="../css/admin-shell.css?v=20261013-1" />
   <script src="../js/supabase-config.js"></script>
+  <script src="../js/r2-files.js?v=20261223-r2all1"></script>
   <style>
     table { font-size: 0.85rem; }
     th, td { padding: 0.55rem 0.5rem; vertical-align: top; }
@@ -139,6 +140,8 @@
       let openId = null;
 
       const $ = (id) => document.getElementById(id);
+      /* R2（測試站）：petitions 私有桶簽名網址改經 Worker 讀取；未載入 r2-files.js 或正式站原樣回傳 */
+      const r2Signed = (u) => (window.ToolboxR2 ? window.ToolboxR2.signedUrl(u) : u);
 
       async function fn(body) {
         const c = window.SKYFUN_SUPABASE || {};
@@ -284,7 +287,7 @@
           '<div class="mb-2"><p class="text-xs text-slate-400">第 ' + g.round + ' 次送出・' +
           (g.stage === 'gm' ? '總經理決行後（總經理室 ' + esc(g.userName) + ' 上傳）' : (STAGE_NAME[g.stage] || g.stage) + ' ' + esc(g.userName)) + '</p>' +
           '<ul class="space-y-1 text-sm">' + g.files.map((f) =>
-            '<li>' + (f.url ? '<a class="text-teal-300 underline" href="' + esc(f.url) + '" target="_blank" rel="noopener">' + (f.mime === 'application/pdf' ? '📕 ' : '🖼️ ') + esc(f.fileName) + '</a>' : esc(f.fileName)) +
+            '<li>' + (f.url ? '<a class="text-teal-300 underline" href="' + esc(r2Signed(f.url)) + '" target="_blank" rel="noopener">' + (f.mime === 'application/pdf' ? '📕 ' : '🖼️ ') + esc(f.fileName) + '</a>' : esc(f.fileName)) +
             ' <span class="muted">' + fmt(f.createdAt) + '</span></li>').join('') + '</ul></div>').join('');
       }
 
@@ -293,7 +296,7 @@
         if (!signs.length) return '<p class="muted text-sm">尚無電子簽名</p>';
         return '<div class="grid grid-cols-1 sm:grid-cols-3 gap-2">' + signs.map((s) =>
           '<div class="border border-slate-700 rounded-lg p-2 text-center"><strong class="text-xs text-teal-200">' + esc(s.roleLabel) + '</strong>' +
-          (s.url ? '<img src="' + esc(s.url) + '" class="w-full h-16 object-contain bg-white rounded my-1" alt="電子簽名">' : '') +
+          (s.url ? '<img src="' + esc(r2Signed(s.url)) + '" class="w-full h-16 object-contain bg-white rounded my-1" alt="電子簽名">' : '') +
           '<div class="text-xs">' + esc(s.userName) + '</div><div class="muted text-xs">' + fmt(s.createdAt) + '</div></div>').join('') + '</div>';
       }
 

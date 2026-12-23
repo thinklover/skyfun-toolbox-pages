@@ -7,6 +7,7 @@
   <title>意見回饋後台 — 星鴻工具箱</title>
   <script src="../js/admin-edit-secret.js?v=20261218-fb2"></script>
   <script src="../js/supabase-config.js"></script>
+  <script src="../js/r2-files.js?v=20261223-r2all1"></script>
   <link rel="stylesheet" href="../css/admin-shell.css?v=20261013-1" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
@@ -177,6 +178,8 @@
       'use strict';
       var SECRET_KEY = 'skyfun-pages-admin-secret';   // 與其他後台共用：登入過一次就不用再輸入
       var IMG_BASE = 'https://xpbownhiedurytlyqszu.supabase.co/storage/v1/object/public/toolbox-feedback/';
+      /* R2（測試站）：toolbox-feedback 公開網址改經 Worker 顯示（imagesOf 仍以原網址驗證）；正式站原樣 */
+      function r2Read(u) { return window.ToolboxR2 ? window.ToolboxR2.readUrl(u, 'toolbox-feedback') : u; }
       var IMG_PATH_RE = /^(u\/[0-9a-f-]{36}|anon)\/[0-9a-f-]{36}\.(jpg|png|webp|gif)$/;
       var NEED_EDIT = '需要修改密碼';
       var MSG_NOT_APPLIED = '資料庫尚未套用意見回饋功能（pending SQL 未套用）';
@@ -502,11 +505,11 @@
             b.type = 'button';
             b.setAttribute('aria-label', '放大第 ' + (i + 1) + ' 張附圖');
             var img = el('img');
-            img.src = im.url;
+            img.src = r2Read(im.url);
             img.alt = '附圖 ' + (i + 1);
             img.loading = 'lazy';
             b.appendChild(img);
-            b.addEventListener('click', function () { openLb(imgs.map(function (x) { return x.url; }), i); });
+            b.addEventListener('click', function () { openLb(imgs.map(function (x) { return r2Read(x.url); }), i); });
             box.appendChild(b);
           });
           card.appendChild(box);

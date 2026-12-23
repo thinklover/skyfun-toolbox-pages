@@ -274,6 +274,10 @@
     const base = String(c.url || '').replace(/\/$/, '');
     return SHOT_RE.test(String(path)) && base ? base + '/storage/v1/object/public/service-star/' + path : '';
   }
+  /** R2（測試站）：顯示截圖時改經 Worker；e.shots 本身仍是 Supabase 網址。未載入 r2-files.js 或正式站原樣回傳 */
+  function r2Shot(u) {
+    return g.ToolboxR2 ? g.ToolboxR2.readUrl(u, 'service-star') : u;
+  }
   function fromRow(r) {
     return {
       id: String(r.id), salesName: r.sales_name, salesTeam: r.sales_team, salesKey: r.sales_team + '|' + r.sales_name,
@@ -313,6 +317,8 @@
       for (let i = 0; i < dataUrls.length; i++) {
         const prep = await call('service_star_prepare_upload', { p_ext: 'jpg' });
         const blob = await (await fetch(dataUrls[i])).blob();
+        /* R2 雙寫（測試站）：先寫 R2（失敗只 warn），Supabase 上傳仍為必要步驟 */
+        if (g.ToolboxR2) await g.ToolboxR2.uploadQuiet('service-star', prep.path, blob, 'image/jpeg', (g.skyfunAuth && g.skyfunAuth.getToken && g.skyfunAuth.getToken()) || '');
         const up = await sb.storage.from('service-star').upload(prep.path, blob, { contentType: 'image/jpeg', upsert: false });
         if (up.error) throw new Error('第 ' + (i + 1) + ' 張截圖上傳失敗：' + (up.error.message || '請稍後再試'));
         paths.push(prep.path);
@@ -592,7 +598,7 @@
   }
   function thumbsHtml(e) {
     return '<span class="ss-mini">' + e.shots.slice(0, 3).map(function (s, i) {
-      return '<button type="button" data-ss="view" data-id="' + esc(e.id) + '" data-i="' + i + '" aria-label="看截圖 ' + (i + 1) + '"><img src="' + s + '" alt=""></button>';
+      return '<button type="button" data-ss="view" data-id="' + esc(e.id) + '" data-i="' + i + '" aria-label="看截圖 ' + (i + 1) + '"><img src="' + esc(r2Shot(s)) + '" alt=""></button>';
     }).join('') + (e.shots.length > 3 ? '<em>+' + (e.shots.length - 3) + '</em>' : '') + '</span>';
   }
 
@@ -762,7 +768,7 @@
   function viewShots(e, start) {
     modal({
       title: e.landlordName + ' 的評論截圖',
-      body: '<div class="ss-shots">' + e.shots.map(function (s, i) { return '<img src="' + s + '" alt="截圖 ' + (i + 1) + '"' + (i === start ? ' id="ss-first-shot"' : '') + '>'; }).join('') + '</div>'
+      body: '<div class="ss-shots">' + e.shots.map(function (s, i) { return '<img src="' + esc(r2Shot(s)) + '" alt="截圖 ' + (i + 1) + '"' + (i === start ? ' id="ss-first-shot"' : '') + '>'; }).join('') + '</div>'
     });
     const first = $('#ss-first-shot');
     if (first && first.scrollIntoView) first.scrollIntoView({ block: 'nearest' });

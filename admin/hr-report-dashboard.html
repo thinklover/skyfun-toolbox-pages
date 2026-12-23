@@ -8,6 +8,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../js/supabase-config.js"></script>
+  <script src="../js/r2-files.js?v=20261223-r2all1"></script>
   <link rel="stylesheet" href="../css/admin-shell.css?v=20261013-1" />
   <style>
     table { font-size: 0.85rem; }
@@ -137,7 +138,7 @@
         const list = Array.isArray(files) ? files : [];
         if (!list.length) return '—';
         return '<div class="atts">' + list.map((f) =>
-          '<a href="' + esc(f.url || '') + '" target="_blank" rel="noopener" download="' + esc(f.name || '附件') + '">' + esc(f.name || '下載') + '</a>'
+          '<a href="' + esc(window.ToolboxR2 ? window.ToolboxR2.downloadUrl(f.url || '', f.name || '', 'hr-report') : (f.url || '')) + '" target="_blank" rel="noopener" download="' + esc(f.name || '附件') + '">' + esc(f.name || '下載') + '</a>'
         ).join('') + '</div>';
       }
       function filtered() {

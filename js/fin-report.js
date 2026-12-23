@@ -3767,7 +3767,7 @@
     const files = Array.isArray(r.files) ? r.files : [];
     const fileHtml = files.length
       ? '<div class="fin-case-atts">' + files.map((f) =>
-          '<a class="fin-case-att" href="' + esc(f.url || '') + '" target="_blank" rel="noopener">' +
+          '<a class="fin-case-att" href="' + esc(r2Read(f.url || '')) + '" target="_blank" rel="noopener">' +
           esc(f.name || '附件') + '</a>'
         ).join('') + '</div>'
       : '<p class="fin-detail-empty">無附件</p>';
@@ -4523,6 +4523,11 @@
 
   async function fetchFinanceFileBlob(f) {
     const path = f && f.path;
+    /* R2（測試站）：先試 Worker（R2 沒有會 302 回 Supabase）；拿不到才走原本流程 */
+    if (window.ToolboxR2 && f && (f.url || path)) {
+      const r2Blob = await window.ToolboxR2.fetchBlob(f.url || path, 'fin-report');
+      if (r2Blob) return r2Blob;
+    }
     if (path && sbClient) {
       try {
         const sb = sbClient();
@@ -5283,6 +5288,22 @@
     return '「' + name + '」上傳失敗：' + (m || '上傳失敗') + '（案件未通過，可再按一次重試）';
   }
 
+  /** R2（測試站）：fin-report 公開網址轉 Worker 網址；未載入 r2-files.js 或正式站原樣回傳 */
+  function r2Read(url) {
+    return window.ToolboxR2 ? window.ToolboxR2.readUrl(url, 'fin-report') : url;
+  }
+
+  /** R2 雙寫：Supabase 上傳前先寫 R2；失敗只 warn，不擋使用者（Supabase 仍為必要步驟） */
+  async function r2DualWrite(path, file, contentType) {
+    if (!window.ToolboxR2) return;
+    try {
+      const r = await window.ToolboxR2.upload('fin-report', path, file, contentType, token());
+      if (r && !r.ok && r.error !== 'disabled') console.warn('[R2] fin-report upload', r.status, r.error);
+    } catch (err) {
+      console.warn('[R2] fin-report upload', err);
+    }
+  }
+
   /** 依序上傳已選財務檔案（同 uploadSelected 流程，但用 finFileExt／固定 contentType；已上傳過的不重傳） */
   async function uploadFinanceFiles(items, onProgress) {
     if (!items.length) return [];
@@ -5307,6 +5328,7 @@
           const em = String(prep?.error || '無法準備上傳');
           throw new Error(ext === 'csv' && /只接受/.test(em) ? FIN_FILE_CSV_MSG : finUploadErrorText(it.name, ext, em));
         }
+        await r2DualWrite(prep.path, file, FIN_FILE_MIME[ext] || 'application/octet-stream');
         let res;
         try {
           res = await sb.storage.from('fin-report').upload(prep.path, file, {
@@ -5339,7 +5361,7 @@
     const busy = !!state.finBusy[id];
     const items = files.map((f) =>
       '<li class="fin-finfile-item">' +
-        '<a class="fin-finfile" href="' + esc(f.url) + '" target="_blank" rel="noopener">' +
+        '<a class="fin-finfile" href="' + esc(r2Read(f.url)) + '" target="_blank" rel="noopener">' +
           '<span class="fin-finfile-tag">' + esc(finFileTypeLabel(f.name, f.url)) + '</span>' +
           '<span class="fin-finfile-name">' + esc(f.name) + '</span>' +
         '</a>' +
@@ -7385,6 +7407,7 @@
       /* T-207：準備上傳與上傳本身遇網路瞬斷各自自動重試 1 次 */
       const prep = await withNetRetry(() => rpc('fin_report_prepare_upload', { p_token: token(), p_ext: ext }));
       if (!prep?.ok) throw new Error(prep?.error || '無法準備上傳');
+      await r2DualWrite(prep.path, file, file.type || 'application/octet-stream');
       const error = await storageUploadWithRetry(sb, 'fin-report', prep.path, file, {
         contentType: file.type || 'application/octet-stream',
         upsert: false
@@ -7781,7 +7804,7 @@
           const url = String(f.url || '');
           const name = esc(f.name || '附件');
           const link = /^https?:\/\//i.test(url)
-            ? '<a href="' + esc(url) + '" target="_blank" rel="noopener">' + name + '</a>'
+            ? '<a href="' + esc(r2Read(url)) + '" target="_blank" rel="noopener">' + name + '</a>'
             : '<span>' + name + '</span>';
           return '<li class="fin-redit-file">' + link +
             '<label class="fin-redit-rm"><input type="checkbox" data-redit-rm-file="' + esc(f.id) + '"> 移除</label></li>';

@@ -8,6 +8,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../js/supabase-config.js?v=20260922-qa-sync1"></script>
+  <script src="../js/r2-files.js?v=20261223-r2all1"></script>
   <script src="../js/admin-points-core.js?v=20261128-lvrall-nore2-hermit1"></script>
   <script src="../js/admin-deck.js?v=20261012-2"></script>
   <script src="../js/admin-boss-deck.js?v=20261012-3"></script>
@@ -4954,7 +4955,8 @@
         if (!list.length) return '<span class="muted">—</span>';
         return list
           .map((a) => {
-            const url = esc(a.url || '');
+            /* R2（測試站）：admin-lvr-audit 公開網址改經 Worker；正式站原樣 */
+            const url = esc(window.ToolboxR2 ? window.ToolboxR2.readUrl(a.url || '', 'admin-lvr-audit') : (a.url || ''));
             const name = esc(a.name || '附件');
             if (!url) return esc(name);
             return `<a href="${url}" target="_blank" rel="noopener">${name}</a>`;

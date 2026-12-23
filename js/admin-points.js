@@ -96,6 +96,22 @@
     return window.skyfunAuth?.getToken?.() || '';
   }
 
+  /** R2（測試站）：admin-lvr-audit 公開網址轉 Worker 網址；未載入 r2-files.js、正式站或 data: 網址原樣回傳 */
+  function r2LvrRead(url) {
+    return window.ToolboxR2 ? window.ToolboxR2.readUrl(url, 'admin-lvr-audit') : url;
+  }
+
+  /** R2 雙寫：Supabase 上傳前先寫 R2；失敗只 warn，不擋使用者（Supabase 仍為必要步驟） */
+  async function r2LvrDualWrite(path, file, contentType) {
+    if (!window.ToolboxR2) return;
+    try {
+      const r = await window.ToolboxR2.upload('admin-lvr-audit', path, file, contentType, token());
+      if (r && !r.ok && r.error !== 'disabled') console.warn('[R2] admin-lvr-audit upload', r.status, r.error);
+    } catch (err) {
+      console.warn('[R2] admin-lvr-audit upload', err);
+    }
+  }
+
   function monthOptions() {
     const now = Core.perfMonthOf(new Date());
     const list = [];
@@ -7930,13 +7946,13 @@
         if (c.kind === 'image' && c.url) {
           const k = imgNo++;
           return `<button type="button" class="apt-lvr-fixed-proof" data-lvr-fixed-chk="${id}" data-lvr-fixed-chk-i="${k}" aria-label="查看複審檢核表 ${i + 1}">
-            <img src="${esc(c.url)}" alt="${esc(name)}">
+            <img src="${esc(r2LvrRead(c.url))}" alt="${esc(name)}">
           </button>`;
         }
         if (c.url) {
           // PDF：資料庫網址開新分頁；本機 dataURL 瀏覽器多半擋開新分頁，改成下載
           const isData = /^data:/i.test(c.url);
-          return `<a class="apt-lvr-fixed-pdf" href="${esc(c.url)}" ${isData ? `download="${esc(name)}"` : 'target="_blank" rel="noopener"'} title="${esc(name)}">📄 ${esc(name.slice(0, 24))}</a>`;
+          return `<a class="apt-lvr-fixed-pdf" href="${esc(r2LvrRead(c.url))}" ${isData ? `download="${esc(name)}"` : 'target="_blank" rel="noopener"'} title="${esc(name)}">📄 ${esc(name.slice(0, 24))}</a>`;
         }
         return `<span class="apt-lvr-fixed-pdf is-nofile" title="檔案太大，本機只記下檔名">${c.kind === 'pdf' ? '📄' : '🖼'} ${esc(name.slice(0, 24))}</span>`;
       })
@@ -7951,7 +7967,7 @@
     const id = esc(String(r.id ?? ''));
     const items = proofs
       .map((p, i) => `<button type="button" class="apt-lvr-fixed-proof" data-lvr-fixed-proof="${id}" data-lvr-fixed-proof-i="${i}" aria-label="查看修改證明 ${i + 1}">
-        <img src="${esc(p.url)}" alt="${esc(p.name || `修改證明 ${i + 1}`)}">
+        <img src="${esc(r2LvrRead(p.url))}" alt="${esc(p.name || `修改證明 ${i + 1}`)}">
       </button>`)
       .join('');
     // 舊案件沒有複審檢核表時 lvrChecklistHtml 回空字串，只顯示原修改證明
@@ -8124,6 +8140,7 @@
         p_ext: ext
       });
       if (!prep?.ok) throw new Error(prep?.error || '無法準備上傳證明');
+      await r2LvrDualWrite(prep.path, file, file.type || 'image/jpeg');
       const { error } = await sb.storage.from('admin-lvr-audit').upload(prep.path, file, {
         contentType: file.type || 'image/jpeg',
         upsert: false
@@ -8153,6 +8170,7 @@
         p_ext: ext
       });
       if (!prep?.ok) throw new Error(prep?.error || '無法準備上傳複審檢核表');
+      await r2LvrDualWrite(prep.path, file, file.type || (pdf ? 'application/pdf' : 'image/jpeg'));
       const { error } = await sb.storage.from('admin-lvr-audit').upload(prep.path, file, {
         contentType: file.type || (pdf ? 'application/pdf' : 'image/jpeg'),
         upsert: false
@@ -9199,6 +9217,7 @@
       if (!ext) throw new Error(`不支援的檔案：${file.name || ''}`);
       const prep = await window.skyfunAuth.rpc('admin_lvr_audit_prepare_upload', { p_token: token(), p_ext: ext });
       if (!prep?.ok) throw new Error(prep?.error || '無法準備上傳');
+      await r2LvrDualWrite(prep.path, file, file.type || 'application/octet-stream');
       const { error } = await sb.storage.from('admin-lvr-audit').upload(prep.path, file, {
         contentType: file.type || 'application/octet-stream',
         upsert: false
@@ -9218,7 +9237,7 @@
     if (!list.length) return '';
     return `<div class="apt-lvr-audit-files">${list
       .map((a) => {
-        const url = esc(a.url || '');
+        const url = esc(r2LvrRead(a.url || ''));
         const name = esc(a.name || '附件');
         if (a.kind === 'image' || /\.(jpg|jpeg|png|gif|webp)(\?|$)/i.test(a.url || '')) {
           return `<a href="${url}" target="_blank" rel="noopener"><img src="${url}" alt="${name}"></a>`;
@@ -10086,7 +10105,7 @@
         const pid = String(proofBtn.getAttribute('data-lvr-fixed-proof') || '');
         const row = (state.lvrAuditTab?.rows || []).find((x) => String(x.id) === pid);
         const info = lvrFixedInfo(row || { id: pid });
-        const urls = (info?.proofs || []).map((p) => p.url).filter(Boolean);
+        const urls = (info?.proofs || []).map((p) => r2LvrRead(p.url)).filter(Boolean);
         openLvrFixedLightbox(urls, Number(proofBtn.getAttribute('data-lvr-fixed-proof-i') || 0));
         return;
       }
@@ -10095,7 +10114,7 @@
         // 複審檢核表：只把圖片放進燈箱（PDF 是連結，直接開新分頁／下載）
         const cid = String(chkBtn.getAttribute('data-lvr-fixed-chk') || '');
         const row = (state.lvrAuditTab?.rows || []).find((x) => String(x.id) === cid);
-        const urls = lvrChecklistsOf(row).items.filter((c) => c.kind === 'image' && c.url).map((c) => c.url);
+        const urls = lvrChecklistsOf(row).items.filter((c) => c.kind === 'image' && c.url).map((c) => r2LvrRead(c.url));
         openLvrFixedLightbox(urls, Number(chkBtn.getAttribute('data-lvr-fixed-chk-i') || 0), '複審檢核表');
         return;
       }

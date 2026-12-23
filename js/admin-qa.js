@@ -156,12 +156,18 @@
     return '<p class="aqa-review-note"><strong>檢核備註：</strong>' + esc(note) + '</p>';
   }
 
+  /** R2（測試站）：admin-qa-images／admin-qa-files 公開網址轉 Worker 網址（桶名取自網址）；未載入 r2-files.js 或正式站原樣回傳 */
+  function r2Read(url) {
+    return window.ToolboxR2 ? window.ToolboxR2.readUrl(url) : url;
+  }
+
   function imagesHtml(images) {
     const list = Array.isArray(images) ? images.filter(Boolean) : [];
     if (!list.length) return '';
     return (
       '<div class="aqa-img-gallery">' +
-      list.map(function (url) {
+      list.map(function (rawUrl) {
+        const url = r2Read(rawUrl);
         return (
           '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' +
           '<img src="' + esc(url) + '" alt="附加圖片" loading="lazy" />' +
@@ -180,7 +186,7 @@
       list.map(function (url, i) {
         const name = fileLabelFromUrl(url, i);
         return (
-          '<li><a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer" download>' +
+          '<li><a href="' + esc(r2Read(url)) + '" target="_blank" rel="noopener noreferrer" download>' +
           '📎 ' + esc(name) +
           '</a></li>'
         );
@@ -310,6 +316,11 @@
       if (!ext) throw new Error('不支援的檔案格式：' + (file.name || ''));
       const prep = await rpc(rpcName, { p_token: token(), p_ext: ext });
       if (!prep?.ok) throw new Error(prep?.error || '無法準備上傳');
+      /* R2 雙寫（測試站）：先寫 R2（失敗只 warn），Supabase 上傳仍為必要步驟 */
+      if (window.ToolboxR2) {
+        await window.ToolboxR2.uploadQuiet(bucket, prep.path, file,
+          file.type || (kind === 'image' ? 'image/jpeg' : 'application/octet-stream'), token());
+      }
       const { error } = await sb.storage.from(bucket).upload(prep.path, file, {
         contentType: file.type || (kind === 'image' ? 'image/jpeg' : 'application/octet-stream'),
         upsert: false,

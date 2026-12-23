@@ -8,6 +8,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
   <script src="../js/supabase-config.js"></script>
+  <script src="../js/r2-files.js?v=20261223-r2all1"></script>
   <script src="../js/admin-calendar-sheet.js?v=20261011-1"></script>
   <script src="../js/subsidy-checkin-xlsx.js?v=20261030-1"></script>
   <script src="../js/subsidy-settle.js?v=20261001-2"></script>
@@ -207,6 +208,9 @@
           .filter((s) => s && s <= today && !holidays.has(s));
       }
 
+      /* R2（測試站）：私有桶簽名網址改經 Worker 讀取；未載入 r2-files.js 或正式站原樣回傳 */
+      function r2Signed(u) { return window.ToolboxR2 ? window.ToolboxR2.signedUrl(u) : u; }
+
       async function call(body) {
         const c = window.SKYFUN_SUPABASE || {};
         const url = String(c.url || '').trim().replace(/\/$/, '');
@@ -302,7 +306,7 @@
         $('petition-rows').innerHTML = list.map((p) => '<tr>' +
           '<td>' + fmt(p.createdAt) + '</td><td>' + esc(p.userName) + '</td><td>' + esc(p.username) + '</td><td>' + esc(p.team || '—') + '</td>' +
           '<td>' + esc(p.note || '—') + '</td>' +
-          '<td>' + (p.url ? '<a class="text-teal-300 underline break-all" href="' + esc(p.url) + '" target="_blank" rel="noopener">' + (p.mime === 'application/pdf' ? '📕 ' : '🖼️ ') + esc(p.fileName) + '</a>' : esc(p.fileName)) + '</td>' +
+          '<td>' + (p.url ? '<a class="text-teal-300 underline break-all" href="' + esc(r2Signed(p.url)) + '" target="_blank" rel="noopener">' + (p.mime === 'application/pdf' ? '📕 ' : '🖼️ ') + esc(p.fileName) + '</a>' : esc(p.fileName)) + '</td>' +
           '<td>' + esc(settleLabel(p.createdAt)) + '</td></tr>'
         ).join('') || '<tr><td colspan="7" class="muted">這四個月沒有上傳的簽呈</td></tr>';
       }
@@ -326,7 +330,7 @@
                 return '<td class="' + cls.trim() + '" title="' + esc(hol ? holName : s) + '">' + d +
                   (hol ? '<span class="hol-label">' + esc(holName) + '</span>' : '') + '</td>';
               }
-              const img = e.thumbUrl ? '<a href="' + esc(e.photoUrl || e.thumbUrl) + '" target="_blank" rel="noopener"><img src="' + esc(e.thumbUrl) + '" alt="' + s + '" loading="lazy"></a>' : '';
+              const img = e.thumbUrl ? '<a href="' + esc(r2Signed(e.photoUrl || e.thumbUrl)) + '" target="_blank" rel="noopener"><img src="' + esc(r2Signed(e.thumbUrl)) + '" alt="' + s + '" loading="lazy"></a>' : '';
               const note = e.note ? '<span class="note">' + esc(e.note) + '</span>' : '';
               return '<td class="' + (hol ? 'holiday ' : '') + (img ? '' : 'text-only') + '" title="' + esc((hol ? holName + ' · ' : '') + s + ' 上傳於 ' + fmt(e.updatedAt)) + '">' + d + img + note + '</td>';
             }).join('') + '</tr>').join('') +
@@ -400,7 +404,14 @@
       }
 
       async function fetchImage(url) {
-        const res = await fetch(url);
+        /* R2：先試 Worker（測試站），失敗再抓原簽名網址；正式站 r2Signed 原樣回傳，只抓一次 */
+        const r2u = r2Signed(url);
+        let res = null;
+        if (r2u !== url) {
+          try { res = await fetch(r2u); } catch (r2Err) { res = null; }
+          if (res && !res.ok) res = null;
+        }
+        if (!res) res = await fetch(url);
         if (!res.ok) throw new Error('照片下載失敗（' + res.status + '）');
         const blob = await res.blob();
         const bmp = await createImageBitmap(blob);

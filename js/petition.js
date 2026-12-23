@@ -38,6 +38,22 @@
     const auth = () => window.skyfunAuth;
     const token = () => auth()?.getToken?.() || '';
 
+    /* R2（測試站）：petitions 私有桶簽名網址改經 Worker 讀取；未載入 r2-files.js 或正式站原樣回傳 */
+    const r2Signed = (u) => (window.ToolboxR2 ? window.ToolboxR2.signedUrl(u) : u);
+    /* R2：檔案由 edge function 寫入 Supabase，前端看到簽名網址後同步一份到 R2；
+       同一檔案（去掉 token 的網址）每個頁面工作階段只送一次 mirror，不 await、不擋 UI。 */
+    const r2Mirrored = new Set();
+    function r2MirrorPetition(p) {
+        if (!window.ToolboxR2 || !p || typeof p !== 'object') return;
+        const urls = []
+            .concat(Array.isArray(p.files) ? p.files.map((f) => f && f.url) : [])
+            .concat(Array.isArray(p.signatures) ? p.signatures.map((s) => s && s.url) : [])
+            .filter((u) => typeof u === 'string' && window.ToolboxR2.isSignedUrl(u) && !r2Mirrored.has(u.split('?')[0]));
+        if (!urls.length) return;
+        urls.forEach((u) => r2Mirrored.add(u.split('?')[0]));
+        window.ToolboxR2.mirrorSigned(urls).catch((mErr) => console.warn('[R2] mirror petitions', mErr));
+    }
+
     const state = {
         tab: '',
         lists: { mine: [], todo: [], related: [] },
@@ -707,6 +723,7 @@
                 directorId,
                 officeId
             }, files, signature));
+            r2MirrorPetition(res.petition);
             try { localStorage.setItem(PICK_KEY, JSON.stringify({ managerId, directorId, officeId })); } catch { /* ignore */ }
             form.reset();
             clearDraft(form);
@@ -893,7 +910,7 @@
                     : '') +
                 '<ul class="acf-files">' + g.files.map((f) =>
                     '<li>' + (f.url
-                        ? '<a href="' + esc(f.url) + '" target="_blank" rel="noopener">' + (f.mime === 'application/pdf' ? '📕 ' : '🖼️ ') + esc(f.fileName) + '</a>'
+                        ? '<a href="' + esc(r2Signed(f.url)) + '" target="_blank" rel="noopener">' + (f.mime === 'application/pdf' ? '📕 ' : '🖼️ ') + esc(f.fileName) + '</a>'
                         : esc(f.fileName)) +
                     '<small>' + esc(fmtTime(f.createdAt)) + (f.size ? '・' + sizeText(f.size) : '') + '</small></li>').join('') +
                 '</ul></div>';
@@ -920,7 +937,7 @@
         if (!signs.length) return '';
         return '<div class="acf-box"><p class="acf-box-title">✍️ 本次電子簽名</p><div class="pt-signatures">' +
             signs.map((s) => '<div class="pt-signature"><b>' + esc(s.roleLabel) + '</b>' +
-                (s.url ? '<img src="' + esc(s.url) + '" alt="' + esc(s.roleLabel) + '電子簽名">' : '') +
+                (s.url ? '<img src="' + esc(r2Signed(s.url)) + '" alt="' + esc(s.roleLabel) + '電子簽名">' : '') +
                 '<span>' + esc(s.userName) + '</span><small>' + esc(fmtTime(s.createdAt)) + '</small></div>').join('') +
             '</div>' + (signs.length >= 3 ? '<button type="button" class="pt-secondary mt-2" data-act="print">🖨️ 列印正式套版簽呈</button>' : '') + '</div>';
     }
@@ -1096,7 +1113,7 @@
             const s = signs.find((x) => x.role === role);
             if (!s) return '<div class="sign"><b>' + label + '</b><div class="blank">尚未簽名</div><span>&nbsp;</span><small>&nbsp;</small></div>';
             return '<div class="sign"><b>' + esc(s.roleLabel || label) + '</b>' +
-                (s.url ? '<img src="' + esc(s.url) + '" alt="">' : '<div class="blank">簽名讀取失敗</div>') +
+                (s.url ? '<img src="' + esc(r2Signed(s.url)) + '" alt="">' : '<div class="blank">簽名讀取失敗</div>') +
                 '<span>' + esc(s.userName) + '</span><small>' + esc(fmtTime(s.createdAt)) + '</small></div>';
         }).join('');
         return '<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>' + esc(d.title || '簽呈預覽') + '</title><style>' + PRINT_CSS + '</style></head><body>' +
@@ -1170,6 +1187,7 @@
         try {
             const res = await fn({ action: 'detail', token: token(), id });
             state.details[id] = res.petition;
+            r2MirrorPetition(res.petition);
         } catch (e) {
             if (state.openId === id) { renderList(); detailMsg(e.message, 'err'); }
             return;
@@ -1262,6 +1280,7 @@
             if (withGm) fields.withGm = '1';
             const res = await fn(formWith(action, fields, files, signature));
             const p = res.petition || {};
+            r2MirrorPetition(p);
             let text;
             if (action === 'resubmit') {
                 const who = p.stage === 'director' ? '審核人員 ' + p.directorName : '部門主管 ' + p.managerName;

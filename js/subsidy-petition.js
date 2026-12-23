@@ -13,6 +13,9 @@
     const token = () => (auth()?.getToken ? auth().getToken() : '');
     const settle = () => window.SubsidySettle;
 
+    /* R2（測試站）：私有桶簽名網址改經 Worker 讀取；未載入 r2-files.js 或正式站原樣回傳 */
+    const r2Signed = (u) => (window.ToolboxR2 ? window.ToolboxR2.signedUrl(u) : u);
+
     function esc(s) {
         return String(s == null ? '' : s)
             .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -93,7 +96,7 @@
             '<th>上傳時間</th><th>檔案</th><th>說明</th><th>所屬結績日</th><th></th></tr></thead><tbody>' +
             list.map((p) => '<tr>' +
                 '<td>' + esc(fmtTime(p.createdAt)) + '</td>' +
-                '<td>' + (p.url ? '<a href="' + esc(p.url) + '" target="_blank" rel="noopener">' + (p.mime === 'application/pdf' ? '📕 ' : '🖼️ ') + esc(p.fileName) + '</a>' : esc(p.fileName)) + '</td>' +
+                '<td>' + (p.url ? '<a href="' + esc(r2Signed(p.url)) + '" target="_blank" rel="noopener">' + (p.mime === 'application/pdf' ? '📕 ' : '🖼️ ') + esc(p.fileName) + '</a>' : esc(p.fileName)) + '</td>' +
                 '<td>' + esc(p.note || '—') + '</td>' +
                 '<td>' + esc(settleLabel(new Date(p.createdAt))) + '</td>' +
                 '<td><button type="button" class="nb-ck-btn is-danger" data-del="' + p.id + '">刪除</button></td>' +
@@ -153,6 +156,11 @@
                 const res = await call(form);
                 list.unshift(res.petition);
                 done++;
+                /* R2：把剛存好的簽呈私有檔同步一份到 R2（不 await、不擋 UI） */
+                if (window.ToolboxR2 && res.petition && res.petition.url) {
+                    window.ToolboxR2.mirrorSubsidy([res.petition.url])
+                        .catch((mErr) => console.warn('[R2] mirror subsidy-checkin', mErr));
+                }
             }
             busy = false;
             render('已上傳 ' + done + ' 個檔案。');

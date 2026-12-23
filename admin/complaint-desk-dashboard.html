@@ -8,6 +8,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../js/supabase-config.js"></script>
+  <script src="../js/r2-files.js?v=20261223-r2all1"></script>
   <script src="../js/office-directory.js?v=20261208-bei2"></script>
   <link rel="stylesheet" href="../css/admin-shell.css?v=20261013-1" />
   <style>
@@ -257,8 +258,12 @@
         }).join('');
         const files = (Array.isArray(it.attachments) ? it.attachments : []).map((a) => {
           const ok = /^https:\/\//.test(String(a.url || ''));
-          const dl = String(a.url || '') + (String(a.url || '').indexOf('?') >= 0 ? '&' : '?') + 'download=' + encodeURIComponent(a.name || 'file');
-          return '<li>' + (ok ? '<a href="' + esc(a.url) + '" target="_blank" rel="noopener noreferrer">' + esc(a.name || '附件') + '</a> <a href="' + esc(dl) + '" rel="noopener noreferrer">下載</a>' : esc(a.name || '附件')) +
+          /* R2（測試站）：complaint-desk 公開網址改經 Worker（下載用 ?download=）；正式站或無法轉換時維持原網址 */
+          const R2 = window.ToolboxR2;
+          const viewUrl = R2 ? R2.readUrl(String(a.url || ''), 'complaint-desk') : String(a.url || '');
+          const r2Dl = R2 ? R2.downloadUrl(String(a.url || ''), a.name || 'file') : String(a.url || '');
+          const dl = r2Dl !== String(a.url || '') ? r2Dl : String(a.url || '') + (String(a.url || '').indexOf('?') >= 0 ? '&' : '?') + 'download=' + encodeURIComponent(a.name || 'file');
+          return '<li>' + (ok ? '<a href="' + esc(viewUrl) + '" target="_blank" rel="noopener noreferrer">' + esc(a.name || '附件') + '</a> <a href="' + esc(dl) + '" rel="noopener noreferrer">下載</a>' : esc(a.name || '附件')) +
             ' <span class="muted">' + esc([a.by, disp(a.time)].filter(Boolean).join('・')) + '</span></li>';
         }).join('');
         return '<dl class="detail-grid">' + grid + '</dl>' +

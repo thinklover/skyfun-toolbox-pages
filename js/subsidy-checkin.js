@@ -16,6 +16,9 @@
     const auth = () => window.skyfunAuth;
     const token = () => (auth()?.getToken ? auth().getToken() : '');
 
+    /* R2（測試站）：私有桶簽名網址改經 Worker 讀取；未載入 r2-files.js 或正式站原樣回傳 */
+    const r2Signed = (u) => (window.ToolboxR2 ? window.ToolboxR2.signedUrl(u) : u);
+
     function esc(s) {
         return String(s == null ? '' : s)
             .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -140,7 +143,7 @@
         if (e) cls.push('is-done');
         if (editing === s) cls.push('is-editing');
         let inner = '<span class="nb-ck-date">' + Number(s.slice(8)) + '</span>';
-        if (e && e.thumbUrl) inner += '<img class="nb-ck-thumb" src="' + esc(e.thumbUrl) + '" alt="' + esc(s) + ' 打卡照片" loading="lazy">';
+        if (e && e.thumbUrl) inner += '<img class="nb-ck-thumb" src="' + esc(r2Signed(e.thumbUrl)) + '" alt="' + esc(s) + ' 打卡照片" loading="lazy">';
         if (e && e.note) inner += '<span class="nb-ck-note">' + esc(e.note) + '</span>';
         if (!e && !future) inner += '<span class="nb-ck-add">＋ 上傳</span>';
         const attrs = future ? ' aria-disabled="true"' : ' role="button" tabindex="0" data-day="' + s + '"';
@@ -152,7 +155,7 @@
         return '<div class="nb-ck-editor" id="nb-ck-editor">' +
             '<p class="nb-ck-editor-title">📅 ' + esc(dayLabel(s)) + ' 打卡</p>' +
             (e && e.photoUrl
-                ? '<div class="nb-ck-current"><a href="' + esc(e.photoUrl) + '" target="_blank" rel="noopener"><img src="' + esc(e.thumbUrl || e.photoUrl) + '" alt="目前照片"></a>' +
+                ? '<div class="nb-ck-current"><a href="' + esc(r2Signed(e.photoUrl)) + '" target="_blank" rel="noopener"><img src="' + esc(r2Signed(e.thumbUrl || e.photoUrl)) + '" alt="目前照片"></a>' +
                   '<label class="nb-ck-remove"><input type="checkbox" id="nb-ck-remove"> 移除這張照片</label></div>'
                 : '') +
             '<label class="nb-calc-label" for="nb-ck-file">' + (e && e.photoUrl ? '更換照片' : '上傳照片') + '</label>' +
@@ -252,6 +255,11 @@
             const res = await call(form);
             if (res.deleted) delete entries[s];
             else entries[s] = res.entry;
+            /* R2：有上傳新照片時，把剛存好的私有檔同步一份到 R2（不 await、不擋 UI） */
+            if (file && !res.deleted && res.entry && window.ToolboxR2) {
+                window.ToolboxR2.mirrorSubsidy([res.entry.photoUrl, res.entry.thumbUrl])
+                    .catch((mErr) => console.warn('[R2] mirror subsidy-checkin', mErr));
+            }
             editing = null;
             render();
         } catch (err) {

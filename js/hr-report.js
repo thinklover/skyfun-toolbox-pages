@@ -162,6 +162,8 @@
       if (!ext) throw new Error('不支援的檔案：' + (file.name || ''));
       const prep = await rpc('hr_report_prepare_upload', { p_token: token(), p_ext: ext });
       if (!prep?.ok) throw new Error(prep?.error || '無法準備上傳');
+      /* R2 雙寫（測試站）：先寫 R2（失敗只 warn），Supabase 上傳仍為必要步驟 */
+      if (window.ToolboxR2) await window.ToolboxR2.uploadQuiet('hr-report', prep.path, file, file.type || 'application/octet-stream', token());
       const { error } = await sb.storage.from('hr-report').upload(prep.path, file, {
         contentType: file.type || 'application/octet-stream',
         upsert: false

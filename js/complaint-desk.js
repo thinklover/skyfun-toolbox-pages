@@ -1075,14 +1075,22 @@
         throw new Error('無法準備上傳：' + msg);
       }
       if (!prep || prep.ok === false) throw new Error((prep && prep.error) || '無法準備上傳');
+      /* R2 雙寫（測試站）：先寫 R2（失敗只 warn），Supabase 上傳仍為必要步驟 */
+      if (global.ToolboxR2) await global.ToolboxR2.uploadQuiet('complaint-desk', prep.path, file, file.type || 'application/octet-stream', auth.getToken());
       var up = await sb.storage.from('complaint-desk').upload(prep.path, file, { contentType: file.type || 'application/octet-stream', upsert: false });
       if (up && up.error) throw new Error('上傳失敗：' + (up.error.message || file.name));
       out.push({ path: prep.path, url: prep.publicUrl, name: String(file.name || prep.path).slice(0, 120), kind: isImageExt(ext) ? 'image' : 'file', size: file.size, by: actorName(), time: taipeiTime() });
     }
     return out;
   }
+  /* R2（測試站）：complaint-desk 公開網址轉 Worker 網址；未載入 r2-files.js 或正式站原樣回傳 */
+  function r2Read(u) {
+    return global.ToolboxR2 ? global.ToolboxR2.readUrl(u, 'complaint-desk') : u;
+  }
   function downloadUrl(a) {
     var u = String(a.url || '');
+    var r2 = global.ToolboxR2 ? global.ToolboxR2.downloadUrl(u, a.name || 'file') : u;
+    if (r2 !== u) return r2;
     return u + (u.indexOf('?') >= 0 ? '&' : '?') + 'download=' + encodeURIComponent(a.name || 'file');
   }
   function sizeText(n) {
@@ -1097,7 +1105,7 @@
       var name = esc(a.name || '附件');
       var meta = [a.by, displayTime(a.time), a.size ? sizeText(a.size) : ''].filter(function (v) { return v && v !== '—'; }).join('・');
       return '<li>' + (safe
-        ? '<a href="' + esc(a.url) + '" target="_blank" rel="noopener noreferrer">' + (a.kind === 'image' ? '🖼 ' : '📎 ') + name + '</a>' +
+        ? '<a href="' + esc(r2Read(a.url)) + '" target="_blank" rel="noopener noreferrer">' + (a.kind === 'image' ? '🖼 ' : '📎 ') + name + '</a>' +
           ' <a class="cd-dl" href="' + esc(downloadUrl(a)) + '" rel="noopener noreferrer">下載</a>'
         : name) + (meta ? '<small>' + esc(meta) + '</small>' : '') + '</li>';
     }).join('') + '</ul></div>';

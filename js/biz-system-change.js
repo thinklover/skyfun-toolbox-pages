@@ -876,11 +876,16 @@
     ).join('');
   }
 
+  /** R2（測試站）：biz-system-change 公開網址轉 Worker 網址；未載入 r2-files.js 或正式站原樣回傳 */
+  function r2Read(url) {
+    return window.ToolboxR2 ? window.ToolboxR2.readUrl(url, 'biz-system-change') : url;
+  }
+
   function attsHtml(atts) {
     const list = Array.isArray(atts) ? atts : [];
     if (!list.length) return '';
     return `<div class="bsc-atts">${list.map((a) => {
-      const url = esc(a.url || '');
+      const url = esc(r2Read(a.url || ''));
       const name = esc(a.name || '附件');
       if (a.kind === 'image' || /\.(jpg|jpeg|png|gif|webp)(\?|$)/i.test(a.url || '')) {
         return `<a href="${url}" target="_blank" rel="noopener noreferrer"><img src="${url}" alt="${name}"></a>`;
@@ -1550,8 +1555,8 @@
     if (!box) return;
     const kept = state.editKept.map((a, i) => {
       const name = esc(a.name || '附件');
-      const url = esc(a.url || '');
-      const thumb = (a.kind === 'image' || /\.(jpg|jpeg|png|gif|webp)(\?|$)/i.test(a.url || ''))
+      const url = esc(r2Read(a.url || ''));
+      const thumb =(a.kind === 'image' || /\.(jpg|jpeg|png|gif|webp)(\?|$)/i.test(a.url || ''))
         ? `<img src="${url}" alt="${name}">`
         : `<span class="bsc-edit-file-name">📎 ${name}</span>`;
       return `<span class="bsc-edit-file is-kept">${thumb}<button type="button" data-bsc-edit-rm-kept="${i}" aria-label="移除">×</button></span>`;
@@ -2231,6 +2236,15 @@
         p_ext: ext
       });
       if (!prep?.ok) throw new Error(prep?.error || '無法準備上傳');
+      /* R2 雙寫（測試站）：先寫 R2（失敗只 warn），Supabase 上傳仍為必要步驟 */
+      if (window.ToolboxR2) {
+        try {
+          const r2 = await window.ToolboxR2.upload('biz-system-change', prep.path, file, file.type || 'application/octet-stream', token());
+          if (r2 && !r2.ok && r2.error !== 'disabled') console.warn('[R2] biz-system-change upload', r2.status, r2.error);
+        } catch (r2Err) {
+          console.warn('[R2] biz-system-change upload', r2Err);
+        }
+      }
       const { error } = await sb.storage.from('biz-system-change').upload(prep.path, file, {
         contentType: file.type || 'application/octet-stream',
         upsert: false

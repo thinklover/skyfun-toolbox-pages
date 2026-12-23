@@ -10,6 +10,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <link rel="stylesheet" href="../css/admin-shell.css?v=20261013-1" />
   <script src="../js/supabase-config.js"></script>
+  <script src="../js/r2-files.js?v=20261223-r2all1"></script>
   <style>
     table { font-size: 0.85rem; }
     th, td { padding: 0.55rem 0.5rem; vertical-align: top; }
@@ -228,6 +229,8 @@
         if (!data?.ok) throw new Error(data?.error || '讀取失敗');
         return data;
       }
+      /* R2（測試站）：object-cancel 私有桶簽名網址改經 Worker 讀取；未載入 r2-files.js 或正式站原樣回傳 */
+      function r2Signed(u) { return window.ToolboxR2 ? window.ToolboxR2.signedUrl(u) : u; }
       async function fn(body) {
         const c = window.SKYFUN_SUPABASE || {};
         const url = String(c.url || '').trim().replace(/\/$/, '');
@@ -554,7 +557,7 @@
         if (!list) return '<p class="muted text-sm">載入中…</p>';
         if (!list.length) return '<p class="muted text-sm">尚未上傳簽呈</p>';
         return '<ul class="space-y-1 text-sm">' + list.map((f) =>
-          '<li>' + (f.url ? '<a class="text-teal-300 underline" href="' + esc(f.url) + '" target="_blank" rel="noopener">' + (f.mime === 'application/pdf' ? '📕 ' : '🖼️ ') + esc(f.fileName) + '</a>' : esc(f.fileName)) +
+          '<li>' + (f.url ? '<a class="text-teal-300 underline" href="' + esc(r2Signed(f.url)) + '" target="_blank" rel="noopener">' + (f.mime === 'application/pdf' ? '📕 ' : '🖼️ ') + esc(f.fileName) + '</a>' : esc(f.fileName)) +
           ' <span class="muted">' + esc(f.userName || '—') + '・' + fmt(f.createdAt) + '</span>' +
           ' <button type="button" class="text-rose-300 text-xs underline ml-1" data-del-file="' + f.id + '">刪除</button></li>').join('') + '</ul>';
       }

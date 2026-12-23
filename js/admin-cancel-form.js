@@ -14,6 +14,9 @@
     const auth = () => window.skyfunAuth;
     const token = () => auth()?.getToken?.() || '';
 
+    /* R2（測試站）：object-cancel 私有桶簽名網址改經 Worker 讀取；未載入 r2-files.js 或正式站原樣回傳 */
+    const r2Signed = (u) => (window.ToolboxR2 ? window.ToolboxR2.signedUrl(u) : u);
+
     // 同意解編／不同意解編／撤銷決定：只有 邱奕棋、黃怡婷、簡為倢（處長 12/08 14:55）。
     // 以帳號 id 判斷（簡為倢取在職的 F131150102；停用的 jeff 不含）。後端 object_cancel_decide 同步檢查。
     const DECIDE_ACCOUNT_IDS = new Set([
@@ -565,7 +568,7 @@
         if (!files) return '<p class="acf-empty">載入簽呈中…</p>';
         const list = files.length
             ? '<ul class="acf-files">' + files.map((f) =>
-                '<li>' + (f.url ? '<a href="' + esc(f.url) + '" target="_blank" rel="noopener">' + (f.mime === 'application/pdf' ? '📕 ' : '🖼️ ') + esc(f.fileName) + '</a>' : esc(f.fileName)) +
+                '<li>' + (f.url ? '<a href="' + esc(r2Signed(f.url)) + '" target="_blank" rel="noopener">' + (f.mime === 'application/pdf' ? '📕 ' : '🖼️ ') + esc(f.fileName) + '</a>' : esc(f.fileName)) +
                 '<small>' + esc(f.userName || '—') + '・' + esc(fmtTime(f.createdAt)) + '</small>' +
                 (f.canDelete ? '<button type="button" class="acf-file-del" data-del-file="' + f.id + '">刪除</button>' : '') +
                 '</li>').join('') + '</ul>'
@@ -933,6 +936,8 @@
         input.disabled = true;
         let ok = 0;
         const errors = [];
+        /* R2：記下上傳前已有的檔案，上傳後只把新檔的簽名網址 mirror 到 R2 */
+        const r2Before = new Set((state.files[id] || []).map((f) => f && f.id));
         for (let i = 0; i < picked.length; i++) {
             detailMsg('上傳中… ' + (i + 1) + ' / ' + picked.length);
             try {
@@ -950,6 +955,11 @@
             }
         }
         await loadFiles(id);
+        /* R2：edge function 已寫入 Supabase，成功後把新檔同步一份到 R2（不 await、失敗只 warn） */
+        if (ok && window.ToolboxR2) {
+            const fresh = (state.files[id] || []).filter((f) => f && f.url && !r2Before.has(f.id)).map((f) => f.url);
+            if (fresh.length) window.ToolboxR2.mirrorSigned(fresh).catch((mErr) => console.warn('[R2] mirror object-cancel', mErr));
+        }
         if (errors.length) detailMsg((ok ? '已上傳 ' + ok + ' 個；' : '') + errors.join('；'), 'err');
         else detailMsg('✅ 已上傳 ' + ok + ' 個簽呈', 'ok');
     }

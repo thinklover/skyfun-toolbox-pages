@@ -13,6 +13,7 @@
   <script src="office-register-xlsx.js?v=20261202-officexlsx1"></script>
   <script src="office-rent-copy-xlsx.js?v=20261203-ofform2"></script>
   <script src="../js/supabase-config.js"></script>
+  <script src="../js/r2-files.js?v=20261223-r2all1"></script>
   <script src="../js/fin-addr-merge.js?v=20261219-am2"></script>
   <link rel="stylesheet" href="../css/admin-shell.css?v=20261013-1" />
   <style>
@@ -1437,8 +1438,15 @@
         used.add(name.toLowerCase());
         return name;
       }
+      /* R2（測試站）：fin-report 公開網址轉 Worker 網址；未載入 r2-files.js 或正式站原樣回傳 */
+      function r2Read(url) { return window.ToolboxR2 ? window.ToolboxR2.readUrl(url, 'fin-report') : url; }
       async function fetchFileBlob(f) {
         const path = f && f.path;
+        /* R2：測試站先試 Worker（R2 沒有會 302 回 Supabase）；拿不到才走原本流程 */
+        if (window.ToolboxR2 && f && (f.url || path)) {
+          const r2Blob = await window.ToolboxR2.fetchBlob(f.url || path, 'fin-report');
+          if (r2Blob) return r2Blob;
+        }
         if (path) {
           try {
             const { data, error } = await sb().storage.from('fin-report').download(path);
@@ -1504,7 +1512,7 @@
           const pipe = full.indexOf('｜');
           const cat = pipe > 0 ? full.slice(0, pipe).trim() : '';
           const fname = pipe > 0 ? (full.slice(pipe + 1).trim() || full) : full;
-          return '<a href="' + esc(f.url || '') + '" target="_blank" rel="noopener" download="' + esc(f.name || '附件') + '" title="' + esc(full) + '">' +
+          return '<a href="' + esc(window.ToolboxR2 ? window.ToolboxR2.downloadUrl(f.url || '', f.name || '') : (f.url || '')) + '" target="_blank" rel="noopener" download="' + esc(f.name || '附件') + '" title="' + esc(full) + '">' +
             (cat ? '<span class="att-cat">' + esc(cat) + '</span>' : '') +
             '<span class="att-name">' + esc(fname) + '</span></a>';
         }).join('') + '</div>';
@@ -1823,7 +1831,7 @@
         const busy = !!ffBusy[id];
         const files = financeFilesOf(r);
         const items = files.map((f) =>
-          '<li><a href="' + esc(f.url) + '" target="_blank" rel="noopener">' + esc(f.name) + '</a>' +
+          '<li><a href="' + esc(r2Read(f.url)) + '" target="_blank" rel="noopener">' + esc(f.name) + '</a>' +
           (f.id != null ? '<button type="button" data-fin-ff-del="' + esc(id) + '" data-fin-ff-file="' + esc(f.id) + '" data-fin-ff-name="' + esc(f.name) + '"' + (busy ? ' disabled' : '') + '>刪除</button>' : '') +
           '</li>'
         ).join('');
@@ -1893,6 +1901,8 @@
             if (!prep || !prep.ok || !prep.path) {
               throw new Error('「' + it.name + '」上傳失敗：' + ((prep && prep.error) || '無法準備上傳'));
             }
+            /* R2 雙寫（測試站）：先寫 R2，失敗只 warn；Supabase 上傳仍為必要步驟 */
+            if (window.ToolboxR2) await window.ToolboxR2.uploadQuiet('fin-report', prep.path, file, FIN_FILE_MIME[ext] || 'application/octet-stream', token());
             let res;
             try {
               res = await sb().storage.from('fin-report').upload(prep.path, file, {
@@ -1978,7 +1988,7 @@
           if (isFinanceFileCase(r)) {
             const files = financeFilesOf(r);
             html += '<div class="ff-box"><div class="ff-title">📎 財務提供檔案（金流明細表）</div>' +
-              (files.length ? '<ul class="ff-list">' + files.map((f) => '<li><a href="' + esc(f.url) + '" target="_blank" rel="noopener">' + esc(f.name) + '</a></li>').join('') + '</ul>' : '<span class="muted">尚未附檔案</span>') + '</div>';
+              (files.length ? '<ul class="ff-list">' + files.map((f) => '<li><a href="' + esc(r2Read(f.url)) + '" target="_blank" rel="noopener">' + esc(f.name) + '</a></li>').join('') + '</ul>' : '<span class="muted">尚未附檔案</span>') + '</div>';
           }
         } else if (st === 'resubmitted') {
           html += '<p class="reject-reason muted">原退件：' + esc(r.rejectReason || '—') + '</p>';

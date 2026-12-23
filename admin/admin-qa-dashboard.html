@@ -8,6 +8,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../js/supabase-config.js?v=20260922-qa-sync1"></script>
+  <script src="../js/r2-files.js?v=20261223-r2all1"></script>
   <link rel="stylesheet" href="../css/admin-shell.css?v=20261013-1" />
   <style>
     input:not([type="checkbox"]):not([type="radio"]), select, textarea { width: 100%; }
@@ -430,12 +431,16 @@
         return '<div class="review-note-box"><strong>檢核備註：</strong>' + esc(note) + '</div>';
       }
 
+      /* R2（測試站）：admin-qa-images／admin-qa-files 公開網址改經 Worker（桶名取自網址）；正式站原樣 */
+      function r2Read(url) { return window.ToolboxR2 ? window.ToolboxR2.readUrl(url) : url; }
+
       function imagesHtml(images) {
         const list = Array.isArray(images) ? images.filter(Boolean) : [];
         if (!list.length) return '';
         return (
           '<div class="item-images">' +
-          list.map(function (url) {
+          list.map(function (rawUrl) {
+            const url = r2Read(rawUrl);
             return (
               '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' +
               '<img src="' + esc(url) + '" alt="附加圖片" loading="lazy" />' +
@@ -453,7 +458,7 @@
           '<div class="item-files">' +
           list.map(function (url, i) {
             const name = String(url).split('/').pop() || ('附件 ' + (i + 1));
-            return '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer" download>📎 ' + esc(decodeURIComponent(name)) + '</a>';
+            return '<a href="' + esc(r2Read(url)) + '" target="_blank" rel="noopener noreferrer" download>📎 ' + esc(decodeURIComponent(name)) + '</a>';
           }).join('') +
           '</div>'
         );
