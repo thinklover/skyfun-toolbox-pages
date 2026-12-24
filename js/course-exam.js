@@ -14,7 +14,7 @@
   const progressLoading = {};
   const results = {};
   let overview = null;
-  let overviewLoading = false;
+  let overviewLoading = false; // T-229：載入中時是共用的 Promise（底層請求真正結束、含補送後才清掉）
   let timerId = null;
   let submitting = false;
   let view = null;
@@ -152,23 +152,103 @@
     notify();
   }
 
-  async function loadOverview(force) {
-    if (!token() || overviewLoading || (overview && !force)) return;
-    overviewLoading = true;
+  /* T-229：course_exam_overview 共用請求。
+   * auth().rpc 的 12 秒逾時只是前端放棄等待，底層請求仍在跑；改用共用 client 直接呼叫並自行計時，
+   * 底層真正結束前 in-flight 狀態不清掉（同時最多一個請求）。拿不到共用 client 時退回原本的 rpc()。 */
+  const OVERVIEW_TIMEOUT_MS = 12000;
+  let overviewAgain = false; // 載入中又有人 force：當下請求結束後補送一次（只排一次）
+
+  function overviewClient() {
     try {
-      const res = await rpc('course_exam_overview', { p_token: token() });
+      const sb = typeof window.getSkyfunSupabase === 'function' ? window.getSkyfunSupabase() : null;
+      return sb && typeof sb.rpc === 'function' ? sb : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /** 送一次 course_exam_overview；回傳 true＝成功（逾時後才成功、失敗都算 false） */
+  async function overviewOnce() {
+    const setOk = (res) => {
       const map = new Map();
       (res.items || []).forEach((x) => map.set(`${x.course}|${x.name}`, x));
       const videos = new Map();
       (res.videos || []).forEach((x) => videos.set(`${x.course}|${x.name}`, x));
       overview = { totals: res.totals || {}, map, videos };
-    } catch (e) {
+    };
+    const setErr = (e) => {
       overview = { error: e.message, map: new Map(), videos: new Map(), totals: {} };
-    } finally {
-      overviewLoading = false;
+    };
+    const after = () => {
+      if (view && !view.self && !exams[view.course]) renderHome();
+      notify();
+    };
+    const sb = auth()?.rpc ? overviewClient() : null;
+    if (!sb) {
+      let ok = false;
+      try {
+        setOk(await rpc('course_exam_overview', { p_token: token() }));
+        ok = true;
+      } catch (e) {
+        setErr(e);
+      }
+      after();
+      return ok;
     }
-    if (view && !view.self && !exams[view.course]) renderHome();
-    notify();
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      setErr(new Error('Supabase 連線逾時，請稍後再試'));
+      after();
+    }, OVERVIEW_TIMEOUT_MS);
+    try {
+      const { data: res, error } = (await sb.rpc('course_exam_overview', { p_token: token() })) || {};
+      if (error) {
+        const err = new Error(error.message || 'Supabase 錯誤');
+        err.code = error.code;
+        throw err;
+      }
+      if (!res?.ok) {
+        const err = new Error(res?.error || '讀取失敗');
+        err.res = res;
+        throw err;
+      }
+      clearTimeout(timer);
+      setOk(res); // 逾時後才回來的成功結果也更新畫面，不必再多送一次
+      after();
+      return !timedOut;
+    } catch (e) {
+      clearTimeout(timer);
+      if (!timedOut) {
+        setErr(e);
+        after();
+      }
+      return false;
+    }
+  }
+
+  /** 回傳 Promise<boolean>：true＝這次（含補送）讀取成功；false＝失敗、逾時或未登入 */
+  function loadOverview(force) {
+    if (!token()) return Promise.resolve(false);
+    if (overviewLoading) {
+      if (force) overviewAgain = true;
+      return overviewLoading;
+    }
+    if (overview && !force) return Promise.resolve(!overview.error);
+    overviewLoading = (async () => {
+      let ok = false;
+      try {
+        do {
+          overviewAgain = false;
+          ok = await overviewOnce();
+        } while (overviewAgain && token());
+      } finally {
+        overviewAgain = false;
+        overviewLoading = false;
+      }
+      return ok;
+    })();
+    return overviewLoading;
   }
 
   /** 給點數表用：某人某課程的考試狀態 */
@@ -812,6 +892,8 @@
   window.CourseExam = {
     mount,
     loadOverview,
+    /** T-229：唯讀，course_exam_overview 是否還在跑（含逾時後底層仍未結束） */
+    overviewBusy: () => !!overviewLoading,
     statusOf,
     boardOf,
     has: (course) => !!data(course),

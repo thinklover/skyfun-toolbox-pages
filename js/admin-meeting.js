@@ -621,6 +621,73 @@
         e.preventDefault();
     }
 
+    /* ---------- T-229：成績板自動重抓（setTimeout 串接，每次結束後才排下一次） ---------- */
+    const POLL_BASE_MS = 60000;
+    const POLL_JITTER_MS = 10000;
+    const POLL_MAX_MS = 600000;
+    const POLL_BACKOFF_MS = [POLL_BASE_MS, 120000, 240000, POLL_MAX_MS]; // 連續失敗 0／1／2／3 次以上
+    const poll = { timer: null, busy: false, fails: 0, lastAt: 0 };
+
+    function pollDelay() {
+        const base = POLL_BACKOFF_MS[Math.min(poll.fails, POLL_BACKOFF_MS.length - 1)];
+        return Math.min(POLL_MAX_MS, base + Math.floor(Math.random() * POLL_JITTER_MS));
+    }
+    function schedulePoll(ms) {
+        if (poll.timer) clearTimeout(poll.timer);
+        poll.timer = setTimeout(() => {
+            poll.timer = null;
+            runPoll();
+        }, ms == null ? pollDelay() : ms);
+    }
+    /** 既有前置條件：週會區塊展開、在小考／公開成績分頁、有課程、不是本機作答、CourseExam 已載入 */
+    function pollTarget() {
+        const fold = document.getElementById('admin-meeting-zone');
+        if (!fold?.open) return null;
+        if (view.tab !== 'exam' && view.tab !== 'board') return null;
+        const m = meeting();
+        if (!m?.course || isLocalExam(m) || !window.CourseExam?.loadOverview) return null;
+        return m;
+    }
+    function runPoll() {
+        if (poll.busy) return; // 前一次還沒回來（含 12 秒逾時後底層仍在跑）：結束後會自己排下一次
+        if (poll.timer) {
+            clearTimeout(poll.timer);
+            poll.timer = null;
+        }
+        if (document.hidden) return; // 背景分頁不送也不排；回到前景由 visibilitychange 接手
+        const m = pollTarget();
+        if (!m) {
+            schedulePoll();
+            return;
+        }
+        const ce = window.CourseExam;
+        poll.busy = true;
+        poll.lastAt = Date.now();
+        /* 其他元件的請求正在跑就直接共用（不 force，避免多補送一次） */
+        const busy = typeof ce.overviewBusy === 'function' && ce.overviewBusy();
+        Promise.resolve()
+            .then(() => ce.loadOverview(!busy))
+            .then((r) => (r === undefined ? !ce.boardOf?.(m.course)?.error : !!r))
+            .catch(() => false)
+            .then((ok) => {
+                poll.busy = false;
+                poll.lastAt = Date.now();
+                poll.fails = ok ? 0 : poll.fails + 1;
+                try { refreshBoardOnly(); } catch (_) { /* ignore */ }
+                if (!document.hidden) schedulePoll();
+            });
+    }
+    function startBoardPoll() {
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden || poll.busy) return;
+            const since = Date.now() - poll.lastAt;
+            if (since > POLL_BASE_MS) runPoll(); // 距上次送出／完成超過 60 秒才補抓一次
+            else if (!poll.timer) schedulePoll(POLL_BASE_MS - since + Math.floor(Math.random() * POLL_JITTER_MS));
+        });
+        poll.lastAt = Date.now();
+        schedulePoll();
+    }
+
     function start() {
         const root = document.getElementById('admin-meeting-root');
         if (!root) return;
@@ -689,15 +756,8 @@
                 if (view.tab === 'exam' || view.tab === 'board') refreshBoardOnly();
             });
         }
-        /** 公開成績／小考頁：每 15 秒自動刷新成績板 */
-        setInterval(() => {
-            const fold = document.getElementById('admin-meeting-zone');
-            if (!fold?.open) return;
-            if (view.tab !== 'exam' && view.tab !== 'board') return;
-            const m = meeting();
-            if (!m?.course || isLocalExam(m) || !window.CourseExam?.loadOverview) return;
-            window.CourseExam.loadOverview(true).then(() => refreshBoardOnly()).catch(() => {});
-        }, 15000);
+        /** 公開成績／小考頁：自動刷新成績板（T-229 降載：約 60～70 秒一次、同時最多一個、背景分頁不送、連續失敗拉長間隔） */
+        startBoardPoll();
         /** 登入完成後再試載一次組織圖（處所對照），只重整成績板 */
         document.addEventListener('skyfun-auth-ready', () => loadOfficeMap(true));
         render();
