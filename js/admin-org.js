@@ -494,11 +494,36 @@
     }
 
     window.AdminOrg = { DEFAULT, html, stats, isOpen, isIntern, sortedPeople, DOC_HREF, render: () => render(), reload };
+    /* T-230：人力名冊在行政專區（#admin-org）與業務主管專區（#biz-admin-org）；兩邊都沒顯示時不在首頁載入，
+     * 進入時 showPage 本來就會呼叫 AdminOrg.reload()（未載入過就 load）；另以 MutationObserver 監看，顯示時才載入一次。
+     * 頁面上沒有這兩個容器（其他頁面）時照舊直接載入。 */
+    const shown = (el) => {
+        for (let n = el; n; n = n.parentElement) {
+            if (n.classList && n.classList.contains('hidden')) return false;
+        }
+        return true;
+    };
+    let observer = null;
+    const loadWhenShown = () => {
+        const roots = ROOT_IDS.map((id) => document.getElementById(id)).filter(Boolean);
+        if (!roots.length || roots.some(shown)) return load();
+        if (loaded || observer || typeof MutationObserver === 'undefined') return undefined;
+        observer = new MutationObserver(() => {
+            if (loaded) { observer.disconnect(); observer = null; return; }
+            if (roots.some(shown)) { observer.disconnect(); observer = null; load(); }
+        });
+        roots.forEach((r) => {
+            for (let n = r; n && n !== document.documentElement; n = n.parentElement) {
+                observer.observe(n, { attributes: true, attributeFilter: ['class'] });
+            }
+        });
+        return undefined;
+    };
     const start = () => {
         render(null);
-        load();
+        loadWhenShown();
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
     else start();
-    document.addEventListener('skyfun-auth-ready', load);
+    document.addEventListener('skyfun-auth-ready', loadWhenShown);
 })();

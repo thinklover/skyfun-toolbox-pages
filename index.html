@@ -4766,7 +4766,7 @@
     <!-- T-207：登入提早綁定＋本機鎖版 supabase-js（2.121.0）＋全站單一 client；不加 defer（後面 inline script 依賴同步載入順序） -->
     <script src="./js/vendor/supabase-js-2.min.js?v=20261222-stab1"></script>
     <script src="./js/supabase-config.js?v=20261222-stab1"></script>
-    <script src="./js/toolbox-auth.js?v=20261218-finmgr1-csb1-stab1"></script>
+    <script src="./js/toolbox-auth.js?v=20261218-finmgr1-csb1-stab1-20261224-t230"></script>
     <script src="./js/r2-files.js?v=20261223-r2prod1"></script>
 
 <!-- 開站彈窗：金句 -->
@@ -11690,7 +11690,7 @@
                     </div>
                 </div>
             </div>
-            <script src="./js/sf591-listing.js?v=20261203-exp130"></script>
+            <script src="./js/sf591-listing.js?v=20261203-exp130-20261224-t230"></script>
         </div>
 
         <!-- 業務專區：公證費試算（公證法第119條欄位，依公證費用標準表） -->
@@ -12881,7 +12881,7 @@
             </div>
         </div>
         <script src="./js/notice-ack-data.js?v=20261124-star2bb"></script>
-        <script src="./js/notice-ack.js?v=20261111-ackwm"></script>
+        <script src="./js/notice-ack.js?v=20261111-ackwm-20261224-t230"></script>
 
         <!-- 系統欄位更改通報（業務／租管師／行政共用） -->
         <div id="page-business-system-change" class="hidden max-w-4xl mx-auto space-y-4">
@@ -15184,11 +15184,33 @@
 
             function loadRoster() {
                 let tries = 0;
+                /* T-230：財補專區（#page-newbie-subsidy）沒顯示時不在首頁抓結訓日；顯示時才抓一次 */
+                const shown = function (el) {
+                    for (let n = el; n; n = n.parentElement) {
+                        if (n.classList && n.classList.contains('hidden')) return false;
+                    }
+                    return true;
+                };
+                const send = function () {
+                    const auth = window.skyfunAuth;
+                    const tk = auth && auth.getToken ? auth.getToken() : '';
+                    if (!tk) return;
+                    auth.rpc('subsidy_my_train_end', { p_token: tk }).then(applyRoster).catch(function () {});
+                };
                 const run = function () {
                     const auth = window.skyfunAuth;
                     const tk = auth && auth.getToken ? auth.getToken() : '';
                     if (!tk) { if (++tries < 120) setTimeout(run, 500); return; }
-                    auth.rpc('subsidy_my_train_end', { p_token: tk }).then(applyRoster).catch(function () {});
+                    const el = document.getElementById('nb-subsidy-hire');
+                    if (!el || shown(el) || typeof MutationObserver === 'undefined') { send(); return; }
+                    const mo = new MutationObserver(function () {
+                        if (!shown(el)) return;
+                        mo.disconnect();
+                        send();
+                    });
+                    for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
+                        mo.observe(n, { attributes: true, attributeFilter: ['class'] });
+                    }
                 };
                 run();
             }
@@ -16042,7 +16064,7 @@
         <script src="./js/rentmgr-followup.js?v=20261130-term1"></script>
         <script src="./js/rentmgr-arrears.js?v=20261206-rma2"></script>
         <script src="./js/newbie-tools.js?v=20261201-noterm2"></script>
-        <script src="./js/admin-qa.js?v=20261013-5-stab1-r2all1"></script>
+        <script src="./js/admin-qa.js?v=20261013-5-stab1-r2all1-20261224-t230"></script>
         <script src="./js/ai-tingting.js?v=20261125-prod3x"></script>
         <script src="./js/reveal.js?v=20261019-8"></script>
         <script src="./js/admin-points-core.js?v=20261221-weekview1-hermit1-liuview1"></script>
@@ -16062,11 +16084,11 @@
         <script src="./js/complaint-ai-review.js?v=20261214-mrg1"></script>
         <script src="./js/complaint-desk.js?v=20261223-rel1223b-t223"></script>
         <script src="./js/guild-visit.js?v=20261219-gv2"></script>
-        <script src="./js/biz-system-change.js?v=20261223-rel1223b-t224"></script>
+        <script src="./js/biz-system-change.js?v=20261223-rel1223b-t224-20261224-t230"></script>
         <script src="./js/service-star-xlsx.js?v=20261202-star5"></script>
         <script src="./js/service-star.js?v=20261209-star6-stab1-r2all1"></script>
         <script src="./js/biz-bonus-data.js?v=20261124-star2bb"></script>
-        <script src="./js/biz-bonus.js?v=20261126-wm1"></script>
+        <script src="./js/biz-bonus.js?v=20261126-wm1-20261224-t230"></script>
         <script src="./js/coverage-insured-data.js?v=20261130-honest4"></script>
         <script src="./js/biz-coverage.js?v=20261130-honest4-senior2-hire2-buy1"></script>
         <script src="./js/hr-report.js?v=20261107-hr12-stab1-r2all1"></script>
@@ -16096,7 +16118,7 @@
         <script src="./js/admin-points.js?v=20261223-rel1223b-t219"></script>
         <script src="./js/auto-filing-rules.js?v=20261214-mrg1"></script>
         <script src="./js/auto-filing.js?v=20261214-mrg1"></script>
-        <script src="./js/spot-notice.js?v=20261013-1"></script>
+        <script src="./js/spot-notice.js?v=20261013-1-20261224-t230"></script>
         <script src="./js/upload-size-note.js?v=20261208-upsizenote1"></script>
         <script src="./js/photo-guide-data.js?v=20261222-stab1"></script>
         <script src="./js/photo-guide-preview.js?v=20261222-stab1"></script>
@@ -16129,17 +16151,17 @@
         <script src="./js/deep-link.js?v=20261201-noterm2"></script>
         <script src="./js/newbie-exam-data.js?v=20260930-1"></script>
         <script src="./js/newbie-exam.js?v=20261030-1"></script>
-        <script src="./js/subsidy-checkin.js?v=20260930-1-r2all1"></script>
-        <script src="./js/subsidy-petition.js?v=20261001-3-r2all1"></script>
+        <script src="./js/subsidy-checkin.js?v=20260930-1-r2all1-20261224-t230"></script>
+        <script src="./js/subsidy-petition.js?v=20261001-3-r2all1-20261224-t230"></script>
         <script src="./js/admin-cancel-form.js?v=20261214-mrg1-r2all1"></script>
         <script src="./js/admin-calendar-sheet.js?v=20261011-1"></script>
-        <script src="./js/admin-calendar.js?v=20261011-5"></script>
-        <script src="./js/admin-org.js?v=20261218-bizorg1"></script>
-        <script src="./js/doc-ack.js?v=20261218-finmgr1"></script>
-        <script src="./js/admin-meeting.js?v=20261224-t229"></script>
+        <script src="./js/admin-calendar.js?v=20261011-5-20261224-t230"></script>
+        <script src="./js/admin-org.js?v=20261218-bizorg1-20261224-t230"></script>
+        <script src="./js/doc-ack.js?v=20261218-finmgr1-20261224-t230"></script>
+        <script src="./js/admin-meeting.js?v=20261224-t229-20261224-t230"></script>
         <script src="./js/admin-weekly-meeting.js?v=20261219-awm1-roster1"></script>
     <script src="./js/petition.js?v=20261018-35-r2all1"></script>
-        <script src="./js/receipt-endorsement-form.js?v=20261125-1to1b"></script>
+        <script src="./js/receipt-endorsement-form.js?v=20261125-1to1b-20261224-t230"></script>
 <script src="./js/lite-hide-api.js?v=20261109-newbie"></script>
 <script src="./js/site-file-search-index.js?v=20261214-mrg1"></script>
         <script src="./js/tenant-eligibility-legal.js?v=20261222-stab1"></script>

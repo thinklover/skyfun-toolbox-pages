@@ -752,7 +752,14 @@
     }).observe(el, { attributes: true, attributeFilter: ['class'] });
 
     render();
-    if (token()) refreshAll();
+    /* T-230：業務獎金辦法頁沒顯示時不在首頁載入；進入該頁由上方 MutationObserver 載入 */
+    const shown = () => {
+      for (let n = el; n; n = n.parentElement) {
+        if (n.classList && n.classList.contains('hidden')) return false;
+      }
+      return true;
+    };
+    if (token() && shown()) refreshAll();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);

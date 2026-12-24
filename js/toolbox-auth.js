@@ -119,15 +119,178 @@
     return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
   }
 
-  async function rpc(name, args) {
-    const sb = ensureClient();
-    const { data, error } = await withTimeout(sb.rpc(name, args), 12000, 'Supabase 連線');
+  /*
+   * T-230：唯讀 RPC 共用＋背景讀取排程
+   * - SHARE_RPCS：同一個 RPC 名稱＋相同參數，若相同請求的「底層」仍在進行（含 12 秒逾時後底層還在跑），
+   *   直接共用同一個底層請求，不再送；底層結束就移除（不做跨時間快取）。每個呼叫端各自有 12 秒逾時、
+   *   各自拿到一份資料複本（避免某模組改到另一模組的物件），錯誤訊息與原本 rpc() 相同。
+   * - 非唯讀 RPC（寫入類）結束時清掉所有進行中的共用紀錄，之後的讀取一律重新送，不會拿到寫入前的結果。
+   * - 底層請求登記在 rawInflight；背景排程（bg）用它判斷底層真正結束才釋放名額。
+   */
+  const SHARE_RPCS = new Set(['toolbox_notice_ack_mine', 'admin_org_get', 'admin_points_spot_notices']);
+  /* 明確唯讀（結束時不清共用紀錄）：只是「不清」，判斷錯也只會讓共用變少，不影響寫入正確性 */
+  const READ_ONLY_RPC_RE = /^(toolbox_me|line_my_binding)$|_(mine|list|get|status|stats|leaderboard|counts|dash|my|for_me|managers|admins|my_attempts|my_train_end|notices|overview)$/;
+  const sharedInflight = new Map();
+  let shareEpoch = 0;
+  let bgCurrentJob = null;
+
+  function stableKey(v) {
+    if (v === null || typeof v !== 'object') return JSON.stringify(v === undefined ? null : v);
+    if (Array.isArray(v)) return '[' + v.map(stableKey).join(',') + ']';
+    return '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + stableKey(v[k])).join(',') + '}';
+  }
+
+  function cloneData(d) {
+    if (d === null || typeof d !== 'object') return d;
+    try {
+      return typeof structuredClone === 'function' ? structuredClone(d) : JSON.parse(JSON.stringify(d));
+    } catch {
+      return JSON.parse(JSON.stringify(d));
+    }
+  }
+
+  function clearShared() {
+    shareEpoch += 1;
+    sharedInflight.clear();
+  }
+
+  /** 送出底層請求（只會送一次）；登記給目前的背景工作，讓排程器能觀察底層何時真正結束 */
+  let rawInflight = 0;
+  const rawWaiters = [];
+  function rawRpc(sb, name, args) {
+    const raw = Promise.resolve(sb.rpc(name, args));
+    if (bgCurrentJob) bgCurrentJob.raws.push(raw);
+    rawInflight += 1;
+    const done = () => {
+      rawInflight -= 1;
+      rawWaiters.splice(0).forEach((fn) => fn());
+    };
+    raw.then(done, done);
+    return raw;
+  }
+
+  function settleRpc(res) {
+    const { data, error } = res || {};
     if (error) {
       const err = new Error(error.message || 'Supabase 錯誤');
       err.code = error.code;
       throw err;
     }
     return data;
+  }
+
+  async function rpc(name, args) {
+    const sb = ensureClient();
+    if (SHARE_RPCS.has(name)) {
+      const key = name + '|' + stableKey(args);
+      let entry = sharedInflight.get(key);
+      if (entry && entry.epoch === shareEpoch) {
+        if (bgCurrentJob) bgCurrentJob.raws.push(entry.raw);
+      } else {
+        const raw = rawRpc(sb, name, args);
+        entry = { raw, epoch: shareEpoch };
+        sharedInflight.set(key, entry);
+        const drop = () => { if (sharedInflight.get(key) === entry) sharedInflight.delete(key); };
+        raw.then(drop, drop);
+      }
+      const res = await withTimeout(entry.raw, 12000, 'Supabase 連線');
+      return cloneData(settleRpc(res));
+    }
+    const raw = rawRpc(sb, name, args);
+    if (!READ_ONLY_RPC_RE.test(name)) {
+      /* 寫入類（或不確定）：底層結束時清掉進行中的共用紀錄 */
+      raw.then(clearShared, clearShared);
+    }
+    const res = await withTimeout(raw, 12000, 'Supabase 連線');
+    return settleRpc(res);
+  }
+
+  /*
+   * T-230 背景讀取排程：window.skyfunAuth.bg(fn, { priority })
+   * - 同時最多 BG_MAX 個；每個開始前隨機延遲 0～300 ms；priority 大的先跑，同優先依排入順序。
+   * - 名額釋放：fn 回傳的 Promise 結束「且」fn 執行期間經 rpc() 送出的底層請求都結束（底層可觀察）。
+   *   若 fn 的 Promise 以逾時結束、又沒有可觀察的底層請求，保守保留名額到開始後 BG_HOLD_MS。
+   * - 失敗不重試，原樣把結果／錯誤交回呼叫端。使用者主動操作與寫入類請求不要經過這裡。
+   */
+  const BG_MAX = 3;
+  const BG_JITTER_MS = 300;
+  const BG_HOLD_MS = 30000;
+  /* 前景請求（登入驗證、LINE 閘道、使用者操作…）很多時先讓它們跑：全站經 rpc() 的底層請求 ≥ BG_BUSY 時，
+   * 背景工作等任一請求結束再檢查；最多等 BG_BUSY_WAIT_MS 就照常開始（避免一直等不到） */
+  const BG_BUSY = 4;
+  const BG_BUSY_WAIT_MS = 3000;
+  const bgQueue = [];
+  let bgActive = 0;
+  let bgSeq = 0;
+
+  function bgPump() {
+    while (bgActive < BG_MAX && bgQueue.length) {
+      const job = bgQueue.shift();
+      bgActive += 1;
+      setTimeout(() => bgWhenQuiet(job, Date.now()), Math.floor(Math.random() * (BG_JITTER_MS + 1)));
+    }
+  }
+
+  function bgWhenQuiet(job, since) {
+    if (rawInflight < BG_BUSY || Date.now() - since >= BG_BUSY_WAIT_MS) {
+      bgRun(job);
+      return;
+    }
+    let fired = false;
+    const go = () => {
+      if (fired) return;
+      fired = true;
+      clearTimeout(timer);
+      bgWhenQuiet(job, since);
+    };
+    const timer = setTimeout(go, Math.max(0, since + BG_BUSY_WAIT_MS - Date.now()));
+    rawWaiters.push(go);
+  }
+
+  function bgRun(job) {
+    const startedAt = Date.now();
+    job.raws = [];
+    let p;
+    const prev = bgCurrentJob;
+    bgCurrentJob = job;
+    try {
+      p = Promise.resolve(job.fn());
+    } catch (e) {
+      p = Promise.reject(e);
+    } finally {
+      bgCurrentJob = prev;
+    }
+    p.then(job.resolve, job.reject);
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      bgActive -= 1;
+      bgPump();
+    };
+    const afterFn = (timedOut) => {
+      const raws = job.raws.slice();
+      if (raws.length) {
+        Promise.allSettled(raws).then(release);
+      } else if (timedOut) {
+        setTimeout(release, Math.max(0, startedAt + BG_HOLD_MS - Date.now()));
+      } else {
+        release();
+      }
+    };
+    p.then(() => afterFn(false), (e) => afterFn(/逾時/.test(String(e?.message || ''))));
+  }
+
+  function bg(fn, opts) {
+    return new Promise((resolve, reject) => {
+      if (typeof fn !== 'function') {
+        reject(new Error('bg(fn)：fn 必須是函式'));
+        return;
+      }
+      bgQueue.push({ fn, resolve, reject, priority: Number(opts?.priority) || 0, seq: ++bgSeq });
+      bgQueue.sort((a, b) => b.priority - a.priority || a.seq - b.seq);
+      bgPump();
+    });
   }
 
   function persistSession() {
@@ -1139,6 +1302,10 @@
   }
 
   function applySupabaseSession(token, user) {
+    /* T-230：換人／換 token 時不沿用前一人進行中的共用請求 */
+    if (!session || session.supabaseToken !== token || String(session.user?.id ?? '') !== String(user?.id ?? '')) {
+      clearShared();
+    }
     session = {
       supabaseToken: token,
       user: {
@@ -1209,6 +1376,7 @@
     }
     clearStored();
     session = null;
+    clearShared();
     ready = false;
     hideTeamGate();
     hideIdentityGate();
@@ -1369,6 +1537,20 @@
     });
   }
 
+  /** T-230：權限相關欄位快照（正規化後的 session.user ＋ 原始 supabaseUser 會影響權限／閘道的欄位） */
+  const AUTH_RAW_KEYS = ['id', 'username', 'name', 'role', 'status', 'team', 'jobTitle', 'job_title', 'department', 'dept',
+    'title', 'office', 'area', 'region', 'zone', 'permissions', 'perms', 'flags', 'needsIdentity', 'identityIssues'];
+  function authSnapshot() {
+    if (!session) return '';
+    const u = session.user || {};
+    const raw = session.supabaseUser || {};
+    return stableKey({
+      token: session.supabaseToken || '',
+      user: { id: u.id, username: u.username, name: u.name, role: u.role, status: u.status, team: u.team, jobTitle: u.jobTitle },
+      raw: AUTH_RAW_KEYS.map((k) => [k, raw[k] === undefined ? null : raw[k]])
+    });
+  }
+
   async function restoreOptimistic(stored) {
     const token = stored.supabaseToken || stored.token;
     applySupabaseSession(token, stored.supabaseUser || stored.user);
@@ -1381,9 +1563,14 @@
       return;
     }
     if (data?.ok && data.user) {
+      const before = authSnapshot();
       applySupabaseSession(token, data.user);
       updateUserBar();
-      document.dispatchEvent(new CustomEvent('skyfun-auth-ready', { detail: { user: session.user } }));
+      /* T-230：伺服器回來的使用者與樂觀還原的快取在權限相關欄位完全相同 → 不再發第二次 skyfun-auth-ready；
+       * 任何不同（或還沒解鎖、沒發過第一次）就照舊再發 */
+      if (!ready || before !== authSnapshot()) {
+        document.dispatchEvent(new CustomEvent('skyfun-auth-ready', { detail: { user: session.user } }));
+      }
       if (needsIdentity()) showIdentityGate();
       else if (needsTeam()) showTeamGate();
       else if (!ready) {
@@ -1548,6 +1735,7 @@
     hasZonesExceptGmBizSupAccess,
     getProfile: () => null,
     rpc,
+    bg,
     authHeaders: () => ({ 'Content-Type': 'application/json' }),
     authFetch: async () => {
       throw new Error('GitHub Pages 靜態版不提供 API，請改用 Render 完整版');

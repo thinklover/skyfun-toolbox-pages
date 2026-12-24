@@ -154,14 +154,24 @@
       else if (Gate?.open) Gate.open(href, { title });
       else window.open(href, '_blank', 'noopener');
     });
-    document.addEventListener('skyfun-auth-ready', load);
     const page = document.getElementById('page-business-bonus');
+    /* T-230：業務獎金辦法頁沒顯示時不在首頁載入；進入該頁由下方 MutationObserver 載入（沒有該頁容器時照舊） */
+    const pageShown = () => {
+      if (!page) return true;
+      for (let n = page; n; n = n.parentElement) {
+        if (n.classList && n.classList.contains('hidden')) return false;
+      }
+      return true;
+    };
+    document.addEventListener('skyfun-auth-ready', () => {
+      if (pageShown()) load();
+    });
     if (page) {
       new MutationObserver(() => {
         if (!page.classList.contains('hidden')) load();
       }).observe(page, { attributes: true, attributeFilter: ['class'] });
     }
-    if (token()) load();
+    if (token() && pageShown()) load();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);

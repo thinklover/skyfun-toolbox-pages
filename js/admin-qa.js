@@ -884,7 +884,41 @@
     closeDetail();
   }
 
-  window.adminQaInit = initPage;
+  /* T-230：行政專區／行政問答頁都沒顯示時，登入完成不在首頁載入；進入時 showPage 本來就會呼叫 adminQaInit，
+   * 另以 MutationObserver 監看（例如沒經過 showPage 就顯示），顯示時才載入一次。 */
+  function aqaShown(el) {
+    if (!el) return false;
+    for (let n = el; n; n = n.parentElement) {
+      if (n.classList && n.classList.contains('hidden')) return false;
+    }
+    return true;
+  }
+  let aqaDeferred = false;
+  let aqaObserver = null;
+  function initPageTracked() {
+    aqaDeferred = false;
+    return initPage();
+  }
+  function onAuthReady() {
+    if (!$('aqa-list') || !$('page-administration')) return;
+    if (aqaShown($('page-administration')) || aqaShown($('page-admin-qa'))) {
+      initPageTracked();
+      return;
+    }
+    aqaDeferred = true;
+    if (aqaObserver || typeof MutationObserver === 'undefined') return;
+    aqaObserver = new MutationObserver(() => {
+      if (!aqaDeferred) return;
+      if (aqaShown($('page-administration')) || aqaShown($('page-admin-qa'))) initPageTracked();
+    });
+    [$('page-administration'), $('page-admin-qa')].forEach((pg) => {
+      for (let n = pg; n && n !== document.documentElement; n = n.parentElement) {
+        aqaObserver.observe(n, { attributes: true, attributeFilter: ['class'] });
+      }
+    });
+  }
 
-  document.addEventListener('skyfun-auth-ready', initPage);
+  window.adminQaInit = initPageTracked;
+
+  document.addEventListener('skyfun-auth-ready', onAuthReady);
 })();

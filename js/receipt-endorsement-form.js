@@ -225,9 +225,35 @@
   window.initReceiptEndorsementForm = initReceiptEndorsementForm;
   window.refreshReceiptEndorseLineStatus = refreshLineStatus;
 
+  /* T-230：載入時若租管師專區沒顯示，就不初始化（不查 LINE 照會狀態）；
+   * showPage('rentmanager') 本來就會呼叫 initReceiptEndorsementForm()＋refreshReceiptEndorseLineStatus()；
+   * 另以 MutationObserver 監看，顯示時才初始化一次（沒經過 showPage 的情況）。 */
+  function formShown(el) {
+    for (let n = el; n; n = n.parentElement) {
+      if (n.classList && n.classList.contains('hidden')) return false;
+    }
+    return true;
+  }
+  function initWhenShown() {
+    const root = $('receipt-endorse-form-root');
+    if (!root || formShown(root) || typeof MutationObserver === 'undefined') {
+      initReceiptEndorsementForm();
+      return;
+    }
+    const mo = new MutationObserver(() => {
+      if (root.dataset.bound) { mo.disconnect(); return; }
+      if (!formShown(root)) return;
+      mo.disconnect();
+      initReceiptEndorsementForm();
+    });
+    for (let n = root; n && n !== document.documentElement; n = n.parentElement) {
+      mo.observe(n, { attributes: true, attributeFilter: ['class'] });
+    }
+  }
+
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initReceiptEndorsementForm);
+    document.addEventListener('DOMContentLoaded', initWhenShown);
   } else {
-    initReceiptEndorsementForm();
+    initWhenShown();
   }
 })();

@@ -327,7 +327,26 @@
             if (ev.target.id === 'nb-ck-file') preview(ev.target.files?.[0] || null);
         });
         el.innerHTML = '<p class="nb-exam-muted">請先登入工具箱，才能上傳打卡照片。</p>';
-        whenLoggedIn(loadMonth);
+        whenLoggedIn(() => whenShown(el, loadMonth));
+    }
+
+    /* T-230：財補專區（#page-newbie-subsidy）沒顯示時不在首頁載入；顯示時才載入一次 */
+    function shown(el) {
+        for (let n = el; n; n = n.parentElement) {
+            if (n.classList && n.classList.contains('hidden')) return false;
+        }
+        return true;
+    }
+    function whenShown(el, cb) {
+        if (shown(el) || typeof MutationObserver === 'undefined') { cb(); return; }
+        const mo = new MutationObserver(() => {
+            if (!shown(el)) return;
+            mo.disconnect();
+            cb();
+        });
+        for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
+            mo.observe(n, { attributes: true, attributeFilter: ['class'] });
+        }
     }
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

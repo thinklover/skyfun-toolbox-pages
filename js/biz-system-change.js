@@ -2757,8 +2757,23 @@
       else if (state.pendingPayload) closePolicyModal();
     });
 
-    document.addEventListener('skyfun-auth-ready', refreshPage);
     const page = $('page-business-system-change');
+    /* T-230：系統欄位更改頁沒顯示時不在首頁抓名單／通報（只更新不需連線的畫面）；進入該頁由下方 MutationObserver 載入 */
+    const pageShown = () => {
+      if (!page) return true;
+      for (let n = page; n; n = n.parentElement) {
+        if (n.classList && n.classList.contains('hidden')) return false;
+      }
+      return true;
+    };
+    const refreshIfShown = () => {
+      if (pageShown()) return refreshPage();
+      fillAuthor();
+      syncBackBtn();
+      syncRouteUi();
+      return undefined;
+    };
+    document.addEventListener('skyfun-auth-ready', refreshIfShown);
     if (page) {
       new MutationObserver(() => {
         if (!page.classList.contains('hidden')) {
@@ -2770,7 +2785,7 @@
     syncBackBtn();
     fillAuthor();
     renderLists();
-    if (token()) refreshPage();
+    if (token()) refreshIfShown();
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);

@@ -370,8 +370,49 @@
     function reload() { if (!state.busy) load(); }
 
     window.DocAck = { DOC_ID: DOC_ID, PAGES: PAGES, AUDIENCE_TITLES: AUDIENCE_TITLES, EXCLUDE_NAMES: EXCLUDE_NAMES, MANAGER_EQUIV_NAMES: MANAGER_EQUIV_NAMES, mustAck: mustAck, paint: paint, reload: reload, summarize: summarize, open: openReader, close: closeReader, _when: when, _state: state, _modal: modal, _evaluate: evaluate, _ack: ack };
-    var start = function () { paint(); load(); };
+    /* T-230：[data-doc-ack] 容器所在頁（行政專區、業務主管專區）都沒顯示時不在首頁載入；
+     * 進入時 showPage 本來就會 DocAck.reload()，另以 MutationObserver 監看，顯示時才載入一次。
+     * 頁面上沒有任何容器（其他頁面）時照舊直接載入。 */
+    function shown(el) {
+        for (var n = el; n; n = n.parentElement) {
+            if (n.classList && n.classList.contains('hidden')) return false;
+        }
+        return true;
+    }
+    function containers() {
+        return Array.prototype.slice.call(document.querySelectorAll('[data-doc-ack="' + DOC_ID + '"]'));
+    }
+    /* 容器可能被 admin-org.js 重畫（#admin-org 內），所以監看固定存在的頁面容器與其祖先 */
+    var WATCH_IDS = ['page-administration', 'page-biz-supervisor'];
+    var deferred = false;
+    var observer = null;
+    function anyShown() {
+        var list = containers();
+        WATCH_IDS.forEach(function (id) {
+            var pg = document.getElementById(id);
+            if (pg && pg.querySelector('[data-doc-ack="' + DOC_ID + '"], #admin-org')) list.push(pg);
+        });
+        return list.some(shown);
+    }
+    function loadWhenShown() {
+        var hasAny = containers().length > 0 || WATCH_IDS.some(function (id) { return !!document.getElementById(id); });
+        if (!hasAny || anyShown()) { deferred = false; load(); return; }
+        deferred = true;
+        if (observer || typeof MutationObserver === 'undefined') return;
+        observer = new MutationObserver(function () {
+            if (deferred && anyShown()) { deferred = false; load(); }
+        });
+        WATCH_IDS.forEach(function (id) {
+            for (var n = document.getElementById(id); n && n !== document.documentElement; n = n.parentElement) {
+                observer.observe(n, { attributes: true, attributeFilter: ['class'] });
+            }
+        });
+    }
+    var origReload = reload;
+    reload = function () { deferred = false; origReload(); };
+    window.DocAck.reload = reload;
+    var start = function () { paint(); loadWhenShown(); };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
     else start();
-    document.addEventListener('skyfun-auth-ready', function () { load(); });
+    document.addEventListener('skyfun-auth-ready', function () { loadWhenShown(); });
 })();

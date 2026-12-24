@@ -487,7 +487,33 @@
         render();
     }
 
+    /* T-230：行事曆所在頁（行政專區）沒顯示時不在首頁載入；顯示時才載入一次（之後照原本的重抓規則） */
+    function calShown() {
+        const root = $('admin-calendar');
+        if (!root) return true;
+        for (let n = root; n; n = n.parentElement) {
+            if (n.classList && n.classList.contains('hidden')) return false;
+        }
+        return true;
+    }
+    let calObserver = null;
+    function loadWhenShown() {
+        if (calShown()) { load(); return; }
+        const root = $('admin-calendar');
+        if (calObserver || typeof MutationObserver === 'undefined') return;
+        calObserver = new MutationObserver(() => {
+            if (!calShown()) return;
+            calObserver.disconnect();
+            calObserver = null;
+            if (!state.loadedAt && !state.loading) load();
+        });
+        for (let n = root; n && n !== document.documentElement; n = n.parentElement) {
+            calObserver.observe(n, { attributes: true, attributeFilter: ['class'] });
+        }
+    }
+
     function maybeReload() {
+        if (!state.loadedAt && (state.loading || !calShown())) return;
         if (Date.now() - state.loadedAt > RELOAD_GAP_MS) load();
     }
 
@@ -833,7 +859,7 @@
         }
     }
 
-    function init() { bind(); render(); load(); }
+    function init() { bind(); render(); loadWhenShown(); }
 
     window.AdminCalendar = { render, reload: load, buildIcs };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

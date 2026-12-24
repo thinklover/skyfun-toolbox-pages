@@ -158,6 +158,7 @@
 
   let logId = null;
   let myItems = [];
+  let myLogsLoaded = false; // T-230：上架紀錄是否已成功載入過
 
   function authToken() {
     try {
@@ -346,7 +347,9 @@
       list.push({ listingId: id, expiresOn, planDays, planName: String(it.planName || '').slice(0, 30), basis: String(it.basis || ''), at: now });
     }
     saveExpiryQueue(list);
-    void processExpiryQueue();
+    // T-230：上架紀錄可能因 591 頁未顯示而尚未載入 → 先載入（loadMyLogs 會接著處理佇列），與原本寫入時機一致
+    if (!myLogsLoaded) void loadMyLogs();
+    else void processExpiryQueue();
   }
 
   async function processExpiryQueue() {
@@ -537,6 +540,7 @@
     const res = await logRpc('sf591_listing_my', { p_token: authToken(), p_limit: 30 });
     if (!res) return;
     myItems = res.items || [];
+    myLogsLoaded = true;
     renderMyLogs();
     warnDuplicateAddress();
     void processExpiryQueue();
@@ -1797,12 +1801,24 @@
     return false;
   }
 
+  // T-230：591 頁沒顯示時，auth-ready 與 boot 不抓上架紀錄（進入 591 頁由下方 MutationObserver 載入）。
+  // 例外：到期日佇列（擴充回傳、存在 localStorage）有待處理項目時照舊載入上架紀錄，讓 processExpiryQueue 照原本時機寫入。
+  const pageEl = document.getElementById('page-business-591-listing');
+  function sf591PageShown() {
+    if (!pageEl) return true;
+    for (let n = pageEl; n; n = n.parentElement) {
+      if (n.classList && n.classList.contains('hidden')) return false;
+    }
+    return true;
+  }
+  function loadOnBoot() {
+    if (sf591PageShown() || loadExpiryQueue().length) void loadMyLogs();
+  }
   document.addEventListener('skyfun-auth-ready', () => {
     prefillPosterFromToolbox(true);
-    void loadMyLogs();
+    loadOnBoot();
   });
   // 進入 591 頁時再帶一次（auth 通常已就緒）
-  const pageEl = document.getElementById('page-business-591-listing');
   if (pageEl && typeof MutationObserver !== 'undefined') {
     const mo = new MutationObserver(() => {
       if (!pageEl.classList.contains('hidden')) {
@@ -1821,7 +1837,7 @@
     const ok = prefillPosterFromToolbox(true);
     if (ok || tries >= 20) {
       clearInterval(boot);
-      void loadMyLogs();
+      loadOnBoot(); // T-230：591 頁顯示中（或到期日佇列有待處理）才載入
     }
   }, 300);
 

@@ -759,7 +759,12 @@
         /** 公開成績／小考頁：自動刷新成績板（T-229 降載：約 60～70 秒一次、同時最多一個、背景分頁不送、連續失敗拉長間隔） */
         startBoardPoll();
         /** 登入完成後再試載一次組織圖（處所對照），只重整成績板 */
-        document.addEventListener('skyfun-auth-ready', () => loadOfficeMap(true));
+        /* T-230：成績板沒在畫（不在小考／成績分頁）時不在首頁抓；boardHtml 實際渲染時本來就會呼叫 loadOfficeMap。
+         * 上次失敗的話改回 idle，讓下次渲染成績板時重試一次（與原本「登入完成事件才再試」效果相同）。 */
+        document.addEventListener('skyfun-auth-ready', () => {
+            if (view.tab === 'exam' || view.tab === 'board') loadOfficeMap(true);
+            else if (officeMap.state === 'fail') officeMap.state = 'idle';
+        });
         render();
     }
 

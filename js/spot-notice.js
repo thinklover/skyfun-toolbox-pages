@@ -23,7 +23,9 @@
     if (!force && Date.now() - loadedAt < REFRESH_MS) return;
     loadedAt = Date.now();
     try {
-      const res = await auth.rpc('admin_points_spot_notices', { p_token: auth.getToken() });
+      /* T-230：首頁背景讀取，排進 skyfunAuth.bg（優先於其他背景）；沒有排程器時照舊直接送 */
+      const send = () => auth.rpc('admin_points_spot_notices', { p_token: auth.getToken() });
+      const res = await (typeof auth.bg === 'function' ? auth.bg(send, { priority: 10 }) : send());
       if (!res?.ok) return;
       list = res.notices || [];
       render();
