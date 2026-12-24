@@ -20,7 +20,6 @@
         { page: 'calculator', title: '房東稅務試算表', category: '房東專區', keywords: '稅務 試算' },
         { page: 'business-notary-fee', title: '租賃公證費試算', category: '業務專區', keywords: '公證 費用' },
         { page: 'business-system-change', title: '系統欄位更改通報', category: '業務專區', keywords: '系統 欄位 更改 媒合' },
-        { page: 'trust-rent', title: '信任租調閱申請', category: '業務專區', keywords: '信任租 調閱 徵信 違例 同意書 身分證 業務 租管師' },
         { page: 'business-bonus', title: '業務獎金辦法', category: '業務專區', keywords: '獎金 高專 星財補 知悉' },
         { page: 'business-coverage', title: '誠實險', category: '業務主管專區', keywords: '誠實險 誠信險 投保 電訪 未投保' },
         { page: 'business-toolbox', title: '工具箱綁定', category: '業務主管專區', keywords: '工具箱 綁定 未綁定' },
