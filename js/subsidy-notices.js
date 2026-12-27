@@ -5,6 +5,8 @@
  * - 類型只有「退件通知」「補件通知」；前端與後端（Worker subsidy-notices.js filterNotices）同一套過濾
  * - 補件通知若補件結果未知（fix_failed 不是 true／false）不顯示；退件通知不受此限
  * - 全部用 createElement／textContent 建 DOM，不以 HTML 字串插入資料
+ * - T-235（正式版，見 js/subsidy-fix-status.js）：補件通知下方加「行政補件狀態」列（未處理／已補件／無法補件／無需補件），
+ *   上方加補件狀態篩選與關鍵字搜尋；狀態存共用 Worker（GET／PUT /api/subsidy-fix-status，樂觀鎖）；不提供圖片功能
  */
 (function () {
   'use strict';
@@ -169,9 +171,79 @@
     return data.last_synced_at != null && data.last_synced_at !== '' ? data.last_synced_at : (data.generated_at || null);
   }
 
+  /* ---------- T-235 行政補件狀態＋搜尋（純函式） ---------- */
+
+  const FIX_FILTERS = [
+    { code: '', label: '全部' },
+    { code: 'none', label: '未處理' },
+    { code: 'done', label: '已補件' },
+    { code: 'unable', label: '無法補件' },
+    { code: 'not_needed', label: '無需補件' }
+  ];
+  const FIX_CODES = ['none', 'done', 'unable', 'not_needed'];
+
+  function fixApi() { return window.SubsidyFixStatus || null; }
+
+  /** 案件鍵（與 js/subsidy-fix-status.js caseKey、backend-prod 同規則） */
+  function caseKeyOf(it) {
+    const f = fixApi();
+    if (f) return f.caseKey(it);
+    const s = function (v) { return String(v == null ? '' : v).trim(); };
+    const o = it || {};
+    return JSON.stringify([normCounty(o.county), s(o.type), s(o.case_no), s(o.applicant_name), s(o.received_at)]);
+  }
+
+  /** 關鍵字搜尋：案件編號、申請人、縣市、租屋地址、不合格原因（不分大小寫、台／臺同一） */
+  function matchesSearch(it, q) {
+    const want = normCounty(q).toLowerCase();
+    if (!want) return true;
+    if (!it || typeof it !== 'object') return false;
+    const hay = [it.case_no, it.applicant_name, normCounty(it.county), it.rent_address, cleanReason(it.reason)]
+      .map(function (v) { return normCounty(v == null ? '' : v).toLowerCase(); }).join('\n');
+    return want.split(/\s+/).every(function (w) { return hay.indexOf(w) >= 0; });
+  }
+
+  /** 補件通知的行政補件狀態（沒有紀錄＝未處理）；退件通知回空字串 */
+  function fixStatusOf(it, records) {
+    if (!it || String(it.type || '').trim() !== '補件通知') return '';
+    const r = records && records[caseKeyOf(it)];
+    return r && FIX_CODES.indexOf(r.status) >= 0 ? r.status : 'none';
+  }
+
+  /** 前端本機篩選：搜尋＋補件狀態（fixCode 有值時只留該狀態的補件通知） */
+  function applyLocalFilters(items, opts) {
+    const o = opts || {};
+    return (Array.isArray(items) ? items : []).filter(function (it) {
+      if (!matchesSearch(it, o.search)) return false;
+      if (o.fixCode && fixStatusOf(it, o.records) !== o.fixCode) return false;
+      return true;
+    });
+  }
+
+  /**
+   * 補件狀態筆數：以縣市＋類型＋搜尋過濾後計算
+   * - all：全部通知（含退件通知）＝點「全部」後列表筆數
+   * - none／done／unable／not_needed：只計補件通知
+   * - fixTotal：補件通知合計（四種狀態相加）
+   */
+  function countByFixStatus(items, records, county, typeCode, search) {
+    const base = applyLocalFilters(filterItems(items, county, typeCode), { search: search });
+    const out = { all: base.length, fixTotal: 0, none: 0, done: 0, unable: 0, not_needed: 0 };
+    base.forEach(function (it) {
+      const s = fixStatusOf(it, records);
+      if (s) { out[s] += 1; out.fixTotal += 1; }
+    });
+    return out;
+  }
+
   /* ---------- 畫面 ---------- */
 
-  const state = { county: '', type: '', sample: false, counts: [], typeCounts: { all: 0, fix: 0, rejection: 0 }, countsKey: null, loading: false, seq: 0 };
+  const state = {
+    county: '', type: '', sample: false, counts: [], typeCounts: { all: 0, fix: 0, rejection: 0 }, countsKey: null, loading: false, seq: 0,
+    /* T-235 */
+    fixEnabled: false, search: '', fixFilter: '', fixCounts: null, records: {}, recordsNs: '', storeError: '',
+    lastData: null, lastPool: null, modal: null
+  };
 
   function filterKey() { return state.county + '|' + state.type + '|' + (state.sample ? '1' : '0'); }
 
@@ -288,13 +360,14 @@
     list.textContent = '';
     if (!items.length) {
       const box = el('div', 'sn-empty');
-      box.appendChild(el('p', 'sn-empty-title', EMPTY_MSG));
+      const filtered = state.fixEnabled && (state.search || state.fixFilter);
+      box.appendChild(el('p', 'sn-empty-title', filtered ? '沒有符合篩選條件的通知' : EMPTY_MSG));
       if (data && data.mock === false) box.appendChild(el('p', 'sn-empty-note', EMPTY_LIVE_NOTE));
       list.appendChild(box);
       return;
     }
     const wrap = el('div', 'sn-table-wrap');
-    const table = el('table', 'sn-table');
+    const table = el('table', 'sn-table' + (state.fixEnabled ? ' sn-table--fix' : ''));
     table.setAttribute('aria-label', '三百億退件與補件通知');
     const thead = el('thead');
     const hr = el('tr');
@@ -302,7 +375,14 @@
     thead.appendChild(hr);
     table.appendChild(thead);
     const tbody = el('tbody');
-    items.forEach(function (it) { tbody.appendChild(renderRow(it)); });
+    items.forEach(function (it) {
+      const tr = renderRow(it);
+      tbody.appendChild(tr);
+      if (state.fixEnabled && String(it.type || '').trim() === '補件通知') {
+        tr.classList.add('has-fix-row');
+        tbody.appendChild(renderFixRow(it));
+      }
+    });
     table.appendChild(tbody);
     wrap.appendChild(table);
     list.appendChild(wrap);
@@ -351,8 +431,8 @@
       const res = r.res;
       data = r.data;
       if (seq !== state.seq) return null;
-      if (res.status === 401) { setMsg('請先登入工具箱', true); if (list) list.textContent = ''; return null; }
-      if (res.status === 403) { setMsg((data && data.error) || FORBIDDEN_MSG, true); if (list) list.textContent = ''; return null; }
+      if (res.status === 401) { setMsg('請先登入工具箱', true); if (list) list.textContent = ''; clearFixData(); return null; }
+      if (res.status === 403) { setMsg((data && data.error) || FORBIDDEN_MSG, true); if (list) list.textContent = ''; clearFixData(); return null; }
       if (!res.ok || !data || data.ok !== true) {
         setMsg((data && data.error) || ('載入失敗（HTTP ' + res.status + '）'), true);
         return null;
@@ -364,7 +444,6 @@
     } finally {
       if (seq === state.seq) state.loading = false;
     }
-    const items = filterItems(data.items, county, type);
     /* 件數一律以過濾後有效項目計算；列表若已帶縣市／類型條件，另查一次全部再計數，確保與條列筆數一致 */
     let pool = data.items;
     if (county || type) {
@@ -374,15 +453,441 @@
         if (all.res.ok && all.data && all.data.ok === true) pool = all.data.items;
       } catch (e) { /* 計數失敗不影響列表 */ }
     }
-    state.counts = countByCounty(pool, type);
-    state.typeCounts = countByType(pool, county);
+    if (state.fixEnabled) {
+      await loadRecords(nsOf(data));
+      if (seq !== state.seq) return null;
+    }
+    state.lastData = data;
+    state.lastPool = Array.isArray(pool) ? pool : [];
     state.countsKey = key;
     setMsg('', false);
     renderMeta(data);
+    return renderAll();
+  }
+
+  /**
+   * 以目前資料在本機重算列表與所有筆數（搜尋、補件狀態篩選、儲存後都走這裡，不重新向後端抓取）
+   * 縣市／類型件數也套用搜尋與補件狀態條件，讓所有徽章與列表一致
+   */
+  function renderAll() {
+    const data = state.lastData;
+    if (!data) return null;
+    const pool = state.lastPool || [];
+    const local = { search: state.fixEnabled ? state.search : '', fixCode: state.fixEnabled ? state.fixFilter : '', records: state.records };
+    const items = applyLocalFilters(filterItems(data.items, state.county, state.type), local);
+    const localPool = applyLocalFilters(pool, local);
+    state.counts = countByCounty(localPool, state.type);
+    state.typeCounts = countByType(localPool, state.county);
+    state.fixCounts = state.fixEnabled ? countByFixStatus(pool, state.records, state.county, state.type, local.search) : null;
     renderChips();
     renderTypeChips();
+    renderFixChips();
+    renderFixNote();
     renderList(items, data);
     return items;
+  }
+
+  /* ---------- T-235 行政補件狀態（正式版，存共用 Worker） ---------- */
+
+  function nsOf(data) {
+    return (state.sample || (data && (data.mock === true || data.sample === true))) ? 'sample' : 'live';
+  }
+
+  /** 讀取補件狀態；失敗（401／403／網路錯誤等）時清單照常顯示，只在提示區說明 */
+  async function loadRecords(ns) {
+    const f = fixApi();
+    state.recordsNs = ns;
+    try {
+      state.records = (await f.getStore().loadAll(ns)) || {};
+      state.storeError = '';
+    } catch (e) {
+      state.records = {};
+      state.storeError = '補件狀態暫時無法讀取（' + ((e && e.message) || '未知錯誤') + '），以下狀態可能不是最新，請稍後按「重新整理」。';
+    }
+  }
+
+  /** 401／403：清除新篩選筆數與資料，避免殘留 */
+  function clearFixData() {
+    state.lastData = null;
+    state.lastPool = null;
+    state.fixCounts = null;
+    state.records = {};
+    state.recordsNs = '';
+    closeFixModal();
+    const box = $('sn-fix-filter');
+    if (box) box.textContent = '';
+  }
+
+  /** 確保搜尋框、補件狀態篩選列、儲存提示存在（index.html 有靜態容器就沿用；沒有時自動建立在 #sn-msg 前） */
+  function ensureFixUi() {
+    const anchor = $('sn-msg') || $('sn-list');
+    const parent = anchor && anchor.parentNode;
+    const make = function (id, tag, cls, attrs) {
+      let n = $(id);
+      if (!n && parent) {
+        n = el(tag, cls);
+        n.id = id;
+        Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, attrs[k]); });
+        parent.insertBefore(n, anchor);
+      }
+      return n;
+    };
+    const note = make('sn-fix-local-note', 'p', 'sn-fix-local-note', { role: 'note' });
+    const wrap = make('sn-search-wrap', 'div', 'sn-search-wrap');
+    if (wrap && !$('sn-search')) {
+      const lab = el('label', 'sn-search-label', '搜尋');
+      lab.setAttribute('for', 'sn-search');
+      const inp = el('input', 'sn-search-input');
+      inp.id = 'sn-search';
+      inp.type = 'search';
+      inp.setAttribute('autocomplete', 'off');
+      inp.placeholder = '案件編號、申請人、縣市、租屋地址、不合格原因';
+      wrap.appendChild(lab);
+      wrap.appendChild(inp);
+    }
+    const filter = make('sn-fix-filter', 'div', 'sn-chips sn-fix-filter', { role: 'group', 'aria-label': '補件狀態篩選' });
+    [note, wrap, filter].forEach(function (n) { if (n) n.hidden = false; });
+    const inp = $('sn-search');
+    if (inp && !inp.getAttribute('data-bound')) {
+      inp.setAttribute('data-bound', '1');
+      inp.addEventListener('input', function () { setSearch(inp.value); });
+    }
+  }
+
+  function renderFixNote() {
+    const n = $('sn-fix-local-note');
+    if (!n || !state.fixEnabled) return;
+    let t = '補件狀態儲存在工具箱伺服器，所有行政人員共用；若同時有其他同仁修改同一筆，儲存時會提示。';
+    if (state.recordsNs === 'sample') t += '（目前為範例資料，與即時資料分開保存）';
+    n.textContent = t;
+    n.classList.toggle('sn-fix-local-note--error', !!state.storeError);
+    if (state.storeError) n.appendChild(el('span', 'sn-fix-store-error', ' ' + state.storeError));
+  }
+
+  function renderFixChips() {
+    const box = $('sn-fix-filter');
+    if (!box || !state.fixEnabled) return;
+    box.textContent = '';
+    const c = state.fixCounts;
+    if (!c) return;
+    box.appendChild(el('span', 'sn-fix-filter-title', '補件狀態'));
+    FIX_FILTERS.forEach(function (f) {
+      const on = state.fixFilter === f.code;
+      const b = el('button', 'sn-chip sn-fix-chip' + (f.code ? ' sn-fix-chip--' + f.code : '') + (on ? ' is-active' : ''));
+      b.type = 'button';
+      b.setAttribute('data-fix-status', f.code);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.appendChild(el('span', 'sn-chip-label', f.label));
+      b.appendChild(el('span', 'sn-chip-badge', f.code ? c[f.code] : c.all));
+      if (!f.code) b.title = '全部通知（含退件通知 ' + (c.all - c.fixTotal) + ' 筆）';
+      b.addEventListener('click', function () { selectFixStatus(f.code); });
+      box.appendChild(b);
+    });
+    const hint = el('span', 'sn-fix-filter-hint', '「全部」含退件通知 ' + (c.all - c.fixTotal) + ' 筆；各補件狀態只計補件通知（共 ' + c.fixTotal + ' 筆）');
+    hint.id = 'sn-fix-filter-hint';
+    box.appendChild(hint);
+  }
+
+  function renderFixRow(it) {
+    const f = fixApi();
+    const key = caseKeyOf(it);
+    const rec = state.records[key] || null;
+    const status = fixStatusOf(it, state.records);
+    const tr = el('tr', 'sn-fix-row');
+    tr.setAttribute('data-key', key);
+    tr.setAttribute('data-case', String(it.case_no || ''));
+    tr.setAttribute('data-fix-status', status);
+    const td = el('td', 'sn-fix-cell');
+    td.colSpan = LIST_COLS.length;
+    td.setAttribute('data-label', '行政補件');
+    const bar = el('div', 'sn-fix-bar');
+    bar.appendChild(el('span', 'sn-fix-title', '行政補件狀態'));
+
+    const lab = el('label', 'sn-fix-check-label');
+    const cb = el('input', 'sn-fix-check');
+    cb.type = 'checkbox';
+    /* 只有「已補件」才勾選；無法補件／無需補件看狀態徽章，避免誤解為已補件 */
+    cb.checked = status === 'done';
+    cb.setAttribute('aria-label', '已補件（開啟補件狀態視窗）：' + (it.case_no || ''));
+    lab.appendChild(cb);
+    lab.appendChild(el('span', '', '已補件'));
+    /* 勾選框只負責開視窗；勾選狀態由儲存結果決定 */
+    cb.addEventListener('click', function (e) {
+      e.preventDefault();
+      openFixModal(it, { fromCheck: true });
+    });
+    bar.appendChild(lab);
+
+    bar.appendChild(el('span', 'sn-fix-badge sn-fix-badge--' + status, f.statusLabel(status)));
+    if (rec) {
+      const edit = el('button', 'btn btn-sm tone-slate-soft sn-fix-open', '修改狀態');
+      edit.type = 'button';
+      edit.addEventListener('click', function () { openFixModal(it, {}); });
+      bar.appendChild(edit);
+    }
+    td.appendChild(bar);
+
+    if (rec && rec.note) td.appendChild(el('p', 'sn-fix-note', (rec.status === 'not_needed' ? '原因：' : '備註：') + rec.note));
+    if (rec && rec.updated_at) {
+      td.appendChild(el('p', 'sn-fix-meta', '最後操作：' + (rec.operator || '未知') + '・' + fmtTaipei(rec.updated_at) + '（台北時間）'));
+    }
+    tr.appendChild(td);
+    return tr;
+  }
+
+  function findItemByKey(key) {
+    const list = (state.lastData && state.lastData.items) || [];
+    for (let i = 0; i < list.length; i++) if (caseKeyOf(list[i]) === key) return list[i];
+    return null;
+  }
+
+  /* ----- 操作視窗 ----- */
+
+  function onDocKeydown(e) {
+    if ((e.key === 'Escape' || e.key === 'Esc') && state.modal) { e.preventDefault(); closeFixModal(); }
+  }
+
+  function setModalError(m, text, isConflict) {
+    const p = m.root.querySelector('.sn-fix-error');
+    if (!p) return;
+    p.textContent = text || '';
+    p.hidden = !text;
+    p.classList.toggle('sn-fix-error--conflict', !!(text && isConflict));
+  }
+
+  function syncReasonHint(m) {
+    const req = m.root.querySelector('.sn-fix-note-req');
+    const ta = m.root.querySelector('.sn-fix-note-input');
+    const need = m.draft.status === 'not_needed';
+    if (req) req.hidden = !need;
+    if (ta) {
+      ta.required = need;
+      ta.setAttribute('aria-required', need ? 'true' : 'false');
+      ta.placeholder = need ? '請填寫無需補件的原因（必填）' : '備註（選填）';
+    }
+    m.root.querySelectorAll('.sn-fix-status-opt').forEach(function (lab) {
+      const inp = lab.querySelector('input');
+      lab.classList.toggle('is-active', !!(inp && inp.checked));
+    });
+  }
+
+  /** 開啟補件狀態視窗；opts.fromCheck（點「已補件」勾選框）且目前未處理時預選「已補件」 */
+  function openFixModal(it, opts) {
+    const f = fixApi();
+    if (!state.fixEnabled || !f || !it || String(it.type || '').trim() !== '補件通知') return null;
+    const o = opts || {};
+    closeFixModal();
+    const key = caseKeyOf(it);
+    const rec = state.records[key] || null;
+    let status = rec ? f.normStatus(rec.status) : 'none';
+    if (o.fromCheck && status === 'none') status = 'done';
+    const m = {
+      key: key, ns: state.recordsNs || nsOf(state.lastData), item: it, saving: false,
+      /* 樂觀鎖：目前已知該筆的 updated_at（尚無紀錄＝""） */
+      expected: rec && rec.updated_at ? String(rec.updated_at) : '',
+      draft: { status: status, note: rec ? String(rec.note || '') : '' }
+    };
+
+    const root = el('div', 'sn-fix-modal');
+    root.id = 'sn-fix-modal';
+    const dlg = el('div', 'sn-fix-dialog');
+    dlg.setAttribute('role', 'dialog');
+    dlg.setAttribute('aria-modal', 'true');
+    dlg.setAttribute('aria-labelledby', 'sn-fix-title');
+    dlg.setAttribute('data-key', key);
+    dlg.setAttribute('data-case', String(it.case_no || ''));
+    root.appendChild(dlg);
+    m.root = root;
+
+    const x = el('button', 'sn-fix-close', '×');
+    x.type = 'button';
+    x.setAttribute('aria-label', '關閉');
+    x.addEventListener('click', function () { closeFixModal(); });
+    dlg.appendChild(x);
+    const h = el('h3', 'sn-fix-heading', '補件狀態：' + (it.case_no || UNKNOWN) + '　' + (it.applicant_name || ''));
+    h.id = 'sn-fix-title';
+    dlg.appendChild(h);
+    dlg.appendChild(el('p', 'sn-fix-sub', (normCounty(it.county) || UNKNOWN) + '・收信 ' + fmtTaipei(it.received_at) + '・補件結果（郵件）：' + fixLabel(it.fix_failed)));
+    if (rec && rec.updated_at) dlg.appendChild(el('p', 'sn-fix-sub sn-fix-modal-meta', '最後操作：' + (rec.operator || '未知') + '・' + fmtTaipei(rec.updated_at) + '（台北時間）'));
+
+    const fs = el('fieldset', 'sn-fix-statuses');
+    fs.appendChild(el('legend', 'sn-fix-legend', '補件狀態'));
+    f.STATUSES.forEach(function (s) {
+      const lab = el('label', 'sn-fix-status-opt sn-fix-status-opt--' + s.code);
+      const r = el('input', 'sn-fix-radio');
+      r.type = 'radio';
+      r.name = 'sn-fix-status';
+      r.value = s.code;
+      r.checked = m.draft.status === s.code;
+      r.addEventListener('change', function () {
+        if (!r.checked) return;
+        m.draft.status = s.code;
+        setModalError(m, '');
+        syncReasonHint(m);
+      });
+      lab.appendChild(r);
+      lab.appendChild(el('span', '', s.label));
+      fs.appendChild(lab);
+    });
+    dlg.appendChild(fs);
+
+    const nl = el('label', 'sn-fix-note-label');
+    nl.setAttribute('for', 'sn-fix-note');
+    nl.appendChild(el('span', '', '原因／備註'));
+    nl.appendChild(el('span', 'sn-fix-note-req', '（無需補件必填）'));
+    dlg.appendChild(nl);
+    const ta = el('textarea', 'sn-fix-note-input');
+    ta.id = 'sn-fix-note';
+    ta.rows = 3;
+    ta.maxLength = f.MAX_NOTE;
+    ta.value = m.draft.note;
+    ta.addEventListener('input', function () { m.draft.note = ta.value; });
+    dlg.appendChild(ta);
+
+    const err = el('p', 'sn-fix-error');
+    err.id = 'sn-fix-error';
+    err.setAttribute('role', 'alert');
+    err.hidden = true;
+    dlg.appendChild(err);
+
+    const foot = el('div', 'sn-fix-actions');
+    const cancel = el('button', 'btn btn-sm tone-slate-soft sn-fix-cancel', '取消');
+    cancel.id = 'sn-fix-cancel';
+    cancel.type = 'button';
+    cancel.addEventListener('click', function () { closeFixModal(); });
+    const save = el('button', 'btn btn-sm sn-fix-save', '儲存');
+    save.id = 'sn-fix-save';
+    save.type = 'button';
+    save.addEventListener('click', function () { saveFixModal(); });
+    foot.appendChild(cancel);
+    foot.appendChild(save);
+    dlg.appendChild(foot);
+
+    root.addEventListener('click', function (e) { if (e.target === root) closeFixModal(); });
+    document.body.appendChild(root);
+    state.modal = m;
+    document.addEventListener('keydown', onDocKeydown);
+    syncReasonHint(m);
+    try { ta.focus(); } catch (e) { /* 忽略 */ }
+    return root;
+  }
+
+  /** 關閉視窗＝放棄草稿（不保存） */
+  function closeFixModal() {
+    const m = state.modal;
+    if (!m) return;
+    state.modal = null;
+    if (m.root && m.root.parentNode) m.root.parentNode.removeChild(m.root);
+    document.removeEventListener('keydown', onDocKeydown);
+  }
+
+  /** 以伺服器回傳的紀錄更新（或移除）某一筆的畫面狀態 */
+  function applyRecord(ns, key, row) {
+    if (ns !== state.recordsNs) return;
+    const next = Object.assign({}, state.records);
+    if (row) next[key] = row;
+    else delete next[key];
+    state.records = next;
+  }
+
+  /** 409 衝突的中文說明（含目前最新狀態與最後操作人） */
+  function conflictText(cur) {
+    const f = fixApi();
+    let t = '⚠️ 儲存未完成：此筆補件狀態已被其他同仁更新，您的修改尚未寫入。';
+    if (cur) {
+      t += '\n目前最新狀態：「' + f.statusLabel(cur.status) + '」';
+      if (cur.operator || cur.updated_at) t += '（' + (cur.operator || '未知') + '・' + fmtTaipei(cur.updated_at) + '）';
+      if (cur.note) t += '\n' + (cur.status === 'not_needed' ? '原因：' : '備註：') + cur.note;
+    } else {
+      t += '\n目前已沒有這筆紀錄（可能已被清除）。';
+    }
+    t += '\n列表已更新為最新狀態；請確認後，若仍要改成您選的狀態，請再按一次「儲存」。';
+    return t;
+  }
+
+  /** 衝突後更新視窗內「最後操作」說明 */
+  function syncModalMeta(m, cur) {
+    const dlg = m.root.querySelector('.sn-fix-dialog');
+    if (!dlg) return;
+    let p = dlg.querySelector('.sn-fix-modal-meta');
+    if (!cur || !cur.updated_at) { if (p) p.parentNode.removeChild(p); return; }
+    if (!p) {
+      p = el('p', 'sn-fix-sub sn-fix-modal-meta');
+      const fs = dlg.querySelector('.sn-fix-statuses');
+      dlg.insertBefore(p, fs || null);
+    }
+    p.textContent = '最後操作：' + (cur.operator || '未知') + '・' + fmtTaipei(cur.updated_at) + '（台北時間）';
+  }
+
+  /**
+   * 儲存：先驗證（無需補件原因必填）；PUT 帶 expected_updated_at（樂觀鎖）
+   * - 成功：以伺服器回傳紀錄更新畫面並關閉視窗
+   * - 409 衝突：以 current（沒有時重新 GET）更新該筆畫面狀態，視窗不關、顯示衝突訊息，絕不靜默覆蓋
+   * - 其他失敗：保留原資料、視窗不關、顯示錯誤
+   */
+  async function saveFixModal() {
+    const m = state.modal;
+    const f = fixApi();
+    if (!m || m.saving) return null;
+    const ta = m.root.querySelector('.sn-fix-note-input');
+    if (ta) m.draft.note = ta.value;
+    const rec = { status: m.draft.status, note: String(m.draft.note || '') };
+    const err = f.validateRecord(rec);
+    if (err) {
+      setModalError(m, err);
+      if (ta && rec.status === 'not_needed') { try { ta.focus(); } catch (e) { /* 忽略 */ } }
+      return null;
+    }
+    m.saving = true;
+    setModalError(m, '');
+    const btn = m.root.querySelector('.sn-fix-save');
+    if (btn) { btn.disabled = true; btn.textContent = '儲存中…'; }
+    const done = function () {
+      m.saving = false;
+      if (btn) { btn.disabled = false; btn.textContent = '儲存'; }
+    };
+    try {
+      const row = await f.getStore().save(m.ns, m.key, rec, m.item, m.expected);
+      applyRecord(m.ns, m.key, row);
+      if (state.modal === m) closeFixModal();
+      renderAll();
+      return row;
+    } catch (e) {
+      if (e && e.conflict) {
+        let cur = e.current || null;
+        if (!cur && !e.hasCurrent) {
+          /* 後端沒帶 current：重新 GET 取得最新狀態 */
+          try {
+            const all = (await f.getStore().loadAll(m.ns)) || {};
+            cur = all[m.key] || null;
+          } catch (e2) { cur = (state.records[m.key] || null); }
+        }
+        applyRecord(m.ns, m.key, cur);
+        m.expected = cur && cur.updated_at ? String(cur.updated_at) : '';
+        renderAll();
+        done();
+        if (state.modal === m) {
+          syncModalMeta(m, cur);
+          setModalError(m, conflictText(cur), true);
+        }
+        return null;
+      }
+      done();
+      setModalError(m, '儲存失敗，原資料未變更：' + ((e && e.message) || '未知錯誤'));
+      return null;
+    }
+  }
+
+  function selectFixStatus(code) {
+    state.fixFilter = FIX_CODES.indexOf(code) >= 0 ? code : '';
+    return renderAll();
+  }
+
+  function setSearch(q) {
+    state.search = String(q == null ? '' : q).trim().slice(0, 100);
+    const inp = $('sn-search');
+    if (inp && inp.value.trim() !== state.search) inp.value = state.search;
+    return renderAll();
   }
 
   function selectCounty(county) {
@@ -403,8 +908,16 @@
     return load();
   }
 
+  /** 正式版：正式站與預覽站一律啟用（只要 js/subsidy-fix-status.js 已載入） */
+  function isFixEnabled() {
+    const f = fixApi();
+    return !!(f && typeof f.getStore === 'function');
+  }
+
   let bound = false;
   function mount() {
+    state.fixEnabled = isFixEnabled();
+    if (state.fixEnabled) ensureFixUi();
     if (!bound) {
       bound = true;
       const r = $('sn-refresh');
@@ -438,6 +951,21 @@
     fmtTaipei: fmtTaipei,
     safeLink: safeLink,
     buildUrl: buildUrl,
+    /* T-235 */
+    FIX_FILTERS: FIX_FILTERS,
+    isFixEnabled: isFixEnabled,
+    caseKeyOf: caseKeyOf,
+    matchesSearch: matchesSearch,
+    fixStatusOf: fixStatusOf,
+    applyLocalFilters: applyLocalFilters,
+    countByFixStatus: countByFixStatus,
+    selectFixStatus: selectFixStatus,
+    setSearch: setSearch,
+    renderAll: renderAll,
+    openFixModal: openFixModal,
+    closeFixModal: closeFixModal,
+    saveFixModal: saveFixModal,
+    findItemByKey: findItemByKey,
     _state: state
   };
 })();

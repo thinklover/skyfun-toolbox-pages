@@ -7535,8 +7535,42 @@
     return [...map.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hant'));
   }
 
+  /** T-233：業務支援管理部依物件地址縣市拆成 KPI 地區（只影響錯誤排行分組，不改原始 office） */
+  const LVR_BIZ_SUPPORT_OFFICE = '業務支援管理部';
+  const LVR_CITY_REGIONS = [
+    ['台北市', '台北'], ['新北市', '新北'], ['基隆市', '基隆'], ['宜蘭縣', '宜蘭'], ['桃園市', '桃園'],
+    ['新竹市', '新竹'], ['新竹縣', '新竹'], ['苗栗縣', '苗栗'], ['台中市', '台中'], ['彰化縣', '彰化'],
+    ['南投縣', '南投'], ['雲林縣', '雲林'], ['嘉義市', '嘉義'], ['嘉義縣', '嘉義'], ['台南市', '台南'],
+    ['高雄市', '高雄'], ['屏東縣', '屏東'], ['台東縣', '台東'], ['花蓮縣', '花蓮'], ['澎湖縣', '澎湖'],
+    ['金門縣', '金門'], ['連江縣', '連江']
+  ];
+
+  function lvrBizSupportRegion(address) {
+    const s = String(address || '').replace(/臺/g, '台');
+    let best = -1;
+    let region = '';
+    for (const [city, name] of LVR_CITY_REGIONS) {
+      const i = s.indexOf(city);
+      if (i >= 0 && (best < 0 || i < best)) {
+        best = i;
+        region = name;
+      }
+    }
+    return region;
+  }
+
+  function lvrAuditOfficeRankName(r) {
+    if (String(r.office || '').trim() === LVR_BIZ_SUPPORT_OFFICE) {
+      const region = lvrBizSupportRegion(r.address);
+      return `${LVR_BIZ_SUPPORT_OFFICE}（${region || '未分類'}）`;
+    }
+    return r.office;
+  }
+
   function lvrAuditOfficeKey(r) {
-    const o = r.office || '（未填）';
+    const o = lvrAuditOfficeRankName(r) || '（未填）';
+    // T-233 後續：業務支援管理部（含各地區）不需要處經理，只顯示地區名稱（無「｜」後綴）
+    if (String(r.office || '').trim() === LVR_BIZ_SUPPORT_OFFICE) return o;
     const m = r.officeManager || '（未填）';
     return `${o}｜處經理 ${m}`;
   }

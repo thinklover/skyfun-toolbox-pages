@@ -12,7 +12,13 @@
 (function () {
   'use strict';
 
-  const API_BASE = String(window.SKYFUN_TRUST_RENT_API_BASE || 'https://skyfun-trust-rent.dahwork123.workers.dev').replace(/\/+$/, '');
+  /* T-232 正式版：一律連正式 Worker（window.SKYFUN_TRUST_RENT_API_BASE 可覆寫） */
+  const PROD_API_BASE = 'https://skyfun-trust-rent.dahwork123.workers.dev';
+  function resolveApiBase(win) {
+    const w = win || {};
+    return String(w.SKYFUN_TRUST_RENT_API_BASE || PROD_API_BASE).replace(/\/+$/, '');
+  }
+  const API_BASE = resolveApiBase(window);
   const BACK_KEY = 'tr-back';
   const MAX_FILE_BYTES = 10 * 1024 * 1024;
   const PAGE_ID = 'page-trust-rent';
@@ -57,6 +63,13 @@
     mounted: false,
     status: '',
     isSupervisor: false,
+    /** T-232：'all' | 'area' | 'office' | 'self'（後端回傳；舊後端只有 is_supervisor） */
+    viewScope: 'self',
+    scopeLabel: '',
+    /** T-232：目前月份（YYYY-MM 或 'all'），每次進入頁面預設當月（台北時區） */
+    month: '',
+    /** 後端回傳的有資料月份（YYYY-MM，由新到舊） */
+    months: [],
     seq: 0,
     /** 清單 DOM 重建序號（截圖縮圖以此判斷是否過期） */
     renderSeq: 0,
@@ -157,6 +170,37 @@
     }
   }
 
+  /** T-232：台北時區的 YYYY-MM（預設現在） */
+  function taipeiMonth(d) {
+    const date = d instanceof Date ? d : new Date();
+    const t = new Date(date.getTime() + 8 * 3600 * 1000);
+    return t.getUTCFullYear() + '-' + String(t.getUTCMonth() + 1).padStart(2, '0');
+  }
+
+  const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+  /** 月份選項：後端 months ＋ 目前選的月份 ＋ 當月（後端沒回 months 時至少有當月），由新到舊，最後是「全部」 */
+  function monthOptions(months, current, thisMonth) {
+    const set = {};
+    (Array.isArray(months) ? months : []).forEach(function (m) { if (MONTH_RE.test(String(m))) set[m] = 1; });
+    if (MONTH_RE.test(String(thisMonth))) set[thisMonth] = 1;
+    if (MONTH_RE.test(String(current))) set[current] = 1;
+    return Object.keys(set).sort().reverse().concat(['all']);
+  }
+
+  /**
+   * T-232 前端防呆：後端已遮罩；若文字中仍出現疑似完整身分證／居留證號，顯示時改成遮罩（不還原、不另外顯示明文）
+   * 格式：1 英 + 1/2/8/9 + 8 數字；舊式居留證 2 英 + 8 數字。
+   */
+  const FULL_ID_RE = /(^|[^A-Za-z0-9])([A-Za-z](?:[1289]|[A-Za-z])\d{8})(?!\d)/g;
+  function guardId(text) {
+    if (text == null || text === '') return text == null ? '' : text;
+    return String(text).replace(FULL_ID_RE, function (all, pre, id) {
+      const s = id.toUpperCase();
+      return pre + s.slice(0, 3) + '****' + s.slice(-2);
+    });
+  }
+
   function apiErrorMessage(res, data, fallback) {
     if (res && res.status === 401) return '登入已逾時，請重新登入工具箱後再試';
     if (res && res.status === 403) return (data && (data.error || data.message)) ? String(data.error || data.message) : '您沒有使用此功能的權限';
@@ -241,6 +285,8 @@
       '#page-trust-rent .tr-perm{display:inline-flex;align-items:center;gap:.35rem;border-radius:999px;padding:.3rem .75rem;font-size:.82rem;font-weight:700;}',
       '#page-trust-rent .tr-perm--sup{background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe;}',
       '#page-trust-rent .tr-perm--self{background:#f1f5f9;color:#334155;border:1px solid #e2e8f0;}',
+      '#page-trust-rent .tr-month-wrap{display:inline-flex;align-items:center;gap:.35rem;font-size:.85rem;font-weight:700;color:var(--tr-sub);}',
+      '#page-trust-rent .tr-month{border:1px solid #cbd5e1;border-radius:8px;padding:.3rem .5rem;background:#fff;color:var(--tr-ink);font-size:.88rem;font-weight:700;}',
       '#page-trust-rent .tr-filters{display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:.9rem;}',
       '#page-trust-rent .tr-filters[hidden]{display:none;}',
       '#page-trust-rent .tr-chip{border:1px solid #cbd5e1;background:#fff;border-radius:999px;padding:.32rem .85rem;font-size:.85rem;font-weight:700;color:var(--tr-sub);cursor:pointer;}',
@@ -336,7 +382,7 @@
     box.appendChild(el('span', 'tr-privacy-ico', '🔒'));
     const txt = el('div');
     txt.appendChild(el('strong', null, '個資保護說明'));
-    txt.appendChild(el('span', null, '調閱完成並回寫結果後，系統將自動永久刪除所有上傳的原始檔案（承租同意書、身分證等照片與 PDF），僅保留違例紀錄截圖、辨識結果與查詢紀錄；紀錄僅限申請人本人與主管／管理員可檢視。'));
+    txt.appendChild(el('span', null, '調閱完成並回寫結果後，系統將自動永久刪除所有上傳的原始檔案（承租同意書、身分證等照片與 PDF），僅保留違例紀錄截圖、辨識結果與查詢紀錄；紀錄僅限申請人本人、所屬處長與區主管等授權人員可檢視，承租人姓名與證號一律隱碼顯示。'));
     box.appendChild(txt);
     return box;
   }
@@ -496,6 +542,20 @@
     const perm = el('span', 'tr-perm tr-perm--self', '僅顯示您本人送出的調閱紀錄');
     perm.id = 'tr-perm';
     left.appendChild(perm);
+    /* T-232 月份篩選（所有人都顯示） */
+    const monthWrap = el('label', 'tr-month-wrap');
+    monthWrap.appendChild(el('span', 'tr-month-label', '月份'));
+    const monthSel = el('select', 'tr-month');
+    monthSel.id = 'tr-month';
+    monthSel.setAttribute('aria-label', '月份篩選');
+    monthSel.addEventListener('change', function () {
+      const v = monthSel.value === 'all' || MONTH_RE.test(monthSel.value) ? monthSel.value : 'all';
+      if (v === state.month) return;
+      state.month = v;
+      loadList();
+    });
+    monthWrap.appendChild(monthSel);
+    left.appendChild(monthWrap);
     bar.appendChild(left);
     const refresh = el('button', 'tr-btn tr-btn--ghost tr-btn--sm', '🔄 重新整理');
     refresh.type = 'button';
@@ -810,13 +870,42 @@
     });
   }
 
+  /** T-232：權限標籤依 view_scope 顯示 */
+  function permText(scope, label) {
+    const lb = str(label);
+    if (scope === 'all') return '👑 全部檢視：可查看全部調閱紀錄';
+    if (scope === 'area') return '🗺️ 區主管檢視：可查看' + (lb ? '「' + lb + '」' : '轄區') + '各處與您本人送出的調閱紀錄';
+    if (scope === 'office') return '🏢 處長檢視：可查看' + (lb ? '「' + lb + '」' : '本處') + '與您本人送出的調閱紀錄';
+    return '👤 僅顯示您本人送出的調閱紀錄';
+  }
+
   function syncPerm() {
     const perm = $('tr-perm');
     if (perm) {
       perm.className = 'tr-perm ' + (state.isSupervisor ? 'tr-perm--sup' : 'tr-perm--self');
-      perm.textContent = state.isSupervisor ? '👑 主管／管理員檢視：可查看全部調閱紀錄' : '👤 僅顯示您本人送出的調閱紀錄';
+      perm.dataset.scope = state.viewScope;
+      perm.textContent = permText(state.viewScope, state.scopeLabel);
     }
     syncFilterChips();
+    syncMonthSelect();
+  }
+
+  function syncMonthSelect() {
+    const sel = $('tr-month');
+    if (!sel) return;
+    const opts = monthOptions(state.months, state.month, taipeiMonth());
+    const want = opts.join('|');
+    if (sel.dataset.opts !== want) {
+      sel.textContent = '';
+      opts.forEach(function (m) {
+        const o = document.createElement('option');
+        o.value = m;
+        o.textContent = m === 'all' ? '全部' : m;
+        sel.appendChild(o);
+      });
+      sel.dataset.opts = want;
+    }
+    sel.value = state.month || 'all';
   }
 
   function revokeThumbs() {
@@ -1024,7 +1113,7 @@
     files.forEach(function (f, i) {
       const li = el('li', 'tr-up-item');
       const idx = f.index != null ? f.index : i + 1;
-      li.appendChild(el('span', 'tr-up-name', str(f.name) || ('檔案 ' + idx)));
+      li.appendChild(el('span', 'tr-up-name', guardId(str(f.name)) || ('檔案 ' + idx)));
       const c = cats[String(idx)];
       if (c && c.length) {
         const bad = c.length === 1 && (c[0] === 'unreadable' || c[0] === 'other');
@@ -1051,7 +1140,7 @@
     const nameH = el('h4', 'tr-item-name', typedName || recogName || '待辨識');
     if (!typedName && recogName) nameH.appendChild(el('span', 'tr-item-recog-tag', '（辨識）'));
     top.appendChild(nameH);
-    const idNo = pick(it, ['tenant_id_number', 'tenant_id_no', 'tenant_id']);
+    const idNo = guardId(pick(it, ['tenant_id_number', 'tenant_id_no', 'tenant_id']));
     if (idNo) top.appendChild(el('span', 'tr-item-id', idNo));
     const statusKey = STATUS_LABELS[status] ? status : 'unknown';
     top.appendChild(el('span', 'tr-tag tr-tag--' + statusKey, STATUS_LABELS[status] || (status || '未知狀態')));
@@ -1065,9 +1154,9 @@
     metaRow(dl, '申請人', [applicant, dept].filter(Boolean).join('（') + (applicant && dept ? '）' : ''));
     metaRow(dl, '送單時間', formatTaipei(it.created_at || it.submitted_at));
     metaRow(dl, '物件地址', pick(it, ['property_address', 'address']), true);
-    metaRow(dl, '備註', pick(it, ['note', 'remark']), true);
+    metaRow(dl, '備註', guardId(pick(it, ['note', 'remark'])), true);
     metaRow(dl, 'LoanCRM 案件編號', pick(it, ['loancrm_case_no', 'loancrm_case_id', 'loancrm_case_number']));
-    summaryRow(dl, pick(it, ['violation_summary', 'result_summary']));
+    summaryRow(dl, guardId(pick(it, ['violation_summary', 'result_summary'])));
     if (dl.childNodes.length) card.appendChild(dl);
 
     if (filled.length) {
@@ -1078,7 +1167,7 @@
     asArr(it.mismatches).forEach(function (m) {
       if (!m || typeof m !== 'object') return;
       const label = FIELD_LABELS[str(m.field)] || str(m.field) || '資料';
-      const warn = el('p', 'tr-warn', '⚠️ 您填寫的' + label + '「' + str(m.submitted) + '」與辨識結果「' + str(m.recognized) + '」不一致，請確認');
+      const warn = el('p', 'tr-warn', '⚠️ 您填寫的' + label + '「' + guardId(str(m.submitted)) + '」與辨識結果「' + guardId(str(m.recognized)) + '」不一致，請確認');
       warn.setAttribute('role', 'alert');
       card.appendChild(warn);
     });
@@ -1088,7 +1177,7 @@
       rb.appendChild(el('p', 'tr-recog-title', '🤖 辨識結果'));
       const rdl = el('dl', 'tr-meta');
       metaRow(rdl, '姓名', pick(recog, ['tenant_name']));
-      metaRow(rdl, '身分證字號', pick(recog, ['tenant_id_no']));
+      metaRow(rdl, '身分證字號', guardId(pick(recog, ['tenant_id_no'])));
       metaRow(rdl, '物件地址', pick(recog, ['property_address']), true);
       rb.appendChild(rdl);
       card.appendChild(rb);
@@ -1106,7 +1195,7 @@
 
     if (status === 'failed') {
       const reason = pick(it, ['fail_reason', 'failure_reason', 'error_message', 'error']);
-      card.appendChild(el('p', 'tr-fail', '失敗原因：' + (reason || '未提供，請洽管理員')));
+      card.appendChild(el('p', 'tr-fail', '失敗原因：' + (guardId(reason) || '未提供，請洽管理員')));
     }
 
     if (status === 'pending' || status === 'processing') {
@@ -1214,9 +1303,31 @@
     });
   }
 
+  const VIEW_SCOPES = ['all', 'area', 'office', 'self'];
+
+  /** T-232：清單查詢字串（月份一律帶；狀態只在主管類 view_scope !== 'self' 時帶） */
+  function listQuery() {
+    const p = [];
+    if (state.isSupervisor && state.status) p.push('status=' + encodeURIComponent(state.status));
+    const month = state.month === 'all' || MONTH_RE.test(state.month) ? state.month : taipeiMonth();
+    p.push('month=' + encodeURIComponent(month));
+    return '?' + p.join('&');
+  }
+
+  /** 空狀態文字：指定月份時前面加月份；全部月份維持原本寫法 */
+  function emptyText(month, status) {
+    const filterLabel = status ? '「' + (STATUS_LABELS[status] || status) + '」' : '';
+    const prefix = MONTH_RE.test(String(month)) ? month + ' ' : '';
+    return prefix + '目前沒有' + filterLabel + '調閱紀錄';
+  }
+
   async function loadList(opts) {
     const silent = !!(opts && opts.silent);
     if (!mount()) return;
+    if (!(state.month === 'all' || MONTH_RE.test(state.month))) {
+      state.month = taipeiMonth();
+      syncMonthSelect();
+    }
     const list = $('tr-list');
     const token = getToken();
     const seq = ++state.seq;
@@ -1235,8 +1346,7 @@
       setListMsg('載入中…', 'info');
     }
     try {
-      const qs = state.isSupervisor && state.status ? '?status=' + encodeURIComponent(state.status) : '';
-      const res = await fetch(API_BASE + '/api/requests' + qs, {
+      const res = await fetch(API_BASE + '/api/requests' + listQuery(), {
         method: 'GET',
         headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
         cache: 'no-store'
@@ -1255,7 +1365,11 @@
         return;
       }
       const wasSup = state.isSupervisor;
-      state.isSupervisor = data.is_supervisor === true;
+      const vs = str(data.view_scope);
+      state.viewScope = VIEW_SCOPES.indexOf(vs) >= 0 ? vs : (data.is_supervisor === true ? 'all' : 'self');
+      state.scopeLabel = str(data.scope_label);
+      state.isSupervisor = state.viewScope !== 'self';
+      state.months = Array.isArray(data.months) ? data.months.filter(function (m) { return MONTH_RE.test(String(m)); }) : [];
       if (!state.isSupervisor) state.status = '';
       syncPerm();
       /* 首次得知是主管且已選篩選（理論上不會發生）時重新以篩選查詢 */
@@ -1267,13 +1381,12 @@
             : Array.isArray(data) ? data : [];
       state.hasWaiting = itemsHaveWaiting(items);
       let key = '';
-      try { key = JSON.stringify([state.isSupervisor, state.status, items]); } catch (e) { key = ''; }
+      try { key = JSON.stringify([state.viewScope, state.scopeLabel, state.status, state.month, items]); } catch (e) { key = ''; }
       const unchanged = silent && key && key === state.lastListKey && list && list.childNodes.length > 0;
       if (list && !unchanged) {
         clearListDom(list);
         if (!items.length) {
-          const filterLabel = state.status ? '「' + (STATUS_LABELS[state.status] || state.status) + '」' : '';
-          list.appendChild(el('p', 'tr-empty', '目前沒有' + filterLabel + '調閱紀錄'));
+          list.appendChild(el('p', 'tr-empty', emptyText(state.month, state.status)));
         } else {
           items.forEach(function (it) {
             if (it && typeof it === 'object') list.appendChild(buildItem(it));
@@ -1434,6 +1547,9 @@
   function onShow() {
     syncBackBtn();
     if (!mount()) return;
+    /* T-232：每次進入頁面預設當月（台北時區） */
+    state.month = taipeiMonth();
+    syncMonthSelect();
     loadList();
   }
 
@@ -1441,7 +1557,20 @@
     return loadList();
   }
 
-  window.TrustRent = { onShow: onShow, refresh: refresh };
+  window.TrustRent = {
+    onShow: onShow,
+    refresh: refresh,
+    /** T-232：供測試使用的純函式（不含任何資料） */
+    _t232: {
+      API_BASE: API_BASE,
+      resolveApiBase: resolveApiBase,
+      taipeiMonth: taipeiMonth,
+      monthOptions: monthOptions,
+      emptyText: emptyText,
+      permText: permText,
+      guardId: guardId
+    }
+  };
 
   /* 直接以網址進入本頁（頁面已顯示）時也能渲染 */
   function bootIfVisible() {
