@@ -6,6 +6,10 @@
  * - 資料庫 RPC：supabase/pending-admin-weekly-meeting-20261219/（admin_weekly_meeting_list／get／upsert／ack／ack_status）
  * - 預覽模式：RPC 尚不存在（PGRST202／404／42883）時，改用 localStorage 範例資料，標示「預覽模式」，不顯示紅色錯誤
  * 既有週會簡報／小考／成績（js/admin-meeting.js）完全不動；本區塊畫在 #admin-weekly-meeting-root。
+ * - 測試站靜態會議記錄（2026-12-28 起）：window.ADMIN_WEEKLY_MEETING_STATIC（js/admin-weekly-meeting-1228-data.js）
+ *   只在測試站主機啟用（skyfun-toolbox-preview.pages.dev、*.skyfun-toolbox-preview.pages.dev、localhost、127.0.0.1）；
+ *   資料庫已有同一會議日期就不併入；不呼叫 get／ack／upsert，閱畢只記本機 localStorage（skyfun-awm-static-ack-v1）；
+ *   閱畢名單借用最新一篇既有記錄的唯讀 ack_status 取得應閱名單（全部視為未閱，本機已簽收的登入者除外）。
  */
 (function () {
     'use strict';
@@ -17,6 +21,8 @@
     var EDITOR_TITLES = ['主管', '行政專員組長'];
     var AUDIENCE_TEAM = '行政管理部';
     var WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
+    var STATIC_ACK_KEY = 'skyfun-awm-static-ack-v1';
+    var STATIC_HOST = 'skyfun-toolbox-preview.pages.dev';
 
     var state = {
         mode: 'idle', // idle | loading | live | preview | denied | error | login
@@ -214,6 +220,151 @@
         }
     };
 
+    /* ---------- 測試站靜態會議記錄（不寫資料庫） ---------- */
+    function isStaticHost(h) {
+        if (h == null) { try { h = window.location.hostname; } catch (e) { h = ''; } }
+        h = String(h || '').toLowerCase();
+        return h === STATIC_HOST || (h.length > STATIC_HOST.length + 1 && h.slice(-(STATIC_HOST.length + 1)) === '.' + STATIC_HOST) ||
+            h === 'localhost' || h === '127.0.0.1';
+    }
+    function staticAll() {
+        if (!isStaticHost()) return [];
+        var arr = window.ADMIN_WEEKLY_MEETING_STATIC;
+        return (Array.isArray(arr) ? arr : []).filter(function (s) {
+            return s && /^static-/.test(String(s.id || '')) && /^\d{4}-\d{2}-\d{2}$/.test(String(s.date || '')) && s.published !== false;
+        });
+    }
+    function staticFind(id) { return staticAll().filter(function (s) { return String(s.id) === String(id); })[0] || null; }
+    function isStaticId(id) { return /^static-/.test(String(id == null ? '' : id)) && !!staticFind(id); }
+    /** 本機簽收的使用者鍵：預覽模式＝示意名單中的「你」；正式模式＝帳號 id（沒有就用姓名） */
+    function staticUserKey() {
+        if (state.mode === 'preview') return PV_ME;
+        var u = me();
+        return String(u.id || u.userId || u.username || meName() || 'me');
+    }
+    function stAckLoad() {
+        try { var d = JSON.parse(localStorage.getItem(STATIC_ACK_KEY) || 'null'); if (d && typeof d === 'object') return d; } catch (e) { /* 壞資料就重建 */ }
+        return {};
+    }
+    function stAckAt(id) { var a = stAckLoad()[String(id)] || {}; return a[staticUserKey()] || null; }
+    function stAckSave(id) {
+        var d = stAckLoad();
+        var a = d[String(id)] = d[String(id)] || {};
+        var k = staticUserKey();
+        var already = !!a[k];
+        if (!already) a[k] = new Date().toISOString();
+        try { localStorage.setItem(STATIC_ACK_KEY, JSON.stringify(d)); } catch (e) { /* 無痕模式等：只存在記憶體 */ }
+        return { at: a[k], already: already };
+    }
+    function staticListItem(s) {
+        var at = state.isAudience ? stAckAt(s.id) : null;
+        return { id: s.id, date: s.date, title: s.title, published: true, hasAttachment: false, isStatic: true,
+            acked: !!at, ackedAt: at, readCount: at ? 1 : 0 };
+    }
+    /** 資料庫列表＋靜態篇（資料庫已有同一會議日期就不加） */
+    function mergeStatic(items) {
+        var list = Array.isArray(items) ? items.slice() : [];
+        staticAll().forEach(function (s) {
+            var dup = list.some(function (m) { return !m.isStatic && String(m.date || '').slice(0, 10) === s.date; });
+            if (!dup && !list.some(function (m) { return String(m.id) === String(s.id); })) list.push(staticListItem(s));
+        });
+        return list;
+    }
+    function staticDetail(s) {
+        var at = state.isAudience ? stAckAt(s.id) : null;
+        return { id: s.id, date: s.date, title: s.title, content: String(s.content || ''), published: true, isStatic: true,
+            attachmentUrl: '', attachmentName: '', createdByName: s.createdByName || '', acked: !!at, ackedAt: at };
+    }
+    /** 靜態篇閱畢名單：借最新一篇既有記錄的唯讀 ack_status 取應閱名單；全部視為未閱（本機已簽收的登入者除外） */
+    async function staticStatus(s) {
+        var at = state.isAudience ? stAckAt(s.id) : null;
+        var base = state.list.filter(function (m) { return !m.isStatic && m.id != null; })[0];
+        var src = null;
+        if (base) {
+            try { src = await call(API.status, base.id); } catch (e) { src = null; }
+        }
+        if (src && src.ok && Array.isArray(src.read) && Array.isArray(src.unread)) {
+            var myId = staticUserKey();
+            var myName = meName();
+            var people = src.read.concat(src.unread).map(function (u) {
+                return { id: u.id, name: u.name, title: u.title, lineBound: u.lineBound };
+            });
+            var mine = null;
+            if (at) {
+                mine = people.filter(function (u) { return String(u.id) === myId; })[0] ||
+                    people.filter(function (u) { return myName && String(u.name || '').trim() === myName; })[0] || null;
+            }
+            var read = mine ? [Object.assign({ at: at }, mine)] : [];
+            var unread = people.filter(function (u) { return u !== mine; }).sort(function (x, y) { return String(x.name || '').localeCompare(String(y.name || '')); });
+            var total = people.length;
+            return { ok: true, id: s.id, isAudience: src.isAudience, total: total, readCount: read.length, unreadCount: unread.length,
+                percent: total ? Math.round(read.length * 100 / total) : 0, read: read, unread: unread,
+                sample: !!src.sample, staticPreview: true };
+        }
+        var t = Number(state.audienceTotal) || 0;
+        var rc = at && t ? 1 : 0;
+        return { ok: true, id: s.id, total: t, readCount: rc, unreadCount: Math.max(0, t - rc), percent: t ? Math.round(rc * 100 / t) : 0,
+            read: [], unread: [], staticPreview: true, rosterUnavailable: true };
+    }
+    /** 靜態篇輕量 Markdown：每行先跳脫（formatContent），只轉 #／##／###、---、- 清單、1. 清單（保留數字）、| 表格 */
+    function formatMarkdownLite(text) {
+        var lines = String(text == null ? '' : text).split('\n');
+        var out = [];
+        var i = 0;
+        var cells = function (row) {
+            return row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(function (c) { return c.trim(); });
+        };
+        var isSep = function (row) { return /^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?$/.test(row.trim()); };
+        while (i < lines.length) {
+            var line = lines[i];
+            var t = line.trim();
+            var m;
+            if (!t) { i += 1; continue; }
+            if ((m = /^(#{1,3})\s+(.*)$/.exec(t))) {
+                var lv = m[1].length;
+                out.push('<div class="awm-md-h awm-md-h' + lv + '" role="heading" aria-level="' + (lv + 3) + '">' + formatContent(m[2]) + '</div>');
+                i += 1; continue;
+            }
+            if (/^-{3,}$/.test(t)) { out.push('<hr class="awm-md-hr">'); i += 1; continue; }
+            if (/^\|/.test(t)) {
+                var rows = [];
+                while (i < lines.length && /^\|/.test(lines[i].trim())) { rows.push(lines[i]); i += 1; }
+                var head = cells(rows[0]);
+                var body = rows.slice(isSep(rows[1] || '') ? 2 : 1).filter(function (r) { return !isSep(r); });
+                out.push('<div class="awm-md-table-wrap"><table class="awm-md-table"><thead><tr>' +
+                    head.map(function (c) { return '<th scope="col">' + formatContent(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+                    body.map(function (r) {
+                        return '<tr>' + cells(r).map(function (c, k) {
+                            return '<td data-label="' + esc(head[k] || '') + '">' + formatContent(c) + '</td>';
+                        }).join('') + '</tr>';
+                    }).join('') + '</tbody></table></div>');
+                continue;
+            }
+            if (/^\s*(-\s+|\d+\.\s+)/.test(line)) {
+                var html = '<ul class="awm-md-list">';
+                var open2 = false;
+                while (i < lines.length && /^\s*(-\s+|\d+\.\s+)/.test(lines[i])) {
+                    var L = lines[i];
+                    var indent = /^\s*/.exec(L)[0].length;
+                    var bullet = /^\s*-\s+/.test(L);
+                    var body2 = bullet ? L.replace(/^\s*-\s+/, '') : L.replace(/^\s+/, '');
+                    var cls = bullet ? 'awm-md-li' : 'awm-md-li awm-md-li--num';
+                    if (indent >= 2) {
+                        if (!open2) { html = html.replace(/<\/li>$/, ''); html += '<ul class="awm-md-list awm-md-list--sub">'; open2 = true; }
+                    } else if (open2) { html += '</ul></li>'; open2 = false; }
+                    html += '<li class="' + cls + '">' + formatContent(body2) + '</li>';
+                    i += 1;
+                }
+                if (open2) html += '</ul></li>';
+                out.push(html + '</ul>');
+                continue;
+            }
+            out.push('<p class="awm-md-p">' + formatContent(t) + '</p>');
+            i += 1;
+        }
+        return out.join('');
+    }
+
     /* ---------- 資料存取 ---------- */
     async function call(fn, args) {
         if (state.mode === 'preview') return preview[fn.local](args);
@@ -254,10 +405,10 @@
             var r = await call(API.list);
             if (r && r.ok) {
                 if (state.mode !== 'preview') state.mode = 'live';
-                state.list = sortItems(r.items);
                 state.canEdit = !!r.canEdit;
                 state.isAudience = !!r.isAudience;
                 state.audienceTotal = r.audienceTotal || 0;
+                state.list = sortItems(mergeStatic(r.items));
             } else if (r && r.forbidden) {
                 state.mode = 'denied';
             } else {
@@ -277,6 +428,16 @@
         state.editing = null;
         if (!quiet) { state.detail = null; state.status = null; setMsg(''); }
         paint();
+        if (isStaticId(id)) {
+            // 測試站靜態篇：不呼叫 admin_weekly_meeting_get，內容直接用靜態資料
+            var sd = staticFind(id);
+            state.detail = staticDetail(sd);
+            paint();
+            try { state.status = await staticStatus(sd); } catch (e) { state.status = null; }
+            if (state.status) state.list.forEach(function (x) { if (String(x.id) === String(id)) x.readCount = state.status.readCount; });
+            paint();
+            return;
+        }
         try {
             var g = await call(API.get, id);
             if (!g || !g.ok) { setMsg((g && g.error) || '讀取失敗', 'warn'); state.openId = null; paint(); return; }
@@ -293,6 +454,7 @@
 
     async function doAck() {
         if (state.busy || !state.detail) return;
+        if (state.detail.isStatic || isStaticId(state.detail.id)) return doStaticAck();
         state.busy = true; paint();
         try {
             var r = await call(API.ack, state.detail.id);
@@ -307,6 +469,31 @@
                     state.list.forEach(function (x) { if (String(x.id) === String(state.detail.id)) x.readCount = s.readCount; });
                 }
             } else setMsg((r && r.error) || '簽收失敗', 'warn');
+        } catch (e) {
+            setMsg('簽收失敗：' + ((e && e.message) || '請稍後再試'), 'warn');
+        } finally {
+            state.busy = false;
+            paint();
+        }
+    }
+
+    /** 靜態篇簽收：只寫本機 localStorage（STATIC_ACK_KEY），絕不呼叫 admin_weekly_meeting_ack 或任何寫入 RPC */
+    async function doStaticAck() {
+        var d = state.detail;
+        var s = staticFind(d.id);
+        if (!s || !state.isAudience) return;
+        state.busy = true; paint();
+        try {
+            var r = stAckSave(s.id);
+            setMsg(r.already ? '你先前已在本機簽收過，不會重複記錄。' : '已記錄在本機：你已閱讀並知悉這篇會議記錄（測試站預覽，未寫入資料庫）。', 'ok');
+            d.acked = true;
+            d.ackedAt = r.at;
+            state.list.forEach(function (x) { if (String(x.id) === String(d.id)) { x.acked = true; x.ackedAt = r.at; } });
+            var st = await staticStatus(s);
+            if (st && st.ok) {
+                state.status = st;
+                state.list.forEach(function (x) { if (String(x.id) === String(d.id)) x.readCount = st.readCount; });
+            }
         } catch (e) {
             setMsg('簽收失敗：' + ((e && e.message) || '請稍後再試'), 'warn');
         } finally {
@@ -377,6 +564,7 @@
             return '<li><button type="button" class="awm-row' + (on ? ' is-on' : '') + '" data-awm="open" data-id="' + esc(m.id) + '">' +
                 '<span class="awm-row-date">' + fmtDate(m.date) + '</span>' +
                 '<span class="awm-row-title">' + esc(m.title) + (m.published === false ? ' <span class="awm-badge awm-badge--draft">未發布</span>' : '') +
+                (m.isStatic ? ' <span class="awm-badge awm-badge--static" title="測試站預覽：尚未上架資料庫">測試站預覽</span>' : '') +
                 (m.hasAttachment ? ' <span aria-label="有附件">📎</span>' : '') + '</span>' +
                 count + ackBadge(m, state.isAudience) + '</button></li>';
         }).join('');
@@ -399,11 +587,18 @@
             '<span>未閱 <b>' + (s.unreadCount || 0) + '</b></span><span><b>' + pct + '%</b></span></div>' +
             '<div class="awm-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + pct + '%"></i></div>' +
             '<p class="awm-note">應閱名單＝行政人力明細表在職同仁。' + (noLine ? '標示「未綁 LINE」的 ' + noLine + ' 位未閱同仁收不到週三自動提醒，請另行通知。' : '') + '</p>' +
+            (s.staticPreview ? '<p class="awm-note awm-static-note">測試站預覽：這篇尚未上架資料庫，閱畢狀況只反映本機簽收，其他同仁一律顯示未閱。</p>' : '') +
+            (s.rosterUnavailable ? '<p class="awm-note awm-static-note">暫時取不到應閱名單，只顯示應閱人數。</p></div>' :
             '<div class="awm-cols"><div><h5>⚠️ 未閱（' + (s.unread || []).length + '）</h5><ul class="awm-people">' + (s.unread || []).map(function (u) { return personHtml(u, false); }).join('') + '</ul></div>' +
-            '<div><h5>✅ 已閱（' + (s.read || []).length + '）</h5><ul class="awm-people">' + (s.read || []).map(function (u) { return personHtml(u, true); }).join('') + '</ul></div></div></div>';
+            '<div><h5>✅ 已閱（' + (s.read || []).length + '）</h5><ul class="awm-people">' + (s.read || []).map(function (u) { return personHtml(u, true); }).join('') + '</ul></div></div></div>');
     }
     function ackHtml(d) {
         if (!state.isAudience) return '<div class="awm-ack awm-ack--na">你不在應閱名單（行政人力明細表在職同仁），不需簽收；可查看下方閱畢名單。</div>';
+        if (d.isStatic) {
+            var stNote = '<span class="awm-note awm-static-note">（測試站預覽：只記在本機，不會寫入資料庫）</span>';
+            if (d.acked) return '<div class="awm-ack awm-ack--ok">✅ 你已於 ' + esc(fmtWhen(d.ackedAt)) + ' 閱讀並知悉。' + stNote + '</div>';
+            return '<div class="awm-ack"><button type="button" class="awm-btn awm-btn--primary" data-awm="ack"' + (state.busy ? ' disabled' : '') + '>已閱讀並知悉</button>' + stNote + '</div>';
+        }
         if (d.acked) return '<div class="awm-ack awm-ack--ok">✅ 你已於 ' + esc(fmtWhen(d.ackedAt)) + ' 閱讀並知悉。</div>';
         if (d.published === false) return '<div class="awm-ack awm-ack--na">這篇尚未發布，發布後才能簽收。</div>';
         return '<div class="awm-ack"><button type="button" class="awm-btn awm-btn--primary" data-awm="ack"' + (state.busy ? ' disabled' : '') + '>已閱讀並知悉</button>' +
@@ -419,10 +614,11 @@
             .filter(Boolean).join('　');
         return '<div class="awm-detail">' +
             '<div class="awm-detail-head"><button type="button" class="awm-btn" data-awm="close">← 回列表</button>' +
-            (state.canEdit ? '<button type="button" class="awm-btn" data-awm="edit">✏️ 編輯</button>' : '') + '</div>' +
+            (state.canEdit && !d.isStatic ? '<button type="button" class="awm-btn" data-awm="edit">✏️ 編輯</button>' : '') + '</div>' +
             '<h4 class="awm-detail-title">' + fmtDate(d.date) + '｜' + esc(d.title) + (d.published === false ? ' <span class="awm-badge awm-badge--draft">未發布</span>' : '') + '</h4>' +
             (meta ? '<p class="awm-meta">' + esc(meta) + '</p>' : '') +
-            '<div class="awm-content">' + formatContent(d.content) + '</div>' + attach + ackHtml(d) + statusHtml() + '</div>';
+            (d.isStatic ? '<div class="awm-content awm-md">' + formatMarkdownLite(d.content) + '</div>'
+                : '<div class="awm-content">' + formatContent(d.content) + '</div>') + attach + ackHtml(d) + statusHtml() + '</div>';
     }
     function editorHtml() {
         var e = state.editing;
@@ -465,7 +661,7 @@
         else if (act === 'close') { state.openId = null; state.detail = null; state.status = null; setMsg(''); paint(); }
         else if (act === 'ack') doAck();
         else if (act === 'new') { setMsg(''); state.editing = { id: null, date: lastMonday(), title: '', content: '', attachmentUrl: '', attachmentName: '', published: true }; paint(); }
-        else if (act === 'edit' && state.detail) { setMsg(''); state.editing = Object.assign({}, state.detail); paint(); }
+        else if (act === 'edit' && state.detail && !state.detail.isStatic) { setMsg(''); state.editing = Object.assign({}, state.detail); paint(); }
         else if (act === 'cancel') { state.editing = null; setMsg(''); paint(); }
     }
     function onSubmit(e) {
@@ -500,7 +696,8 @@
         open: openDetail,
         _state: state,
         _test: { esc: esc, formatContent: formatContent, sortItems: sortItems, fmtDate: fmtDate, ackBadge: ackBadge,
-            isSafeUrl: isSafeUrl, canEditLocal: canEditLocal, isMissingFn: isMissingFn, lastMonday: lastMonday, LS_KEY: LS_KEY }
+            isSafeUrl: isSafeUrl, canEditLocal: canEditLocal, isMissingFn: isMissingFn, lastMonday: lastMonday, LS_KEY: LS_KEY,
+            isStaticHost: isStaticHost, mergeStatic: mergeStatic, formatMarkdownLite: formatMarkdownLite, STATIC_ACK_KEY: STATIC_ACK_KEY }
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
     else start();
