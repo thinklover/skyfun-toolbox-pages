@@ -125,7 +125,9 @@ test('前端畫面：條列表格、未知補件不顯示、徽章件數與列�
   assert.equal(doc.querySelector('[data-case="FIX-OK"] .sn-fix').classList.contains('sn-fix--ok'), true);
   assert.equal(doc.querySelector('[data-case="REJ-UNK"] .sn-contact').textContent, '—');
   assert.match(doc.querySelector('[data-case="FIX-BAD"] .sn-reason').textContent, /尚缺租約/);
-  assert.ok(doc.querySelector('[data-case="FIX-BAD"] .sn-link-a'));
+  /* T-239：移除「原文」欄（開啟原文連結），即使資料有 link 也不顯示 */
+  assert.equal(doc.querySelector('#sn-list .sn-link-a, #sn-list td.sn-link'), null);
+  assert.ok(!/開啟原文/.test(doc.getElementById('sn-list').textContent));
 
   const typeBadges = {};
   doc.querySelectorAll('#sn-type-chips .sn-chip').forEach((b) => {
@@ -174,7 +176,8 @@ test('T-203 租屋地址欄：表頭在申請人後、有地址顯示（去空�
   const doc = w.document;
   const heads = [...doc.querySelectorAll('#sn-list thead th')].map((th) => th.textContent);
   assert.equal(heads[heads.indexOf('申請人') + 1], '租屋地址');
-  assert.equal(heads.length, 10);
+  assert.equal(heads.length, 9); /* T-239：移除「原文」欄（原 10 欄） */
+  assert.ok(!heads.includes('原文'));
   const a = (cn) => doc.querySelector('[data-case="' + cn + '"] td.sn-address');
   assert.equal(a('FIX-BAD').textContent, '桃園市桃園區範例路 1 號');
   assert.equal(a('FIX-BAD').getAttribute('data-label'), '租屋地址');

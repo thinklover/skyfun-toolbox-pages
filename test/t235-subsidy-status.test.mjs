@@ -147,7 +147,8 @@ test.after(() => { for (const w of windows) w.close(); });
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const rows = (doc) => [...doc.querySelectorAll('#sn-list tbody tr.sn-item')];
-const fixRows = (doc) => [...doc.querySelectorAll('#sn-list tbody tr.sn-fix-row')];
+/* T-239：補件通知不再有常駐 tr.sn-fix-row，改為可點選的案件列 tr.sn-item.sn-fix-item（帶 data-key／data-fix-status） */
+const fixRows = (doc) => [...doc.querySelectorAll('#sn-list tbody tr.sn-item.sn-fix-item')];
 const fixRowFor = (doc, caseNo, receivedIso) => fixRows(doc).find((r) => r.getAttribute('data-case') === caseNo && (!receivedIso || r.getAttribute('data-key').includes(receivedIso)));
 const chipCount = (doc, code) => Number(doc.querySelector('#sn-fix-filter .sn-fix-chip[data-fix-status="' + code + '"] .sn-chip-badge').textContent);
 const modal = (doc) => doc.getElementById('sn-fix-modal');
@@ -165,8 +166,22 @@ function typeNote(doc, text) {
   ta.dispatchEvent(new ta.ownerDocument.defaultView.Event('input', { bubbles: true }));
 }
 async function save(SN) { await SN.saveFixModal(); await tick(); }
+/* T-239：點案件列開啟視窗（原本點列上的勾選框） */
+const openRow = (doc, caseNo, receivedIso) => fixRowFor(doc, caseNo, receivedIso).click();
+/* T-239：最後操作人／原因改在視窗內顯示；列上徽章 title 也帶最後操作 */
+const badgeOf = (row) => row.querySelector('.sn-fix-badge');
+function modalInfo(p, caseNo, receivedIso) {
+  openRow(p.doc, caseNo, receivedIso);
+  const m = modal(p.doc);
+  const meta = m.querySelector('.sn-fix-modal-meta');
+  const note = m.querySelector('.sn-fix-note');
+  const out = { meta: meta ? meta.textContent : '', note: note ? note.textContent : '', check: m.querySelector('input.sn-fix-check') };
+  out.checked = out.check.checked;
+  p.SN.closeFixModal();
+  return out;
+}
 async function setStatus(p, caseNo, code, note, receivedIso) {
-  fixRowFor(p.doc, caseNo, receivedIso).querySelector('input.sn-fix-check').click();
+  openRow(p.doc, caseNo, receivedIso);
   assert.ok(modal(p.doc), '應開啟操作視窗');
   pick(p.doc, code);
   if (note != null) typeNote(p.doc, note);
@@ -188,9 +203,9 @@ test('原始碼：正式 API base、無 -preview Worker、不使用 localStorage
   assert.ok(!SN_JS.includes('isEnabledHost(host)'), '不再依主機限制啟用');
 });
 
-test('index.html：五個版本號更新為 20261228-prod1，subsidy-fix-status.js 在 subsidy-notices.js 之前；不帶入測試版檔案', () => {
-  assert.match(INDEX, /<link rel="stylesheet" href="\.\/css\/subsidy-notices\.css\?v=20261228-prod1">/);
-  assert.match(INDEX, /<script src="\.\/js\/subsidy-fix-status\.js\?v=20261228-prod1"><\/script>\s*<script src="\.\/js\/subsidy-notices\.js\?v=20261228-prod1"><\/script>/);
+test('index.html：五個版本號更新為 20261228-prod1（T-239 補件三檔為 20261228-prod1-t239），subsidy-fix-status.js 在 subsidy-notices.js 之前；不帶入測試版檔案', () => {
+  assert.match(INDEX, /<link rel="stylesheet" href="\.\/css\/subsidy-notices\.css\?v=20261228-prod1-t239">/);
+  assert.match(INDEX, /<script src="\.\/js\/subsidy-fix-status\.js\?v=20261228-prod1-t239"><\/script>\s*<script src="\.\/js\/subsidy-notices\.js\?v=20261228-prod1-t239"><\/script>/);
   assert.match(INDEX, /<script src="\.\/js\/trust-rent\.js\?v=20261228-prod1"><\/script>/);
   assert.match(INDEX, /<script src="\.\/js\/admin-points\.js\?v=20261228-prod1"><\/script>/);
   assert.equal((INDEX.match(/subsidy-fix-status\.js/g) || []).length, 1);
@@ -257,7 +272,8 @@ test('正式站 toolbox.skyfunsystem.com 啟用：GET 正式 API（ns=live、Bea
   assert.equal(fixRows(p.doc).length, 4);
   assert.equal(chipCount(p.doc, ''), 5);
   assert.equal(chipCount(p.doc, 'none'), 4);
-  assert.ok(!p.doc.querySelector('tr.sn-fix-row[data-case="REJ-A"]'), '退件通知沒有補件操作列');
+  assert.ok(!p.doc.querySelector('tr.sn-fix-row'), 'T-239：沒有常駐補件操作列');
+  assert.ok(!p.doc.querySelector('tr.sn-fix-item[data-case="REJ-A"]'), '退件通知沒有補件操作（不可點開）');
 });
 
 test('預覽站也啟用且同樣打正式 API（不帶 -preview）', async () => {
@@ -278,8 +294,10 @@ test('讀回伺服器既有狀態：陣列格式（規格）與物件格式（�
     assert.equal(fixRowFor(p.doc, 'FIX-B').getAttribute('data-fix-status'), 'unable');
     assert.equal(fixRowFor(p.doc, 'FIX-A', '2026-12-18').getAttribute('data-fix-status'), 'done');
     assert.equal(fixRowFor(p.doc, 'FIX-A', '2026-12-16').getAttribute('data-fix-status'), 'none');
-    assert.match(fixRowFor(p.doc, 'FIX-B').querySelector('.sn-fix-meta').textContent, /同仁甲/);
-    assert.match(fixRowFor(p.doc, 'FIX-B').querySelector('.sn-fix-note').textContent, /申請人失聯/);
+    assert.match(badgeOf(fixRowFor(p.doc, 'FIX-B')).title, /同仁甲/);
+    const info = modalInfo(p, 'FIX-B');
+    assert.match(info.meta, /同仁甲/);
+    assert.match(info.note, /申請人失聯/);
   }
 });
 
@@ -300,11 +318,12 @@ test('PUT：正式 API、Bearer、JSON、body 欄位完整（含 expected_update
   assert.equal(modal(p.doc), null, '成功後關閉視窗');
   const row = fixRowFor(p.doc, 'FIX-C');
   assert.equal(row.getAttribute('data-fix-status'), 'done');
-  assert.match(row.querySelector('.sn-fix-meta').textContent, /測試行政/);
+  assert.match(badgeOf(row).title, /測試行政/);
+  assert.match(modalInfo(p, 'FIX-C').meta, /測試行政/);
   const saved = p.srv.db.live[caseKey(ITEMS[3])];
   assert.equal(saved.status, 'done');
   /* 再次修改：expected_updated_at = 伺服器回傳的 updated_at */
-  row.querySelector('.sn-fix-open').click();
+  openRow(p.doc, 'FIX-C');
   pick(p.doc, 'unable');
   await save(p.SN);
   put = puts(p.srv);
@@ -320,7 +339,7 @@ test('409 樂觀鎖衝突（帶 current）：以 current 更新該筆畫面、�
   await p.SN.mount();
   /* 本頁讀取後，其他同仁把 FIX-B 改成無法補件 */
   const other = srv.seed('live', ITEMS[1], 'unable', '申請人失聯', '同仁丙');
-  fixRowFor(p.doc, 'FIX-B').querySelector('input.sn-fix-check').click();
+  openRow(p.doc, 'FIX-B');
   pick(p.doc, 'done');
   await save(p.SN);
   const put = puts(srv);
@@ -332,8 +351,10 @@ test('409 樂觀鎖衝突（帶 current）：以 current 更新該筆畫面、�
   /* 畫面以 current 更新 */
   const row = fixRowFor(p.doc, 'FIX-B');
   assert.equal(row.getAttribute('data-fix-status'), 'unable');
-  assert.equal(row.querySelector('input.sn-fix-check').checked, false);
-  assert.match(row.querySelector('.sn-fix-meta').textContent, /同仁丙/);
+  /* T-239：列上已無勾選框，改驗列上徽章為最新狀態（非已補件）且 title 帶最後操作人 */
+  assert.ok(badgeOf(row).classList.contains('sn-fix-badge--unable'));
+  assert.ok(!badgeOf(row).classList.contains('sn-fix-badge--done'));
+  assert.match(badgeOf(row).title, /同仁丙/);
   assert.equal(chipCount(p.doc, 'unable'), 1);
   /* 視窗保留、顯示衝突訊息 */
   const m = modal(p.doc);
@@ -375,7 +396,7 @@ test('409 衝突（沒有 current）：重新 GET 取得最新狀態並更新畫
 test('確認沒有任何補件圖片欄位：列表、操作視窗、CSS 都沒有圖片上傳／預覽', async () => {
   const p = loadPage();
   await p.SN.mount();
-  fixRowFor(p.doc, 'FIX-A', '2026-12-16').querySelector('input.sn-fix-check').click();
+  openRow(p.doc, 'FIX-A', '2026-12-16');
   const all = p.doc.body;
   assert.equal(all.querySelectorAll('img, input[type="file"], canvas, video').length, 0);
   assert.ok(!/圖片|照片|上傳/.test(modal(p.doc).textContent));
@@ -384,33 +405,39 @@ test('確認沒有任何補件圖片欄位：列表、操作視窗、CSS 都沒�
 });
 
 test('只有「已補件（done）」顯示打勾；無法補件／無需補件／未處理不勾；點勾選框開視窗（未處理時預選已補件）', async () => {
+  /* T-239：勾選框移到視窗內（點案件列開啟）；點視窗內勾選框把草稿設為已補件、不直接送出 */
   const srv = makeServer();
   srv.seed('live', ITEMS[0], 'done', '');
   srv.seed('live', ITEMS[1], 'unable', '失聯');
   srv.seed('live', ITEMS[2], 'not_needed', '重複通知');
   const p = loadPage({ server: srv });
   await p.SN.mount();
-  const cb = (cn, iso) => fixRowFor(p.doc, cn, iso).querySelector('input.sn-fix-check');
-  assert.equal(cb('FIX-A', '2026-12-16').checked, true);
-  assert.equal(cb('FIX-B').checked, false);
-  assert.equal(cb('FIX-A', '2026-12-18').checked, false);
-  assert.equal(cb('FIX-C').checked, false);
-  assert.equal(p.doc.querySelectorAll('#sn-list input.sn-fix-check:checked').length, 1);
-  /* 點勾選框只開視窗，不直接改狀態 */
-  cb('FIX-B').click();
-  assert.equal(cb('FIX-B').checked, false);
+  const checked = (cn, iso) => modalInfo(p, cn, iso).checked;
+  assert.equal(checked('FIX-A', '2026-12-16'), true);
+  assert.equal(checked('FIX-B'), false);
+  assert.equal(checked('FIX-A', '2026-12-18'), false);
+  assert.equal(checked('FIX-C'), false);
+  assert.equal(p.doc.querySelectorAll('#sn-list input.sn-fix-check').length, 0, '列表上不再有勾選框');
+  assert.equal(p.doc.querySelectorAll('#sn-list .sn-fix-badge--done').length, 1, '列表只有一筆已補件徽章');
+  /* 點案件列只開視窗，不直接改狀態 */
+  openRow(p.doc, 'FIX-B');
   assert.equal(modal(p.doc).querySelector('input.sn-fix-radio:checked').value, 'unable', '帶入原狀態');
+  assert.equal(modal(p.doc).querySelector('input.sn-fix-check').checked, false);
   p.SN.closeFixModal();
-  cb('FIX-C').click();
-  assert.equal(modal(p.doc).querySelector('input.sn-fix-radio:checked').value, 'done', '未處理時預選已補件');
+  assert.equal(fixRowFor(p.doc, 'FIX-B').getAttribute('data-fix-status'), 'unable');
+  openRow(p.doc, 'FIX-C');
+  modal(p.doc).querySelector('input.sn-fix-check').click();
+  assert.equal(modal(p.doc).querySelector('input.sn-fix-radio:checked').value, 'done', '點勾選框（未處理）預選已補件');
+  assert.equal(modal(p.doc).querySelector('input.sn-fix-check').checked, true);
   p.SN.closeFixModal();
+  assert.equal(fixRowFor(p.doc, 'FIX-C').getAttribute('data-fix-status'), 'none', '取消不保存草稿');
   assert.equal(puts(srv).length, 0, '取消不送出');
 });
 
 test('無需補件：空白／Tab／換行／全形空白原因顯示錯誤且不送 PUT；填原因後送出並顯示原因', async () => {
   const p = loadPage();
   await p.SN.mount();
-  fixRowFor(p.doc, 'FIX-C').querySelector('input.sn-fix-check').click();
+  openRow(p.doc, 'FIX-C');
   pick(p.doc, 'not_needed');
   assert.equal(p.doc.querySelector('.sn-fix-note-req').hidden, false);
   assert.equal(p.doc.getElementById('sn-fix-note').required, true);
@@ -430,7 +457,7 @@ test('無需補件：空白／Tab／換行／全形空白原因顯示錯誤且�
   assert.equal(puts(p.srv)[0].body.note, '承辦確認重複通知，無需補件');
   const row = fixRowFor(p.doc, 'FIX-C');
   assert.equal(row.getAttribute('data-fix-status'), 'not_needed');
-  assert.match(row.querySelector('.sn-fix-note').textContent, /^原因：承辦確認重複通知/);
+  assert.match(modalInfo(p, 'FIX-C').note, /^原因：承辦確認重複通知/);
 });
 
 test('五段篩選（附筆數）＋關鍵字搜尋：取交集、儲存後立即更新、不重抓通知', async () => {
