@@ -9,6 +9,8 @@
  *   上方加補件狀態篩選與關鍵字搜尋；狀態存共用 Worker（GET／PUT /api/subsidy-fix-status，樂觀鎖）；不提供圖片功能
  * - T-239：不再每筆常駐「行政補件狀態」列；補件通知列只顯示狀態徽章，點選（或 Enter／空白鍵）該列才開啟補件狀態視窗
  *   （#sn-fix-modal，含「已補件」勾選框）；退件通知列不可點。移除「原文」欄（郵件原文連結）。
+ * - T-245：列表新增「行政完成時間」欄（已補件才顯示 completed_at＋完成人；舊資料無 completed_at 時以 updated_at
+ *   fallback 並加註「（依最後更新）」；其他狀態與退件通知顯示「—」）。視窗內分開顯示「行政完成時間」與「最後更新」。
  */
 (function () {
   'use strict';
@@ -145,6 +147,36 @@
     return d.getUTCFullYear() + '/' + p(d.getUTCMonth() + 1) + '/' + p(d.getUTCDate()) + ' ' + p(d.getUTCHours()) + ':' + p(d.getUTCMinutes());
   }
 
+  /** T-245：資料庫時間字串 → 台北時間。無時區的 SQLite 格式（YYYY-MM-DD HH:MM[:SS]）視為 UTC（datetime('now')） */
+  const NO_TZ_RE = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)$/;
+  function fmtDbTime(v) {
+    const s = String(v == null ? '' : v).trim();
+    const m = NO_TZ_RE.exec(s);
+    return fmtTaipei(m ? m[1] + 'T' + m[2] + 'Z' : s);
+  }
+
+  const FALLBACK_NOTE = '（依最後更新）';
+
+  /**
+   * T-245：行政完成時間資訊（只有「已補件」才有）
+   * → null（非已補件）或 { at, by, fallback }；fallback=true 表示沒有 completed_at，改用 updated_at（依最後更新）
+   */
+  function completedInfo(rec) {
+    if (!rec || rec.status !== 'done') return null;
+    const at = String(rec.completed_at || '').trim();
+    if (at) return { at: fmtDbTime(at), by: String(rec.completed_by || '').trim(), fallback: false };
+    const up = String(rec.updated_at || '').trim();
+    if (!up) return null;
+    return { at: fmtDbTime(up), by: '', fallback: true };
+  }
+
+  /** T-245：行政完成時間純文字（列表 title／測試用）；無則「—」 */
+  function completedText(rec) {
+    const c = completedInfo(rec);
+    if (!c) return '—';
+    if (c.fallback) return c.at + FALLBACK_NOTE;
+    return c.at + (c.by ? '・' + c.by : '');
+  }
   /** 只允許 http:// 或 https:// 連結，其他回空字串（不顯示） */
   function safeLink(v) {
     const s = String(v == null ? '' : v).trim();
@@ -319,7 +351,8 @@
   }
 
   /* T-239：移除「原文」欄 */
-  const LIST_COLS = ['通知類型', '縣市', '案件編號', '申請人', '租屋地址', '補件結果', '不合格原因', '聯絡資訊', '收信時間'];
+  /* T-245：新增「行政完成時間」欄（收信時間前） */
+  const LIST_COLS = ['通知類型', '縣市', '案件編號', '申請人', '租屋地址', '補件結果', '不合格原因', '聯絡資訊', '行政完成時間', '收信時間'];
   const DASH = '—';
   const ROW_TITLE = '點選以設定補件狀態';
 
@@ -337,7 +370,38 @@
   /** 最後操作說明（台北時間）；沒有紀錄回空字串 */
   function metaText(rec) {
     if (!rec || !rec.updated_at) return '';
-    return '最後操作：' + (rec.operator || '未知') + '・' + fmtTaipei(rec.updated_at) + '（台北時間）';
+    return '最後更新：' + (rec.operator || '未知') + '・' + fmtDbTime(rec.updated_at) + '（台北時間）';
+  }
+
+  /** T-245：視窗內「行政完成時間」說明；非已補件顯示「—」 */
+  function completedMetaText(rec) {
+    const c = completedInfo(rec);
+    if (!c) return '行政完成時間：—';
+    if (c.fallback) return '行政完成時間：' + c.at + '（台北時間）' + FALLBACK_NOTE;
+    return '行政完成時間：' + c.at + '（台北時間）' + (c.by ? '・完成人：' + c.by : '');
+  }
+
+  /** T-245：列表「行政完成時間」欄內容（包一層 span：手機卡片 td 為 grid） */
+  function renderCompletedCell(tr, it) {
+    const td = cell(tr, '行政完成時間', 'sn-done-at');
+    const rec = state.fixEnabled && isFixNotice(it) ? (state.records[caseKeyOf(it)] || null) : null;
+    const c = rec && fixStatusOf(it, state.records) === 'done' ? completedInfo(rec) : null;
+    const wrap = el('span', 'sn-done-wrap');
+    if (!c) {
+      wrap.textContent = DASH;
+      td.classList.add('sn-done-at--none');
+    } else {
+      wrap.appendChild(el('span', 'sn-done-time', c.at));
+      if (c.fallback) {
+        td.classList.add('sn-done-at--fallback');
+        wrap.appendChild(el('span', 'sn-done-fallback', FALLBACK_NOTE));
+      } else if (c.by) {
+        wrap.appendChild(el('span', 'sn-done-by', c.by));
+      }
+      td.title = '行政完成時間（台北時間）：' + completedText(rec);
+    }
+    td.appendChild(wrap);
+    return td;
   }
 
   /** 點選列內可互動元素或正在選取文字時不開視窗 */
@@ -408,6 +472,7 @@
     cell(tr, '不合格原因', 'sn-reason', reason || UNKNOWN);
     const contact = String(it.contact == null ? '' : it.contact).trim();
     cell(tr, '聯絡資訊', 'sn-contact', contact || DASH);
+    renderCompletedCell(tr, it);
     cell(tr, '收信時間', 'sn-time', fmtTaipei(it.received_at));
     return tr;
   }
@@ -766,6 +831,8 @@
     h.id = 'sn-fix-title';
     dlg.appendChild(h);
     dlg.appendChild(el('p', 'sn-fix-sub', (normCounty(it.county) || UNKNOWN) + '・收信 ' + fmtTaipei(it.received_at) + '・補件結果（郵件）：' + fixLabel(it.fix_failed)));
+    /* T-245：「行政完成時間」與「最後更新」分開顯示 */
+    dlg.appendChild(el('p', 'sn-fix-sub sn-fix-modal-done', completedMetaText(rec)));
     if (rec && rec.updated_at) dlg.appendChild(el('p', 'sn-fix-sub sn-fix-modal-meta', metaText(rec)));
     if (rec && rec.note) dlg.appendChild(el('p', 'sn-fix-note sn-fix-modal-note', (rec.status === 'not_needed' ? '原因：' : '備註：') + rec.note));
 
@@ -874,7 +941,8 @@
     let t = '⚠️ 儲存未完成：此筆補件狀態已被其他同仁更新，您的修改尚未寫入。';
     if (cur) {
       t += '\n目前最新狀態：「' + f.statusLabel(cur.status) + '」';
-      if (cur.operator || cur.updated_at) t += '（' + (cur.operator || '未知') + '・' + fmtTaipei(cur.updated_at) + '）';
+      if (cur.operator || cur.updated_at) t += '（最後更新：' + (cur.operator || '未知') + '・' + fmtDbTime(cur.updated_at) + '）';
+      if (cur.status === 'done') t += '\n' + completedMetaText(cur);
       if (cur.note) t += '\n' + (cur.status === 'not_needed' ? '原因：' : '備註：') + cur.note;
     } else {
       t += '\n目前已沒有這筆紀錄（可能已被清除）。';
@@ -883,11 +951,18 @@
     return t;
   }
 
-  /** 衝突後更新視窗內「最後操作」說明 */
+  /** 衝突後更新視窗內「行政完成時間」與「最後更新」說明 */
   function syncModalMeta(m, cur) {
     const dlg = m.root.querySelector('.sn-fix-dialog');
     if (!dlg) return;
     syncModalNote(m, cur);
+    let d = dlg.querySelector('.sn-fix-modal-done');
+    if (!d) {
+      d = el('p', 'sn-fix-sub sn-fix-modal-done');
+      const anchor = dlg.querySelector('.sn-fix-modal-meta') || dlg.querySelector('.sn-fix-modal-note') || dlg.querySelector('.sn-fix-check-row');
+      dlg.insertBefore(d, anchor || null);
+    }
+    d.textContent = completedMetaText(cur);
     let p = dlg.querySelector('.sn-fix-modal-meta');
     if (!cur || !cur.updated_at) { if (p) p.parentNode.removeChild(p); return; }
     if (!p) {
@@ -1029,6 +1104,11 @@
     rentAddressOf: rentAddressOf,
     cleanReason: cleanReason,
     fmtTaipei: fmtTaipei,
+    /* T-245 */
+    fmtDbTime: fmtDbTime,
+    completedInfo: completedInfo,
+    completedText: completedText,
+    completedMetaText: completedMetaText,
     safeLink: safeLink,
     buildUrl: buildUrl,
     /* T-235 */

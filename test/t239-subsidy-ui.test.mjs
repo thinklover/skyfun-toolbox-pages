@@ -117,11 +117,11 @@ function typeNote(doc, text) {
   ta.dispatchEvent(new doc.defaultView.Event('input', { bubbles: true }));
 }
 
-test('index.html：補件三檔版本號為 20261228-prod1-t239，其他版本號不變', () => {
-  assert.match(INDEX, /<link rel="stylesheet" href="\.\/css\/subsidy-notices\.css\?v=20261228-prod1-t239">/);
-  assert.match(INDEX, /<script src="\.\/js\/subsidy-fix-status\.js\?v=20261228-prod1-t239"><\/script>/);
-  assert.match(INDEX, /<script src="\.\/js\/subsidy-notices\.js\?v=20261228-prod1-t239"><\/script>/);
-  assert.equal((INDEX.match(/-t239"/g) || []).length, 3);
+test('index.html：補件三檔版本號為 20261228-prod1-t245（T-245），其他版本號不變', () => {
+  assert.match(INDEX, /<link rel="stylesheet" href="\.\/css\/subsidy-notices\.css\?v=20261228-prod1-t245">/);
+  assert.match(INDEX, /<script src="\.\/js\/subsidy-fix-status\.js\?v=20261228-prod1-t245"><\/script>/);
+  assert.match(INDEX, /<script src="\.\/js\/subsidy-notices\.js\?v=20261228-prod1-t245"><\/script>/);
+  assert.equal((INDEX.match(/-t245"/g) || []).length, 3);
   assert.match(INDEX, /<script src="\.\/js\/trust-rent\.js\?v=20261228-prod1"><\/script>/);
 });
 
@@ -133,7 +133,8 @@ test('列表：沒有 tr.sn-fix-row、沒有常駐「行政補件狀態」列；
   assert.ok(!/行政補件狀態/.test(p.doc.getElementById('sn-list').textContent));
   assert.equal(p.doc.querySelectorAll('#sn-list input, #sn-list button').length, 0, '列上沒有勾選框或按鈕');
   const heads = [...p.doc.querySelectorAll('#sn-list thead th')].map((th) => th.textContent);
-  assert.deepEqual(heads, ['通知類型', '縣市', '案件編號', '申請人', '租屋地址', '補件結果', '不合格原因', '聯絡資訊', '收信時間']);
+  assert.deepEqual(heads, ['通知類型', '縣市', '案件編號', '申請人', '租屋地址', '補件結果', '不合格原因', '聯絡資訊', '行政完成時間', '收信時間']); /* T-245：新增「行政完成時間」欄於「收信時間」前 */
+  assert.ok(!heads.includes('原文'));
   assert.equal(p.doc.querySelectorAll('.sn-link-a, td.sn-link, td[data-label="原文"], #sn-list a').length, 0);
   assert.ok(!/開啟原文/.test(p.doc.body.textContent));
   for (const tr of rows(p.doc)) assert.equal(tr.children.length, heads.length, '每列欄數與表頭一致');

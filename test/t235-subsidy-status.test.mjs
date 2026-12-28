@@ -203,9 +203,9 @@ test('原始碼：正式 API base、無 -preview Worker、不使用 localStorage
   assert.ok(!SN_JS.includes('isEnabledHost(host)'), '不再依主機限制啟用');
 });
 
-test('index.html：五個版本號更新為 20261228-prod1（T-239 補件三檔為 20261228-prod1-t239），subsidy-fix-status.js 在 subsidy-notices.js 之前；不帶入測試版檔案', () => {
-  assert.match(INDEX, /<link rel="stylesheet" href="\.\/css\/subsidy-notices\.css\?v=20261228-prod1-t239">/);
-  assert.match(INDEX, /<script src="\.\/js\/subsidy-fix-status\.js\?v=20261228-prod1-t239"><\/script>\s*<script src="\.\/js\/subsidy-notices\.js\?v=20261228-prod1-t239"><\/script>/);
+test('index.html：五個版本號更新為 20261228-prod1（T-245 補件三檔為 20261228-prod1-t245），subsidy-fix-status.js 在 subsidy-notices.js 之前；不帶入測試版檔案', () => {
+  assert.match(INDEX, /<link rel="stylesheet" href="\.\/css\/subsidy-notices\.css\?v=20261228-prod1-t245">/);
+  assert.match(INDEX, /<script src="\.\/js\/subsidy-fix-status\.js\?v=20261228-prod1-t245"><\/script>\s*<script src="\.\/js\/subsidy-notices\.js\?v=20261228-prod1-t245"><\/script>/);
   assert.match(INDEX, /<script src="\.\/js\/trust-rent\.js\?v=20261228-prod1"><\/script>/);
   assert.match(INDEX, /<script src="\.\/js\/admin-points\.js\?v=20261228-prod1"><\/script>/);
   assert.equal((INDEX.match(/subsidy-fix-status\.js/g) || []).length, 1);

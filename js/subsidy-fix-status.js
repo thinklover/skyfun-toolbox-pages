@@ -7,6 +7,7 @@
  *        → 200 { ok, item, record }；409 { ok:false, conflict:true, error, current }（樂觀鎖衝突）
  * - 操作人與更新時間由伺服器端決定，前端不送；不提供任何圖片欄位
  * - 純函式（caseKey、validateRecord）與後端同規則
+ * - T-245：紀錄另含 completed_at（行政完成時間，進入「已補件」時由伺服器寫入）、completed_by（完成人）
  */
 (function () {
   'use strict';
@@ -66,7 +67,8 @@
     return null;
   }
 
-  /** 後端紀錄 → 前端統一格式 { key, status, note, operator, updated_at }；不合法回 null */
+  /** 後端紀錄 → 前端統一格式 { key, status, note, operator, updated_at, completed_at, completed_by }；不合法回 null
+   *  T-245：completed_at／completed_by（行政完成時間／完成人）；後端未提供或為 null 時為 '' */
   function normRecord(r, key) {
     if (!r || typeof r !== 'object') return null;
     if (STATUS_CODES.indexOf(r.status) < 0) return null;
@@ -75,7 +77,9 @@
       status: r.status,
       note: String(r.note == null ? '' : r.note),
       operator: String(r.operator_name || r.operator || ''),
-      updated_at: String(r.updated_at || '')
+      updated_at: String(r.updated_at || ''),
+      completed_at: String(r.completed_at || ''),
+      completed_by: String(r.completed_by || '')
     };
   }
 

@@ -176,7 +176,9 @@ test('T-203 租屋地址欄：表頭在申請人後、有地址顯示（去空�
   const doc = w.document;
   const heads = [...doc.querySelectorAll('#sn-list thead th')].map((th) => th.textContent);
   assert.equal(heads[heads.indexOf('申請人') + 1], '租屋地址');
-  assert.equal(heads.length, 9); /* T-239：移除「原文」欄（原 10 欄） */
+  assert.equal(heads.length, 10); /* T-239：移除「原文」欄；T-245：新增「行政完成時間」欄 → 10 欄 */
+  assert.equal(heads.indexOf('行政完成時間') + 1, heads.indexOf('收信時間')); /* T-245：行政完成時間緊接在收信時間前 */
+  assert.ok(heads.indexOf('行政完成時間') > 0);
   assert.ok(!heads.includes('原文'));
   const a = (cn) => doc.querySelector('[data-case="' + cn + '"] td.sn-address');
   assert.equal(a('FIX-BAD').textContent, '桃園市桃園區範例路 1 號');

@@ -173,3 +173,17 @@
   .sn-fix-statuses { grid-template-columns: minmax(0, 1fr); }
   .sn-search-input { max-width: none; }
 }
+
+/* T-245：行政完成時間欄（已補件才有；舊資料依最後更新加註）與視窗內行政完成時間 */
+.sn-done-at { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sn-done-wrap { display: inline-flex; flex-direction: column; gap: 0.1rem; }
+.sn-done-time { font-weight: 800; color: #047857; }
+.sn-done-by { color: #475569; font-size: 0.78rem; font-weight: 700; }
+.sn-done-fallback { color: #b45309; font-size: 0.75rem; font-weight: 700; }
+.sn-done-at--fallback .sn-done-time { color: #475569; }
+.sn-done-at--none { color: #94a3b8; }
+.sn-fix-modal-done { color: #047857; font-weight: 800; }
+@media (max-width: 760px) {
+  .sn-done-at { white-space: normal; }
+  .sn-done-wrap { flex-direction: row; flex-wrap: wrap; gap: 0.35rem; align-items: baseline; }
+}

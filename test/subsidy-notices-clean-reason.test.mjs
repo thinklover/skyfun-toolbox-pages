@@ -89,11 +89,11 @@ test('前端畫面：「不合格原因」欄顯示清理後文字；只剩「�
   assert.equal(doc.querySelector('[data-case="R0"] td.sn-contact').textContent, '02-89798800');
 });
 
-test('index.html：subsidy-notices.js／css 版本號為 20261228-prod1-t239（T-235 正式版＋T-239）', () => {
+test('index.html：subsidy-notices.js／css 版本號為 20261228-prod1-t245（T-235 正式版＋T-239＋T-245）', () => {
   const html = fs.readFileSync(path.join(WT, 'index.html'), 'utf8');
-  assert.match(html, /js\/subsidy-notices\.js\?v=20261228-prod1-t239"/);
+  assert.match(html, /js\/subsidy-notices\.js\?v=20261228-prod1-t245"/);
   assert.doesNotMatch(html, /js\/subsidy-notices\.js\?v=20261222-addr[12]"/);
-  assert.match(html, /css\/subsidy-notices\.css\?v=20261228-prod1-t239"/);
+  assert.match(html, /css\/subsidy-notices\.css\?v=20261228-prod1-t245"/);
 });
 
 /* ---------- 共用 Worker ---------- */
