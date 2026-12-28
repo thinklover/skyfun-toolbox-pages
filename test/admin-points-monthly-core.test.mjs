@@ -102,11 +102,13 @@ test('完整資料：computeMonthFromPayloads 與 load() 原流程逐字相同�
   assert.equal(s.counts.mterm, 1);
   assert.equal(s.counts.renew, 1);
   assert.equal(s.counts.lvr, 3, '實登 v2：L1、L2（複審中也算）、L5（同址轉租）');
-  assert.equal(s.qa, 3);
+  // T-252：行政QA（fixture 3 點）已移除，不計入 qa 也不併入人工計點
+  assert.equal(s.qa, 0);
+  assert.equal(s.manualPoints['行政QA'] || 0, 0);
   assert.equal(s.manualPoints['其他'], 2);
   assert.equal(s.manualPoints['案件意見修正'], 1);
   assert.equal(s.manualPoints['清冊意見修正'], 1);
-  assert.equal(s.total, 32);
+  assert.equal(s.total, 29);
   // 工讀生：同址包租那張不認實登點
   assert.equal(t[NAMES.part], 4);
   assert.equal(byName.get(NAMES.part).month.counts.lvr, 0);

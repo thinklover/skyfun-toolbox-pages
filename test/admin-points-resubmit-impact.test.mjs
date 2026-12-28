@@ -143,9 +143,13 @@ test('真實 2026-11：新版不會比舊版多算，只有 obj／tenant 變少�
       }
     }
     assert.deepEqual(Object.keys(nm.counts).sort(), Object.keys(om.counts).sort());
-    for (const f of ['qa', 'manual', 'adjust']) assert.deepEqual(nm[f], om[f], `${name} ${f} 必須相同`);
-    assert.deepEqual(nm.manualPoints, om.manualPoints);
-    assert.deepEqual(nm.manualCounts, om.manualCounts);
+    // T-252：行政QA 已移除，新版 qa 一律 0、manualPoints／manualCounts 不再有「行政QA」鍵；其餘人工計點必須相同
+    assert.equal(nm.qa, 0, `${name} qa 必須為 0（T-252）`);
+    for (const f of ['manual', 'adjust']) assert.deepEqual(nm[f], om[f], `${name} ${f} 必須相同`);
+    const noQa = (obj) => Object.fromEntries(Object.entries(obj || {}).filter(([k]) => k !== '行政QA'));
+    assert.ok(!('行政QA' in nm.manualPoints) && !('行政QA' in nm.manualCounts), `${name} 不可有行政QA 人工計點`);
+    assert.deepEqual(nm.manualPoints, noQa(om.manualPoints));
+    assert.deepEqual(nm.manualCounts, noQa(om.manualCounts));
     assert.ok(nm.total <= om.total, `${name} 總點不可變多`);
     // 非物件／房客的計點紀錄逐筆相同
     const other = (p) => p.records.filter((r) => r.item !== 'obj' && r.item !== 'tenant');

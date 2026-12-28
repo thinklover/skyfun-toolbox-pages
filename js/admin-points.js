@@ -727,25 +727,24 @@
     const other = Core.otherManual(t);
     return (
       cells +
-      `<td class="num">${t.qa || NIL}</td>` +
       Core.OPINION_ITEMS.map((i) => `<td class="num">${t.manualCounts?.[i.key] || NIL}</td>`).join('') +
       `<td class="num" title="${esc(manualTitle(t))}">${other || NIL}</td>`
     );
   }
 
-  const TALLY_COLS = ITEMS.length + 2 + Core.OPINION_ITEMS.length;
+  /** 自動項目 + 意見修正 + 人工計點（T-252：行政QA 欄已移除） */
+  const TALLY_COLS = ITEMS.length + 1 + Core.OPINION_ITEMS.length;
 
-  /** 四個字以上的表頭固定兩行：四期｜產編、行政｜QA；六個字上二下四：案件｜意見修正 */
+  /** 四個字以上的表頭固定兩行：四期｜產編；六個字上二下四：案件｜意見修正 */
   function headLabel(label) {
     const s = String(label);
-    const cut = /QA$/.test(s) ? s.length - 2 : s.length >= 6 ? 2 : s.length >= 4 ? s.length - 2 : 0;
+    const cut = s.length >= 6 ? 2 : s.length >= 4 ? s.length - 2 : 0;
     return cut > 0 ? `${esc(s.slice(0, cut))}<br>${esc(s.slice(cut))}` : esc(s);
   }
 
   function headCells() {
     return (
       ITEMS.map((i) => `<th class="num">${headLabel(i.label)}<small>${esc(i.pointsText || `${i.points}點`)}</small></th>`).join('') +
-      `<th class="num">${headLabel('行政QA')}<small>1-4點</small></th>` +
       Core.OPINION_ITEMS.map((i) => `<th class="num">${headLabel(i.label)}<small>1點</small></th>`).join('') +
       `<th class="num">${headLabel('人工計點')}</th>`
     );
@@ -893,14 +892,14 @@
       const list = recs.filter((r) => r.item === i.key).sort((a, b) => (String(a.time || a.date) < String(b.time || b.date) ? -1 : 1));
       return { key: i.key, label: i.label, n: t.counts[i.key], pts: list.reduce((s, r) => s + (r.points || 0), 0), list };
     });
-    const manual = (state.sb?.manual || []).filter((m) => m.name === p.name && inRange(m.date));
+    // T-252：行政QA 已移除，舊紀錄不列在組長登錄明細、也不計入筆數
+    const manual = (state.sb?.manual || []).filter((m) => m.name === p.name && inRange(m.date) && !Core.REMOVED_MANUAL_ITEMS?.has(m.item));
     const opinions = (state.sb?.opinions || []).filter((o) => o.name === p.name && inRange(o.date));
-    if (t.qa) parts.push({ key: 'qa', label: '行政QA', n: manual.filter((m) => m.item === '行政QA').length, unit: '筆', pts: t.qa });
     Core.OPINION_ITEMS.forEach((i) => {
       if (t.manualCounts?.[i.key]) parts.push({ key: `op-${i.kind}`, label: i.label, n: t.manualCounts[i.key], pts: t.manualPoints?.[i.key] || 0 });
     });
     const other = Core.otherManual(t);
-    if (other) parts.push({ key: 'other', label: '人工計點', n: manual.filter((m) => m.item !== '行政QA' && !OPINION_KEYS.has(m.item)).length, unit: '筆', pts: other });
+    if (other) parts.push({ key: 'other', label: '人工計點', n: manual.filter((m) => !OPINION_KEYS.has(m.item)).length, unit: '筆', pts: other });
     const chips = parts
       .map((x) => `<span class="apt-pd-chip"><b>${esc(x.label)}</b>${x.n} ${x.unit || '件'}<i>${x.pts} 點</i></span>`)
       .join('');
@@ -1541,7 +1540,7 @@
         ['有點數天數', `${pt.days} 天`],
         ['綜合評等', `${r.pf.grade}${r.pf.score == null ? '' : `<small>${Math.round(r.pf.score)} 分</small>`}`]
       ]) +
-      `<p class="apt-sub-note">自動 ${pt.auto}、行政QA ${pt.qa}、意見修正 ${pt.opinion}、人工計點 ${pt.manual} 點${pt.adjust ? `、表單校正 ${adjustText(pt.adjust)} 點（月合計依「${esc(Core.sheetTotals(r.range.start, r.range.end)?.source || '表單')}」，下方每週、每日是系統爬取）` : ''}</p>`
+      `<p class="apt-sub-note">自動 ${pt.auto}、意見修正 ${pt.opinion}、人工計點 ${pt.manual} 點${pt.adjust ? `、表單校正 ${adjustText(pt.adjust)} 點（月合計依「${esc(Core.sheetTotals(r.range.start, r.range.end)?.source || '表單')}」，下方每週、每日是系統爬取）` : ''}</p>`
     );
   }
 
@@ -1835,7 +1834,7 @@
           <li><b>${Core.stageLabel(pt.stage)}</b>${pt.nextLabel ? `，距${pt.nextLabel}還差 <b>${num1(pt.toNext)}</b> 點` : ''}</li>
           <li>第 <b>${pt.rank}／${pt.n}</b> 名 · 行政平均 ${num1(pt.avg)} 點</li>
           <li>點數分數 <b>${Math.round(pf.scores.points)}</b> 分：依點數在行政同仁中的名次換算（越前面越高），占整體 80%</li>
-          <li>自動 ${pt.auto}、行政QA ${pt.qa}、意見修正 ${pt.opinion}、人工計點 ${pt.manual} 點${pt.adjust ? `、表單校正 ${adjustText(pt.adjust)} 點` : ''}</li>
+          <li>自動 ${pt.auto}、意見修正 ${pt.opinion}、人工計點 ${pt.manual} 點${pt.adjust ? `、表單校正 ${adjustText(pt.adjust)} 點` : ''}</li>
         </ul>
       </div>`;
   }
@@ -1845,7 +1844,7 @@
     const rows = recs
       .map((r) => `<tr><td>${shortDate(r.date)}</td><td>${r.no ? esc(r.no) : NIL}</td><td>${esc(r.name || '')}</td><td>${esc(r.status || '')}</td></tr>`)
       .join('');
-    const empty = it.key === 'qa' || it.key === 'manual' ? '這項是點數合計，沒有逐件紀錄' : '本月沒有這項的案件';
+    const empty = it.key === 'manual' ? '這項是點數合計，沒有逐件紀錄' : '本月沒有這項的案件';
     return (
       pickStats([
         ['我的', it.mine || NIL, it.mine ? toneBetter(it.mine, it.doersAvg) : ''],

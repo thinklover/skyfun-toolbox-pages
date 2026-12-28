@@ -83,16 +83,17 @@ test('perfWeeks(range, today)：只列已開始的週、標記本週；業績月
 /* ---------- 週加總 ---------- */
 
 function manualSum(p, from, to) {
-  const out = { auto: 0, qa: 0, manual: 0, total: 0, counts: {}, manualCounts: {}, manualPoints: {} };
+  const out = { auto: 0, manual: 0, total: 0, counts: {}, manualCounts: {}, manualPoints: {} };
   for (const [d, t] of p.days) {
     if (d < from || d > to) continue;
-    for (const k of ['auto', 'qa', 'manual', 'total']) out[k] += t[k];
+    assert.equal(t.qa, 0, 'T-252：每日 tally 不再累加行政QA');
+    for (const k of ['auto', 'manual', 'total']) out[k] += t[k];
     for (const f of ['counts', 'manualCounts', 'manualPoints']) for (const [k, v] of Object.entries(t[f])) out[f][k] = (out[f][k] || 0) + v;
   }
   return out;
 }
 
-test('sumTally：各項件數、QA、意見、人工與 total 等於該週每日加總；各週加總＝整月每日加總＝月累積（無表單校正）', () => {
+test('sumTally：各項件數、意見、人工與 total 等於該週每日加總；各週加總＝整月每日加總＝月累積（無表單校正）', () => {
   const { result } = monthResult(DEC);
   assert.equal(result.sheet, '');
   const weeks = Core.perfWeeks(DEC);
@@ -103,11 +104,12 @@ test('sumTally：各項件數、QA、意見、人工與 total 等於該週每日
     for (const w of weeks) {
       const t = Core.sumTally(p.days, w.start, w.end);
       const ref = manualSum(p, w.start, w.end);
-      for (const k of ['auto', 'qa', 'manual', 'total']) assert.equal(t[k], ref[k], `${p.name} ${w.start} ${k}`);
+      for (const k of ['auto', 'manual', 'total']) assert.equal(t[k], ref[k], `${p.name} ${w.start} ${k}`);
+      assert.equal(t.qa, 0, 'T-252：週 tally 不含行政QA');
       for (const f of ['counts', 'manualCounts', 'manualPoints'])
         for (const [k, v] of Object.entries(ref[f])) assert.equal(t[f][k] || 0, v, `${p.name} ${w.start} ${f}.${k}`);
       assert.equal(t.adjust, 0, '週不分配表單校正');
-      assert.equal(t.total, t.auto + t.qa + t.manual);
+      assert.equal(t.total, t.auto + t.manual);
       weekSum += t.total;
       for (const [k, v] of Object.entries(t.counts)) monthCounts[k] = (monthCounts[k] || 0) + v;
     }
@@ -138,8 +140,10 @@ test('sumTally：表單校正月份，各週加總＝系統爬取（月累積－
 test('sumTally：區間外、空 days 皆為 0；接受陣列形式', () => {
   const t = Core.sumTally(new Map(), '2026-12-01', '2026-12-07');
   assert.equal(t.total, 0);
+  // T-252：即使傳入舊的 qa 欄位也不再加總
   const day = Core.sumTally([['2026-12-02', { auto: 3, qa: 2, manual: 1, total: 6, counts: { object: 3 }, manualCounts: {}, manualPoints: {} }]], '2026-12-01', '2026-12-07');
-  assert.equal(day.total, 6);
+  assert.equal(day.total, 4);
+  assert.equal(day.qa, 0);
   assert.equal(day.counts.object, 3);
   assert.equal(Core.sumTally([['2026-12-09', { auto: 3, total: 3, counts: { object: 3 } }]], '2026-12-01', '2026-12-07').total, 0);
 });
@@ -221,6 +225,27 @@ const OLD_SRC = (() => {
 })();
 const OLD_HAS_WEEK = OLD_SRC.includes('data-month-view');
 
+/** T-252：行政QA 欄已移除；把基準版本做同樣的移除後再逐字比對（其餘畫面仍須完全相同） */
+function withoutQaColumn(src) {
+  const cuts = [
+    ['      `<td class="num">${t.qa || NIL}</td>` +\n', ''],
+    ["      `<th class=\"num\">${headLabel('行政QA')}<small>1-4點</small></th>` +\n", ''],
+    ['const TALLY_COLS = ITEMS.length + 2 + Core.OPINION_ITEMS.length;', 'const TALLY_COLS = ITEMS.length + 1 + Core.OPINION_ITEMS.length;'],
+    // 點數明細的「組長登錄」清單與人工計點筆數不再列行政QA 紀錄
+    [
+      'const manual = (state.sb?.manual || []).filter((m) => m.name === p.name && inRange(m.date));',
+      'const manual = (state.sb?.manual || []).filter((m) => m.name === p.name && inRange(m.date) && !Core.REMOVED_MANUAL_ITEMS?.has(m.item));'
+    ],
+    ["manual.filter((m) => m.item !== '行政QA' && !OPINION_KEYS.has(m.item)).length", 'manual.filter((m) => !OPINION_KEYS.has(m.item)).length']
+  ];
+  let out = src;
+  for (const [a, b] of cuts) {
+    assert.ok(out.includes(a), `基準版本找不到：${a.trim()}`);
+    out = out.replace(a, b);
+  }
+  return out;
+}
+
 function stateFor(range, extra = {}) {
   const { result, sb } = monthResult(range);
   return { result, sb, meta: { range }, tab: 'month', monthView: 'month', monthWeek: '', nonAdminOpen: true, openPoint: '', ...extra };
@@ -231,7 +256,7 @@ test('月檢視（預設）：HTML 與修改前逐字相同，只多最上面的
     for (const openPoint of ['', NAMES.small, NAMES.big]) {
       for (const ok of [true, false]) {
         const st = stateFor(range, { openPoint });
-        const oldHtml = buildView(OLD_SRC)(st, { ok }).renderMonth();
+        const oldHtml = buildView(withoutQaColumn(OLD_SRC))(st, { ok }).renderMonth();
         const view = buildView(SRC)(st, { ok });
         const newHtml = view.renderMonth();
         const bar = view.monthViewBar(null);
@@ -338,7 +363,7 @@ test('靜態：預設月、月／週切換、獨立 state 欄位、膠囊週數�
   assert.ok(sum.includes('Core.sumTally(p.days, wk.start, wk.end)'));
   assert.match(CSS, /\.apt-mv-bar \{/);
   assert.match(CSS, /\.apt-mv-seg \.apt-seg-item/);
-  assert.match(INDEX, /js\/admin-points\.js\?v=20261228-prod1(?:-t241)?(?:-t243)?"/);
+  assert.match(INDEX, /js\/admin-points\.js\?v=20261228-prod1(?:-t241)?(?:-t243)?(?:-t252)?"/);
   assert.match(INDEX, /css\/admin-points\.css\?v=20261221/);
   assert.match(INDEX, /js\/admin-points-core\.js\?v=20261221/);
 });

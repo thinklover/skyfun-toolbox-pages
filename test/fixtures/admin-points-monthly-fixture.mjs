@@ -203,7 +203,7 @@ export function makeFixture(range, opts = {}) {
     incidents: [{ id: 1, date: D(3), name: N.resident, complaints: 1 }],
     checks: [{ id: 1, date: D(3), name: N.small, checked: 3, correct: 3 }],
     manual: [
-      { id: 1, date: D(2), name: N.small, item: '行政QA', qty: 1, points: 3 },
+      { id: 1, date: D(2), name: N.small, item: '行政QA', qty: 1, points: 3 }, // T-252：行政QA 已移除，舊紀錄不計點
       { id: 2, date: D(3), name: N.small, item: '其他', qty: 2, points: 2, note: '支援' },
       { id: 3, date: D(4), name: N.small, item: '包租解約', qty: 1, points: 3 }, // 已停用的手填項目
       { id: 4, date: D(4), name: N.resident, item: '其他', qty: 1, points: 5 }, // 駐府排除

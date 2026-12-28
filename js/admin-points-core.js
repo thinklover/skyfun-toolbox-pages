@@ -19,9 +19,8 @@
     { key: 'renew', label: '包租續約', points: 3 },
     { key: 'lvr', label: '實價登錄', points: 1 }
   ];
-  /** 行政QA 由組長依核定點數填 1～4 點，計入「行政QA」欄；其餘計入「手填」欄 */
+  /** 組長補登的人工計點項目（T-252：行政QA 已移除，不再計點） */
   const MANUAL_ITEMS = [
-    { key: '行政QA', points: 1, maxPoints: 4 },
     { key: '案件意見修正', points: 1 },
     { key: '清冊意見修正', points: 1 },
     { key: '其他', points: 1, noteRequired: true }
@@ -33,6 +32,8 @@
   ];
   /** 解約改由媒合管理自動抓取，舊的手填解約不再計點 */
   const RETIRED_MANUAL_ITEMS = new Set(['代管解約', '包租解約']);
+  /** T-252：行政QA 從行政點數移除；舊的行政QA 紀錄保留在資料庫，但完全不計點（不併入人工計點） */
+  const REMOVED_MANUAL_ITEMS = new Set(['行政QA']);
   /** 個人技能 8 節點；修繕只計點不列技能 */
   const SKILL_NODES = [
     { key: 'obj', label: '物審' },
@@ -330,7 +331,7 @@
   }
 
   function finish(t) {
-    t.total = t.auto + t.qa + t.manual;
+    t.total = t.auto + t.manual;
     return t;
   }
 
@@ -830,15 +831,11 @@
     }
 
     for (const m of [...(opts.manual || []), ...opinionManual(opts.opinions)]) {
-      if (excluded.has(m.name) || m.date < start || m.date > end || RETIRED_MANUAL_ITEMS.has(m.item) || skipResigned(m.name)) continue;
+      if (excluded.has(m.name) || m.date < start || m.date > end || RETIRED_MANUAL_ITEMS.has(m.item) || REMOVED_MANUAL_ITEMS.has(m.item) || skipResigned(m.name)) continue;
       const p = person(m.name);
       const pts = Number(m.points) || 0;
       const qty = Number(m.qty) || 1;
       for (const t of [p.month, day(p, m.date)]) {
-        if (m.item === '行政QA') {
-          t.qa += pts;
-          continue;
-        }
         t.manual += pts;
         t.manualCounts[m.item] = (t.manualCounts[m.item] || 0) + qty;
         t.manualPoints[m.item] = (t.manualPoints[m.item] || 0) + pts;
@@ -1063,7 +1060,6 @@
     for (const [d, x] of days || []) {
       if (d < from || d > to || !x) continue;
       t.auto += x.auto || 0;
-      t.qa += x.qa || 0;
       t.manual += x.manual || 0;
       for (const [k, v] of Object.entries(x.counts || {})) t.counts[k] = (t.counts[k] || 0) + (v || 0);
       for (const [k, v] of Object.entries(x.manualCounts || {})) t.manualCounts[k] = (t.manualCounts[k] || 0) + (v || 0);
@@ -1800,7 +1796,6 @@
     const points = {
       total: myPoints,
       auto: month(name).auto,
-      qa: month(name).qa,
       manual: otherManual(month(name)),
       opinion: opinionPoints(month(name)),
       adjust: month(name).adjust || 0,
@@ -1833,7 +1828,6 @@
     };
     const items = [
       ...AUTO_ITEMS.map((i) => itemRow(i.key, i.label, (n) => month(n).counts[i.key] || 0)),
-      itemRow('qa', '行政QA（點）', (n) => month(n).qa),
       ...OPINION_ITEMS.map((i) => itemRow(`op-${i.kind}`, i.label, (n) => month(n).manualCounts[i.key] || 0)),
       itemRow('manual', '人工計點（點）', (n) => otherManual(month(n)))
     ];
@@ -2518,6 +2512,7 @@
     rocYearMonth,
     monthlyReport,
     MANUAL_ITEMS,
+    REMOVED_MANUAL_ITEMS,
     OPINION_ITEMS,
     otherManual,
     opinionPoints,

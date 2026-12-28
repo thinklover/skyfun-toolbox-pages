@@ -9,7 +9,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../js/supabase-config.js?v=20260922-qa-sync1"></script>
   <script src="../js/r2-files.js?v=20261223-r2prod1"></script>
-  <script src="../js/admin-points-core.js?v=20261128-lvrall-nore2-hermit1-liuview1"></script>
+  <script src="../js/admin-points-core.js?v=20261128-lvrall-nore2-hermit1-liuview1-t252"></script>
   <script src="../js/admin-deck.js?v=20261012-2"></script>
   <script src="../js/admin-boss-deck.js?v=20261012-3"></script>
   <script src="../js/guide-exam-data.js?v=20261010-1"></script>
@@ -563,7 +563,7 @@
     <div id="tab-manual" class="space-y-4 hidden">
       <div class="page-head"><h2>人工計點</h2><p>系統抓不到的點數由組長補登</p></div>
       <details class="help"><summary>哪些要人工計點？</summary>
-        <p>行政QA（1～4 點）、案件意見修正、清冊意見修正（每件 1 點）。行政也可以在工具箱「行政績效中心」按「填寫案件意見／填寫清冊意見」自己填，每筆 1 點，列在本頁最下面；填錯可以在這裡刪除。解約已改由媒合管理「已解約生效」自動計點（包租、轉租每件 3 點，代管每件 1 點），不用再登錄。先選組長，行政清單只列該組在職人員；給予點數會依項目自動帶入建議值，可以直接改。</p>
+        <p>案件意見修正、清冊意見修正（每件 1 點）。行政也可以在工具箱「行政績效中心」按「填寫案件意見／填寫清冊意見」自己填，每筆 1 點，列在本頁最下面；填錯可以在這裡刪除。解約已改由媒合管理「已解約生效」自動計點（包租、轉租每件 3 點，代管每件 1 點），不用再登錄。先選組長，行政清單只列該組在職人員；給予點數會依項目自動帶入建議值，可以直接改。</p>
       </details>
       <div class="form-card"><b>新增一筆</b><div class="row">
         <div class="field"><label>日期</label><input type="date" id="m-date" /></div>
@@ -2037,7 +2037,8 @@
       /* ---------- 組長登錄：手填點數／審件抽查／客訴懲處 ---------- */
 
       function renderManual() {
-        const rows = (data.manual || []).slice().reverse();
+        // T-252：行政QA 已從行政點數移除，舊紀錄保留在資料庫但不再顯示、不計點
+        const rows = (data.manual || []).filter((m) => !Core.REMOVED_MANUAL_ITEMS?.has(m.item)).slice().reverse();
         $('manual-count').textContent = rows.length ? `${rows.length} 筆，共 ${rows.reduce((s, m) => s + (Number(m.points) || 0), 0)} 點` : '';
         $('manual-list').innerHTML = rows.length
           ? rows.map((m) => `<tr>
