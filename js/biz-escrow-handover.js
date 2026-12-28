@@ -25,6 +25,8 @@
  * 處長：可移交 → 「轉管理員」／「批次轉管理員 (N)」（escrow_handover_transfer_admin，合併發一則 LINE 給黃怡婷）。
  * 管理員（黃怡婷、簡為倢；優先用 list 回傳的 isAdmin，沒有時以姓名判斷）：已轉管理員 → 「轉客服」／「批次轉客服 (N)」
  * （escrow_handover_transfer_cs，合併發一則 LINE 給客服）。非正式站兩段都帶 p_test: true。
+ * 2026-12-28 T-246（為倢）：轉客服時資料庫一併 LINE 通知「該地區租管師」（依案件地址縣市分組，每位只列自己地區的案件）；
+ * 確認文字與按鈕 title 同步說明；回傳有 rentmgrNotify 時成功訊息補上租管師通知結果，沒有時維持原本顯示。轉管理員完全不變。
  * 資料庫還沒套用 supabase/pending-transfer-admin-then-cs-20261220/（list 沒有 isAdmin／transferredToAdminAt，或函式不存在）時，
  * 兩段轉交與備註都改存本機 localStorage（不發 LINE）並明確提示。
  * 2026-12-23 cardfilter1（為倢）：上方 4 張統計卡與顧關表紅框可點擊篩選（案件數＝全部／可移交／還有未勾＝「只看還有未勾的」／契約已到期；
@@ -183,7 +185,7 @@
     function notifyLabel(status, err, who) {
         if (status === 'sent') return 'LINE 已通知';
         if (status === 'test_mode') return '測試模式未發送';
-        if (status === 'not_bound') return (who === 'admin' ? '管理員' : '客服') + '尚未綁定 LINE';
+        if (status === 'not_bound') return (who === 'admin' ? '管理員' : who === 'rentmgr' ? '' : '客服') + '尚未綁定 LINE';
         if (status === 'failed') return '推播失敗' + (err ? '：' + err : '');
         if (status === 'local') return '僅本機暫存，未發送 LINE 通知';
         return 'LINE 通知結果不明';
@@ -660,7 +662,7 @@
                     (state.csBusy ? '處理中…' : '批次轉管理員 (' + selAdminN + ')') + '</button>' : '') +
                 (showCsBatch ? '<button type="button" class="bze-btn bze-batch-btn bze-batch-btn--cs" data-bze="batch-cs"' +
                     (selCsN && !state.csBusy ? '' : ' disabled') +
-                    ' title="' + (selCsN ? '把勾選的 ' + selCsN + ' 件一次轉給客服（合併發一則 LINE 通知）' : '先在左側勾選「已轉管理員」的案件') + '">' +
+                    ' title="' + (selCsN ? '把勾選的 ' + selCsN + ' 件一次轉給客服（合併發一則 LINE 通知客服，並通知該地區租管師）' : '先在左側勾選「已轉管理員」的案件') + '">' +
                     (state.csBusy ? '處理中…' : '批次轉客服 (' + selCsN + ')') + '</button>' : '') +
                 '</span>' : '') +
             '</div>';
@@ -798,7 +800,7 @@
             }
             return '<span class="bze-stage-cell">' + tag + '<button type="button" class="bze-btn bze-cs-btn bze-cs-btn--on" data-bze="cs" data-bze-cs="' + esc(c.caseKey) + '"' +
                 (state.csBusy ? ' disabled aria-disabled="true"' : '') +
-                ' title="處長已轉交管理員：確認無誤後點一下轉給客服並 LINE 通知">' + (state.csBusy ? '處理中…' : '轉客服') + '</button></span>';
+                ' title="處長已轉交管理員：確認無誤後點一下轉給客服，並 LINE 通知客服與該地區租管師">' + (state.csBusy ? '處理中…' : '轉客服') + '</button></span>';
         }
         if (left > 0 || !can) {
             return '<button type="button" class="bze-btn bze-cs-btn" disabled aria-disabled="true" title="' +
@@ -883,9 +885,9 @@
         cs: {
             rpc: 'escrow_handover_transfer_cs', can: canTransferCs, done: '已轉客服',
             none: '沒有可轉客服的案件（需已轉管理員、尚未轉客服，且只有管理員可以轉客服）',
-            ask1: function (c) { return '確定要將「' + c.address + '」轉給客服嗎？\n會發送一則 LINE 通知客服。'; },
-            askN: function (n) { return '確定要將勾選的 ' + n + ' 件案件轉給客服嗎？\n會合併發送一則 LINE 通知給客服。'; },
-            test: '\n（測試站：只記錄狀態，不會發送 LINE 給客服）'
+            ask1: function (c) { return '確定要將「' + c.address + '」轉給客服嗎？\n會發送 LINE 通知客服與該地區租管師。'; },
+            askN: function (n) { return '確定要將勾選的 ' + n + ' 件案件轉給客服嗎？\n會合併發送一則 LINE 通知給客服，並發送 LINE 通知該地區租管師（每位租管師只列自己地區的案件）。'; },
+            test: '\n（測試站：只記錄狀態，不會發送 LINE 給客服與租管師）'
         }
     };
     async function transferStage(stage, keys, batch) {
@@ -914,7 +916,7 @@
                 state.csFieldsMissing = false;
                 list.forEach(function (c) { delete state.selected[c.caseKey]; });
                 var n = r.count || list.length;
-                flash(S.done + ' ' + n + ' 件（' + notifyLabel(r.notifyStatus, r.notifyError, stage) + '）', r.notifyStatus !== 'failed', 6000);
+                flash(S.done + ' ' + n + ' 件（' + notifyLabel(r.notifyStatus, r.notifyError, stage) + rentmgrNotifyText(r) + '）', r.notifyStatus !== 'failed', 6000);
             } else if (isMissingRpc(r)) {
                 transferLocal(stage, list);
             } else {
@@ -929,6 +931,18 @@
             if (isMissingRpc(e)) transferLocal(stage, list);
             else flash('沒有轉成功：' + ((e && e.message) || e), false, 8000);
         }
+    }
+    /* T-246：轉客服回傳有 rentmgrNotify（資料庫已套用）時，在客服通知結果後補上租管師通知結果；沒有該欄位時回傳空字串（維持原本顯示） */
+    function rentmgrNotifyText(r) {
+        if (!r || !Array.isArray(r.rentmgrNotify)) return '';
+        var parts = r.rentmgrNotify.map(function (x) {
+            return String((x && x.name) || '') + (x && x.region ? '［' + x.region + '］' : '') + ' ' + notifyLabel(x && x.status, x && x.error, 'rentmgr');
+        });
+        var t = '；租管師：' + (parts.length ? parts.join('、') : '無需通知');
+        var um = Array.isArray(r.rentmgrUnmatchedRegions) ? r.rentmgrUnmatchedRegions.filter(Boolean) : [];
+        if (um.length) t += '；無對應租管師地區：' + um.join('、');
+        if (r.rentmgrError) t += '；租管師通知失敗：' + r.rentmgrError;
+        return t;
     }
     function transferAdmin(keys, batch) { return transferStage('admin', keys, batch); }
     function transferCs(keys, batch) { return transferStage('cs', keys, batch); }

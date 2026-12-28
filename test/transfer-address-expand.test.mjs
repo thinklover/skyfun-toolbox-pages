@@ -785,7 +785,8 @@ test('admin1：管理員同時有可轉管理員與可轉客服 → 兩顆批次
   assert.equal(batchBtn(root).textContent, '批次轉客服 (2)');
   batchBtn(root).click();
   await wait(40);
-  assert.match(asked[0], /確定要將勾選的 2 件案件轉給客服嗎？\n會合併發送一則 LINE 通知給客服。/);
+  /* 2026-12-28 T-246：轉客服確認文字改為一併說明會通知該地區租管師 */
+  assert.match(asked[0], /確定要將勾選的 2 件案件轉給客服嗎？\n會合併發送一則 LINE 通知給客服，並發送 LINE 通知該地區租管師/);
   const cs = rpcCalls(ctx, 'escrow_handover_transfer_cs');
   assert.equal(cs.length, 1);
   assert.deepEqual(plain(cs[0][1].p_cases).map((x) => x.caseKey), ['k1', 'k2']);
