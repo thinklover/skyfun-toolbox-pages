@@ -4667,7 +4667,7 @@
 #toolbox-auth-admin-link{display:block;margin-top:.65rem;text-align:center;font-size:.72rem;color:#94a3b8}
         .deep-link-hit { outline: 3px solid rgba(147, 51, 234, 0.55); outline-offset: 4px; border-radius: 6px; transition: outline-color 0.6s ease; }
 </style>
-<link rel="stylesheet" href="./css/admin-points.css?v=20261221-weekview1">
+<link rel="stylesheet" href="./css/admin-points.css?v=20261221-weekview1-t243">
 <link rel="stylesheet" href="./css/spot-audit-log.css?v=20261222-spotwf1">
 <link rel="stylesheet" href="./css/auto-filing.css?v=20261214-mrg1">
 <link rel="stylesheet" href="./css/admin-zone.css?v=20261218-bizlayout1">
@@ -4687,13 +4687,13 @@
 <link rel="stylesheet" href="./css/biz-system-change.css?v=20261223-rel1223b-t224">
 <link rel="stylesheet" href="./css/service-star.css?v=20261209-star6">
 <link rel="stylesheet" href="./css/hr-report.css?v=20261123-sop68">
-<link rel="stylesheet" href="./css/fin-report.css?v=20261223-rel1223b-t216">
+<link rel="stylesheet" href="./css/fin-report.css?v=20261223-rel1223b-t216-t244">
 <link rel="stylesheet" href="./css/fin-wizard.css?v=20261129-finauto7">
 <link rel="stylesheet" href="./css/meeting-scoreboard.css?v=20261123-bonus-rank-mfee1-mfee2-mfee5-mfee6">
 <link rel="stylesheet" href="./css/rentmgr-matchfee.css?v=20261217-rmmf1">
 <link rel="stylesheet" href="./css/admin-scoreboard.css?v=20261214-asb2">
 <link rel="stylesheet" href="./css/cs-scoreboard.css?v=20261221-csb1">
-<link rel="stylesheet" href="./css/subsidy-notices.css?v=20261228-prod1-t245">
+<link rel="stylesheet" href="./css/subsidy-notices.css?v=20261228-t247">
 <link rel="stylesheet" href="./css/admin-tele-compare.css?v=20261219-tc6">
 <link rel="stylesheet" href="./css/zone-hub.css?v=20261206-hub1">
 <link rel="stylesheet" href="./css/zone-wide.css?v=20261203-zonewide1">
@@ -12939,6 +12939,7 @@
                                 <li>安全檢核表</li>
                                 <li>房客相關資料</li>
                             </ul>
+                            <p class="bsc-perm-lead">※ 「要修改的欄位」含「期數」（例如房客社宅期數、物件社宅期數、契約期數、轉期數）時，不論契約狀態都不能自行修改，請轉交管理員。</p>
                         </article>
                         <article class="bsc-perm-card bsc-perm-card--admin">
                             <h4>二、需由管理員（婷婷）修改</h4>
@@ -12957,10 +12958,10 @@
                                     </ul>
                                 </li>
                                 <li>
-                                    <strong>轉期數</strong>
+                                    <strong>期數（含轉期數）</strong>
                                     <ul>
-                                        <li>預審退件時可以自行修改</li>
-                                        <li>其他狀態請找管理員</li>
+                                        <li>凡「要修改的欄位」含「期數」（房客社宅期數、物件社宅期數、社宅期數、物件期數、契約期數、轉期數等），只能由管理員修改</li>
+                                        <li>不論契約狀態（含預審中、預審通過、預審退件），請由處長或行政按「轉交管理員」</li>
                                     </ul>
                                 </li>
                                 <li>
@@ -13045,7 +13046,7 @@
                                 <label class="bsc-node"><input type="checkbox" name="nodes" value="房客相關資料"><span>房客相關資料</span></label>
                                 <label class="bsc-node"><input type="checkbox" name="nodes" value="契約書內容"><span>契約書內容</span></label>
                             </div>
-                            <p class="bsc-hint">只有「物件租金」與「提前解約」相關的修改需管理員才能改；勾選物件租金，或在要修改的欄位／內容寫到提前解約，之後處長或行政即可轉管理員。其他要改的欄位請寫在下方。</p>
+                            <p class="bsc-hint">只有「物件租金」、「提前解約」與「期數」相關的修改需管理員才能改；勾選物件租金、在要修改的欄位／內容寫到提前解約，或要修改的欄位含「期數」（例如房客社宅期數），之後處長或行政即可轉管理員。其他要改的欄位請寫在下方。</p>
                         <div class="bsc-field">
                             <label for="bsc-modify-fields">要修改的欄位 <span class="bsc-req">*</span></label>
                             <textarea id="bsc-modify-fields" name="modifyFields" rows="2" maxlength="400" placeholder="請寫出要改的欄位名稱，例如：地址、層數、格局"></textarea>
@@ -13175,7 +13176,7 @@
                                 <option value="">請選擇營業處經理</option>
                             </select>
                             <div id="bsc-edit-super-box" class="bsc-edit-super-box" hidden>
-                                <div class="bsc-edit-super-head"><span class="bsc-super-badge">需管理員</span><span>本案修改項目需管理員處理（提前解約、物件租金、物件押金或非可自行修改的系統問題）</span></div>
+                                <div class="bsc-edit-super-head"><span class="bsc-super-badge">需管理員</span><span>本案修改項目需管理員處理（期數欄位、提前解約、物件租金、物件押金或非可自行修改的系統問題）</span></div>
                                 <label class="bsc-edit-super-check"><input id="bsc-edit-forward-super" type="checkbox"><span>直接轉給管理員（黃怡婷）</span></label>
                                 <p class="bsc-edit-super-note">勾選後不必選修改人，重新送出會直接交給管理員黃怡婷處理並 LINE 通知；不勾選則照原流程送回上方選的修改人。</p>
                             </div>
@@ -13207,7 +13208,7 @@
                             <label class="bsc-node"><input type="checkbox" name="bsc-edit-nodes" value="房客相關資料"><span>房客相關資料</span></label>
                             <label class="bsc-node"><input type="checkbox" name="bsc-edit-nodes" value="契約書內容"><span>契約書內容</span></label>
                         </div>
-                        <p class="bsc-hint">只有「物件租金」與「提前解約」相關的修改需管理員才能改；勾選物件租金，或在要修改的欄位／內容寫到提前解約，之後處長或行政即可轉管理員。其他要改的欄位請寫在下方。</p>
+                        <p class="bsc-hint">只有「物件租金」、「提前解約」與「期數」相關的修改需管理員才能改；勾選物件租金、在要修改的欄位／內容寫到提前解約，或要修改的欄位含「期數」（例如房客社宅期數），之後處長或行政即可轉管理員。其他要改的欄位請寫在下方。</p>
                         <label class="bsc-xfer-label" for="bsc-edit-modify-fields">要修改的欄位 <span class="bsc-req">*</span></label>
                         <textarea id="bsc-edit-modify-fields" rows="2" maxlength="400" placeholder="請寫出要改的欄位名稱，例如：地址、層數、格局"></textarea>
                         <p id="bsc-edit-earlyterm-notice" class="bsc-earlyterm-notice" role="alert" hidden>⚠️ 本案提到「提前解約」，只有管理員可以修改。<span id="bsc-edit-earlyterm-direct">重新送出時可在上方直接勾選「直接轉給管理員」交給管理員（黃怡婷）；若不勾選，</span>送出後會先到營業處經理（租管案為租管行政），由處長或行政按「轉交管理員」交給管理員處理。</p>
@@ -16081,7 +16082,7 @@
         <script src="./js/complaint-ai-review.js?v=20261214-mrg1"></script>
         <script src="./js/complaint-desk.js?v=20261223-rel1223b-t223"></script>
         <script src="./js/guild-visit.js?v=20261219-gv2"></script>
-        <script src="./js/biz-system-change.js?v=20261223-rel1223b-t224-20261224-t230"></script>
+        <script src="./js/biz-system-change.js?v=20261223-rel1223b-t224-20261224-t230-t248-t249"></script>
         <script src="./js/service-star-xlsx.js?v=20261202-star5"></script>
         <script src="./js/service-star.js?v=20261209-star6-stab1-r2all1"></script>
         <script src="./js/biz-bonus-data.js?v=20261124-star2bb"></script>
@@ -16090,8 +16091,8 @@
         <script src="./js/biz-coverage.js?v=20261130-honest4-senior2-hire2-buy1"></script>
         <script src="./js/hr-report.js?v=20261107-hr12-stab1-r2all1"></script>
         <script src="./js/fin-company-compare.js?v=20261214-mrg1-exaddr1-fx1-20261222-fin4"></script>
-        <script src="./js/fin-addr-merge.js?v=20261220-am3-20261220-am4"></script>
-        <script src="./js/fin-report.js?v=20261223-rel1223b-t216"></script>
+        <script src="./js/fin-addr-merge.js?v=20261220-am3-20261220-am4-t244"></script>
+        <script src="./js/fin-report.js?v=20261223-rel1223b-t216-t244"></script>
         <script src="./js/biz-receipt-endorse.js?v=20261216-endorse2"></script>
         <script src="./js/fin-wizard.js?v=20261129-finauto7-20261220-am3-20261220-am4"></script>
         <script src="./js/meeting-scoreboard.js?v=20261123-bonus-rank-mfee1-mfee2"></script>
@@ -16099,7 +16100,7 @@
         <script src="./js/admin-scoreboard.js?v=20261214-asb2"></script>
         <script src="./js/cs-scoreboard.js?v=20261221-csb1"></script>
         <script src="./js/subsidy-fix-status.js?v=20261228-prod1-t245"></script>
-        <script src="./js/subsidy-notices.js?v=20261228-prod1-t245"></script>
+        <script src="./js/subsidy-notices.js?v=20261228-t247"></script>
         <script src="./js/trust-rent.js?v=20261228-prod1"></script>
         <script src="./js/tele-compare-core.js?v=20261219-tc6"></script>
         <script src="./js/admin-tele-compare.js?v=20261219-tc6"></script>
@@ -16114,7 +16115,7 @@
         <script src="./js/improve-plan.js?v=20261017-61"></script>
         <script src="./js/growth-compass.js?v=20261124-nosim-stab1"></script>
         <script src="./js/spot-audit-log.js?v=20261222-spotwf1"></script>
-        <script src="./js/admin-points.js?v=20261228-prod1"></script>
+        <script src="./js/admin-points.js?v=20261228-prod1-t241-t243"></script>
         <script src="./js/auto-filing-rules.js?v=20261214-mrg1"></script>
         <script src="./js/auto-filing.js?v=20261214-mrg1"></script>
         <script src="./js/spot-notice.js?v=20261013-1-20261224-t230"></script>

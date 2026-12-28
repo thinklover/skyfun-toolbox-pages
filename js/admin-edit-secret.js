@@ -16,6 +16,11 @@
  * 以及 supabase/pending-feedback-notify-badge-20261218/ 改回後台密碼的 toolbox_feedback_admin_update。
  *
  * 只存 sessionStorage（關分頁即清除），不存 localStorage、不印 console。
+ *
+ * T-242（為倢 12/28 指示，比照財會專區 12/10 做法）：行政績效中心後台
+ * （admin/admin-points-dashboard.html）只有「刪除資料」才需要修改密碼；一般查看、連線載入
+ * （含 line_admin_bindings）、一般新增／修改都只用原本後台密碼。只在該頁放寬（見 POINTS_RELAXED_RPCS），
+ * 其他頁面行為與 WRITE_RPCS 清單完全不變。資料庫端 SQL 見 supabase/pending-t242-admin-delete-only/。
  */
 (function () {
   'use strict';
@@ -94,6 +99,49 @@
   ];
   var WRITE_SET = Object.create(null);
   WRITE_RPCS.forEach(function (n) { WRITE_SET[n] = true; });
+
+  // T-242 為倢 12/28：比照財會專區，行政績效中心後台只有刪除需修改密碼。
+  // 下列 RPC 在行政績效中心後台頁面不攔截，直接用頁面原本帶的後台密碼送出。
+  // 刪除類（admin_points_admin_delete_*、admin_points_opinion_admin_delete、admin_points_admin_plan_delete、
+  // admin_points_guild_monthly_delete、admin_lvr_audit_admin_delete）維持攔截；
+  // sim_obj_admin_set_case 只有 p_delete === true（刪除題目）才攔截，見 POINTS_DELETE_FLAG_RPCS。
+  var POINTS_RELAXED_RPCS = [
+    // 查看／連線載入
+    'line_admin_bindings',
+    // 一般新增／修改
+    'admin_points_admin_add_manual',
+    'admin_points_admin_add_check',
+    'admin_points_admin_add_incident',
+    'admin_points_admin_save_staff',
+    'admin_kpi_annual_save',
+    'admin_org_admin_save',
+    'admin_points_opinion_admin_update',
+    'admin_points_opinion_set_points',
+    'admin_points_guild_monthly_save',
+    'admin_lvr_audit_admin_update',
+    'object_cancel_admin_update',
+    'sim_admin_save_template',
+    'sim_obj_admin_save_case'
+  ];
+  var POINTS_RELAXED_SET = Object.create(null);
+  POINTS_RELAXED_RPCS.forEach(function (n) { POINTS_RELAXED_SET[n] = true; });
+  // 以 body 的 p_delete 判斷：只有 p_delete === true 才是刪除（需修改密碼），否則為一般修改
+  var POINTS_DELETE_FLAG_RPCS = Object.create(null);
+  POINTS_DELETE_FLAG_RPCS.sim_obj_admin_set_case = true;
+
+  function isPointsDashboard() {
+    var p;
+    try { p = String(window.location.pathname || ''); } catch (_) { return false; }
+    return /\/admin\/admin-points-dashboard(\.html)?$/i.test(p);
+  }
+
+  /** 行政績效中心後台頁面上，這次呼叫是否不需修改密碼（直接用原後台密碼送出） */
+  function isRelaxedCall(name, args) {
+    if (!isPointsDashboard()) return false;
+    if (POINTS_RELAXED_SET[name]) return true;
+    if (POINTS_DELETE_FLAG_RPCS[name]) return !(args && args.p_delete === true);
+    return false;
+  }
 
   function getStored() {
     try { return window.sessionStorage.getItem(STORE_KEY) || ''; } catch (_) { return ''; }
@@ -318,6 +366,8 @@
         !Object.prototype.hasOwnProperty.call(args, 'p_secret')) {
       return origFetch(input, init);
     }
+    // T-242：行政績效中心後台的查看／一般新增修改不攔截，照原本後台密碼送出
+    if (isRelaxedCall(name, args)) return origFetch(input, init);
 
     var baseInit = Object.assign({}, init || {});
     if (isReq) {
@@ -337,6 +387,14 @@
     clear: function () { clearStored(); try { window.sessionStorage.removeItem(MODE_KEY); } catch (_) { /* ignore */ } },
     /** 是否為需要修改密碼的 RPC 名稱 */
     isWriteRpc: function (name) { return !!WRITE_SET[String(name || '')]; },
-    writeRpcs: WRITE_RPCS.slice()
+    writeRpcs: WRITE_RPCS.slice(),
+    /** T-242：目前頁面是否為行政績效中心後台 */
+    isPointsDashboard: isPointsDashboard,
+    /** T-242：本頁這次呼叫是否不攔截（name＝RPC 名稱，args＝解析後的 body） */
+    isRelaxedCall: function (name, args) {
+      var n = String(name || '');
+      return !!WRITE_SET[n] && isRelaxedCall(n, args || {});
+    },
+    pointsRelaxedRpcs: POINTS_RELAXED_RPCS.slice()
   };
 })();

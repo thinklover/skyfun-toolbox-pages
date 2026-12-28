@@ -117,11 +117,12 @@ function typeNote(doc, text) {
   ta.dispatchEvent(new doc.defaultView.Event('input', { bubbles: true }));
 }
 
-test('index.html：補件三檔版本號為 20261228-prod1-t245（T-245），其他版本號不變', () => {
-  assert.match(INDEX, /<link rel="stylesheet" href="\.\/css\/subsidy-notices\.css\?v=20261228-prod1-t245">/);
+test('index.html：subsidy-notices.css／js 版本號為 20261228-t247（T-247），subsidy-fix-status.js 維持 20261228-prod1-t245，其他版本號不變', () => {
+  assert.match(INDEX, /<link rel="stylesheet" href="\.\/css\/subsidy-notices\.css\?v=20261228-t247">/);
   assert.match(INDEX, /<script src="\.\/js\/subsidy-fix-status\.js\?v=20261228-prod1-t245"><\/script>/);
-  assert.match(INDEX, /<script src="\.\/js\/subsidy-notices\.js\?v=20261228-prod1-t245"><\/script>/);
-  assert.equal((INDEX.match(/-t245"/g) || []).length, 3);
+  assert.match(INDEX, /<script src="\.\/js\/subsidy-notices\.js\?v=20261228-t247"><\/script>/);
+  assert.equal((INDEX.match(/-t245"/g) || []).length, 1);
+  assert.equal((INDEX.match(/-t247"/g) || []).length, 2);
   assert.match(INDEX, /<script src="\.\/js\/trust-rent\.js\?v=20261228-prod1"><\/script>/);
 });
 
@@ -155,7 +156,7 @@ test('補件通知列有狀態徽章與可點提示（tabindex、aria、title）
     assert.equal(tr.getAttribute('title'), '點選以設定補件狀態');
     const badge = tr.querySelector('td.sn-col-type .sn-fix-badge');
     assert.ok(badge, cn + ' 有狀態徽章');
-    assert.match(tr.querySelector('.sn-fix-hint').textContent, /設定補件狀態/);
+    assert.ok(!tr.querySelector('.sn-fix-hint') && !/設定補件狀態/.test(tr.textContent), cn + ' 沒有 .sn-fix-hint 且列文字不含「設定補件狀態」（T-247）');
   }
   const b = rowOf(p.doc, 'FIX-B').querySelector('.sn-fix-badge');
   assert.equal(b.textContent, '無法補件');

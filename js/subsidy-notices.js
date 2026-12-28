@@ -457,9 +457,6 @@
       const meta = metaText(rec);
       badge.title = '補件狀態：' + f.statusLabel(status) + (meta ? '（' + meta + '）' : '');
       typeWrap.appendChild(badge);
-      const hint = el('span', 'sn-fix-hint', '設定補件狀態 ›');
-      hint.setAttribute('aria-hidden', 'true');
-      typeWrap.appendChild(hint);
       makeRowClickable(tr, it);
     }
     cell(tr, '縣市', 'sn-county', normCounty(it.county) || UNKNOWN);

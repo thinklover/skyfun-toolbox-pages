@@ -400,7 +400,23 @@
       && !LANDLORD_RE.test(text);
   }
 
+  /**
+   * T-249（為倢 2026-12-28）：「期數」只能由管理員修改。
+   * - 「要修改的欄位」（parseModifyFields：transferExtra.modifyFields，舊資料回退內容前綴「細項」）
+   *   含「期數」子字串 → 不可自行修改，轉交管理員可點。涵蓋房客社宅期數、物件社宅期數、社宅期數、
+   *   物件期數、契約期數、轉期數等所有自由輸入寫法；不論契約狀態、不論節點、含多欄位混合。
+   * - 放在最前面，優先於物件押金／提前解約／房客存摺。
+   * - 只看「要修改的欄位」，不看內容補充說明（內容提到期數但欄位不是期數者維持原規則，例如 id 774）。
+   * 後端 biz_system_change_is_self_editable 同步判斷，見 supabase/pending-t249-term-admin-only/。
+   */
+  const TERM_FIELD_RE = /期數/;
+
+  function isTermFieldCase(r) {
+    return TERM_FIELD_RE.test(parseModifyFields(r));
+  }
+
   function isSelfEditableCase(r) {
+    if (isTermFieldCase(r)) return false;
     if (isPropertyDepositCase(r)) return false;
     if (EARLY_TERMINATION_RE.test(caseFieldText(r))) return false;
     if (isTenantPassbookCase(r)) return true;
@@ -427,12 +443,13 @@
    *   { content: withSysPrefix(...), nodes, transferExtra: { ...原 transferExtra, systemIssue, contractStatus, modifyFields } }
    * needsSuper ＝ !isSelfEditableCase(暫時案件) 且下列任一：
    *   - 原案件是系統問題（isSystemIssueCase(原案件)），且已選契約狀態；
+   *   - 「要修改的欄位」含「期數」（T-249，舊單也算）；
    *   - 含「物件租金」節點；
    *   - 「要修改的欄位」或內容提到提前解約；
    *   - 物件押金（物件資料節點＋押金）。
    * 為何系統問題看「原案件」：重送對話框一律以系統問題送出（systemIssue: true），暫時案件永遠是系統問題；
    * 舊單（原本非系統問題）原本就不可自行修改，若全部算需管理員會擴大範圍，所以舊單只在
-   * 提前解約／物件租金／物件押金時才算需管理員。未選契約狀態時也不以系統問題判斷（避免剛開對話框就誤顯示）。
+   * 期數欄位／提前解約／物件租金／物件押金時才算需管理員。未選契約狀態時也不以系統問題判斷（避免剛開對話框就誤顯示）。
    * 後端 biz_system_change_resubmit（supabase/pending-author-resubmit-super-20261214/）只擋「可自行修改」的情況。
    */
   function editNeedsSuper() {
@@ -455,6 +472,7 @@
     };
     if (isSelfEditableCase(temp)) return false;
     return (isSystemIssueCase(row) && !!sys.contractStatus)
+      || isTermFieldCase(temp)
       || hasRentNode(nodes)
       || EARLY_TERMINATION_RE.test(caseFieldText(temp))
       || isPropertyDepositCase(temp);
@@ -981,6 +999,18 @@
     return '填寫人';
   }
 
+  /**
+   * T-248：北四處／北五處案件指派侯思廷為修改人時，案件停在處長層（manager）。
+   * 侯思廷本人可在處長層「編輯／補件」（後端 biz_system_change_handler_patch 同步放行）。
+   * 不另限處別：侯思廷本來就只有北四／北五可選。
+   */
+  function canHouDirectorPatch(r) {
+    if (!r || r.status !== 'pending') return false;
+    if (levelOf(r) !== 'manager') return false;
+    if (String(r.modifierName || '').trim() !== EXTRA_MODIFIER) return false;
+    return myDisplayName() === EXTRA_MODIFIER;
+  }
+
   function isMyReturned(r) {
     if (levelOf(r) !== 'author' || r.status !== 'pending') return false;
     if (isMyTakeover(r)) return true;
@@ -1037,7 +1067,8 @@
     }
     const canPatch =
       (role === 'admin' && level === 'admin' && isAssignedAdmin) ||
-      (role === 'super' && (level === 'admin' || level === 'super'));
+      (role === 'super' && (level === 'admin' || level === 'super')) ||
+      canHouDirectorPatch(r);
     if (canPatch) {
       btns.push(`<button type="button" class="bsc-done-btn" data-bsc-patch="${esc(r.id)}">編輯／補件</button>`);
     }
@@ -1674,7 +1705,8 @@
       const assigned = String(row.handlerAdminName || '').trim();
       const ok =
         (role === 'admin' && level === 'admin' && (!assigned || assigned === me)) ||
-        (role === 'super' && (level === 'admin' || level === 'super'));
+        (role === 'super' && (level === 'admin' || level === 'super')) ||
+        canHouDirectorPatch(row);
       if (!ok || row.status !== 'pending') {
         setMsg('此案件目前無法編輯／補件', 'err');
         return;

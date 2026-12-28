@@ -258,8 +258,8 @@ test('T-239 行為維持：點補件列才開視窗、退件列不可點、無�
   assert.equal(p.doc.querySelectorAll('#sn-list input, #sn-list button').length, 0, '列上沒有勾選框或按鈕');
 });
 
-test('index.html：補件三檔版本號含 t245', () => {
-  assert.match(INDEX, /<link rel="stylesheet" href="\.\/css\/subsidy-notices\.css\?v=[^"]*t245[^"]*">/);
+test('index.html：subsidy-notices.css／js 版本號含 t247，subsidy-fix-status.js 版本號含 t245', () => {
+  assert.match(INDEX, /<link rel="stylesheet" href="\.\/css\/subsidy-notices\.css\?v=[^"]*t247[^"]*">/);
   assert.match(INDEX, /<script src="\.\/js\/subsidy-fix-status\.js\?v=[^"]*t245[^"]*"><\/script>/);
-  assert.match(INDEX, /<script src="\.\/js\/subsidy-notices\.js\?v=[^"]*t245[^"]*"><\/script>/);
+  assert.match(INDEX, /<script src="\.\/js\/subsidy-notices\.js\?v=[^"]*t247[^"]*"><\/script>/);
 });

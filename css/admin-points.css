@@ -3117,3 +3117,73 @@ div.apt-lease-rg { cursor: default; padding-bottom: 0.4rem; }
   .apt-mv-week { flex: 1 1 10rem; }
   .apt-mv-week select { flex: 1 1 auto; }
 }
+
+/* ── T-243：物審／房客 AI 審 vs 人工審點數與變化（apt-aih-） ── */
+.apt-aih { margin-top: 1.4rem; padding-top: 0.9rem; border-top: 2px dashed #c7d2fe; min-width: 0; }
+.apt-aih-title small { white-space: normal; }
+.apt-aih-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.7rem; margin: 0.5rem 0 0.9rem; }
+.apt-aih-card { min-width: 0; padding: 0.75rem 0.9rem; border: 1px solid #e2e8f0; border-radius: 0.9rem; background: #fff; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); }
+.apt-aih-card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.2rem 0.5rem; margin-bottom: 0.4rem; }
+.apt-aih-card-head b { font-size: 0.95rem; font-weight: 900; color: #0f172a; }
+.apt-aih-card-head span { font-size: 0.72rem; font-weight: 700; color: #6366f1; background: #eef2ff; border-radius: 999px; padding: 0.08rem 0.5rem; }
+.apt-aih-kv { display: grid; grid-template-columns: 4.2rem auto 1fr; align-items: baseline; gap: 0.4rem; padding: 0.22rem 0; border-top: 1px solid #f1f5f9; font-size: 0.8rem; color: #475569; }
+.apt-aih-card-head + .apt-aih-kv { border-top: 0; }
+.apt-aih-kv > span { font-weight: 700; }
+.apt-aih-kv > b { font-size: 1.02rem; font-weight: 900; color: #0f172a; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.apt-aih-kv--ai > span { color: #4338ca; }
+.apt-aih-kv--human > span { color: #0f766e; }
+.apt-aih-kv--share > span { color: #be123c; }
+.apt-aih-delta { justify-self: end; font-style: normal; font-size: 0.72rem; font-weight: 700; color: #94a3b8; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.apt-aih-delta.apt-aih-up, .apt-aih-table td.apt-aih-up { color: #15803d; }
+.apt-aih-delta.apt-aih-down, .apt-aih-table td.apt-aih-down { color: #b91c1c; }
+.apt-aih-chart-box { margin: 0 0 0.9rem; padding: 0.7rem 0.8rem 0.5rem; border: 1px solid #e2e8f0; border-radius: 0.9rem; background: #fff; min-width: 0; }
+.apt-aih-chart-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 1rem; margin-bottom: 0.4rem; }
+.apt-seg.apt-aih-seg { display: inline-flex; flex: 0 0 auto; margin: 0; overflow: visible; }
+.apt-aih-seg .apt-seg-item, .apt-aih-seg .apt-seg-item:first-child { flex: 0 0 auto; min-width: 3.4rem; padding: 0.3rem 0.9rem; font-size: 0.85rem; color: var(--ap-sub); }
+.apt-aih-seg .apt-seg-item.is-active { color: var(--ap-ink); }
+.apt-aih-legend { display: flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; font-size: 0.74rem; font-weight: 600; color: #475569; }
+.apt-aih-legend span { display: inline-flex; align-items: center; gap: 0.3rem; white-space: nowrap; }
+.apt-aih-sw { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 0.2rem; }
+.apt-aih-sw--ai { background: #6366f1; }
+.apt-aih-sw--human { background: #14b8a6; }
+.apt-aih-sw--share { height: 0.2rem; border-radius: 1px; background: #e11d48; }
+/* T-243 第 2 輪：SVG 用 viewBox 縮放到容器寬，不橫向捲動，第一期到當期一次看完 */
+.apt-aih-chart { overflow: hidden; min-width: 0; }
+.apt-aih-svg { display: block; width: 100%; height: auto; max-width: 100%; margin: 0 auto; }
+.apt-aih-cur-band { fill: #eef2ff; }
+.apt-aih-grid { stroke: #e2e8f0; stroke-width: 1; }
+.apt-aih-base { stroke: #94a3b8; stroke-width: 1; }
+.apt-aih-axis { font-size: 12px; fill: #64748b; }
+.apt-aih-axis--pct { fill: #be123c; }
+.apt-aih-axis--cur { fill: #4338ca; font-weight: 800; }
+.apt-aih-axis-title { font-size: 11px; font-weight: 700; fill: #64748b; }
+text.apt-aih-miss { fill: #94a3b8; font-size: 11px; }
+.apt-aih-bar-ai { fill: #6366f1; }
+.apt-aih-bar-human { fill: #14b8a6; }
+.apt-aih-line { fill: none; stroke: #e11d48; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+.apt-aih-dot { fill: #fff; stroke: #e11d48; stroke-width: 2; }
+.apt-aih-order { margin-top: 0; }
+.apt-aih-table { font-size: 0.8rem; }
+.apt-aih-table th.apt-aih-gh { text-align: center; color: #334155; border-left: 1px solid #e2e8f0; }
+.apt-aih-table th.apt-aih-period { position: sticky; left: 0; z-index: 1; background: #f8fafc; text-align: left; color: #0f172a; font-weight: 800; }
+.apt-aih-table tbody th.apt-aih-period { background: #fff; font-size: 0.8rem; }
+.apt-aih-table th.apt-aih-period small { display: block; font-size: 0.66rem; font-weight: 600; color: #94a3b8; }
+.apt-aih-table td.apt-aih-c-ai { color: #4338ca; font-weight: 800; }
+.apt-aih-table td.apt-aih-c-share { color: #be123c; font-weight: 700; }
+.apt-aih-table td.apt-aih-miss { color: #94a3b8; text-align: left; }
+.apt-aih-table td.apt-aih-miss.apt-bad { color: #b91c1c; white-space: normal; }
+.apt-aih-table tbody tr.apt-aih-cur td, .apt-aih-table tbody tr.apt-aih-cur th.apt-aih-period { background: #eef2ff; }
+.apt-aih-table tbody tr.apt-aih-cur th.apt-aih-period { box-shadow: inset 4px 0 #6366f1; }
+.apt-aih-cur-tag { display: inline-block; margin-left: 0.35rem; padding: 0.02rem 0.4rem; border-radius: 999px; background: #4338ca; color: #fff; font-size: 0.64rem; font-weight: 800; vertical-align: 1px; }
+.apt-aih-notes { margin: 0.6rem 0 0; padding-left: 1.1rem; list-style: disc; font-size: 0.74rem; line-height: 1.6; color: #64748b; }
+@media (max-width: 760px) {
+  .apt-aih-cards { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  .apt-aih-chart-box { padding: 0.6rem 0.5rem 0.4rem; }
+  /* 手機上 viewBox 縮小約一半，字級以 SVG 座標單位放大，維持可讀（x 軸標籤已間隔顯示，不會重疊） */
+  .apt-aih-axis { font-size: 17px; }
+  .apt-aih-axis-title { font-size: 16px; }
+  text.apt-aih-miss { font-size: 15px; }
+  .apt-aih-kv { grid-template-columns: 3.8rem auto 1fr; }
+}

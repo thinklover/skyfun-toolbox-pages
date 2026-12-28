@@ -14,7 +14,7 @@
   <script src="office-rent-copy-xlsx.js?v=20261203-ofform2"></script>
   <script src="../js/supabase-config.js"></script>
   <script src="../js/r2-files.js?v=20261223-r2prod1"></script>
-  <script src="../js/fin-addr-merge.js?v=20261219-am2"></script>
+  <script src="../js/fin-addr-merge.js?v=20261219-am2-t244"></script>
   <link rel="stylesheet" href="../css/admin-shell.css?v=20261013-1" />
   <style>
     table { font-size: 0.85rem; }
@@ -83,6 +83,31 @@
     .addr-group-detail-meta { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; font-size: 0.8rem; color: #334155; margin-bottom: 0.6rem; padding: 0.45rem 0.65rem; background: #f8fafc; border-radius: 0.5rem; }
     .addr-group-detail-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(180px, 0.7fr) minmax(220px, 0.85fr); gap: 0.85rem; align-items: start; }
     @media (max-width: 960px) { .addr-group-detail-grid { grid-template-columns: 1fr; } }
+    /* T-244 同一個案件合併卡（含已結案）＋疑似重複送件徽章；手機寬度不爆版 */
+    .addr-group-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; min-width: 0; }
+    .addr-group-title .addr-group-addr { overflow-wrap: anywhere; word-break: break-word; }
+    .addr-group-title .addr-group-badge { margin-left: 0; }
+    .addr-group-badge.is-split { background: #f1f5f9; color: #475569; }
+    .addr-group-dup { display: inline-block; padding: 0.12rem 0.5rem; border-radius: 999px; background: #fef2f2; color: #b91c1c; border: 1px solid #fca5a5; font-size: 0.74rem; font-weight: 900; }
+    .addr-group-meta, .addr-group-stsum { overflow-wrap: anywhere; }
+    .addr-group-stsum { width: 100%; font-size: 0.76rem; color: #334155; font-weight: 700; }
+    .addr-group-tabwrap { display: inline-flex; align-items: center; gap: 0.3rem; max-width: 100%; min-width: 0; }
+    .addr-group-tabwrap.is-closed .addr-group-tab:not(.is-active) { background: #f1f5f9; color: #475569; border-style: dashed; }
+    .addr-group-tabwrap.is-dup .addr-group-tab:not(.is-active) { border-color: #f87171; }
+    .addr-group-tab { max-width: 100%; min-width: 0; flex-wrap: wrap; text-align: left; }
+    .addr-group-tab-txt { overflow-wrap: anywhere; min-width: 0; }
+    .addr-group-dup-tag { display: inline-block; padding: 0.05rem 0.35rem; border-radius: 4px; background: #dc2626; color: #fff; font-size: 0.68rem; font-weight: 900; }
+    .addr-group-sel { flex: 0 0 auto; }
+    @media (max-width: 640px) {
+      .addr-group-row td.addr-group-cell { padding: 0.45rem 0.35rem; }
+      .addr-group-card { padding: 0.6rem 0.55rem; box-sizing: border-box; position: sticky; left: 0.35rem; width: calc(100vw - 2.5rem); max-width: calc(100vw - 2.5rem); }
+      .addr-group-head { flex-direction: column; align-items: flex-start; }
+      .addr-group-tabs { flex-direction: column; align-items: stretch; }
+      .addr-group-tabwrap { width: 100%; }
+      .addr-group-tabwrap .addr-group-tab { flex: 1 1 auto; }
+      .addr-group-detail-grid { grid-template-columns: minmax(0, 1fr); }
+      .addr-group-detail-meta { gap: 0.35rem 0.75rem; }
+    }
     /* 止付通知「暫停止付」（處長 12/11） */
     .st-paused { display: inline-block; margin-top: 0.25rem; padding: 0.12rem 0.45rem; border-radius: 999px; background: #ea580c; color: #fff; font-size: 0.72rem; font-weight: 800; white-space: nowrap; }
     .stp-box { margin: 0 0 0.45rem; padding: 0.4rem 0.55rem; border: 1px solid #fdba74; border-left: 5px solid #ea580c; border-radius: 0.5rem; background: #fff7ed; color: #7c2d12; font-size: 0.78rem; line-height: 1.45; }
@@ -2095,10 +2120,13 @@
         renderAreaCityMonth();
         renderCaseKind(caseKinds);
         const mergeApi = window.FinAddrMerge;
-        const entries = mergeApi && mergeApi.groupFinanceRows ? mergeApi.groupFinanceRows(list) : list.map((r) => ({ kind: 'single', row: r }));
+        /* T-244：同一個案件（同標準化地址，不論狀態、含已結案）合在一起顯示；只作用在 filtered() 之後的顯示 */
+        const entries = mergeApi && mergeApi.groupFinanceRowsAll
+          ? mergeApi.groupFinanceRowsAll(list)
+          : (mergeApi && mergeApi.groupFinanceRows ? mergeApi.groupFinanceRows(list) : list.map((r) => ({ kind: 'single', row: r })));
         const hasMerged = entries.some((e) => e.kind === 'group');
         document.getElementById('msg').textContent = list.length
-          ? (hasMerged ? ('共 ' + list.length + ' 筆（未結案同地址合併為 ' + entries.length + ' 列）') : ('共 ' + list.length + ' 筆'))
+          ? (hasMerged ? ('共 ' + list.length + ' 筆（同案件合併為 ' + entries.length + ' 列）') : ('共 ' + list.length + ' 筆'))
           : '沒有符合的回報';
         const exportable = list.filter(canExport);
         function renderSingleRow(r) {
@@ -2132,21 +2160,44 @@
         function renderGroupRow(g) {
           const pickedId = activeGroupRow[g.key] || '';
           const activeRow = g.rows.find((x) => String(x.id) === String(pickedId)) || null;
-          const latest = g.rows[0];
+          /* 最新時間：群組內未結案在前，所以不能直接取 rows[0] */
+          const latest = g.rows.reduce((a, x) => (String(x.createdAt || '') > String(a.createdAt || '') ? x : a), g.rows[0]);
           const names = Array.from(new Set(g.rows.map((x) => String(x.fullName || x.userName || '').trim()).filter(Boolean)));
           const offices = Array.from(new Set(g.rows.map((x) => String(x.office || '').trim()).filter(Boolean)));
+          const isOpenSt = (st) => (mergeApi && mergeApi.isOpenStatus ? mergeApi.isOpenStatus(st) : st !== 'closed');
+          const openN = g.openCount != null ? g.openCount : g.rows.filter((x) => isOpenSt(String(x.status || 'submitted'))).length;
+          const closedN = g.closedCount != null ? g.closedCount : (g.rows.length - openN);
+          const ST_SUM = [['submitted', '待處理'], ['processing', '處理中'], ['resubmitted', '已補件'], ['rejected', '已退回'], ['closed', '已結案']];
+          const stCount = {};
+          g.rows.forEach((x) => { const s = String(x.status || 'submitted'); stCount[s] = (stCount[s] || 0) + 1; });
+          const stSummary = ST_SUM.filter(([k]) => stCount[k]).map(([k, lab]) => lab + ' ' + stCount[k])
+            .concat(Object.keys(stCount).filter((k) => !ST_SUM.some(([kk]) => kk === k)).map((k) => k + ' ' + stCount[k]))
+            .join('・');
+          const dup = mergeApi && mergeApi.groupDuplicateInfo ? mergeApi.groupDuplicateInfo(g.rows) : { ids: [], isDuplicate: () => false, duplicatesOf: () => [] };
+          const dupBadge = dup.ids.length
+            ? '<span class="addr-group-dup" title="同地址＋同類別＋同細項（細項任一方空白視為相同）且至少一筆未結案，或同細項出現 2 筆以上">⚠ 疑似重複送件 ' + dup.ids.length + ' 筆</span>'
+            : '';
           const tabsHtml = g.rows.map((r) => {
             const st = String(r.status || 'submitted');
             const sub = mergeApi && mergeApi.rowSubItem ? mergeApi.rowSubItem(r) : '';
             const isOn = activeRow && String(activeRow.id) === String(r.id);
-            return '<button type="button" class="addr-group-tab' + (isOn ? ' is-active' : '') + '"' +
+            const isDup = dup.isDuplicate(r.id);
+            const exp = canExport(r);
+            const sel = exp
+              ? '<input type="checkbox" class="addr-group-sel" data-fin-sel="' + esc(r.id) + '"' + (selected.has(String(r.id)) ? ' checked' : '') +
+                ' title="勾選 #' + esc(r.id) + ' 匯出：' + esc(exportKinds(r).join('、')) + '" aria-label="勾選 #' + esc(r.id) + ' 匯出" />'
+              : '';
+            return '<span class="addr-group-tabwrap' + (isDup ? ' is-dup' : '') + (isOpenSt(st) ? '' : ' is-closed') + '">' + sel +
+              '<button type="button" class="addr-group-tab' + (isOn ? ' is-active' : '') + '"' +
               ' data-fin-grp-pick="' + esc(g.key) + '" data-fin-grp-id="' + esc(r.id) + '"' +
-              ' aria-expanded="' + (isOn ? 'true' : 'false') + '">' +
-              '<span>#' + esc(r.id) + ' ' + esc(typeLabelOf(r.issueType)) + (sub ? '｜' + esc(sub) : '') + '</span>' +
+              ' aria-expanded="' + (isOn ? 'true' : 'false') + '"' +
+              (isDup ? ' title="疑似與 #' + esc(dup.duplicatesOf(r.id).join('、#')) + ' 重複送件"' : '') + '>' +
+              '<span class="addr-group-tab-txt">#' + esc(r.id) + ' ' + esc(typeLabelOf(r.issueType)) + (sub ? '｜' + esc(sub) : '') + '</span>' +
               statusLabel(st) +
-              '</button>';
+              (isDup ? '<span class="addr-group-dup-tag">重複</span>' : '') +
+              '</button></span>';
           }).join('');
-          let detailHtml = '<p class="addr-group-hint">請點選上方案件類型，展開該筆完整明細、附件與操作按鈕。</p>';
+          let detailHtml = '<p class="addr-group-hint">請點選上方子案件頁籤，展開該筆完整明細、附件與操作按鈕（未結案在前、已結案在後）。</p>';
           if (activeRow) {
             const ast = String(activeRow.status || 'submitted');
             detailHtml = '<div class="addr-group-detail" data-fin-grp-detail="' + esc(g.key) + '" data-fin-grp-active="' + esc(activeRow.id) + '">' +
@@ -2169,14 +2220,17 @@
             '<td colspan="10" class="addr-group-cell">' +
               '<div class="addr-group-card">' +
                 '<div class="addr-group-head">' +
-                  '<div><span class="addr-group-addr">📍 ' + esc(g.address) + '</span>' +
-                  '<span class="addr-group-badge">同地址自動合併・' + g.rows.length + ' 類未結案</span></div>' +
+                  '<div class="addr-group-title"><span class="addr-group-addr">📍 ' + esc(g.address) + '</span>' +
+                  '<span class="addr-group-badge">同案件・共 ' + g.rows.length + ' 筆</span>' +
+                  '<span class="addr-group-badge is-split">未結案 ' + openN + '／已結案 ' + closedN + '</span>' +
+                  dupBadge + '</div>' +
                   '<div class="addr-group-meta">最新：' + esc(fmt(latest.createdAt)) +
                     (names.length ? '｜填寫人：' + esc(names.join('、')) : '') +
                     (offices.length ? '｜處所：' + esc(offices.join('、')) : '') +
                   '</div>' +
+                  (stSummary ? '<div class="addr-group-stsum">狀態：' + esc(stSummary) + '</div>' : '') +
                 '</div>' +
-                '<div class="addr-group-tabs" role="tablist" aria-label="同地址案件類型">' + tabsHtml + '</div>' +
+                '<div class="addr-group-tabs" role="tablist" aria-label="同案件子案件">' + tabsHtml + '</div>' +
                 detailHtml +
               '</div>' +
             '</td>' +

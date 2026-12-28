@@ -5181,6 +5181,176 @@
       '</div>';
   }
 
+  /* ===== T-244（2026-12-28）組長「刪除重複件」 =====
+   * 顯示條件（全部成立；判斷邏輯在 js/fin-addr-merge.js 的 FinDupDelete.canLeaderDeleteDuplicate，可單元測試）：
+   * 組長（state.leaderHandle）＋本人或組員（viaMember）案件＋待處理／已補件／已退回＋依完整資料（state.mineFull || state.mine）判定為重複送件。
+   * 伺服器 fin_report_leader_delete_duplicate 會再驗一次全部條件，並先寫稽核表再刪除。 */
+  const DUPDEL_MISSING_MSG = '刪除重複件功能尚未啟用（資料庫更新待確認）';
+
+  function dupDeleteApi() {
+    return window.FinDupDelete && typeof window.FinDupDelete.canLeaderDeleteDuplicate === 'function'
+      ? window.FinDupDelete : null;
+  }
+
+  function dupDeletePool() {
+    return Array.isArray(state.mineFull) ? state.mineFull : (state.mine || []);
+  }
+
+  function canLeaderDeleteDup(r) {
+    const api = dupDeleteApi();
+    if (!api || !r) return false;
+    try {
+      return api.canLeaderDeleteDuplicate(r, dupDeletePool(), {
+        leaderHandle: state.leaderHandle === true,
+        isSelf: (name) => nameMatches(name)
+      });
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function dupDeleteCtaHtml(r) {
+    if (!canLeaderDeleteDup(r)) return '';
+    return '<div class="fin-dupdel-cta">' +
+      '<button type="button" class="fin-act-btn is-dupdel" data-fin-act="leader-del-dup" data-fin-id="' + esc(r.id) + '">刪除重複件</button>' +
+      '</div>';
+  }
+
+  function dupDelMissingRpc(err) {
+    if (!err) return false;
+    if (String(err.code || '') === 'PGRST202') return true;
+    const m = String(err.message || err.error || err || '');
+    return /PGRST202|Could not find the function/i.test(m);
+  }
+
+  function setDupDelStatus(text, kind) {
+    const el = $('fin-dupdel-status');
+    if (!el) return;
+    el.textContent = text || '';
+    el.className = 'fin-redit-status' + (kind ? ' is-' + kind : '');
+  }
+
+  function setDupDelBusy(on) {
+    state.dupdelBusy = !!on;
+    const modal = $('fin-dupdel-modal');
+    if (!modal) return;
+    modal.querySelectorAll('button').forEach((el) => { el.disabled = !!on; });
+    const btn = $('fin-dupdel-submit');
+    if (btn) btn.textContent = on ? '刪除中…' : '確認刪除';
+  }
+
+  function onDupDelKey(e) {
+    if (e.key === 'Escape' && state.dupdel) {
+      e.preventDefault();
+      closeDupDelete(false);
+    }
+  }
+
+  function closeDupDelete(force) {
+    if (!state.dupdel) return true;
+    if (!force && state.dupdelBusy) return false;
+    const modal = $('fin-dupdel-modal');
+    if (modal) {
+      try { if (modal.open && typeof modal.close === 'function') modal.close(); } catch (_) {}
+      modal.remove();
+    }
+    document.removeEventListener('keydown', onDupDelKey, true);
+    const back = state.dupdel.returnFocusId;
+    state.dupdel = null;
+    state.dupdelBusy = false;
+    if (back) {
+      const btn = document.querySelector('#page-finance [data-fin-act="leader-del-dup"][data-fin-id="' + back + '"]');
+      try { btn && btn.focus(); } catch (_) {}
+    }
+    return true;
+  }
+
+  function openDupDelete(row) {
+    if (state.dupdel || state.dupdelBusy) return;
+    const page = $('page-finance') || document.body;
+    $('fin-dupdel-modal')?.remove();
+    state.dupdel = { id: String(row.id), returnFocusId: String(row.id) };
+    state.dupdelBusy = false;
+    const addr = caseAddressOf(row) || String(row.address || '').trim();
+    const sub = window.FinAddrMerge && typeof window.FinAddrMerge.rowSubItem === 'function' ? window.FinAddrMerge.rowSubItem(row) : '';
+    const typeText = String(row.issueType || '').trim() + (sub ? '｜' + sub : '');
+    const who = String(row.userName || row.fullName || '').trim() + (row.viaMember ? '（你的組員）' : '（本人）');
+    const api = dupDeleteApi();
+    const dupIds = api ? api.duplicateInfo(dupDeletePool()).duplicatesOf(row.id) : [];
+    const kv = (k, v) => '<div class="fin-dupdel-kv"><dt>' + esc(k) + '</dt><dd>' + esc(v || '—') + '</dd></div>';
+    const modal = document.createElement('dialog');
+    modal.id = 'fin-dupdel-modal';
+    modal.className = 'fin-redit-modal fin-dupdel-modal';
+    modal.innerHTML =
+      '<div class="fin-redit-dialog fin-dupdel-dialog" role="dialog" aria-modal="true" aria-labelledby="fin-dupdel-title">' +
+        '<div class="fin-redit-head">' +
+          '<div class="fin-redit-head-copy"><h3 id="fin-dupdel-title" class="fin-redit-title fin-dupdel-title">刪除重複送件</h3></div>' +
+          '<button type="button" class="fin-redit-x" data-dupdel-close aria-label="關閉">×</button>' +
+        '</div>' +
+        '<div class="fin-redit-body">' +
+          '<dl class="fin-dupdel-info">' +
+            kv('案件地址', addr) +
+            kv('類別', typeText) +
+            kv('送件時間', fmtMineWhen(row.createdAt)) +
+            kv('案件編號', '#' + row.id) +
+            kv('填寫人', who) +
+            (dupIds.length ? kv('重複對象', dupIds.map((x) => '#' + x).join('、')) : '') +
+          '</dl>' +
+          '<p class="fin-dupdel-note">僅刪除此筆重複件，同地址其他案件會保留。刪除後無法復原。</p>' +
+        '</div>' +
+        '<p id="fin-dupdel-status" class="fin-redit-status" aria-live="polite"></p>' +
+        '<div class="fin-redit-actions">' +
+          '<button type="button" class="btn tone-slate-soft" data-dupdel-close>取消</button>' +
+          '<button type="button" id="fin-dupdel-submit" class="btn fin-dupdel-confirm">確認刪除</button>' +
+        '</div>' +
+      '</div>';
+    page.appendChild(modal);
+    try {
+      if (typeof modal.showModal === 'function') modal.showModal();
+      else modal.setAttribute('open', '');
+    } catch (_) {
+      modal.setAttribute('open', '');
+    }
+    modal.addEventListener('cancel', (e) => { e.preventDefault(); });
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal || e.target.closest('[data-dupdel-close]')) { closeDupDelete(false); return; }
+      if (e.target.closest('#fin-dupdel-submit')) void submitDupDelete();
+    });
+    document.addEventListener('keydown', onDupDelKey, true);
+    try { modal.querySelector('[data-dupdel-close]')?.focus(); } catch (_) {}
+  }
+
+  function removeCaseRowLocal(id) {
+    const key = String(id);
+    const drop = (list) => (Array.isArray(list) ? list.filter((x) => String(x.id) !== key) : list);
+    state.mine = drop(state.mine);
+    if (Array.isArray(state.mineFull)) state.mineFull = drop(state.mineFull);
+    if (String(state.openDetailId || '') === key) state.openDetailId = '';
+  }
+
+  async function submitDupDelete() {
+    const ctx = state.dupdel;
+    if (!ctx || state.dupdelBusy) return;
+    setDupDelBusy(true);
+    setDupDelStatus('刪除中…');
+    try {
+      const res = await rpc('fin_report_leader_delete_duplicate', { p_token: token(), p_id: Number(ctx.id) });
+      if (!res || !res.ok) {
+        const e = new Error((res && res.error) || '刪除失敗');
+        if (res && res.code) e.code = res.code;
+        throw e;
+      }
+      closeDupDelete(true);
+      removeCaseRowLocal(ctx.id);
+      renderDash();
+      setMsg('已刪除重複件 #' + ctx.id, 'ok');
+    } catch (err) {
+      if (state.dupdel !== ctx) return;
+      setDupDelBusy(false);
+      setDupDelStatus(dupDelMissingRpc(err) ? DUPDEL_MISSING_MSG : ((err && err.message) || String(err)), 'err');
+    }
+  }
+
   /* ===== 財務提供檔案（金流明細表調閱申請；處長 12/10「財務那邊要有欄位可以放檔案上去，然後按通過，行政就可以看到了」） ===== */
   function isFinanceFileCase(r) {
     return String((r && r.issueType) || '') === FIN_FILE_ISSUE;
@@ -5661,7 +5831,7 @@
             '<div class="fin-detail-top"><span class="fin-detail-when">' + esc(fmtMineWhen(r.createdAt)) + '</span>' +
             '<span class="fin-mine-st ' + p.cls + '">' + esc(p.text) + '</span></div>' +
             '<div class="fin-detail-title">' + esc(heading) + ' ' + fixBadge + '</div>' +
-            who + type + stopPauseBlockHtml(r) + reason + reasonMeta + finFilesBlock + rejectNote + stopPauseCtaHtml(r) +
+            who + type + stopPauseBlockHtml(r) + reason + reasonMeta + finFilesBlock + rejectNote + stopPauseCtaHtml(r) + dupDeleteCtaHtml(r) +
           '</div>' +
           renderCaseActionBar(r, zipBtn) +
         '</div>' +
@@ -6554,6 +6724,16 @@
           return;
         }
         openStopPause(row);
+        return;
+      }
+      if (act === 'leader-del-dup') {
+        /* T-244 組長刪除重複件：放在 canHandleRow 之前，自己再檢查一次；伺服器會再驗 */
+        const row = findCaseRow(id);
+        if (!row || !canLeaderDeleteDup(row)) {
+          setMsg('只有組長可以刪除本人或組員的重複送件（待處理／已補件／已退回）', 'err');
+          return;
+        }
+        openDupDelete(row);
         return;
       }
       if (act === 'add-category') {

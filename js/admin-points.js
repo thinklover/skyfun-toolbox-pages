@@ -403,7 +403,7 @@
       state.lvrBackfillMeta = lvrBf;
       state.lkpi = null;
       state.lease = null;
-      state.result = Core.computePoints(state.auditRows, {
+      state.result = promoteAiRobot(Core.computePoints(state.auditRows, {
         start: range.start,
         end: range.end,
         staff: sb.staff || [],
@@ -415,7 +415,7 @@
         renewals: state.renewRows,
         lvrBackfill: state.lvrBackfillRows,
         ...Core.disableCreditOpts(dis, sb.excluded)
-      });
+      }));
       state.termNote = mergeNotes(lvrNote(lvrBf), termNote(term), renewNote(renew), disableNote(dis));
       state.meta = { range, fetchedAt: audit.fetchedAt, total: audit.total, staffCount: (sb.staff || []).length };
       state.sb = sb;
@@ -757,6 +757,20 @@
     return `<span class="apt-bar" title="第一階段 ${Core.STAGE_1}、第二階段 ${Core.STAGE_2}"><span style="width:${pct}%"></span><i style="left:${mark}%"></i></span>`;
   }
 
+  /**
+   * T-241（為倢：「幫我把AI robot放進去行政」）：AI Robot 不在行政人力明細，computePoints／durationReport 會把它放在「非行政」。
+   * 只在行政點數頁把它改歸「行政」區排行；不動人力明細、isOnDuty、週會應閱／小考名單。姓名比對忽略前後空白與大小寫。
+   */
+  function isAiRobot(name) {
+    return String(name ?? '').trim().toLowerCase() === 'ai robot';
+  }
+
+  /** 把結果裡 AI Robot 的 group 改成「行政」（原地修改、可重複呼叫）；沒有這個人就不新增，回傳同一個結果物件 */
+  function promoteAiRobot(result) {
+    for (const p of result?.people || []) if (isAiRobot(p.name)) p.group = '行政';
+    return result;
+  }
+
   const GROUPS = [
     { key: '行政', note: '人力明細在職人員' },
     { key: '非行政', note: '有審核紀錄或教育訓練測試帳號、但不在人力明細' }
@@ -962,7 +976,7 @@
   function renderTrainingOnly(r) {
     const me = myName();
     const range = state.meta.range;
-    const dur = Core.durationReport(state.auditRows || [], { start: range.start, end: range.end, staff: state.sb?.staff || [] });
+    const dur = promoteAiRobot(Core.durationReport(state.auditRows || [], { start: range.start, end: range.end, staff: state.sb?.staff || [] }));
     const today = Core.isoDate(new Date());
     const pf = Core.personProfile(r, dur, {
       name: me,
@@ -1698,7 +1712,7 @@
           ]);
           auditRows = auditRowsOf(audit);
           sb = sbData;
-          result = Core.computePoints(auditRows, {
+          result = promoteAiRobot(Core.computePoints(auditRows, {
             start: mr.start,
             end: mr.end,
             staff: sb.staff || [],
@@ -1710,9 +1724,9 @@
             renewals: auditRowsOf(renew),
             lvrBackfill: Core.dropExcludedRows(lvrRowsOf(lvrBf), excludedStaff),
             ...Core.disableCreditOpts(dis, sb.excluded)
-          });
+          }));
         }
-        const dur = Core.durationReport(auditRows, { start: mr.start, end: mr.end, staff: sb.staff || [] });
+        const dur = promoteAiRobot(Core.durationReport(auditRows, { start: mr.start, end: mr.end, staff: sb.staff || [] }));
         out[idx] = { range: mr, sb, result, dur };
         if (state.year?.key !== key) return;
         state.year.done += 1;
@@ -2571,7 +2585,7 @@
     if (!p && trainOnly && state.person === me) body = renderTrainingOnly(r);
     else if (p) {
       const range = state.meta.range;
-      const dur = Core.durationReport(state.auditRows, { start: range.start, end: range.end, staff: state.sb?.staff || [] });
+      const dur = promoteAiRobot(Core.durationReport(state.auditRows, { start: range.start, end: range.end, staff: state.sb?.staff || [] }));
       const today = Core.isoDate(new Date());
       const pf = Core.personProfile(r, dur, {
         name: p.name,
@@ -6411,11 +6425,11 @@
 
   function renderDuration() {
     const range = state.meta.range;
-    const rep = Core.durationReport(state.auditRows, {
+    const rep = promoteAiRobot(Core.durationReport(state.auditRows, {
       start: range.start,
       end: range.end,
       staff: state.sb?.staff || []
-    });
+    }));
     const nodes = Core.DURATION_NODES.filter((n) => n.key !== 'px' || rep.all.nodes.px.count);
     if (state.durBy !== 'all' && !nodes.some((n) => n.key === state.durBy)) state.durBy = 'all';
     const views = { detail: renderDurationDetail, region: renderDurationRegion, compare: renderDurationCompare };
@@ -6437,7 +6451,7 @@
     try {
       const audit = await fetchWorker('/admin-points/audit-log', `${pr.month} 月審核時間紀錄`, pr, false);
       if (state.durPrev?.key !== key) return;
-      const rep = Core.durationReport(auditRowsOf(audit), { start: pr.start, end: pr.end, staff: state.sb?.staff || [] });
+      const rep = promoteAiRobot(Core.durationReport(auditRowsOf(audit), { start: pr.start, end: pr.end, staff: state.sb?.staff || [] }));
       state.durPrev = { key, range: pr, rep };
     } catch (err) {
       if (state.durPrev?.key !== key) return;
@@ -6738,6 +6752,483 @@
     }
   }
 
+  /* ───────────────────────────────────────────────────────────────────────────
+   * T-243（為倢：「多做一張表可以看到物件跟房客的點數變化 要看出AI審跟人工的差別」「還有變化」）
+   * 點數月累計下方：物審／房客 AI 審 vs 人工審點數與變化。
+   * - AI 審＝審核人為 AI Robot（isAiRobot）；人工審＝同一期點數名單中其餘所有人（行政＋非行政，已排除名單）。
+   * - 點數：月＝p.month.counts、週＝Core.sumTally(p.days, 週起, 週迄).counts，× Core.AUTO_ITEMS 點數（物審／房客皆 1 點），
+   *   與排行榜「物審」「房客」欄同一來源。
+   * - 歷月：當月用 state.result；state.year.months 有就重用；否則依序逐月讀 audit-log（唯讀、不帶 refresh）＋人力明細，
+   *   記憶體快取；遇 HTTP 403／429／500 立即停止後續月份，不重試。
+   * 只在 render() 的點數月累計頁籤、renderMonth() 之後附加，不改 renderMonth() 輸出。
+   * ─────────────────────────────────────────────────────────────────────────── */
+  const AIH_ITEMS = [
+    { key: 'obj', label: '物審' },
+    { key: 'tenant', label: '房客' },
+    { key: 'total', label: '合計' }
+  ];
+  const AIH_POINTS = Object.fromEntries(Core.AUTO_ITEMS.map((i) => [i.key, Number(i.points) || 0]));
+  const AIH_STOP_STATUS = new Set([403, 429, 500]);
+  const AIH_DASH = '—';
+  const AIH_COLOR = { ai: '#6366f1', human: '#14b8a6', share: '#e11d48' };
+  /** 頁面期間的記憶體狀態：cache＝業績月起日 → { status:'ok', people } | { status:'fail'|'stopped', error } */
+  const aih = { item: 'total', cache: new Map(), running: false, halted: '', done: 0, total: 0 };
+
+  /** 一群人在某期的物審／房客 AI vs 人工點數；from/to 省略＝月（p.month.counts），有給＝週（sumTally） */
+  function aihSplit(people, from, to) {
+    const out = { obj: { ai: 0, human: 0 }, tenant: { ai: 0, human: 0 }, total: { ai: 0, human: 0 } };
+    for (const p of people || []) {
+      const c = (from ? Core.sumTally(p.days, from, to).counts : p.month?.counts) || {};
+      const side = isAiRobot(p.name) ? 'ai' : 'human';
+      const obj = (Number(c.obj) || 0) * AIH_POINTS.obj;
+      const tenant = (Number(c.tenant) || 0) * AIH_POINTS.tenant;
+      out.obj[side] += obj;
+      out.tenant[side] += tenant;
+      out.total[side] += obj + tenant;
+    }
+    return out;
+  }
+
+  /** AI 占比（0～1）；分母 0 回傳 null */
+  function aihShare(ai, human) {
+    const d = (Number(ai) || 0) + (Number(human) || 0);
+    return d > 0 ? (Number(ai) || 0) / d : null;
+  }
+
+  function aihFmtShare(s) {
+    return s == null || !Number.isFinite(s) ? AIH_DASH : `${(s * 100).toFixed(1)}%`;
+  }
+
+  /** 點數差：+N／−N／0；null＝無上期 */
+  function aihFmtDelta(n) {
+    if (n == null || !Number.isFinite(n)) return AIH_DASH;
+    if (n > 0) return `+${n}`;
+    if (n < 0) return `−${Math.abs(n)}`;
+    return '0';
+  }
+
+  /** 百分點：+x.x pp／−x.x pp／0.0 pp；null＝無法計算 */
+  function aihFmtPp(pp) {
+    if (pp == null || !Number.isFinite(pp)) return AIH_DASH;
+    const r = Math.round(pp * 10) / 10;
+    if (r > 0) return `+${r.toFixed(1)} pp`;
+    if (r < 0) return `−${Math.abs(r).toFixed(1)} pp`;
+    return '0.0 pp';
+  }
+
+  function aihTone(n) {
+    return n == null || !Number.isFinite(n) || Math.abs(n) < 0.05 ? '' : n > 0 ? ' apt-aih-up' : ' apt-aih-down';
+  }
+
+  /** 9 月業績月（制度起算）～所選業績月（含）；所選月早於起算月時回傳空陣列 */
+  function aihMonthRanges(range) {
+    const f = Core.FIRST_PERF_MONTH;
+    const out = [];
+    if (!range) return out;
+    let y = f.year;
+    let m = f.month;
+    while (y * 12 + m <= range.year * 12 + range.month) {
+      out.push(Core.perfMonthRange(y, m));
+      m += 1;
+      if (m > 12) {
+        m = 1;
+        y += 1;
+      }
+    }
+    return out;
+  }
+
+  /**
+   * 期別序列（舊→新）：view＝'month' 逐業績月；'week' 逐週（Core.perfWeeks，截在業績月內），
+   * 所選業績月只列到所選週（含），所選週之後的週不列。最後一期為當期（current）。
+   */
+  function aihPeriods(view, range, weekStart, today) {
+    const months = aihMonthRanges(range);
+    if (view !== 'week') {
+      return months.map((r) => ({ key: `m:${r.start}`, kind: 'month', month: r, from: null, to: null, label: `${r.month} 月業績月`, short: `${r.month}月`, current: r.start === range.start }));
+    }
+    const out = [];
+    for (const r of months) {
+      const sel = r.start === range.start;
+      let weeks = Core.perfWeeks(r, today);
+      if (sel) {
+        const idx = weeks.findIndex((w) => w.start === weekStart);
+        weeks = weeks.slice(0, idx >= 0 ? idx + 1 : weeks.length);
+      }
+      weeks.forEach((w, i) => {
+        out.push({
+          key: `w:${w.start}`,
+          kind: 'week',
+          month: r,
+          from: w.start,
+          to: w.end,
+          label: weekRangeText(w),
+          short: mdText(w.start),
+          current: sel && i === weeks.length - 1
+        });
+      });
+    }
+    return out;
+  }
+
+  /** 逐期數值與較上期變化；sourceOf(period) → { status:'ok', people } | { status:'pending'|'fail'|'stopped', error } */
+  function aihRows(periods, sourceOf) {
+    let prev = null;
+    return periods.map((period) => {
+      const src = sourceOf(period) || { status: 'pending' };
+      const row = { period, status: src.status, error: src.error || '', values: null, share: null, delta: null };
+      if (src.status === 'ok') {
+        const v = aihSplit(src.people, period.from, period.to);
+        row.values = v;
+        row.share = Object.fromEntries(AIH_ITEMS.map((i) => [i.key, aihShare(v[i.key].ai, v[i.key].human)]));
+        const pv = prev?.values;
+        row.delta = Object.fromEntries(
+          AIH_ITEMS.map((i) => {
+            if (!pv) return [i.key, { ai: null, human: null, pp: null }];
+            const ps = prev.share[i.key];
+            const cs = row.share[i.key];
+            return [i.key, { ai: v[i.key].ai - pv[i.key].ai, human: v[i.key].human - pv[i.key].human, pp: cs != null && ps != null ? (cs - ps) * 100 : null }];
+          })
+        );
+      }
+      prev = row;
+      return row;
+    });
+  }
+
+  function aihErrStatus(err) {
+    const n = Number(err?.status ?? err?.httpStatus);
+    if (Number.isFinite(n) && n > 0) return n;
+    const m = /HTTP\s*(\d{3})/.exec(String(err?.message || err || ''));
+    return m ? Number(m[1]) : 0;
+  }
+
+  /** 依序（不平行）逐月讀取；遇 403／429／500 之後的月份標 stopped、不再呼叫 fetchMonth；失敗不重試 */
+  async function aihFetchSequential(ranges, fetchMonth, onStep) {
+    const results = new Map();
+    let halted = '';
+    for (let i = 0; i < ranges.length; i++) {
+      const r = ranges[i];
+      if (halted) {
+        results.set(r.start, { status: 'stopped', error: `前面月份遇到 ${halted}，已停止讀取` });
+      } else {
+        try {
+          const people = await fetchMonth(r);
+          results.set(r.start, { status: 'ok', people: people || [] });
+        } catch (err) {
+          const st = aihErrStatus(err);
+          results.set(r.start, { status: 'fail', error: String(err?.message || err), httpStatus: st });
+          if (AIH_STOP_STATUS.has(st)) halted = `HTTP ${st}`;
+        }
+      }
+      if (onStep) onStep(i + 1, ranges.length, r, results.get(r.start));
+    }
+    return { results, halted };
+  }
+
+  /** 歷月只讀審核時間紀錄（唯讀、不帶 refresh）；失敗時 Error.status 帶 HTTP 狀態碼 */
+  async function aihFetchAudit(range) {
+    const q = new URLSearchParams({ start: range.start, end: range.end, unmask: '1' });
+    let res;
+    try {
+      res = await fetch(`${RPA_BASE}/admin-points/audit-log?${q}`, { headers: { 'X-Skyfun-Session': token() } });
+    } catch {
+      throw new Error('連不到星鴻資料服務（Worker）');
+    }
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.ok) {
+      const e = new Error(data?.error ? `${data.error}（HTTP ${res.status}）` : `審核時間紀錄讀取失敗（HTTP ${res.status}）`);
+      e.status = res.status;
+      throw e;
+    }
+    return data;
+  }
+
+  /**
+   * 一個歷月的點數名單：audit-log＋人力明細（行政／非行政、排除名單、離職判斷）就能得到與頁面相同的物審／房客 counts
+   * （其他來源只產生修繕／解約／續約／產編／實登點，不影響物審／房客）。用 Core 共用的月計算（同 Worker 月結），
+   * 排除名單與 load() 一樣帶入先前累積的駐府人員。
+   */
+  async function aihFetchMonth(range) {
+    const audit = await aihFetchAudit(range);
+    const sbRaw = await fetchSupabaseRaw(range);
+    const { result, excluded } = Core.computeMonthFromPayloads({ range, audit, sb: sbRaw, extraExcluded: [...excludedStaff] });
+    excluded.forEach((n) => excludedStaff.add(n));
+    return promoteAiRobot(result).people;
+  }
+
+  function aihSourceOf(monthRange) {
+    const cur = state.meta?.range;
+    if (cur && monthRange.start === cur.start && state.result) return { status: 'ok', people: state.result.people };
+    const y = state.year?.months?.find((m) => m?.range?.start === monthRange.start && m.result);
+    if (y) return { status: 'ok', people: y.result.people };
+    return aih.cache.get(monthRange.start) || { status: 'pending' };
+  }
+
+  function aihModel() {
+    const range = state.meta?.range;
+    const wk = monthWeekPick();
+    const today = Core.isoDate(new Date());
+    const periods = aihPeriods(wk ? 'week' : 'month', range, wk ? wk.start : '', today);
+    const rows = aihRows(periods, (p) => aihSourceOf(p.month));
+    return { view: wk ? 'week' : 'month', periods, rows, item: aih.item, loading: aih.running ? { done: aih.done, total: aih.total } : null, halted: aih.halted };
+  }
+
+  function aihCell(text, cls) {
+    return `<td class="num${cls || ''}">${esc(text)}</td>`;
+  }
+
+  /**
+   * x 軸要顯示標籤的期別索引：期數多時間隔顯示，從當期（最後一期）往回每 stride 期一個，
+   * 第一期與當期一定顯示；離第一期太近（不到 stride 期）的那個省略以免重疊。
+   */
+  function aihLabelIdx(n, slotW, minGap) {
+    const stride = Math.max(1, Math.ceil(minGap / slotW));
+    const out = new Set();
+    for (let i = n - 1; i >= 0; i -= stride) out.add(i);
+    const low = Math.min(...out);
+    if (low !== 0) {
+      if (low < stride && low !== n - 1) out.delete(low);
+      out.add(0);
+    }
+    return out;
+  }
+
+  /**
+   * 趨勢圖（自繪 SVG）：左軸點數（長條）、右軸 0～100% AI 占比（折線），兩軸獨立。
+   * 固定座標系 viewBox（W×H），CSS width:100%／height:auto 依容器縮放，不撐出橫向捲動；
+   * 第一期到當期一定全部在畫面內。
+   */
+  function aihChartSvg(rows, itemKey) {
+    const n = rows.length;
+    if (!n) return '';
+    const padL = 48;
+    const padR = 52;
+    const padT = 32; // 縱軸標題「點」「AI 占比」獨立一行，在最高刻度之上
+    const padB = 46;
+    const W = 760;
+    const H = 294;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const vals = rows.filter((r) => r.values).flatMap((r) => [r.values[itemKey].ai, r.values[itemKey].human]);
+    const rawMax = Math.max(1, ...vals);
+    const mag = Math.pow(10, Math.floor(Math.log10(rawMax)));
+    const step = [1, 2, 2.5, 5, 10].map((s) => s * mag).find((s) => rawMax / s <= 5) || mag * 10;
+    const max = Math.ceil(rawMax / step) * step;
+    const y = (v) => padT + plotH - (v / max) * plotH;
+    const yp = (s) => padT + plotH - s * plotH;
+    const slotW = plotW / n;
+    const barW = Math.max(6, Math.min(22, slotW * 0.3));
+    const parts = [];
+    for (let v = 0; v <= max + 1e-9; v += step) {
+      parts.push(`<line class="apt-aih-grid" x1="${padL}" x2="${W - padR}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/>`);
+      parts.push(`<text class="apt-aih-axis" x="${padL - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${Math.round(v * 100) / 100}</text>`);
+    }
+    for (const s of [0, 0.25, 0.5, 0.75, 1]) {
+      parts.push(`<text class="apt-aih-axis apt-aih-axis--pct" x="${W - padR + 6}" y="${(yp(s) + 4).toFixed(1)}" text-anchor="start">${s * 100}%</text>`);
+    }
+    /* 標題放在最高刻度文字（基線 padT+4、字高約 12）之上另一行，不再重疊 */
+    parts.push(`<text class="apt-aih-axis-title" x="4" y="14" text-anchor="start">點</text>`);
+    parts.push(`<text class="apt-aih-axis-title apt-aih-axis--pct" x="${W - 4}" y="14" text-anchor="end">AI 占比</text>`);
+    const labelIdx = aihLabelIdx(n, slotW, 56);
+    const narrow = slotW < 48;
+    const pts = [];
+    rows.forEach((r, i) => {
+      const cx = padL + slotW * (i + 0.5);
+      /* 當期底色（畫在長條之前，不遮住長條） */
+      if (r.period.current) parts.push(`<rect class="apt-aih-cur-band" x="${(cx - slotW / 2).toFixed(1)}" y="${padT}" width="${slotW.toFixed(1)}" height="${plotH}"/>`);
+      if (r.values) {
+        const v = r.values[itemKey];
+        const bar = (val, x, cls, name) =>
+          `<rect class="${cls}" x="${x.toFixed(1)}" y="${y(val).toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(0, padT + plotH - y(val)).toFixed(1)}" rx="2"><title>${esc(`${r.period.label} ${name} ${val} 點`)}</title></rect>`;
+        parts.push(bar(v.ai, cx - barW - 1, 'apt-aih-bar-ai', 'AI 審'));
+        parts.push(bar(v.human, cx + 1, 'apt-aih-bar-human', '人工審'));
+        const s = r.share[itemKey];
+        pts.push(s == null ? null : { x: cx, y: yp(s), s, label: r.period.label });
+      } else {
+        pts.push(null);
+        const missText = r.status === 'pending' ? '載入中' : '讀取失敗';
+        parts.push(`<text class="apt-aih-axis apt-aih-miss" x="${cx.toFixed(1)}" y="${(padT + plotH - 6).toFixed(1)}" text-anchor="middle">${narrow ? (r.status === 'pending' ? '…' : '×') : missText}<title>${esc(`${r.period.label} ${missText}`)}</title></text>`);
+      }
+      if (labelIdx.has(i) || r.period.current) {
+        parts.push(`<text class="apt-aih-axis apt-aih-xlabel${r.period.current ? ' apt-aih-axis--cur' : ''}" x="${cx.toFixed(1)}" y="${H - padB + 18}" text-anchor="middle">${esc(r.period.short)}</text>`);
+      }
+      if (r.period.current) parts.push(`<text class="apt-aih-axis apt-aih-axis--cur" x="${cx.toFixed(1)}" y="${H - padB + 34}" text-anchor="middle">當期</text>`);
+    });
+    /* 折線：遇到無法計算的期別就斷開 */
+    let seg = [];
+    const segs = [];
+    for (const p of pts) {
+      if (p) seg.push(p);
+      else if (seg.length) {
+        segs.push(seg);
+        seg = [];
+      }
+    }
+    if (seg.length) segs.push(seg);
+    for (const s of segs) {
+      if (s.length > 1) parts.push(`<polyline class="apt-aih-line" points="${s.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')}"/>`);
+    }
+    for (const p of pts.filter(Boolean)) {
+      parts.push(`<circle class="apt-aih-dot" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3.5"><title>${esc(`${p.label} AI 占比 ${aihFmtShare(p.s)}`)}</title></circle>`);
+    }
+    parts.push(`<line class="apt-aih-base" x1="${padL}" x2="${W - padR}" y1="${padT + plotH}" y2="${padT + plotH}"/>`);
+    return `<svg class="apt-aih-svg" viewBox="0 0 ${W} ${H}" width="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="AI 審與人工審點數趨勢">${parts.join('')}</svg>`;
+  }
+
+  /** 整個區塊 HTML（純函式，model 由 aihModel() 產生） */
+  function aihSectionHtml(model) {
+    const { rows, view } = model;
+    const item = AIH_ITEMS.some((i) => i.key === model.item) ? model.item : 'total';
+    const viewText = view === 'week' ? '週視角' : '月視角';
+    const head = `<h3 class="apt-group-title apt-aih-title">物審／房客：AI 審 vs 人工審點數與變化<small>${viewText} · 9 月業績月（制度起算）～當期</small></h3>`;
+    if (!rows.length) return `<section class="apt-aih" id="apt-aih">${head}<p class="apt-sub-note">所選業績月早於點數制度起算月，沒有可比較的期別。</p></section>`;
+    const cur = rows[rows.length - 1];
+    const status = model.loading
+      ? `<p class="apt-sub-note apt-loading" id="apt-aih-progress">載入歷月資料 ${model.loading.done}／${model.loading.total}…</p>`
+      : '';
+    const halted = model.halted ? `<p class="apt-sub-note apt-bad">歷月讀取遇到 ${esc(model.halted)}，已停止讀取後續月份（不重試）；排行榜不受影響。</p>` : '';
+    const curLabel = cur.period.kind === 'week' ? `${cur.period.label}（${cur.period.month.month} 月業績月）` : cur.period.label;
+    const cards = AIH_ITEMS.map((i) => {
+      if (!cur.values) return `<div class="apt-aih-card"><div class="apt-aih-card-head"><b>${i.label}</b><span>${esc(curLabel)}</span></div><p class="apt-sub-note">${cur.status === 'pending' ? '載入中…' : '讀取失敗'}</p></div>`;
+      const v = cur.values[i.key];
+      const d = cur.delta[i.key];
+      const line = (name, cls, val, delta) =>
+        `<div class="apt-aih-kv ${cls}"><span>${name}</span><b>${val} 點</b><em class="apt-aih-delta${aihTone(delta)}">較上期 ${esc(aihFmtDelta(delta))}</em></div>`;
+      return `<div class="apt-aih-card">
+        <div class="apt-aih-card-head"><b>${i.label}</b><span>${esc(curLabel)}</span></div>
+        ${line('AI 審', 'apt-aih-kv--ai', v.ai, d.ai)}
+        ${line('人工審', 'apt-aih-kv--human', v.human, d.human)}
+        <div class="apt-aih-kv apt-aih-kv--share"><span>AI 占比</span><b>${esc(aihFmtShare(cur.share[i.key]))}</b><em class="apt-aih-delta${aihTone(d.pp)}">較上期 ${esc(aihFmtPp(d.pp))}</em></div>
+      </div>`;
+    }).join('');
+    const seg = `<div class="apt-seg apt-aih-seg" role="tablist" aria-label="趨勢圖項目">${AIH_ITEMS.map(
+      (i) => `<button type="button" class="apt-seg-item${i.key === item ? ' is-active' : ''}" data-aih-item="${i.key}" role="tab" aria-selected="${i.key === item}">${i.label}</button>`
+    ).join('')}</div>`;
+    const legend = `<div class="apt-aih-legend"><span><i class="apt-aih-sw apt-aih-sw--ai"></i>AI 審點數（左軸）</span><span><i class="apt-aih-sw apt-aih-sw--human"></i>人工審點數（左軸）</span><span><i class="apt-aih-sw apt-aih-sw--share"></i>AI 占比（右軸 0～100%）</span></div>`;
+    const chart = `<div class="apt-aih-chart-box"><div class="apt-aih-chart-bar">${seg}${legend}</div><div class="apt-aih-chart">${aihChartSvg(rows, item)}</div></div>`;
+    const groupHead = AIH_ITEMS.map((i) => `<th colspan="${i.key === 'total' ? 4 : 5}" class="apt-aih-gh">${i.label}</th>`).join('');
+    const subHead = AIH_ITEMS.map((i) =>
+      i.key === 'total'
+        ? '<th class="num">AI</th><th class="num">人工</th><th class="num">AI 占比</th><th class="num">AI 占比<small>較上期</small></th>'
+        : '<th class="num">AI</th><th class="num">人工</th><th class="num">AI 占比</th><th class="num">AI<small>較上期</small></th><th class="num">人工<small>較上期</small></th>'
+    ).join('');
+    const body = rows
+      .slice()
+      .reverse()
+      .map((r) => {
+        const p = r.period;
+        const name = `<th scope="row" class="apt-aih-period">${esc(p.label)}${p.kind === 'week' ? `<small>${p.month.month} 月業績月</small>` : ''}${p.current ? '<span class="apt-aih-cur-tag">當期</span>' : ''}</th>`;
+        if (!r.values) {
+          const msg = r.status === 'pending' ? '載入中…' : `讀取失敗${r.error ? `（${r.error}）` : ''}`;
+          return `<tr class="${p.current ? 'apt-aih-cur' : ''}">${name}<td colspan="14" class="apt-aih-miss${r.status === 'pending' ? '' : ' apt-bad'}">${esc(msg)}</td></tr>`;
+        }
+        const cells = AIH_ITEMS.map((i) => {
+          const v = r.values[i.key];
+          const d = r.delta[i.key];
+          const base = aihCell(String(v.ai), ' apt-aih-c-ai') + aihCell(String(v.human)) + aihCell(aihFmtShare(r.share[i.key]), ' apt-aih-c-share');
+          return i.key === 'total' ? base + aihCell(aihFmtPp(d.pp), aihTone(d.pp)) : base + aihCell(aihFmtDelta(d.ai), aihTone(d.ai)) + aihCell(aihFmtDelta(d.human), aihTone(d.human));
+        }).join('');
+        return `<tr class="${p.current ? 'apt-aih-cur' : ''}">${name}${cells}</tr>`;
+      })
+      .join('');
+    const table = `<p class="apt-sub-note apt-aih-order">逐期對照表 · 排序：新 → 舊（最上面為當期）</p>
+      <div class="apt-table-wrap apt-aih-table-wrap"><table class="apt-table apt-aih-table">
+        <thead><tr><th rowspan="2" class="apt-aih-period">期別</th>${groupHead}</tr><tr>${subHead}</tr></thead>
+        <tbody>${body}</tbody></table></div>`;
+    const notes = `<ul class="apt-aih-notes">
+      <li>AI 審＝審核人姓名為 AI Robot（忽略前後空白與大小寫）。</li>
+      <li>人工審＝同一期點數名單中 AI Robot 以外的所有人（含行政與非行政；不列入統計的人員已排除，與排行榜同一份名單）。</li>
+      <li>點數與排行榜「物審」「房客」欄一致（物審、房客每件 1 點）；合計＝物審＋房客。9 月業績月的表單校正只調月累積，不影響這裡的件數。</li>
+      <li>AI 占比＝AI ÷（AI＋人工），分母為 0 顯示「—」；較上期＝本期−上期，占比變化以百分點（pp）表示；第一期或上期無法計算時顯示「—」。</li>
+      <li>週別依業績月內週一～週日並截在業績月邊界；跨業績月時上一期為上一個業績月的最後一週。所選期之後的期別不列。</li>
+    </ul>`;
+    return `<section class="apt-aih" id="apt-aih">${head}${status}${halted}<div class="apt-aih-cards">${cards}</div>${chart}${table}${notes}</section>`;
+  }
+
+  /** 需要另外讀的業績月（非當月、非 state.year 已有、快取沒有） */
+  function aihPendingRanges() {
+    const range = state.meta?.range;
+    if (!range) return [];
+    const wanted = aihMonthRanges(range);
+    return wanted.filter((r) => aihSourceOf(r).status === 'pending');
+  }
+
+  async function aihEnsure() {
+    if (aih.running || aih.halted || state.tab !== 'month') return;
+    const todo = aihPendingRanges();
+    if (!todo.length || !token()) return;
+    aih.running = true;
+    aih.done = 0;
+    aih.total = todo.length;
+    let halted = '';
+    try {
+      const out = await aihFetchSequential(todo, aihFetchMonth, (done, total, r, res) => {
+        aih.cache.set(r.start, res);
+        aih.done = done;
+        const el = $('apt-aih-progress');
+        if (el) el.textContent = `載入歷月資料 ${done}／${total}…`;
+      });
+      halted = out.halted;
+    } catch (err) {
+      console.warn('[T-243] 歷月讀取', err);
+    } finally {
+      aih.running = false;
+      if (halted) aih.halted = halted;
+    }
+    aihRefreshSection();
+    if (!aih.halted && aihPendingRanges().length) aihEnsure();
+  }
+
+  /** 只重畫本區塊（不動排行榜） */
+  function aihRefreshSection() {
+    if (state.tab !== 'month' || !state.result) return;
+    const el = $('apt-aih');
+    if (!el) return;
+    try {
+      el.outerHTML = aihSectionHtml(aihModel());
+    } catch (err) {
+      console.warn('[T-243] 重畫失敗', err);
+    }
+  }
+
+  function aihAppend(box) {
+    try {
+      box.insertAdjacentHTML('beforeend', aihSectionHtml(aihModel()));
+      aihEnsure();
+    } catch (err) {
+      console.warn('[T-243] AI vs 人工報表', err);
+    }
+  }
+
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest?.('[data-aih-item]');
+    if (!b || !b.closest('#apt-aih')) return;
+    const k = b.dataset.aihItem;
+    if (!AIH_ITEMS.some((i) => i.key === k) || aih.item === k) return;
+    aih.item = k;
+    aihRefreshSection();
+  });
+
+  /** 測試用（純函式） */
+  window.AdminPointsAiHuman = {
+    isAiRobot,
+    split: aihSplit,
+    share: aihShare,
+    fmtShare: aihFmtShare,
+    fmtDelta: aihFmtDelta,
+    fmtPp: aihFmtPp,
+    monthRanges: aihMonthRanges,
+    periods: aihPeriods,
+    rows: aihRows,
+    fetchSequential: aihFetchSequential,
+    errStatus: aihErrStatus,
+    chartSvg: aihChartSvg,
+    labelIdx: aihLabelIdx,
+    sectionHtml: aihSectionHtml,
+    esc
+  };
+
   function setAptBodyHtml(box, html) {
     if (state.guildOpen && box.querySelector('.apt-guild')) {
       const next = document.createElement('div');
@@ -6800,7 +7291,11 @@
     else if (state.tab === 'autospot') setAptBodyHtml(box, window.SpotAuditLog.page({ me: myName(), staff: state.sb?.staff || [] }, () => state.tab === 'autospot' && render()));
     else if (state.tab === 'lvraudit') setAptBodyHtml(box, renderLvrAuditTab());
     else if (state.tab === 'trainscores') setAptBodyHtml(box, renderTrainScoresTab());
-    else setAptBodyHtml(box, renderMonth());
+    else {
+      setAptBodyHtml(box, renderMonth());
+      /* T-243：點數月累計下方附加 AI 審 vs 人工審（renderMonth() 輸出不變） */
+      if (state.tab === 'month') aihAppend(box);
+    }
     $('apt-warnings').innerHTML = renderWarnings();
     if (state.tab === 'lvraudit') {
       mountLvrAuditInlineForm();
@@ -10700,7 +11195,7 @@
       fetchSupabase(range),
       fetchLvrBackfill(range).catch(() => ({ ok: true, credits: [], empty: true }))
     ]);
-    const result = Core.computePoints(auditRowsOf(audit), {
+    const result = promoteAiRobot(Core.computePoints(auditRowsOf(audit), {
       start: range.start,
       end: range.end,
       staff: sb.staff || [],
@@ -10712,7 +11207,7 @@
       renewals: auditRowsOf(renew),
       lvrBackfill: Core.dropExcludedRows(lvrRowsOf(lvrBf), excludedStaff),
       ...Core.disableCreditOpts(dis, sb.excluded)
-    });
+    }));
     const top = top3FromPeople(result.people);
     rememberTop3(range, top);
     return top;

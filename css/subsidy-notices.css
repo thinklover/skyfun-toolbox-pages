@@ -111,8 +111,6 @@
 .sn-table tbody tr.sn-fix-item:focus { outline: none; }
 .sn-table tbody tr.sn-fix-item:focus-visible { outline: 2px solid #1d4ed8; outline-offset: -2px; }
 .sn-table tbody tr.sn-fix-item:focus-visible td { background: #eff6ff; }
-.sn-fix-hint { color: #1d4ed8; font-size: 0.72rem; font-weight: 800; white-space: nowrap; opacity: 0.75; }
-.sn-table tbody tr.sn-fix-item:hover .sn-fix-hint, .sn-table tbody tr.sn-fix-item:focus-visible .sn-fix-hint { opacity: 1; text-decoration: underline; }
 .sn-fix-check-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; margin: 0.5rem 0 0; }
 .sn-fix-check-label {
   display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.3rem 0.75rem; border-radius: 999px;
