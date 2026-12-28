@@ -92,7 +92,7 @@ test('index.html：#page-business-lvr-exam 加上公開成績板、既有文案�
   assert.match(sec, /<h3 class="text-lg font-bold text-slate-800 mb-2">公開成績板（所有人成績）<\/h3>\s*<div id="biz-lvr-exam-board"><\/div>/);
   assert.ok(sec.indexOf('biz-lvr-exam-root') < sec.indexOf('biz-lvr-exam-board'), '成績板在作答區下方');
   assert.equal((INDEX.match(/id="biz-lvr-exam-board"/g) || []).length, 1);
-  assert.match(INDEX, /<script src="\.\/js\/biz-lvr-exam\.js\?v=20261222-t211-board1"><\/script>/);
+  assert.match(INDEX, /<script src="\.\/js\/biz-lvr-exam\.js\?v=[\w.-]+"><\/script>/); // T-222 起已改版（20261223-t222），只確認有載入
   assert.doesNotMatch(INDEX, /admin-weekly-quiz-1221-preview-keys\.js/);
 });
 

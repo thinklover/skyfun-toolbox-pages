@@ -15,7 +15,10 @@ const read = (p) => fs.readFileSync(path.join(WT, p), 'utf8');
 const PENDING = 'supabase/pending-t193-weekly-quiz-20261221';
 
 const DATA_JS = read('js/admin-weekly-quiz-1221-data.js');
-const KEYS_JS = read('js/admin-weekly-quiz-1221-preview-keys.js');
+/* 預覽答案檔已排除於正式版 repo（release cb3e13e）：repo 內有就用 repo 的，否則讀 repo 外測試站匯出用的 ../preview-only/（可用 PREVIEW_KEYS_1221 覆寫） */
+const KEYS_1221_PATH = [process.env.PREVIEW_KEYS_1221, path.join(WT, 'js/admin-weekly-quiz-1221-preview-keys.js'), path.resolve(WT, '../preview-only/admin-weekly-quiz-1221-preview-keys.js')]
+  .filter(Boolean).find((p) => fs.existsSync(p));
+const KEYS_JS = fs.readFileSync(KEYS_1221_PATH || path.join(WT, 'js/admin-weekly-quiz-1221-preview-keys.js'), 'utf8');
 const PREVIEW_JS = read('js/weekly-quiz-preview.js');
 const MEETING_JS = read('js/admin-meeting.js');
 const INDEX = read('index.html');
@@ -212,10 +215,12 @@ test('apply.sql 答案／解析與預覽答案檔一致；lvrerr1221 由 meetadm
   for (const [qid, k] of Object.entries(keys)) assert.match(md, new RegExp(`\\| ${qid} \\|[^\\n]*\\| \\*\\*${k.answer}\\*\\* \\|`), `answer-key.md ${qid}`);
 });
 
-test('週會檔案：MEETINGS 最前面是 1151221（meetadm1221），簡報 5 張 jpg 存在', () => {
+test('週會檔案：MEETINGS 含 1151221（meetadm1221），簡報 5 張 jpg 存在', () => {
   const ctx = sandbox();
   vm.runInContext(MEETING_JS, ctx);
-  const m = ctx.AdminMeeting.MEETINGS[0];
+  const idx = ctx.AdminMeeting.MEETINGS.findIndex((x) => x.id === '1151221'); // T-238 起 1151228 排在最前面
+  assert.ok(idx >= 0, 'MEETINGS 必須保留 1151221');
+  const m = ctx.AdminMeeting.MEETINGS[idx];
   assert.equal(m.id, '1151221');
   assert.equal(m.date, '115/12/21');
   assert.equal(m.course, 'meetadm1221');
@@ -231,17 +236,18 @@ test('週會檔案：MEETINGS 最前面是 1151221（meetadm1221），簡報 5 �
     assert.equal(b[b.length - 2], 0xff); assert.equal(b[b.length - 1], 0xd9, 'JPEG 結尾');
   });
   // 前一週仍保留
-  assert.equal(ctx.AdminMeeting.MEETINGS[1].id, '1151214');
+  assert.equal(ctx.AdminMeeting.MEETINGS[idx + 1].id, '1151214');
 });
 
 test('index.html：新 script、業務專區入口卡片與頁面路由', () => {
   assert.match(INDEX, /<script src="\.\/js\/admin-weekly-quiz-1221-data\.js\?v=20261221-t193-r4"><\/script>/);
   for (const f of ['weekly-quiz-preview.js', 'biz-lvr-exam.js']) {
-    assert.match(INDEX, new RegExp(`<script src="\\./js/${f.replace('.', '\\.')}\\?v=20261221-t193-r2"></script>`), f);
+    // T-222 起 biz-lvr-exam.js 已改版，只確認有載入（不綁死版本號）
+    assert.match(INDEX, new RegExp(`<script src="\\./js/${f.replace('.', '\\.')}\\?v=[\\w.-]+"></script>`), f);
   }
   assert.match(read('js/admin-weekly-quiz-1221-data.js'), /admin-weekly-quiz-1221-preview-keys\.js\?v=20261221-t193-r4/);
-  assert.match(INDEX, /<script src="\.\/js\/course-exam\.js\?v=20261221-t193-r2"><\/script>/);
-  assert.match(INDEX, /<script src="\.\/js\/admin-meeting\.js\?v=20261221-t193"><\/script>/);
+  assert.match(INDEX, /<script src="\.\/js\/course-exam\.js\?v=[\w.-]+"><\/script>/); // T-229 起已改版
+  assert.match(INDEX, /<script src="\.\/js\/admin-meeting\.js\?v=[\w.-]+"><\/script>/); // T-229／T-230／T-238 起已改版
   assert.match(INDEX, /滿分通過即完成，通過後可查看各題解析/);
   assert.match(INDEX, /20 題、滿分通過即完成，通過後可看解析/);
   // 資料檔要在 course-exam.js 之前載入
@@ -286,7 +292,7 @@ async function mountExam(url, rpcImpl) {
 const noKeysRpc = (n) => (n === 'course_exam_progress' ? { ok: true, total: 0, passed: false, best: null, items: [] } : { ok: false, error: '這個課程還沒有考試題目' });
 
 async function answerPreview(w, root, keys, mutate) {
-  w.eval(read('js/admin-weekly-quiz-1221-preview-keys.js'));
+  w.eval(KEYS_JS);
   root.querySelectorAll('.gx-q').forEach((q) => {
     const qid = q.querySelector('input').dataset.qpvQ;
     const want = mutate ? mutate(qid, keys[qid].answer) : keys[qid].answer;
@@ -301,7 +307,7 @@ test('jsdom：測試站預覽未通過 → 只顯示分數與答錯題號，不�
   const root = w.document.getElementById('biz-lvr-exam-root');
   assert.match(root.textContent, /滿分通過即完成，通過後可查看各題解析/);
   root.querySelector('[data-qpv="start"]').click();
-  w.eval(read('js/admin-weekly-quiz-1221-preview-keys.js'));
+  w.eval(KEYS_JS);
   const keys = w.QUIZ_PREVIEW_KEYS.lvrerr1221;
   await answerPreview(w, root, keys, (qid, ans) => (qid === 'r03' ? (ans === '1' ? '2' : '1') : ans));
   root.querySelector('[data-qpv="submit"]').click();
@@ -330,7 +336,7 @@ test('jsdom：測試站＋伺服器無題目 → 預覽滿分通過後顯示解�
   root.querySelector('[data-qpv="start"]').click();
   assert.equal(root.querySelectorAll('.gx-q').length, 20);
   // 答案檔由預覽模式動態載入；jsdom 不抓外部檔，直接在頁面上執行同一份檔案模擬載入完成
-  w.eval(read('js/admin-weekly-quiz-1221-preview-keys.js'));
+  w.eval(KEYS_JS);
   const keys = w.QUIZ_PREVIEW_KEYS.lvrerr1221;
   await answerPreview(w, root, keys);
   root.querySelector('[data-qpv="submit"]').click();

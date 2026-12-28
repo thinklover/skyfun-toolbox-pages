@@ -5,6 +5,24 @@
 (function () {
     const MEETINGS = [
         {
+            /* T-238：115/12/28 行政週會（行政管理部，6 張）。簡報圖由為倢上傳之 pptx 轉出（assets/meetings/1151228/01.jpg～06.jpg）。
+               小考 meetadm1228＝20 題（q01–q20），題庫 js/admin-weekly-quiz-1228-data.js（不含答案）；
+               答案待套用 supabase/pending-t238-weekly-quiz-20261228/apply.sql。套用前測試站自動改用「測試站預覽模式」（js/weekly-quiz-preview.js）。 */
+            id: '1151228',
+            course: 'meetadm1228',
+            date: '115/12/28',
+            title: '行政周會',
+            slideVer: '20261228-t238',
+            slides: [
+                '115/12/28 行政管理部公告（封面）',
+                '公告 1、2｜300億補件信箱改用 Gmail・未投保第一產物與誠實險簽核',
+                '公告 3、4、5｜強制排氣熱水器室內外判定・業績統計表歸檔・普專業務職稱',
+                '領款收據主管照會紀錄｜工具箱操作步驟與財務退件提醒',
+                '複審與實價登錄查錯獎懲辦法（含 115/11/27 財務查錯增補）',
+                '承租人死亡｜押金返還作業流程、特殊案件補充文件與重要提醒'
+            ]
+        },
+        {
             /* T-193：115/12/21 行政週會。簡報第 1～3 張＝行政管理部公告 01～06（逐字）；第 4～5 張＝本週會議記錄「一、上週實價登錄錯誤樣態檢討」摘錄。
                小考 meetadm1221＝行政會議 10 題（a01–a10）＋實價登錄錯誤樣態 20 題（r01–r20），題庫 js/admin-weekly-quiz-1221-data.js；
                答案待套用 supabase/pending-t193-weekly-quiz-20261221/apply.sql。套用前測試站自動改用「測試站預覽模式」（js/weekly-quiz-preview.js）。
