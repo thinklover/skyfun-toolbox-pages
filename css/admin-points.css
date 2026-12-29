@@ -1034,6 +1034,13 @@ div.apt-lvr-office-hit { cursor: default; }
 .apt-op-ai-msg.is-busy { color: #6d28d9; font-weight: 700; font-size: 0.82rem; }
 .apt-op-roster { display: flex; flex-direction: column; gap: 0.5rem; }
 .apt-op-roster input[name="caseNo"] { font-weight: 700; letter-spacing: 0.02em; }
+/* T-260 全部清冊 */
+.apt-op-roster label[hidden] { display: none; }
+.apt-op-form.is-roster-all .apt-op-roster { padding: 0.55rem 0.65rem; border-radius: 0.7rem; background: #fffbeb; border: 1px dashed #f59e0b; }
+.apt-op-caseno-field { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.apt-op-to-all { align-self: flex-start; padding: 0.15rem 0.5rem; border: 1px solid #f59e0b; border-radius: 999px; background: #fffbeb; color: #92400e; font: inherit; font-size: 0.72rem; font-weight: 700; cursor: pointer; }
+.apt-op-to-all:hover { background: #fef3c7; }
+.apt-op-all-tag { display: inline-block; padding: 0.1rem 0.5rem; border-radius: 999px; background: #fef3c7; color: #92400e; font-size: 0.78rem; font-weight: 800; white-space: nowrap; }
 .apt-op-items { padding: 0.6rem 0.7rem; border-radius: 0.7rem; background: #eef2ff; border: 1px dashed #a5b4fc; }
 .apt-op-items-note { margin: 0 0 0.45rem; font-size: 0.8rem; font-weight: 800; color: #3730a3; }
 .apt-op-items-note:last-child { margin-bottom: 0; }

@@ -363,7 +363,7 @@ test('靜態：預設月、月／週切換、獨立 state 欄位、膠囊週數�
   assert.ok(sum.includes('Core.sumTally(p.days, wk.start, wk.end)'));
   assert.match(CSS, /\.apt-mv-bar \{/);
   assert.match(CSS, /\.apt-mv-seg \.apt-seg-item/);
-  assert.match(INDEX, /js\/admin-points\.js\?v=20261228-prod1(?:-t241)?(?:-t243)?(?:-t252)?"/);
+  assert.match(INDEX, /js\/admin-points\.js\?v=20261228-prod1(?:-t241)?(?:-t243)?(?:-t252)?(?:-t260)?"/);
   assert.match(INDEX, /css\/admin-points\.css\?v=20261221/);
   assert.match(INDEX, /js\/admin-points-core\.js\?v=20261221/);
 });

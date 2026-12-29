@@ -179,6 +179,7 @@
     .op-k-case { background: #e0e7ff; color: #3730a3; }
     .op-k-roster { background: #ccfbf1; color: #115e59; }
     .op-k-nopts { background: #fee2e2; color: #b91c1c; }
+    .op-k-all { background: #fef3c7; color: #92400e; }
     .op-pt { padding: 0.22rem 0.6rem; border: 1.5px solid #86efac; border-radius: 999px; background: #f0fdf4; color: #15803d; font: inherit; font-size: 0.74rem; font-weight: 800; white-space: nowrap; cursor: pointer; }
     .op-pt:hover { border-color: #f87171; background: #fef2f2; color: #b91c1c; }
     .op-pt.is-no { border-color: #fca5a5; background: #fee2e2; color: #b91c1c; }
@@ -1726,6 +1727,21 @@
           </div>`).join('');
       }
 
+      /* T-260「全部清冊」：整份清冊的意見 case_no 固定存「全部清冊」，roster_item 存表別（例：表單04｜全部清冊） */
+      const OP_ROSTER_ALL = '全部清冊';
+      function opIsRosterAll(o) {
+        return !!o && o.kind === 'roster' && String(o.caseNo || '').replace(/\s+/g, '') === OP_ROSTER_ALL;
+      }
+      /** 媒合編號／清冊期數欄：案件＝編號；清冊＝期數・編號；全部清冊＝期數・全部清冊（表別） */
+      function opRefText(o) {
+        if (o.kind === 'case') return o.caseNo || '';
+        if (opIsRosterAll(o)) {
+          const form = String(o.rosterItem || '').split('｜')[0].trim();
+          return [o.rosterPeriod, `${OP_ROSTER_ALL}${form && form !== OP_ROSTER_ALL ? `（${form}）` : ''}`].filter(Boolean).join('・');
+        }
+        return [o.rosterPeriod, o.caseNo].filter(Boolean).join('・');
+      }
+
       function renderKpi() {
         const k = kpi.cur;
         const week = kpi.view === 'week';
@@ -1742,7 +1758,7 @@
         $('kpi-errors').innerHTML = errs.length
           ? `<div class="overflow-x-auto"><table><thead><tr><th>類別</th><th>縣市</th><th>媒合編號／清冊期數</th><th>行政</th><th>填寫日</th><th>公會意見內容</th><th>行政檢討對策</th></tr></thead><tbody>${errs.map((o) => `<tr>
               <td>${o.kind === 'roster' ? '清冊' : '審件'}</td><td>${esc(o.area || '—')}${o.area && !o.region ? ' <span class="muted">(依編號)</span>' : ''}</td>
-              <td>${esc(o.kind === 'roster' ? [o.rosterPeriod, o.caseNo].filter(Boolean).join('・') : o.caseNo)}</td><td>${esc(o.name)}</td><td>${esc(o.date)}</td>
+              <td>${esc(opRefText(o))}${opIsRosterAll(o) ? ' <span class="badge op-k-all">全部清冊</span>' : ''}</td><td>${esc(o.name)}</td><td>${esc(o.date)}</td>
               <td style="white-space:pre-wrap;min-width:14rem">${esc(o.content)}</td>
               <td style="white-space:pre-wrap;min-width:12rem;background:#fefce8">${esc(o.measure || '')}</td></tr>`).join('')}</tbody></table></div>`
           : `<p class="muted">公會期數 ${esc(k.m.guild)} 還沒有行政填寫的清冊／案件意見，錯誤件數都是 0。</p>`;
@@ -2013,7 +2029,7 @@
           }
 
           const detail = [['類別', '縣市', '媒合編號／清冊期數', '行政', '填寫日', '公會意見內容', '行政檢討對策']].concat(
-            k.errors.map((o) => [o.kind === 'roster' ? '清冊' : '審件', o.area || '', o.kind === 'roster' ? [o.rosterPeriod, o.caseNo].filter(Boolean).join('・') : o.caseNo, o.name, o.date, o.content, o.measure || ''])
+            k.errors.map((o) => [o.kind === 'roster' ? '清冊' : '審件', o.area || '', opRefText(o), o.name, o.date, o.content, o.measure || ''])
           );
           const ws2 = XLSX.utils.aoa_to_sheet(detail);
           ws2['!cols'] = [{ wch: 6 }, { wch: 6 }, { wch: 22 }, { wch: 10 }, { wch: 11 }, { wch: 60 }, { wch: 40 }];
@@ -2068,7 +2084,7 @@
           $(`op-${kind}-list`).innerHTML = rows.length
             ? rows.map((o) => `<tr${o.noPoints ? ' class="op-nopts"' : ''}>
                 <td style="white-space:nowrap">${esc(opTime(o))}</td><td>${esc(o.name)}</td><td>${esc(o.guildPeriod)}</td><td>${esc(o.region || '—')}</td>
-                <td>${esc(kind === 'case' ? o.caseNo : [o.rosterPeriod, o.caseNo].filter(Boolean).join('・'))}${o.rosterItem ? `<div class="muted" style="font-size:.75rem">${esc(o.rosterItem)}</div>` : ''}</td><td>${esc(o.opinionDate || '')}</td>
+                <td>${esc(opRefText(o))}${opIsRosterAll(o) ? ' <span class="badge op-k-all">全部清冊</span>' : ''}${o.rosterItem ? `<div class="muted" style="font-size:.75rem">${esc(o.rosterItem)}</div>` : ''}</td><td>${esc(o.opinionDate || '')}</td>
                 ${kind === 'case' ? `<td>${esc(o.auditStatus || '—')}</td><td>${esc(o.systemPaper || '—')}</td>` : ''}
                 <td>${o.category ? esc(o.category) : '<span class="muted">未分類</span>'}</td>
                 <td style="white-space:pre-wrap;min-width:12rem">${esc(o.content)}</td>
@@ -4365,11 +4381,12 @@
         return s && s.leader ? `${s.leader} 組` : '未對應組長';
       }
       const OP_ROSTER_PERIODS = ['三期', '3-1期', '四期', '增辦四期', '五期'];
-      const opRef = (o) => (o.kind === 'case' ? o.caseNo : [o.rosterPeriod, o.caseNo].filter(Boolean).join('・')) || '';
+      const opRef = (o) => opRefText(o) || '';
       const opItem = (o) => (o.rosterItem ? `<div class="muted" style="font-size:.75rem;white-space:normal;min-width:10rem">${esc(o.rosterItem)}</div>` : '');
       const opRegionEdit = (o) => {
         const cur = o.region || '';
-        const opts = [...new Set(['', ...Core.KPI_REGIONS, cur].filter((x, i, a) => x === '' || a.indexOf(x) === i))];
+        /* 全部清冊一定要有縣市（良率靠縣市歸區），不給「（不選）」 */
+        const opts = [...new Set([...(opIsRosterAll(o) && cur ? [] : ['']), ...Core.KPI_REGIONS, cur].filter((x, i, a) => x === '' || a.indexOf(x) === i))];
         return `<select class="op-region" data-op-region="${o.id}" aria-label="縣市" title="選完即儲存">
             ${opts.map((r) => `<option value="${esc(r)}"${r === cur ? ' selected' : ''}>${r ? esc(r) : '（不選）'}</option>`).join('')}
           </select>`;
@@ -4382,9 +4399,13 @@
         if (o.kind === 'case') return caseInput;
         const cur = o.rosterPeriod || '';
         const opts = [...new Set([...OP_ROSTER_PERIODS, cur].filter(Boolean))];
+        /* 全部清冊不是媒合編號：只顯示標籤、不給改編號（其他欄位照常可改） */
+        const noCell = opIsRosterAll(o)
+          ? `<span class="badge op-k-all" title="整份清冊的意見，不是單一媒合編號">${OP_ROSTER_ALL}</span>`
+          : caseInput;
         return `<div class="op-ref-edit">
             <select class="op-roster" data-op-roster="${o.id}" aria-label="清冊期數" title="選完即儲存">${opts.map((p) => `<option${p === cur ? ' selected' : ''}>${esc(p)}</option>`).join('')}</select>
-            ${caseInput}${opItem(o)}
+            ${noCell}${opItem(o)}
           </div>`;
       };
       const opPtsCell = (o) => (o.noPoints
@@ -4611,6 +4632,11 @@
         const region = e.target.closest('[data-op-region]');
         if (region) {
           const o = op.all.find((x) => String(x.id) === region.dataset.opRegion);
+          if (opIsRosterAll(o) && !region.value) {
+            window.alert('「全部清冊」的意見一定要有縣市，不能清空');
+            region.value = o?.region || '';
+            return;
+          }
           await opSaveFields(region.dataset.opRegion, { region: region.value }, region, o?.region || '').catch(() => {});
           return;
         }
@@ -4690,6 +4716,7 @@
       async function opSaveCaseNo(caseno, opts) {
         const o = op.all.find((x) => String(x.id) === caseno.dataset.opCaseno);
         if (!o) return;
+        if (opIsRosterAll(o)) return say('「全部清冊」的意見不能改成單一媒合編號');
         let next = String(caseno.value || '').trim();
         const prev = o.caseNo || '';
         const canon = Core.canonicalOpinionCaseNo?.(next, o.region || '', next.includes('星華') ? '星華' : '星鴻');
@@ -4784,7 +4811,7 @@
           const aoa = [[grp.label, '類別', '填寫時間', '行政', '組別', '公會期數', '縣市', '媒合編號／清冊期數', '意見時間', '缺失類別', '公會意見內容', '行政檢討對策', '點數']].concat(
             rows.slice().sort((a, b) => grp.sort(grp.key(a), grp.key(b))).map((o) => [
               grp.key(o), OP_KIND[o.kind] || o.kind, opTime(o), o.name || '', opLeader(o.name), o.guildPeriod || '', o.region || '',
-              opRef(o) + (o.rosterItem ? `（${o.rosterItem}）` : ''), o.opinionDate || '', o.category || '', o.content || '', o.measure || '',
+              opRef(o) + (o.rosterItem && !opIsRosterAll(o) ? `（${o.rosterItem}）` : ''), o.opinionDate || '', o.category || '', o.content || '', o.measure || '',
               o.noPoints ? `不給點${o.noPointsReason ? `：${o.noPointsReason}` : ''}` : 1
             ])
           );

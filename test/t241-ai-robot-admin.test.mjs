@@ -227,6 +227,6 @@ test('不動週會應閱／小考名單與核心：相關檔案不含 AI Robot �
 test('index.html：admin-points.js 版本號為 20261228-prod1-t241（合併 T-243 後為 20261228-prod1-t241-t243），且只引用一次', () => {
   // 本批次合併多個功能，不再限制 index.html 只改一處
   // T-252 在尾端加上 -t252
-  assert.match(INDEX, /<script src="\.\/js\/admin-points\.js\?v=20261228-prod1-t241(?:-t243)?(?:-t252)?"><\/script>/);
+  assert.match(INDEX, /<script src="\.\/js\/admin-points\.js\?v=20261228-prod1-t241(?:-t243)?(?:-t252)?(?:-t260)?"><\/script>/);
   assert.equal((INDEX.match(/js\/admin-points\.js\?v=/g) || []).length, 1, 'admin-points.js 只引用一次');
 });

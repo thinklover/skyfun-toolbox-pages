@@ -182,7 +182,7 @@ test('6. 正式版：admin-points.js 所有 Worker 端點維持正式（無 -pre
   assert.ok(SRC.includes("'https://skyfun-arrears-rpa.dahwork123.workers.dev'"));
   assert.match(SRC, /res = await fetch\(`\$\{RPA_BASE\}\$\{path\}\?\$\{q\}`/);
   for (const m of SRC.matchAll(/https:\/\/[a-z0-9.-]+\.workers\.dev/g)) assert.ok(!FORBIDDEN.test(m[0] + '.'), m[0]);
-  assert.match(INDEX, /<script src="\.\/js\/admin-points\.js\?v=20261228-prod1(?:-t241)?(?:-t243)?(?:-t252)?"><\/script>/);
+  assert.match(INDEX, /<script src="\.\/js\/admin-points\.js\?v=20261228-prod1(?:-t241)?(?:-t243)?(?:-t252)?(?:-t260)?"><\/script>/);
 });
 
 test('不改動：卡片顯示原始 office｜處經理、停權仍以原始 office 統計', () => {

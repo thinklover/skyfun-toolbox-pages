@@ -4256,6 +4256,8 @@
 
   const OFF_REV_WAIT = '複審人查詢中';
   const OFF_NO_ROW = '意見對不到清冊';
+  /** T-260：整份清冊的意見（case_no＝全部清冊）沒有單一媒合編號可找複審人，另列一處；每筆各算 1 件錯誤 */
+  const OFF_ROSTER_ALL = '全部清冊（整份清冊意見）';
 
   /** 該公會期數的表單04／09（每列媒合編號），複審人分批向 Worker 查，快取在 state.rosterOff */
   function loadRosterOffices(period, refresh) {
@@ -4372,7 +4374,8 @@
 
   /** Worker 每次只查一部分；瀏覽器會記住進度，重開頁面先帶入本機快取再補缺 */
   async function loadRosterReviewers(entry, period) {
-    const errNos = (state.guildSys.get(period)?.data?.errors || []).filter((o) => o.kind === 'roster').map((o) => String(o.caseNo || '').trim());
+    /* 全部清冊沒有媒合編號，不必向 Worker 查複審人 */
+    const errNos = (state.guildSys.get(period)?.data?.errors || []).filter((o) => o.kind === 'roster' && !isRosterAllOpinion(o)).map((o) => String(o.caseNo || '').trim());
     const all = [...new Set([...entry.rows.map((r) => r.no), ...errNos].filter(Boolean))];
     const regionOf = new Map(entry.rows.map((r) => [r.no, r.region]));
     entry.detailTodo = all.length;
@@ -4474,6 +4477,20 @@
       if (!everywhere && !want.has(o.area)) continue;
       const no = String(o.caseNo || '').trim();
       const what = o.category || '未分類';
+      if (isRosterAllOpinion(o)) {
+        /* 全部清冊：不對清冊單列、不合併（不同區域／期數／表別各自 1 件）；個人（只算表單04 裡我複審的）不列 */
+        if (opts.form04Only) continue;
+        const b = bucket(OFF_ROSTER_ALL);
+        b.err += 1;
+        b.cases.push({
+          ...itemOf(ROSTER_ALL_NO, { office: OFF_ROSTER_ALL, r: null }, { region: o.area || o.region || '' }),
+          rosterAll: true,
+          rosterItem: o.rosterItem || '',
+          rosterPeriod: o.rosterPeriod || '',
+          errs: [what]
+        });
+        continue;
+      }
       const it = items.get(caseNoKey(no));
       if (it) {
         it.errs.push(what);
@@ -4486,7 +4503,7 @@
         b.cases.push({ ...itemOf(no, whoOf(no), { region: o.area || o.region || '' }), office: OFF_NO_ROW, errs: [what] });
       }
     }
-    const special = [OFF_LEADER, OFF_NOT_STAFF, OFF_NO_REV, OFF_REV_WAIT, OFF_NO_ROW];
+    const special = [OFF_LEADER, OFF_NOT_STAFF, OFF_NO_REV, OFF_REV_WAIT, OFF_NO_ROW, OFF_ROSTER_ALL];
     const rank = (o) => (special.includes(o) ? 2e6 + special.indexOf(o) : Core.officeRank(o));
     return [...buckets.values()]
       .map((b) => ({ ...b, rate: b.total ? Core.kpiErrRate(b) : null }))
@@ -4519,15 +4536,17 @@
     const open = state.guildOffOpen;
     const tone = (rate) => (rate == null ? 'na' : rate >= 0.95 ? 'g' : rate >= 0.85 ? 'y' : 'r');
     const whoCell = (c) =>
-      c.auditor
-        ? esc(c.auditor)
-        : c.noContract
-          ? '<small class="apt-goff-hint">媒合管理查不到這個媒合編號</small>'
-          : entry.rev.has(c.no)
-            ? '<small class="apt-goff-hint">合約明細沒有複審通過紀錄</small>'
-            : entry.detailBusy && c.no
-              ? '<small class="apt-goff-hint">查詢中…</small>'
-              : NIL;
+      c.rosterAll
+        ? '<small class="apt-goff-hint">整份清冊，沒有單一複審人</small>'
+        : c.auditor
+          ? esc(c.auditor)
+          : c.noContract
+            ? '<small class="apt-goff-hint">媒合管理查不到這個媒合編號</small>'
+            : entry.rev.has(c.no)
+              ? '<small class="apt-goff-hint">合約明細沒有複審通過紀錄</small>'
+              : entry.detailBusy && c.no
+                ? '<small class="apt-goff-hint">查詢中…</small>'
+                : NIL;
     const caseTable = (b) => `<tr class="apt-goff-cases"><td colspan="5">
         <table class="apt-table apt-goff-case-table">
           <thead><tr><th>媒合編號</th><th>清冊</th><th>地區</th><th>複審人</th><th>複審日期</th><th>公會意見</th></tr></thead>
@@ -4537,8 +4556,8 @@
             .slice(0, 400)
             .map(
               (c) => `<tr class="${c.errs.length ? 'is-err' : ''}">
-                <td>${esc(c.no) || NIL}</td>
-                <td>${c.forms.length ? esc(formsText(c.forms)) : '<small class="apt-goff-hint">不在本期清冊</small>'}</td>
+                <td>${c.rosterAll ? `<span class="apt-op-all-tag">${ROSTER_ALL_NO}</span>` : esc(c.no) || NIL}</td>
+                <td>${c.rosterAll ? `<small class="apt-goff-hint">${esc([c.rosterPeriod, c.rosterItem || '整份清冊'].filter(Boolean).join('・'))}</small>` : c.forms.length ? esc(formsText(c.forms)) : '<small class="apt-goff-hint">不在本期清冊</small>'}</td>
                 <td>${esc(c.region) || NIL}${c.company ? `<small class="apt-lease-same">${esc(c.company)}</small>` : ''}</td>
                 <td>${whoCell(c)}</td>
                 <td>${esc(c.revAt.replace(/\//g, '-')) || NIL}</td>
@@ -4583,7 +4602,7 @@
             <tr class="apt-sum-row"><th>合計</th><td></td><td class="num">${total.total}</td><td class="num">${total.err}</td><td class="num">${total.total ? `${(Core.kpiErrRate(total) * 100).toFixed(1)}%` : NIL}</td></tr>
           </tbody>
         </table></div>
-        <p class="apt-sub-note">清冊件數＝公會期數 ${esc(sel)} 表單04＋表單09（四期＋增辦四期＋五期；表04、表09 各算一件）；每件依媒合編號找到合約，取合約明細審核紀錄最後一次「複審通過」的審核者，算到他在人力明細的營業處（不在人力明細的主管依對照表）。公會意見＝清冊意見，依媒合編號找回清冊那一件；對不到本期清冊的列在「${OFF_NO_ROW}」。顏色：95% 以上綠、85% 以上黃、其餘紅。</p>
+        <p class="apt-sub-note">清冊件數＝公會期數 ${esc(sel)} 表單04＋表單09（四期＋增辦四期＋五期；表04、表09 各算一件）；每件依媒合編號找到合約，取合約明細審核紀錄最後一次「複審通過」的審核者，算到他在人力明細的營業處（不在人力明細的主管依對照表）。公會意見＝清冊意見，依媒合編號找回清冊那一件；對不到本期清冊的列在「${OFF_NO_ROW}」；整份清冊的意見（${ROSTER_ALL_NO}）列在「${OFF_ROSTER_ALL}」，每筆各算 1 件。顏色：95% 以上綠、85% 以上黃、其餘紅。</p>
       </div>`;
   }
 
@@ -7355,6 +7374,8 @@
     'region',
     'company',
     'rosterPeriod',
+    'rosterScope',
+    'rosterForm',
     'caseNo',
     'opinionDate',
     'auditStatus',
@@ -7442,12 +7463,29 @@
       clearTimeout(timer);
       writeOpinionDraft(kind, form);
     };
+    /* 送出成功後取消還沒寫入的暫存，免得把剛重設的表單又存回去 */
+    form._cancelOpinionDraft = () => clearTimeout(timer);
   }
   /** 清冊期數 → 星鴻「社會住宅期數」代碼（增辦四期＝4-1期） */
   const ROSTER_PERIODS = [['三期', 30], ['3-1期', 31], ['四期', 40], ['增辦四期', 41], ['五期', 50]];
   const ROSTER_FORMS = { '04': '表單04 出租人補助', '09': '表單09 業者服務補助' };
+  /**
+   * T-260「全部清冊」：整份清冊（某縣市＋公會期數＋清冊期數＋表別）都錯時，不指定單一媒合編號。
+   * 一律存成 kind='roster'、case_no＝「全部清冊」、roster_item＝「表單04｜全部清冊」等；
+   * 抓不到媒合代碼，所以良率（dedupeOpinionsByCase）與點數（recalc_code）都逐筆各算 1 件／1 點，不會被合併。
+   */
+  const ROSTER_ALL_NO = '全部清冊';
+  const ROSTER_ALL_FORMS = [
+    ['both', '兩表全部（表單04＋表單09）', '表單04＋表單09'],
+    ['04', '表單04 出租人補助', '表單04'],
+    ['09', '表單09 業者服務補助', '表單09']
+  ];
+  const isRosterAllNo = (no) => String(no || '').replace(/\s+/g, '') === ROSTER_ALL_NO;
+  const isRosterAllOpinion = (o) => !!o && o.kind === 'roster' && isRosterAllNo(o.caseNo);
+  const rosterAllItem = (form) => `${(ROSTER_ALL_FORMS.find(([k]) => k === form) || ROSTER_ALL_FORMS[0])[2]}｜${ROSTER_ALL_NO}`;
   const rosterItemCache = new Map();
-  const opinionRef = (o) => (o.kind === 'case' ? o.caseNo : [o.rosterPeriod, o.caseNo].filter(Boolean).join('・')) || '';
+  /* 單行、不依賴其他常數（測試會整行取出）；全部清冊另附縣市：四期・全部清冊（高雄） */
+  const opinionRef = (o) => (o.kind === 'case' ? o.caseNo : [o.rosterPeriod, String(o.caseNo || '').replace(/\s+/g, '') === '全部清冊' && o.region ? `${o.caseNo}（${o.region}）` : o.caseNo].filter(Boolean).join('・')) || '';
   const opinionPts = (list) => list.filter((o) => !o.noPoints).length;
   const noPointsTag = (o) =>
     `<span class="apt-op-nopts-tag"${o.noPointsReason ? ` title="${esc(o.noPointsReason)}"` : ''}>不給點</span>${o.noPointsReason ? `<small class="apt-op-nopts-why">${esc(o.noPointsReason)}</small>` : ''}`;
@@ -7509,7 +7547,8 @@
     return rosterItemCache.get(key);
   }
 
-  /** 清冊意見：選縣市＋清冊期數後列出表單04／09 的媒合編號；同一編號多件時點選是哪一件 */
+  /** 清冊意見：選縣市＋清冊期數後列出表單04／09 的媒合編號；同一編號多件時點選是哪一件。
+   *  T-260：範圍選「全部清冊」時不指定媒合編號（編號欄停用、不列清冊卡片），改選表別。 */
   function bindRosterPicker(form) {
     const el = form.elements;
     const hint = form.querySelector('.apt-op-roster-hint');
@@ -7517,12 +7556,20 @@
     const box = form.querySelector('.apt-op-items');
     const rp = { key: '', items: [], loaded: false, pick: '' };
     form._roster = rp;
+    rp.isAll = () => el.rosterScope?.value === 'all';
     const matches = () => {
+      if (rp.isAll()) return [];
       const code = Core.opinionCaseCode(el.caseNo.value);
       if (!code) return [];
       return rp.items.filter((it) => Core.opinionCaseCode(it.no) === code);
     };
     const renderPick = () => {
+      if (rp.isAll()) {
+        rp.pick = '';
+        box.hidden = true;
+        box.innerHTML = '';
+        return;
+      }
       const hits = matches();
       if (hits.length && el.company) el.company.value = String(hits[0].no || '').includes('星華') ? '星華' : '星鴻';
       if (hits.length === 1) rp.pick = hits[0].key;
@@ -7540,6 +7587,28 @@
       box.innerHTML = `<p class="apt-op-items-note">${hits.length > 1 ? `這個媒合編號在清冊有 <b>${hits.length} 件</b>，請點選是哪一件有錯 <em>*</em>` : '清冊裡的這一件：'}</p>
         <div class="apt-op-item-grid">${hits.map((it) => rosterItemCard(it, it.key === rp.pick)).join('')}</div>`;
     };
+    /** 範圍切換：全部清冊＝停用並清空媒合編號、顯示表別、縣市必填；單一編號＝恢復原本畫面 */
+    const syncScope = () => {
+      const all = rp.isAll();
+      form.classList.toggle('is-roster-all', all);
+      const noWrap = form.querySelector('.apt-op-roster-no');
+      const formWrap = form.querySelector('.apt-op-roster-form');
+      if (noWrap) noWrap.hidden = all;
+      if (formWrap) formWrap.hidden = !all;
+      if (el.rosterForm) el.rosterForm.disabled = !all;
+      el.caseNo.disabled = all;
+      if (all) {
+        el.caseNo.value = '';
+        rp.pick = '';
+      }
+      const regionHint = form.querySelector('.apt-op-region-hint');
+      if (regionHint) regionHint.textContent = all ? '全部清冊必選' : '五期會寫進媒合編號';
+      const regionReq = form.querySelector('.apt-op-region-req');
+      if (regionReq) regionReq.hidden = !all;
+      if (hint) hint.hidden = all || !hint.textContent;
+      renderPick();
+    };
+    rp.syncScope = syncScope;
     const load = async () => {
       const region = el.region.value;
       const code = (ROSTER_PERIODS.find(([p]) => p === el.rosterPeriod.value) || [])[1];
@@ -7548,6 +7617,7 @@
         rp.key = '';
         rp.items = [];
         rp.loaded = false;
+        rp.pick = '';
         list.innerHTML = '';
         if (hint) hint.textContent = '';
         renderPick();
@@ -7555,14 +7625,17 @@
       }
       const key = `${region}|${code}|${gp}`;
       if (key === rp.key) return;
+      /* 換了縣市／期數：前一份清冊的明細與點選都不能留著 */
       rp.key = key;
+      rp.items = [];
       rp.loaded = false;
+      rp.pick = '';
       list.innerHTML = '';
       renderPick();
       if (hint) hint.textContent = '';
       try {
         const items = await fetchRosterItems(region, code, gp);
-        if (rp.key !== key) return;
+        if (rp.key !== key || !form.isConnected) return;
         rp.items = items;
         rp.loaded = true;
         const byNo = new Map();
@@ -7583,12 +7656,13 @@
         if (rp.key !== key) return;
         rp.key = '';
         if (hint) {
-          hint.hidden = false;
+          hint.hidden = rp.isAll();
           hint.textContent = `清冊明細讀取失敗（${err.message}），請直接輸入媒合編號`;
         }
       }
     };
     ['guildPeriod', 'region', 'rosterPeriod'].forEach((n) => el[n].addEventListener('change', load));
+    el.rosterScope?.addEventListener('change', syncScope);
     el.caseNo.addEventListener('input', renderPick);
     box.addEventListener('click', (e) => {
       const b = e.target.closest('[data-op-item]');
@@ -7606,15 +7680,18 @@
       renderPick();
     };
     rp.check = () => {
+      if (rp.isAll()) return '';
       const hits = matches();
       if (hits.length > 1 && !rp.pick) return `這個媒合編號在清冊有 ${hits.length} 件，請點選是哪一件有錯`;
       return '';
     };
     rp.matchNo = () => matches()[0]?.no || '';
     rp.itemText = () => {
+      if (rp.isAll()) return rosterAllItem(el.rosterForm?.value);
       const it = matches().find((x) => x.key === rp.pick);
       return it ? rosterItemText(it) : '';
     };
+    syncScope();
     load();
   }
 
@@ -7767,12 +7844,15 @@
             ${opts.map((x) => `<option${x === cur ? ' selected' : ''}>${esc(x)}</option>`).join('')}
           </select></td>`;
     };
+    /* 全部清冊不是媒合編號：顯示標籤、不給改（改了會被 RPC 的編號格式檢查擋下）；其他欄位照常可改 */
     const caseNoCell = (o) =>
-      canEditOp(o)
-        ? `<input type="text" class="apt-op-edit-cat apt-op-edit-caseno" data-op-edit="${o.id}" data-op-field="caseNo" value="${esc(o.caseNo || '')}" maxlength="60" aria-label="媒合編號" placeholder="星鴻F2M…" title="改完按 Enter 或點其他地方儲存">`
-        : o.caseNo
-          ? esc(o.caseNo)
-          : NIL;
+      isRosterAllOpinion(o)
+        ? `<span class="apt-op-all-tag" title="整份清冊的意見，不是單一媒合編號">${ROSTER_ALL_NO}</span>`
+        : canEditOp(o)
+          ? `<input type="text" class="apt-op-edit-cat apt-op-edit-caseno" data-op-edit="${o.id}" data-op-field="caseNo" value="${esc(o.caseNo || '')}" maxlength="60" aria-label="媒合編號" placeholder="星鴻F2M…" title="改完按 Enter 或點其他地方儲存">`
+          : o.caseNo
+            ? esc(o.caseNo)
+            : NIL;
     const rosterCell = (o) => {
       if (!canEditOp(o)) return esc(o.rosterPeriod) || NIL;
       const cur = o.rosterPeriod || '';
@@ -7827,14 +7907,18 @@
         <p class="apt-op-tip">每填一筆算 <b>1 點</b>，計入填寫當天所在業績月的「${f.item}」，點數算給填寫的人（${esc(myName() || '—')}）。四期編號存成「星鴻／星華＋編號」、不帶縣市。<b>五期編號（期別 05）一定要有縣市</b>（例：星鴻台北A2M10500206）；沒寫會依區碼或所選縣市補上，補不出來就不能送出。同一媒合編號有多筆意見時，<b>只認列第一筆 1 點</b>，後面的筆數照常列入公會意見、但 0 點。若把有給點的那筆刪掉，點數會改算到剩下最早的一筆。</p>
         <form class="apt-op-form" data-op-kind="${kind}" novalidate>
           <label><span>公會期數 <em>*</em></span><select name="guildPeriod">${periods}</select></label>
-          <label><span>縣市<small class="apt-op-auto apt-op-region-hint">五期會寫進媒合編號</small></span><select name="region"><option value="">（不選）</option>${Core.KPI_REGIONS.map((r) => `<option>${r}</option>`).join('')}</select></label>
+          <label><span>縣市${isCase ? '' : ' <em class="apt-op-region-req" hidden>*</em>'}<small class="apt-op-auto apt-op-region-hint">五期會寫進媒合編號</small></span><select name="region"><option value="">（不選）</option>${Core.KPI_REGIONS.map((r) => `<option>${r}</option>`).join('')}</select></label>
           <label><span>公司 <em>*</em><small class="apt-op-auto">只打編號時用</small></span><select name="company"><option>星鴻</option><option>星華</option></select></label>
           ${isCase
-            ? '<label><span>媒合編號 <em>*</em></span><input name="caseNo" maxlength="60" autocomplete="off"></label>'
+            ? `<div class="apt-op-caseno-field"><label><span>媒合編號 <em>*</em></span><input name="caseNo" maxlength="60" autocomplete="off"></label><button type="button" class="apt-op-to-all" data-op-to-roster-all title="不是單一編號、是整份清冊都錯時，改填清冊意見並選「全部清冊」（已填的公會期數、縣市、意見時間、內容與對策會帶過去）">整份清冊都錯？改填「${ROSTER_ALL_NO}」→</button></div>`
             : `<label><span>清冊期數 <em>*</em></span><select name="rosterPeriod"><option value="">請選擇</option>${ROSTER_PERIODS.map(([p]) => `<option>${p}</option>`).join('')}</select></label>`}
           <label><span>意見時間 <em>*</em></span><input type="date" name="opinionDate" required></label>
           ${isCase ? '' : `<div class="apt-op-wide apt-op-roster">
-            <label><span>媒合編號 <em>*</em></span>
+            <label class="apt-op-roster-scope"><span>意見範圍 <em>*</em><small class="apt-op-auto">整份清冊都錯、不是單一編號時選「全部清冊」</small></span>
+              <select name="rosterScope"><option value="">單一媒合編號</option><option value="all">${ROSTER_ALL_NO}</option></select></label>
+            <label class="apt-op-roster-form" hidden><span>清冊表別 <em>*</em><small class="apt-op-auto">每筆算 1 件清冊錯誤、1 點</small></span>
+              <select name="rosterForm" disabled>${ROSTER_ALL_FORMS.map(([k, label]) => `<option value="${k}">${esc(label)}</option>`).join('')}</select></label>
+            <label class="apt-op-roster-no"><span>媒合編號 <em>*</em></span>
               <input name="caseNo" maxlength="60" list="apt-op-roster-nos" autocomplete="off"><datalist id="apt-op-roster-nos"></datalist>
               <small class="apt-op-auto apt-op-roster-hint" hidden></small></label>
             <div class="apt-op-items" hidden></div>
@@ -10106,7 +10190,102 @@
     form.elements.address?.focus();
   }
 
-  function openOpinion(kind) {
+  /** 共用欄位：案件意見切到「全部清冊」時帶過去（缺失類別兩邊清單不同，對得上才帶） */
+  const OPINION_SHARED_FIELDS = ['guildPeriod', 'region', 'company', 'opinionDate', 'category', 'categoryOther', 'content', 'measure'];
+  /** 只套用有值的欄位：空白值一律不覆蓋（不會把清冊暫存裡有值的下拉清空） */
+  function applyOpinionPreset(form, preset) {
+    if (!form || !preset) return;
+    for (const [k, v] of Object.entries(preset)) {
+      const el = form.elements[k];
+      if (!el || v == null) continue;
+      const val = String(v);
+      if (!val.trim()) continue;
+      if (el.tagName === 'SELECT') {
+        if ([...el.options].some((o) => o.value === val)) el.value = val;
+      } else {
+        el.value = val;
+      }
+    }
+  }
+  /** 欄位的頁面預設值（下拉＝預設選項；輸入框＝空白） */
+  function opinionFieldDefault(el) {
+    if (el.tagName === 'SELECT') return ([...el.options].find((o) => o.defaultSelected) || el.options[0])?.value ?? '';
+    return el.defaultValue || '';
+  }
+  /** 清冊草稿裡真正有填的欄位（公會期數、公司這類永遠有預設值的不算；表別只在選全部清冊時才算） */
+  const ROSTER_DRAFT_LABELS = {
+    region: '縣市', rosterPeriod: '清冊期數', rosterScope: '意見範圍', caseNo: '媒合編號', opinionDate: '意見時間',
+    category: '缺失類別', categoryOther: '其他類別說明', content: '公會意見內容', measure: '行政檢討對策'
+  };
+  function rosterDraftFilled(d) {
+    if (!d) return [];
+    const out = Object.keys(ROSTER_DRAFT_LABELS).filter((k) => String(d[k] ?? '').trim());
+    if (String(d.rosterPick || '').trim() && !out.includes('caseNo')) out.push('caseNo');
+    return out;
+  }
+  /** 案件意見專屬欄位：切到全部清冊後留在案件意見暫存，回頭還找得到 */
+  const CASE_ONLY_FIELDS = ['caseNo', 'auditStatus', 'systemPaper'];
+  /**
+   * 案件意見表單 →（關閉）→ 清冊意見表單並預選「全部清冊」；整份清冊一律存成 kind='roster'。
+   * 清冊意見已有未送出的暫存時先確認：取消＝什麼都不動、留在案件意見；確定＝合併：
+   * 案件意見有填的欄位覆蓋暫存，案件意見空白（或仍是預設值）的欄位保留暫存原值。
+   */
+  function switchToRosterAll(caseForm) {
+    const els = caseForm?.elements;
+    const preset = { rosterScope: 'all' };
+    const draft = readOpinionDraft('roster');
+    const filled = rosterDraftFilled(draft);
+    for (const k of OPINION_SHARED_FIELDS) {
+      const el = els?.[k];
+      if (!el) continue;
+      const v = String(el.value || '');
+      /* 有清冊暫存時，案件意見仍是預設值（例如沒動過的公會期數）視同沒填，不覆蓋暫存 */
+      if (!v.trim() || (draft && draft[k] && v === opinionFieldDefault(el))) continue;
+      preset[k] = v;
+    }
+    if (preset.category && !(Core.OPINION_CATEGORIES.roster || []).includes(preset.category)) {
+      delete preset.category;
+      delete preset.categoryOther;
+    }
+    if (preset.category && preset.category !== '其他') delete preset.categoryOther;
+    if (filled.length) {
+      const over = filled.filter((k) => k in preset || k === 'caseNo' || k === 'rosterScope');
+      const ok = window.confirm(
+        `「填寫清冊意見」有未送出的暫存（${filled.map((k) => ROSTER_DRAFT_LABELS[k]).join('、')}）。\n\n` +
+          `確定：改填「${ROSTER_ALL_NO}」，案件意見有填的欄位會取代暫存${over.length ? `（${over.map((k) => ROSTER_DRAFT_LABELS[k]).join('、')}）` : ''}，案件意見沒填的欄位保留暫存原值。\n` +
+          '取消：維持現在的案件意見，清冊暫存也不動。'
+      );
+      if (!ok) {
+        const msg = caseForm?.querySelector('.apt-op-msg');
+        if (msg) {
+          msg.textContent = '已取消切換，案件意見與清冊意見暫存都沒有變動';
+          msg.className = 'apt-op-msg';
+        }
+        return false;
+      }
+    }
+    const caseOnly = {};
+    for (const k of CASE_ONLY_FIELDS) {
+      const v = String(els?.[k]?.value || '');
+      if (v.trim()) caseOnly[k] = v;
+    }
+    if (caseForm) caseForm._flushOpinionDraft = () => {};
+    closeOpinion();
+    /* 共用欄位已帶到清冊意見，從案件意見暫存拿掉免得重複填；案件專屬欄位（編號、審件狀態…）留著 */
+    if (Object.keys(caseOnly).length) {
+      try {
+        localStorage.setItem(opinionDraftKey('case'), JSON.stringify({ ...caseOnly, savedAt: Date.now() }));
+      } catch {
+        /* ignore quota */
+      }
+    } else {
+      clearOpinionDraft('case');
+    }
+    openOpinion('roster', { preset, merged: filled.length > 0 });
+    return true;
+  }
+
+  function openOpinion(kind, opts = {}) {
     if (!OPINION_FORMS[kind]) return;
     closeOpinion();
     if (!token() || !myName()) {
@@ -10173,6 +10352,8 @@
     };
     form.elements.category?.addEventListener('change', syncOther);
     const draft = applyOpinionDraft(kind, form);
+    const preset = kind === 'roster' ? opts.preset : null;
+    if (preset) applyOpinionPreset(form, preset);
     syncOther();
     if (draft?.region && form.elements.region) form.elements.region.dataset.manual = '1';
     form.addEventListener('submit', (e) => {
@@ -10188,6 +10369,7 @@
       if (box) box.innerHTML = opinionRows(kind);
     });
     if (kind === 'case') {
+      form.querySelector('[data-op-to-roster-all]')?.addEventListener('click', () => switchToRosterAll(form));
       const region = form.elements.region;
       region.addEventListener('change', () => {
         region.dataset.manual = region.value ? '1' : '';
@@ -10207,7 +10389,7 @@
       });
     } else {
       bindRosterPicker(form);
-      if (draft?.rosterPick && form._roster) form._roster.pick = String(draft.rosterPick);
+      if (draft?.rosterPick && form._roster && !form._roster.isAll()) form._roster.pick = String(draft.rosterPick);
       /* 清冊意見同樣防呆：四期拿掉縣市，五期補上縣市 */
       form.elements.caseNo.addEventListener('change', (e) => {
         const canon = Core.canonicalOpinionCaseNo(e.target.value, form.elements.region.value, form.elements.company.value);
@@ -10218,14 +10400,22 @@
       });
     }
     bindOpinionDraft(kind, form);
-    if (draft) {
+    if (preset) {
+      const msg = form.querySelector('.apt-op-msg');
+      if (msg) {
+        msg.textContent = `已改填清冊意見並選「${ROSTER_ALL_NO}」；案件意見已填的共用欄位已帶入${opts.merged ? '，沒填的欄位保留原本的清冊暫存' : ''}，請確認縣市、清冊期數與表別`;
+        msg.className = 'apt-op-msg is-ok';
+      }
+      writeOpinionDraft(kind, form);
+    } else if (draft) {
       const msg = form.querySelector('.apt-op-msg');
       if (msg) {
         msg.textContent = '已還原上次暫存，可繼續填寫（送出後會清空暫存）';
         msg.className = 'apt-op-msg is-ok';
       }
     }
-    mask.querySelector(kind === 'case' ? '[name="caseNo"]' : '[name="region"]').focus();
+    const focusName = kind === 'case' ? 'caseNo' : form._roster?.isAll() && form.elements.region.value ? 'rosterPeriod' : 'region';
+    mask.querySelector(`[name="${focusName}"]`).focus();
   }
 
   async function saveOpinionFields(kind, el) {
@@ -10238,6 +10428,11 @@
     let next = String(el.value || '');
     const prevCat = String(o.category || '');
     const prev = field === 'categoryOther' ? prevCat : String(o[field] || '');
+    if (field === 'caseNo' && isRosterAllOpinion(o)) {
+      window.alert(`這筆是「${ROSTER_ALL_NO}」的清冊意見，不能改成單一媒合編號；要改請刪除後重填`);
+      el.value = prev;
+      return;
+    }
     if (field === 'caseNo') {
       const canon = Core.canonicalOpinionCaseNo(next, o.region || '', next.includes('星華') ? '星華' : '星鴻');
       if (!canon) {
@@ -10429,9 +10624,33 @@
       msg.textContent = t;
       msg.className = 'apt-op-msg is-err';
     };
+    const rosterAll = kind === 'roster' && data.rosterScope === 'all';
+    const rosterForm = data.rosterForm;
+    delete data.rosterScope;
+    delete data.rosterForm;
     if (kind === 'case' && !data.caseNo) return fail('請填媒合編號');
-    if (kind === 'roster' && !data.rosterPeriod) return fail('請選清冊期數');
-    if (kind === 'roster') {
+    if (rosterAll) {
+      /* 全部清冊：不指定單一編號，但縣市、公會期數、清冊期數都要有 */
+      if (!data.guildPeriod) {
+        form.elements.guildPeriod.focus();
+        return fail('請選公會期數');
+      }
+      if (!data.region || !Core.KPI_REGIONS.includes(data.region)) {
+        form.elements.region.focus();
+        return fail(`「${ROSTER_ALL_NO}」請選縣市`);
+      }
+      if (!data.rosterPeriod) {
+        form.elements.rosterPeriod.focus();
+        return fail('請選清冊期數');
+      }
+      if (!ROSTER_ALL_FORMS.some(([k]) => k === rosterForm)) {
+        form.elements.rosterForm?.focus();
+        return fail('請選清冊表別');
+      }
+      data.caseNo = ROSTER_ALL_NO;
+      data.rosterItem = rosterAllItem(rosterForm);
+    } else if (kind === 'roster' && !data.rosterPeriod) return fail('請選清冊期數');
+    if (kind === 'roster' && !rosterAll) {
       if (!data.caseNo) {
         form.elements.caseNo.focus();
         return fail('請填媒合編號');
@@ -10441,22 +10660,24 @@
       data.rosterItem = form._roster?.itemText() || '';
       data.caseNo = form._roster?.matchNo() || data.caseNo;
     }
-    const canon = Core.canonicalOpinionCaseNo(data.caseNo, data.region, data.company);
-    if (!canon) {
-      form.elements.caseNo.focus();
-      return fail('媒合編號格式不正確。五期請帶縣市（例如星鴻台北A2M10500206），或選縣市後再送出');
+    if (!rosterAll) {
+      const canon = Core.canonicalOpinionCaseNo(data.caseNo, data.region, data.company);
+      if (!canon) {
+        form.elements.caseNo.focus();
+        return fail('媒合編號格式不正確。五期請帶縣市（例如星鴻台北A2M10500206），或選縣市後再送出');
+      }
+      if (Core.isPeriod5CaseNo(canon.code) && !canon.region) {
+        form.elements.region.focus();
+        return fail('五期媒合編號一定要有縣市');
+      }
+      if (canon.letterRegion && data.region && data.region.replace(/臺/g, '台') !== canon.letterRegion) {
+        form.elements.region.focus();
+        return fail(`這個編號是${canon.letterRegion}的案件，與所選縣市「${data.region}」不符`);
+      }
+      data.caseNo = canon.value;
+      form.elements.caseNo.value = canon.value;
+      data.region = canon.region || data.region || '';
     }
-    if (Core.isPeriod5CaseNo(canon.code) && !canon.region) {
-      form.elements.region.focus();
-      return fail('五期媒合編號一定要有縣市');
-    }
-    if (canon.letterRegion && data.region && data.region.replace(/臺/g, '台') !== canon.letterRegion) {
-      form.elements.region.focus();
-      return fail(`這個編號是${canon.letterRegion}的案件，與所選縣市「${data.region}」不符`);
-    }
-    data.caseNo = canon.value;
-    form.elements.caseNo.value = canon.value;
-    data.region = canon.region || data.region || '';
     if (!data.opinionDate) {
       form.elements.opinionDate.focus();
       return fail('請填意見時間');
@@ -10513,6 +10734,9 @@
       ['caseNo', 'opinionDate', 'auditStatus', 'systemPaper', 'category', 'categoryOther', 'content', 'measure'].concat(kind === 'case' ? ['rosterPeriod'] : []).forEach((k) => {
         if (form.elements[k]) form.elements[k].value = '';
       });
+      if (form.elements.rosterScope) form.elements.rosterScope.value = '';
+      if (form.elements.rosterForm) form.elements.rosterForm.value = ROSTER_ALL_FORMS[0][0];
+      form._roster?.syncScope?.();
       form._roster?.reset();
       if (kind === 'case') {
         form.elements.region.value = '';
@@ -10522,10 +10746,13 @@
       const otherWrap = form.querySelector('.apt-op-other-cat');
       if (otherWrap) otherWrap.hidden = true;
       if (form.elements.categoryOther) form.elements.categoryOther.required = false;
+      form._cancelOpinionDraft?.();
       clearOpinionDraft(kind);
-      msg.textContent = res.duplicate
-        ? '✓ 已送出；這個媒合編號已有意見，只認列第一筆 1 點，本筆 0 點'
-        : '✓ 已送出，+1 點';
+      msg.textContent = rosterAll
+        ? `✓ 已送出「${data.rosterItem}」，+1 點（算 1 件清冊錯誤）；範圍已改回單一媒合編號`
+        : res.duplicate
+          ? '✓ 已送出；這個媒合編號已有意見，只認列第一筆 1 點，本筆 0 點'
+          : '✓ 已送出，+1 點';
       msg.className = 'apt-op-msg is-ok';
       await refreshOpinionList(kind);
     } catch (err) {

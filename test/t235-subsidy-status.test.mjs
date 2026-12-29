@@ -207,7 +207,7 @@ test('index.html：五個版本號更新為 20261228-prod1（subsidy-notices.css
   assert.match(INDEX, /<link rel="stylesheet" href="\.\/css\/subsidy-notices\.css\?v=20261228-t247">/);
   assert.match(INDEX, /<script src="\.\/js\/subsidy-fix-status\.js\?v=20261228-prod1-t245"><\/script>\s*<script src="\.\/js\/subsidy-notices\.js\?v=20261228-t247"><\/script>/);
   assert.match(INDEX, /<script src="\.\/js\/trust-rent\.js\?v=20261228-prod1"><\/script>/);
-  assert.match(INDEX, /<script src="\.\/js\/admin-points\.js\?v=20261228-prod1(?:-t241)?(?:-t243)?(?:-t252)?"><\/script>/);
+  assert.match(INDEX, /<script src="\.\/js\/admin-points\.js\?v=20261228-prod1(?:-t241)?(?:-t243)?(?:-t252)?(?:-t260)?"><\/script>/);
   assert.equal((INDEX.match(/subsidy-fix-status\.js/g) || []).length, 1);
   assert.ok(INDEX.indexOf('<script src="./js/subsidy-fix-status.js') < INDEX.indexOf('<script src="./js/subsidy-notices.js'));
   assert.ok(!INDEX.includes('admin-weekly-quiz-1221-preview-keys.js'));
