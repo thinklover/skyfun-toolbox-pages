@@ -421,6 +421,9 @@
       const RO_OK_RPC = ['fin_report_bo_list', 'fin_report_bo_line_list'];
       let gateRedirectTimer = null;
       let allRows = [];
+      /* T-255：fin_report_bo_list 資料庫上限 500 筆；回傳筆數達上限時在清單訊息後提示可能還有更舊的案件 */
+      const FIN_BO_LIST_LIMIT = 500;
+      let boListHitLimit = false;
       const activeGroupRow = Object.create(null);
       let allLineItems = [];
       let statusFilter = 'all';
@@ -2125,9 +2128,9 @@
           ? mergeApi.groupFinanceRowsAll(list)
           : (mergeApi && mergeApi.groupFinanceRows ? mergeApi.groupFinanceRows(list) : list.map((r) => ({ kind: 'single', row: r })));
         const hasMerged = entries.some((e) => e.kind === 'group');
-        document.getElementById('msg').textContent = list.length
+        document.getElementById('msg').textContent = (list.length
           ? (hasMerged ? ('共 ' + list.length + ' 筆（同案件合併為 ' + entries.length + ' 列）') : ('共 ' + list.length + ' 筆'))
-          : '沒有符合的回報';
+          : '沒有符合的回報') + (boListHitLimit ? '（已達載入上限 ' + FIN_BO_LIST_LIMIT + ' 筆，更舊的案件可能未顯示）' : '');
         const exportable = list.filter(canExport);
         function renderSingleRow(r) {
           const st = String(r.status || 'submitted');
@@ -2572,12 +2575,13 @@
       });
       async function load() {
         document.getElementById('msg').textContent = '載入中…';
-        const data = await boRpc('fin_report_bo_list', { p_limit: 300 });
+        const data = await boRpc('fin_report_bo_list', { p_limit: 500 });
         if (!data || data.ok === false) throw new Error((data && data.error) || '載入失敗');
         readOnly = data.readOnly === true;
         document.body.classList.toggle('fin-ro', readOnly);
         if (data.actor) setActor(data.actor);
         allRows = Array.isArray(data.rows) ? data.rows : [];
+        boListHitLimit = allRows.length >= FIN_BO_LIST_LIMIT;
         render();
       }
       function lineQuery() {
