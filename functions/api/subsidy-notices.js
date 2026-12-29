@@ -187,9 +187,18 @@ const ZONES_EXCEPT_GM_BIZSUP_NAMES = ['賴言甫'];
 const ADMIN_ZONE_EXTRA_NAMES = ['曹心彤'];
 /** toolbox-auth.js MANAGER_EQUIV_NAMES：比照營業處經理（處長 2026-12-18；職稱非工讀生） */
 const MANAGER_EQUIV_NAMES = ['趙韋竣', '陳佩嬋', '陳志誠'];
+/** toolbox-auth.js ADMIN_ZONE_CS_VIEW_NAMES（T-256b，處長 為倢 2026-12-29）：客服 9 人行政專區「瀏覽」個人名單（本檔只有 GET） */
+const ADMIN_ZONE_CS_VIEW_NAMES = ['呂佩臻', '唐郁琳', '游舒涵', '蔡佳穎', '賴言甫', '陳怡均', '李曉晶', '陳思蓓', '陳品蓁'];
 
-/** user 為 toolbox_me 回傳的 data.user（前端 session.supabaseUser 即此物件） */
+/** 行政專區：原本規則＋T-256b 客服 9 人瀏覽名單（只用於讀取） */
 export function canEnterAdminZone(user) {
+  if (canEditAdminZoneTools(user)) return true;
+  const u = user && typeof user === 'object' ? user : {};
+  return ADMIN_ZONE_CS_VIEW_NAMES.includes(String(u.name || '').trim());
+}
+
+/** user 為 toolbox_me 回傳的 data.user（前端 session.supabaseUser 即此物件）；T-256b 之前的行政專區規則 */
+export function canEditAdminZoneTools(user) {
   const u = user && typeof user === 'object' ? user : {};
   const name = String(u.name || '').trim();
   if (FULL_ACCESS_NAMES.includes(name)) return true;

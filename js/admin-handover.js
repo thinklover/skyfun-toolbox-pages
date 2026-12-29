@@ -28,6 +28,17 @@
     return C() ? C().esc(s) : String(s || '');
   }
 
+  const VIEW_ONLY_MSG = '行政專區瀏覽權限：此帳號只能查看離職交接，不能新增、修改、送出或確認。';
+  /** T-256b：行政專區瀏覽者（toolbox-auth.js isAdminZoneViewOnly；舊版快取沒有此函式時視為否） */
+  function isViewOnly() {
+    try {
+      const a = global.skyfunAuth;
+      return !!(a && typeof a.isAdminZoneViewOnly === 'function' && a.isAdminZoneViewOnly());
+    } catch (e) {
+      return false;
+    }
+  }
+
   function setMsg(t, err) {
     state.msg = t || '';
     state.msgErr = !!err;
@@ -499,6 +510,12 @@
           await openCase(t.getAttribute('data-ah-open'));
           state.openStage = 'basics';
         });
+        return;
+      }
+      /* T-256b：行政專區瀏覽者（客服 9 人）只能看清單、明細與列印；
+         伺服器對「單位＝行政管理部」的案件會給任何登入者 admin 角色，所以新增／儲存／送出／確認／退回／結案一律在前端擋下 */
+      if (isViewOnly()) {
+        setMsg(VIEW_ONLY_MSG, true);
         return;
       }
       if (t.hasAttribute('data-ah-create')) {

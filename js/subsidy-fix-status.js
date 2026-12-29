@@ -27,6 +27,12 @@
   const CONFLICT_MSG = '此筆補件狀態已被其他同仁更新，請確認最新狀態後再儲存';
   const FORBIDDEN_MSG = '無權限讀寫補件狀態（僅行政專區人員）';
   const LOGIN_MSG = '請先登入工具箱';
+  const VIEW_ONLY_MSG = '行政專區瀏覽權限：此帳號只能查看補件狀態，不能修改。';
+
+  /** T-256b：行政專區瀏覽者（toolbox-auth.js isAdminZoneViewOnly；舊版快取沒有此函式時視為否） */
+  function isViewOnly() {
+    try { return !!(window.skyfunAuth && typeof window.skyfunAuth.isAdminZoneViewOnly === 'function' && window.skyfunAuth.isAdminZoneViewOnly()); } catch (e) { return false; }
+  }
 
   function statusLabel(code) {
     for (let i = 0; i < STATUSES.length; i++) if (STATUSES[i].code === code) return STATUSES[i].label;
@@ -168,6 +174,8 @@
         const err = validateRecord(rec);
         if (err) throw new Error(err);
         if (!key) throw new Error('案件鍵不正確');
+        /* T-256b：行政專區瀏覽者（客服 9 人）只能看補件狀態，不送 PUT */
+        if (isViewOnly()) throw new Error(VIEW_ONLY_MSG);
         const token = tokenOf();
         const it = item && typeof item === 'object' ? item : {};
         const s = function (v) { return String(v == null ? '' : v).trim(); };
@@ -225,6 +233,8 @@
     STATUSES: STATUSES,
     MAX_NOTE: MAX_NOTE,
     CONFLICT_MSG: CONFLICT_MSG,
+    VIEW_ONLY_MSG: VIEW_ONLY_MSG,
+    isViewOnly: isViewOnly,
     statusLabel: statusLabel,
     normStatus: normStatus,
     isEnabledHost: isEnabledHost,

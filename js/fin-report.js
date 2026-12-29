@@ -3691,7 +3691,7 @@
         if (seen.has(k)) return;
         seen.add(k);
         const s = emergencySummary(p);
-        if (s) out.push({ label: payloadFieldLabel(k), value: s });
+        if (s) out.push({ key: k, label: payloadFieldLabel(k), value: s });
         return;
       }
       if (EMERGENCY_KEY_RE.test(k)) return;
@@ -3711,7 +3711,7 @@
         v = String(v);
       }
       if (k === 'officeItem') v = officeItemDisplay(v);
-      out.push({ label: payloadFieldLabel(k), value: v });
+      out.push({ key: k, label: payloadFieldLabel(k), value: v });
     }
     order.forEach(push);
     Object.keys(p).forEach(push);
@@ -10466,6 +10466,15 @@
       bind, bindDash, renderDash, syncFinModeUi, openIssueCard, exitFinListMode
     },
     isCsReadonly() { return isCsReadonly(); },
+    /**
+     * T-256b：唯讀明細（js/fin-cs-readonly.js）共用的「純顯示」工具，與原明細同一套中文標籤／欄位順序／公司系統比對。
+     * 只產生字串，不讀寫 state、不呼叫任何 RPC、不含任何操作按鈕。
+     */
+    csReadonlyView: Object.freeze({
+      payloadEntries(p, issueType) { return finPayloadEntries(p, issueType); },
+      payloadFieldLabel(key) { return payloadFieldLabel(key); },
+      companyCompareHtml(cmp) { return renderCompanyCompareHtml(cmp); }
+    }),
     /** T-256：唯讀畫面顯示時呼叫，清掉前一位使用者留在填單／儀表板的資料 */
     resetForCsReadonly() { if (isCsReadonly()) clearFinStateForReadonly(); },
     onShow() {

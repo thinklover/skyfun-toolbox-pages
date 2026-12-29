@@ -161,8 +161,9 @@ test('CSS：保留 tr.sn-fix-item 游標／hover／focus-visible，移除 .sn-fi
   assert.ok(!/sn-fix-hint/.test(CSS));
 });
 
-test('index.html：subsidy-notices.js／css 版本號為 20261228-t247', () => {
+test('index.html：subsidy-notices.css 版本號為 20261228-t247；js 為 20261228-t247-t256b（T-256b）', () => {
   assert.match(INDEX, /<link rel="stylesheet" href="\.\/css\/subsidy-notices\.css\?v=20261228-t247">/);
-  assert.match(INDEX, /<script src="\.\/js\/subsidy-notices\.js\?v=20261228-t247"><\/script>/);
-  assert.equal((INDEX.match(/\?v=20261228-t247"/g) || []).length, 2);
+  assert.match(INDEX, /<script src="\.\/js\/subsidy-notices\.js\?v=20261228-t247-t256b"><\/script>/);
+  assert.equal((INDEX.match(/\?v=20261228-t247"/g) || []).length, 1);
+  assert.equal((INDEX.match(/\?v=20261228-t247-t256b"/g) || []).length, 1);
 });

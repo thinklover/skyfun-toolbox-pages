@@ -900,6 +900,13 @@
     save.id = 'sn-fix-save';
     save.type = 'button';
     save.addEventListener('click', function () { saveFixModal(); });
+    /* T-256b：行政專區瀏覽者（客服 9 人）只能看補件狀態：儲存鈕停用並註明 */
+    const fv = fixApi();
+    if (fv && typeof fv.isViewOnly === 'function' && fv.isViewOnly()) {
+      save.disabled = true;
+      save.title = fv.VIEW_ONLY_MSG || '';
+      foot.appendChild(el('span', 'sn-fix-view-only', '僅供查看'));
+    }
     foot.appendChild(cancel);
     foot.appendChild(save);
     dlg.appendChild(foot);
@@ -980,6 +987,11 @@
     const m = state.modal;
     const f = fixApi();
     if (!m || m.saving) return null;
+    /* T-256b：行政專區瀏覽者只能看，不送出 */
+    if (f && typeof f.isViewOnly === 'function' && f.isViewOnly()) {
+      setModalError(m, f.VIEW_ONLY_MSG || '此帳號只能查看補件狀態，不能修改。');
+      return null;
+    }
     const ta = m.root.querySelector('.sn-fix-note-input');
     if (ta) m.draft.note = ta.value;
     const rec = { status: m.draft.status, note: String(m.draft.note || '') };

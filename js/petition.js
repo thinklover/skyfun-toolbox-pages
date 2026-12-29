@@ -85,7 +85,15 @@
         return res;
     }
 
+    /* T-256b：行政專區瀏覽者（客服 9 人）可以看簽呈頁，但不能寫新簽呈送出；簽核／退回仍由伺服器依指定簽核人判斷 */
+    const VIEW_ONLY_MSG = '行政專區瀏覽權限：此帳號不能寫新簽呈送出。';
+    function viewOnly() {
+        try { return !!window.skyfunAuth?.isAdminZoneViewOnly?.(); } catch { return false; }
+    }
+
     async function fn(body) {
+        const action = body instanceof FormData ? body.get('action') : body?.action;
+        if (action === 'submit' && viewOnly()) throw new Error(VIEW_ONLY_MSG);
         const c = window.SKYFUN_SUPABASE || {};
         const url = String(c.url || '').trim().replace(/\/$/, '');
         const key = String(c.anonKey || c.anon_key || '').trim();
@@ -1364,6 +1372,7 @@
                 return;
             }
             if (e.target.closest('[data-new]')) {
+                if (viewOnly()) { window.alert(VIEW_ONLY_MSG); return; }
                 if (state.tab !== 'new') state.backTab = state.tab;
                 state.tab = 'new';
                 renderPane();

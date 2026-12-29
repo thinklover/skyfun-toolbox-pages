@@ -107,10 +107,10 @@ test('排除名單：任何 fin_report_*（含唯讀 RPC）前端都不送出；
   assert.match(AUTH, /const CS_ZONE_EXTRA_NAMES = new Set\(\['陳品蓁'\]\);/, '客服專區放行陳品蓁保留');
 });
 
-test('陳品蓁：不能進人資、行政、業務主管、法務、租管師專區；不在全區或 T-150 名單', () => {
+test('陳品蓁：不能進人資、業務主管、法務、租管師專區；不在全區或 T-150 名單（T-256b 起行政專區改為可進）', () => {
   const f = asUser(PINZHEN);
   assert.equal(f.canEnterFinanceHr(), false, '人資專區');
-  assert.equal(f.canEnterAdminZone(), false, '行政專區');
+  assert.equal(f.canEnterAdminZone(), true, '行政專區（T-256b 為倢 2026-12-29 15:15–15:16：客服 9 人整區開放瀏覽）');
   assert.equal(f.canEnterBizSupervisor(), false, '業務主管專區');
   assert.equal(f.canEnterLegalZone(), false, '法務專區');
   assert.equal(f.canEnterRentmanagerZone(), false, '租管師專區');
@@ -214,7 +214,8 @@ test('客服專區三張卡：陳品蓁全部顯示；其他客滿部全部隱�
   let r = run(PINZHEN);
   assert.ok(r.vis('#cs-complaint-desk-card') && r.vis('#cs-case-transfer-card') && r.vis('#cs-scoreboard-card') && r.vis('#cs-tools'));
   assert.ok(r.vis('.home-card-cs') && !r.vis('.home-card-finance'), '陳品蓁看得到客服專區、看不到財會');
-  assert.ok(!r.vis('.home-card-hr') && !r.vis('.home-card-administration') && !r.vis('.home-card-biz-sup') && !r.vis('.home-card-legal') && !r.vis('.home-card-rentmgr'));
+  assert.ok(!r.vis('.home-card-hr') && !r.vis('.home-card-biz-sup') && !r.vis('.home-card-legal') && !r.vis('.home-card-rentmgr'));
+  assert.ok(r.vis('.home-card-administration'), 'T-256b：陳品蓁看得到行政專區');
   assert.equal(r.d.documentElement.classList.contains('fin-cs-readonly'), false);
   r = run(SIBEI);
   assert.ok(r.vis('#cs-complaint-desk-card') && r.vis('#cs-case-transfer-card') && r.vis('#cs-scoreboard-card') && r.vis('.home-card-cs'));
@@ -302,8 +303,8 @@ test('首頁搜尋（實際執行 home-search.js）：陳品蓁／陳思蓓找�
   assert.ok(finTang.includes('fin-report'), '其他客服部找得到財會頁');
   assert.ok(!finTang.some((x) => /fin-report-dashboard/.test(String(x))), '唯讀者看不到財會後台入口');
   assert.ok(!s('人資').includes('hr-report'));
-  assert.ok(!s('行政').includes('administration'));
-  const other = searchSandbox(asUser({ name: '某客滿', team: '客滿部' }));
+  assert.ok(s('行政').includes('administration'), 'T-256b：陳品蓁搜尋得到行政專區');
+  const other =searchSandbox(asUser({ name: '某客滿', team: '客滿部' }));
   assert.ok(!other('客訴').includes('complaint-desk'));
   assert.ok(!other('代管 移轉').includes('biz-mgr-case-transfer'));
   assert.ok(!other('財務 回報').includes('fin-report'));
@@ -321,7 +322,7 @@ test('home-shortcuts.js／home-todos.js：捷徑比照客服工具判斷；唯�
   assert.equal(p('finance'), false, '陳品蓁捷徑不顯示財會');
   assert.equal(p('fin-report'), false);
   assert.equal(p('hr-report'), false);
-  assert.equal(p('administration'), false);
+  assert.equal(p('administration'), true, 'T-256b：陳品蓁可用行政專區捷徑');
   const o = mk(asUser({ name: '某客滿', team: '客滿部' }));
   assert.equal(o('complaint-desk'), false);
   assert.equal(o('biz-mgr-case-transfer'), false);
@@ -421,7 +422,8 @@ test('唯讀畫面：有設定區域時只顯示伺服器回傳的列、可搜�
   s.value = '中正區3';
   s.dispatchEvent(new t.w.Event('input', { bubbles: true }));
   assert.deepEqual(ids(), ['5']);
-  assert.equal(t.root().querySelectorAll('button').length, 0, '沒有寫入按鈕');
+  /* T-256b：每列多一顆「查看明細」（只讀）；除此之外沒有任何按鈕 */
+  assert.deepEqual([...t.root().querySelectorAll('button')].map((b) => b.hasAttribute('data-fin-cs-ro-open')), [true], '只有查看明細，沒有寫入按鈕');
   assert.ok(t.calls.every((c) => c[0] === 'fin_report_cs_readonly'));
   assert.deepEqual(t.errors, []);
 });
@@ -508,12 +510,16 @@ test('登入切換／登出：唯讀資料與畫面不殘留；換成一般帳�
 test('index.html：唯讀畫面容器、CSS 隱藏填單區、載入 fin-cs-readonly.js，快取版本號 -t256', () => {
   assert.match(INDEX, /<div id="fin-cs-readonly-root" class="bz-shell fin-cs-ro" hidden/);
   assert.match(INDEX, /html\.fin-cs-readonly #page-finance > \.fin-home-shell \{ display: none !important; \}/);
-  assert.match(INDEX, /js\/fin-cs-readonly\.js\?v=20261229-t256"/);
+  /* T-256b 財會明細：fin-cs-readonly.js 改 -t256b-fin1 */
+  assert.match(INDEX, /js\/fin-cs-readonly\.js\?v=20261229-t256b-fin1"/);
   assert.ok(INDEX.indexOf('src="./js/fin-cs-readonly.js') > INDEX.indexOf('src="./js/fin-wizard.js'), '在 fin-wizard.js 之後載入');
+  /* T-256b：toolbox-auth.js 後面加 -t256b（行政專區）再加 -fin1（財會明細）；fin-report.js 加 -t256bfin1 */
+  const SUFFIX = { 'toolbox-auth': '-t256b-fin1', 'fin-report': '-t256bfin1' };
   for (const f of ['toolbox-auth', 'fin-report', 'fin-wizard', 'complaint-desk', 'home-search']) {
-    assert.match(INDEX, new RegExp('js/' + f + '\\.js\\?v=[^"]*-t256"'), f);
+    assert.match(INDEX, new RegExp('js/' + f + '\\.js\\?v=[^"]*-t256' + (SUFFIX[f] || '') + '"'), f);
   }
-  assert.match(read('mgr-report/index.html'), /js\/toolbox-auth\.js\?v=[^"]*-t256"/);
+  /* T-256b：mgr-report 也載入 toolbox-auth.js，版本號與 index.html 一致 */
+  assert.match(read('mgr-report/index.html'), /js\/toolbox-auth\.js\?v=[^"]*-t256-t256b-fin1"/);
   assert.match(FIN_RO, /var RPC = 'fin_report_cs_readonly';/);
   assert.ok(!/fin_report_(mine|list_for_finance|bo_|submit|address)/.test(FIN_RO.replace(/\/\*[\s\S]*?\*\//g, '')), '唯讀模組（程式碼，不含註解）不呼叫其他財會 RPC');
 });

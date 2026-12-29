@@ -466,7 +466,15 @@ var FULL_ACCESS_NAMES = ["\u7C21\u70BA\u5022", "\u90B1\u5955\u68CB", "\u9EC3\u60
 var ZONES_EXCEPT_GM_BIZSUP_NAMES = ["\u8CF4\u8A00\u752B"];
 var ADMIN_ZONE_EXTRA_NAMES = ["\u66F9\u5FC3\u5F64"];
 var MANAGER_EQUIV_NAMES = ["\u8D99\u97CB\u7AE3", "\u9673\u4F69\u5B0B", "\u9673\u5FD7\u8AA0"];
+/* T-256b：客服 9 人行政專區「瀏覽」名單（只給 GET）；PUT 補件狀態用 canEditAdminZoneTools（T-256b 之前的規則） */
+var ADMIN_ZONE_CS_VIEW_NAMES = ["呂佩臻", "唐郁琳", "游舒涵", "蔡佳穎", "賴言甫", "陳怡均", "李曉晶", "陳思蓓", "陳品蓁"];
 function canEnterAdminZone(user) {
+  if (canEditAdminZoneTools(user)) return true;
+  const u = user && typeof user === "object" ? user : {};
+  return ADMIN_ZONE_CS_VIEW_NAMES.includes(String(u.name || "").trim());
+}
+__name(canEnterAdminZone, "canEnterAdminZone");
+function canEditAdminZoneTools(user) {
   const u = user && typeof user === "object" ? user : {};
   const name = String(u.name || "").trim();
   if (FULL_ACCESS_NAMES.includes(name)) return true;
@@ -482,7 +490,7 @@ function canEnterAdminZone(user) {
   if (title.indexOf("\u884C\u653F") >= 0) return true;
   return false;
 }
-__name(canEnterAdminZone, "canEnterAdminZone");
+__name(canEditAdminZoneTools, "canEditAdminZoneTools");
 async function fetchToolboxUser(token, cfg, fetchImpl) {
   const res = await (fetchImpl || fetch)(`${cfg.url}/rest/v1/rpc/toolbox_me`, {
     method: "POST",
@@ -908,7 +916,7 @@ async function handleFixStatus(request, env, deps, pathname) {
     const bad = auth && (auth.status === 401 || auth.status === 400);
     return bad ? reply(401, { ok: false, error: "請先登入工具箱" }) : reply(502, { ok: false, error: "登入檢查暫時失敗，請稍後再試" });
   }
-  if (!canEnterAdminZone(auth.user)) return reply(403, { ok: false, error: FORBIDDEN_ERROR });
+  if (!(method === "GET" ? canEnterAdminZone(auth.user) : canEditAdminZoneTools(auth.user))) return reply(403, { ok: false, error: FORBIDDEN_ERROR });
   const db = env && env.SUBSIDY_DB;
   if (!db || typeof db.prepare !== "function") return reply(500, { ok: false, error: "伺服器設定不完整（SUBSIDY_DB）" });
   const url = new URL(request.url);
@@ -1085,6 +1093,7 @@ var _resetMemo2 = _resetMemo;
 var handleCrmComplaints = handle;
 var handleSubsidyNotices = handle2;
 var canEnterAdminZone2 = canEnterAdminZone;
+var canEditAdminZoneTools2 = canEditAdminZoneTools;
 var filterNotices2 = filterNotices;
 var normalizeUpstream2 = normalizeUpstream;
 var MOCK_ITEMS2 = MOCK_ITEMS;
@@ -1103,6 +1112,7 @@ export {
   _resetFixSchemaMemo,
   allowedOrigins,
   canEnterAdminZone2 as canEnterAdminZone,
+  canEditAdminZoneTools2 as canEditAdminZoneTools,
   ALLOW_METHODS,
   corsOrigin,
   fixCaseKey,

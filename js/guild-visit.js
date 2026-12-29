@@ -224,8 +224,18 @@
   function previewSave(data) {
     try { global.localStorage.setItem(PREVIEW_KEY, JSON.stringify(data)); } catch (e) { /* 本機空間不足時仍可操作 */ }
   }
+  /* T-256b：行政專區瀏覽者（客服 9 人）在預覽模式也只能看，不給行政／區協理／處長／總經理室任何操作角色 */
+  function isAdminZoneViewOnly() {
+    try {
+      var a = global.skyfunAuth;
+      return !!(a && typeof a.isAdminZoneViewOnly === 'function' && a.isAdminZoneViewOnly());
+    } catch (e) { return false; }
+  }
   function previewActor() {
     var u = currentUser();
+    if (isAdminZoneViewOnly()) {
+      return { uid: 'pv-viewer', name: (u && str(u.name)) || '預覽瀏覽者', isAdmin: false, isAssoc: false, isManager: false, isSuper: false, preview: true, viewOnly: true };
+    }
     return { uid: 'pv-admin', name: (u && str(u.name)) || '預覽行政', isAdmin: true, isAssoc: true, isManager: true, isSuper: true, preview: true };
   }
   function previewLog(data, event, to, text) {

@@ -211,7 +211,7 @@ test('index.html：1228 題庫在 1221 下方、course-exam.js 之前；admin-me
   assert.ok(INDEX.includes(a) && INDEX.includes(b));
   assert.ok(INDEX.indexOf(a) < INDEX.indexOf(b));
   assert.ok(INDEX.indexOf(b) < INDEX.indexOf('js/course-exam.js?v='));
-  assert.match(INDEX, /<script src="\.\/js\/admin-meeting\.js\?v=20261228-t238-v2"><\/script>/);
+  assert.match(INDEX, /<script src="\.\/js\/admin-meeting\.js\?v=20261228-t238-v2(?:-t256b)?"><\/script>/); // T-256b：行政專區瀏覽者不作答
   assert.equal(INDEX.split('js/admin-weekly-quiz-1228-data.js?v=').length, 2, '1228 題庫只載入一次');
   assert.equal(INDEX.split('js/admin-meeting.js?v=').length, 2, 'admin-meeting.js 只載入一次');
   assert.doesNotMatch(INDEX, /workers\.dev[^"'\s]*-preview|-preview\.[\w-]+\.workers\.dev/);

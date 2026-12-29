@@ -600,7 +600,11 @@
         if (view.tab === 'slides') applySearch();
         if (view.tab === 'exam') {
             const el = root.querySelector('[data-cx-root]');
-            if (window.CourseExam?.has(meeting().course)) window.CourseExam.mount({ course: meeting().course, self: true, root: el });
+            /* T-256b：行政專區瀏覽者（客服 9 人）可看簡報與成績板，不作答（避免寫入行政週會成績） */
+            let viewOnly = false;
+            try { viewOnly = !!window.skyfunAuth?.isAdminZoneViewOnly?.(); } catch (_) { viewOnly = false; }
+            if (viewOnly) { if (el) el.innerHTML = '<p class="amt-empty">行政專區瀏覽權限：可查看簡報與成績，線上小考僅限原本的行政專區人員作答。</p>'; }
+            else if (window.CourseExam?.has(meeting().course)) window.CourseExam.mount({ course: meeting().course, self: true, root: el });
             else if (el) el.innerHTML = '<p class="amt-empty">小考題目準備中。</p>';
         }
         if ((view.tab === 'exam' || view.tab === 'board') && meeting().course && window.CourseExam?.loadOverview) {

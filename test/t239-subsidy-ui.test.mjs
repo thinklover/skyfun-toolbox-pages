@@ -119,10 +119,12 @@ function typeNote(doc, text) {
 
 test('index.html：subsidy-notices.css／js 版本號為 20261228-t247（T-247），subsidy-fix-status.js 維持 20261228-prod1-t245，其他版本號不變', () => {
   assert.match(INDEX, /<link rel="stylesheet" href="\.\/css\/subsidy-notices\.css\?v=20261228-t247">/);
-  assert.match(INDEX, /<script src="\.\/js\/subsidy-fix-status\.js\?v=20261228-prod1-t245"><\/script>/);
-  assert.match(INDEX, /<script src="\.\/js\/subsidy-notices\.js\?v=20261228-t247"><\/script>/);
-  assert.equal((INDEX.match(/-t245"/g) || []).length, 1);
-  assert.equal((INDEX.match(/-t247"/g) || []).length, 2);
+  /* T-256b：兩支 js 後面多加 -t256b（行政專區瀏覽者只能看補件狀態） */
+  assert.match(INDEX, /<script src="\.\/js\/subsidy-fix-status\.js\?v=20261228-prod1-t245-t256b"><\/script>/);
+  assert.match(INDEX, /<script src="\.\/js\/subsidy-notices\.js\?v=20261228-t247-t256b"><\/script>/);
+  assert.equal((INDEX.match(/-t245-t256b"/g) || []).length, 1);
+  assert.equal((INDEX.match(/-t247"/g) || []).length, 1);
+  assert.equal((INDEX.match(/-t247-t256b"/g) || []).length, 1);
   assert.match(INDEX, /<script src="\.\/js\/trust-rent\.js\?v=20261228-prod1"><\/script>/);
 });
 

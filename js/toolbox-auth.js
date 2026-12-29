@@ -181,6 +181,9 @@
 
   /** T-256：財會唯讀使用者只能呼叫唯讀 RPC；其他 fin_report_*（含讀取、送件、補件、上傳、刪除）前端一律擋下，不送出請求 */
   const FIN_CS_READONLY_RPC = 'fin_report_cs_readonly';
+  /* T-256b（為倢 2026-12-29 16:21「財會專區，客服要可以看到案件明細」）：唯讀明細 RPC，只精確放行這一個名稱；
+   * 伺服器每次仍驗證登入、唯讀身分、排除名單與案件是否在負責區域（sql/t256b-fin-cs-detail-apply.sql） */
+  const FIN_CS_READONLY_DETAIL_RPC = 'fin_report_cs_readonly_detail';
   const FIN_CS_READONLY_MSG = '唯讀模式：此帳號在財會專區只能查看負責區域的案件，不能送件、補件、編輯、刪除或上傳附件。';
   const FIN_ZONE_DENIED_MSG = '此帳號沒有財會專區權限。';
   function assertFinCsReadonlyRpc(name) {
@@ -194,7 +197,7 @@
       err.code = 'FIN_ZONE_DENIED';
       throw err;
     }
-    if (n === FIN_CS_READONLY_RPC) return;
+    if (n === FIN_CS_READONLY_RPC || n === FIN_CS_READONLY_DETAIL_RPC) return;
     let ro = false;
     try { ro = isFinanceCsReadonly(); } catch (e) { ro = false; }
     if (!ro) return;
@@ -203,8 +206,43 @@
     throw err;
   }
 
+  /**
+   * T-256b：行政專區瀏覽者（客服 9 人中原本沒有行政專區權限的人）不能呼叫行政專區工具的寫入 RPC。
+   * 只列「伺服器只檢查有沒有登入」、原本靠進不了行政專區來限制的寫入；
+   * 有伺服器名單／角色的功能（組織圖修改、簽呈審核、行政週會上稿、行政計分表、公會訪查、離職交接、客訴處理）照伺服器原規則，不列在這裡。
+   * 讀取 RPC（*_list、*_view、*_get…）不受影響；這些 RPC 只在行政專區工具內使用，不影響原本其他專區的權限。
+   */
+  const ADMIN_ZONE_VIEW_ONLY_MSG = '行政專區瀏覽權限：此帳號在行政專區只能查看，不能新增、修改、刪除、勾選或送出。';
+  const ADMIN_ZONE_WRITE_RPCS = new Set([
+    /* 行政點數（意見、租約到期、清冊進度、抽查、專案任務） */
+    'admin_points_opinion_save', 'admin_points_opinion_update', 'admin_points_opinion_delete', 'admin_points_opinion_fix',
+    'admin_points_lease_check', 'admin_points_lease_due_set', 'admin_points_roster_progress_set', 'admin_points_staff_set_project',
+    'admin_points_spot_draw_save', 'admin_points_spot_check', 'admin_points_spot_log_ingest', 'admin_points_spot_log_mark',
+    /* 行政點數 → 實價登錄查錯 */
+    'admin_lvr_audit_save', 'admin_lvr_audit_delete', 'admin_lvr_audit_notify_resend', 'admin_lvr_audit_prepare_upload',
+    'admin_lvr_audit_prepare_fixed_upload', 'admin_lvr_audit_prepare_checklist_upload', 'admin_lvr_audit_confirm_fixed', 'admin_lvr_audit_confirm_fixed_v2',
+    /* 行政行事曆 */
+    'admin_calendar_save', 'admin_calendar_delete', 'admin_calendar_override_save', 'admin_calendar_override_reset',
+    /* 星鴻註銷物件申請 */
+    'object_cancel_submit', 'object_cancel_decide',
+    /* 電服案件比對 */
+    'tele_compare_upsert_batch', 'tele_compare_update_track',
+    /* 行政 QA（提問／回答／修改） */
+    'admin_qa_ask', 'admin_qa_answer', 'admin_qa_edit_question', 'admin_qa_edit_answer'
+  ]);
+  function assertAdminZoneViewOnlyRpc(name) {
+    if (!ADMIN_ZONE_WRITE_RPCS.has(String(name || ''))) return;
+    let vo = false;
+    try { vo = isAdminZoneViewOnly(); } catch (e) { vo = false; }
+    if (!vo) return;
+    const err = new Error(ADMIN_ZONE_VIEW_ONLY_MSG);
+    err.code = 'ADMIN_ZONE_VIEW_ONLY';
+    throw err;
+  }
+
   async function rpc(name, args) {
     assertFinCsReadonlyRpc(name);
+    assertAdminZoneViewOnlyRpc(name);
     const sb = ensureClient();
     if (SHARE_RPCS.has(name)) {
       const key = name + '|' + stableKey(args);
@@ -1124,6 +1162,16 @@
   const ADMIN_ZONE_EXTRA_NAMES = ['曹心彤'];
 
   /**
+   * T-256b（處長 為倢 2026-12-29 15:15–15:16）：行政專區開給客服 9 人（個人名單，不開整個客服部／客滿部）。
+   * 客服部 8 人＋客滿部 陳品蓁（正確字是「蓁」）。只開「進入行政專區、看得到裡面的工具」：
+   * 原本不在行政專區規則內的人（賴言甫原本就可進，不受影響）為「行政專區瀏覽者」，
+   * 行政專區工具裡只靠「進得了專區」就能寫入的功能（新增／修改／刪除／勾選／送出／發送）前端一律擋下（見 assertAdminZoneViewOnlyRpc）。
+   * 不加入行政人力名單；組織圖修改、簽呈審核、送出正式回覆等限定名單的功能照原本伺服器名單。
+   * 名單改動時，workers/skyfun-toolbox-api/src/subsidy-notices.js、functions/api/subsidy-notices.js 要一起改。
+   */
+  const ADMIN_ZONE_CS_VIEW_NAMES = new Set(['呂佩臻', '唐郁琳', '游舒涵', '蔡佳穎', '賴言甫', '陳怡均', '李曉晶', '陳思蓓', '陳品蓁']);
+
+  /**
    * 處長 為倢 2026-12-18：趙韋竣、陳佩嬋、陳志誠 權限比照營業處經理。
    * （趙韋竣在系統內職稱空白，陳佩嬋、陳志誠為儲備處經理；系統正確姓名為「趙韋竣」，非「趙偉俊」）
    */
@@ -1149,8 +1197,11 @@
     return ZONES_EXCEPT_GM_BIZSUP_NAMES.has(String(u.name || '').trim());
   }
 
-  /** 行政專區：行政、營業處經理、儲備處經理、總經理室、區協理 */
-  function canEnterAdminZone() {
+  /**
+   * 行政專區原本的規則（T-256b 之前）：行政、營業處經理、儲備處經理、總經理室、區協理＋個人名單。
+   * 行政專區內「只靠進得了專區就能寫入」的工具，寫入權限仍以這條為準（canEditAdminZoneTools）。
+   */
+  function canEnterAdminZoneBase() {
     if (hasFullToolboxAccess()) return true;
     if (hasZonesExceptGmBizSupAccess()) return true;
     const u = session?.supabaseUser || session?.user || {};
@@ -1163,6 +1214,30 @@
     if (title === '營業區協理' || title === '區協理') return true;
     if (title.indexOf('行政') >= 0) return true;
     return false;
+  }
+
+  /** T-256b：是否在客服 9 人個人名單（未登入一律 false） */
+  function isAdminZoneCsViewName() {
+    if (!session?.user) return false;
+    const u = session?.supabaseUser || session?.user || {};
+    return ADMIN_ZONE_CS_VIEW_NAMES.has(String(u.name || '').trim());
+  }
+
+  /** 行政專區：原本規則，再加上 T-256b 客服 9 人個人名單（只開進入與瀏覽） */
+  function canEnterAdminZone() {
+    if (canEnterAdminZoneBase()) return true;
+    return isAdminZoneCsViewName();
+  }
+
+  /** T-256b：行政專區瀏覽者＝只因客服 9 人名單才進得了行政專區的人（原本就有行政專區權限的人，如賴言甫，不算） */
+  function isAdminZoneViewOnly() {
+    if (canEnterAdminZoneBase()) return false;
+    return isAdminZoneCsViewName();
+  }
+
+  /** 行政專區工具的寫入（新增／修改／刪除／勾選／送出）：維持 T-256b 之前的行政專區規則 */
+  function canEditAdminZoneTools() {
+    return canEnterAdminZoneBase();
   }
 
   /** 業務主管專區：儲備處經理以上（含營業處經理、區協理、總經理室） */
@@ -1222,7 +1297,8 @@
 
   /**
    * T-256（處長 為倢 2026-12-29）：客服專區個人放行名單（客滿部 陳品蓁；正確字是「蓁」）。
-   * 只放她一人，不放整個客滿部；不放行政專區、業務主管專區或其他專區。
+   * 只放她一人，不放整個客滿部；不放業務主管專區、財會專區（FINANCE_ZONE_DENY_NAMES）或其他專區。
+   * T-256b（為倢 2026-12-29 15:15–15:16）：行政專區改為開放（ADMIN_ZONE_CS_VIEW_NAMES，只開進入與瀏覽），不是由這份名單放行。
    */
   const CS_ZONE_EXTRA_NAMES = new Set(['陳品蓁']);
   function isCsZoneExtraPerson() {
@@ -1350,6 +1426,11 @@
       el.classList.toggle('hidden', !adminOk);
       el.toggleAttribute('aria-hidden', !adminOk);
     });
+    /* T-256b：行政專區瀏覽者 → 標記 html.admin-zone-view-only 並顯示「只能查看」提示；登出／換人時一併還原 */
+    const adminVo = loggedIn && isAdminZoneViewOnly();
+    document.documentElement.classList.toggle('admin-zone-view-only', adminVo);
+    const voNote = $('adz-view-only-note');
+    if (voNote) voNote.classList.toggle('hidden', !adminVo);
     const bizSupOk = loggedIn && canEnterBizSupervisor();
     document.querySelectorAll('.home-card-biz-sup').forEach((el) => {
       el.classList.toggle('hidden', !bizSupOk);
@@ -1807,6 +1888,8 @@
     },
     getUser: () => session?.user || null,
     canEnterAdminZone,
+    isAdminZoneViewOnly,
+    canEditAdminZoneTools,
     canEnterBizSupervisor,
     canEnterFinanceHr,
     canEnterCustomerServiceZone,

@@ -64,6 +64,25 @@
         .fin-cs-ro .fin-cs-ro-no { margin-left: auto; color: #94a3b8; font-size: 0.82rem; }
         .fin-cs-ro .fin-cs-ro-addr { margin-top: 0.3rem; color: #0f172a; }
         .fin-cs-ro .fin-cs-ro-meta, .fin-cs-ro .fin-cs-ro-reason { margin-top: 0.25rem; color: #64748b; font-size: 0.86rem; }
+        /* T-256b：唯讀明細 */
+        .fin-cs-ro .fin-cs-ro-row { cursor: pointer; }
+        .fin-cs-ro .fin-cs-ro-row.is-open { border-color: #93c5fd; box-shadow: 0 0 0 2px #dbeafe; }
+        .fin-cs-ro .fin-cs-ro-open-wrap { margin-top: 0.4rem; }
+        .fin-cs-ro .fin-cs-ro-detail { margin-top: 0.6rem; padding-top: 0.6rem; border-top: 1px dashed #cbd5e1; cursor: auto; display: grid; gap: 0.7rem; }
+        .fin-cs-ro .fin-cs-ro-sec-title { font-weight: 800; color: #0f172a; margin: 0 0 0.3rem; font-size: 0.95rem; }
+        .fin-cs-ro .fin-cs-ro-sub { font-weight: 700; color: #334155; margin: 0.4rem 0 0.2rem; font-size: 0.88rem; }
+        .fin-cs-ro .fin-cs-ro-dl { display: grid; gap: 0.2rem; margin: 0; }
+        .fin-cs-ro .fin-cs-ro-dl-row { display: grid; grid-template-columns: minmax(7rem, 11rem) 1fr; gap: 0.5rem; font-size: 0.9rem; }
+        .fin-cs-ro .fin-cs-ro-dl-row dt { color: #64748b; }
+        .fin-cs-ro .fin-cs-ro-dl-row dd { margin: 0; color: #0f172a; white-space: pre-wrap; word-break: break-word; }
+        .fin-cs-ro .fin-cs-ro-log { margin: 0; padding-left: 1.2rem; font-size: 0.88rem; color: #334155; display: grid; gap: 0.2rem; word-break: break-word; }
+        .fin-cs-ro .fin-cs-ro-files { display: grid; gap: 0.35rem; margin: 0; padding: 0; list-style: none; }
+        .fin-cs-ro .fin-cs-ro-file { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; font-size: 0.9rem; }
+        .fin-cs-ro .fin-cs-ro-file-open { color: #1d4ed8; text-decoration: underline; word-break: break-all; }
+        .fin-cs-ro .fin-cs-ro-file-dl { color: #0f766e; font-size: 0.84rem; }
+        .fin-cs-ro .fin-cs-ro-thumb { width: 3.2rem; height: 3.2rem; object-fit: cover; border-radius: 0.4rem; border: 1px solid #e2e8f0; }
+        .fin-cs-ro .fin-cs-ro-empty, .fin-cs-ro .fin-cs-ro-file-note { color: #94a3b8; font-size: 0.86rem; margin: 0; }
+        @media (max-width: 560px) { .fin-cs-ro .fin-cs-ro-dl-row { grid-template-columns: 1fr; gap: 0; } }
 
         /* 統一按鈕外觀（依專區配色；含全站視覺升級後的最終值） */
         .btn {
@@ -4781,7 +4800,7 @@
     <!-- T-207：登入提早綁定＋本機鎖版 supabase-js（2.121.0）＋全站單一 client；不加 defer（後面 inline script 依賴同步載入順序） -->
     <script src="./js/vendor/supabase-js-2.min.js?v=20261222-stab1"></script>
     <script src="./js/supabase-config.js?v=20261222-stab1"></script>
-    <script src="./js/toolbox-auth.js?v=20261218-finmgr1-csb1-stab1-20261224-t230-t256"></script>
+    <script src="./js/toolbox-auth.js?v=20261218-finmgr1-csb1-stab1-20261224-t230-t256-t256b-fin1"></script>
     <script src="./js/r2-files.js?v=20261223-r2prod1"></script>
 
 <!-- 開站彈窗：金句 -->
@@ -5205,6 +5224,13 @@
                     <p class="adz-sub">績效中心、客訴處理、簽呈、表單、註銷物件與行事曆</p>
                 </div>
             </header>
+            <!-- T-256b：客服 9 人行政專區瀏覽權限提示（toolbox-auth.js syncAdminZoneEntry 依 isAdminZoneViewOnly 顯示）；
+                 瀏覽者隱藏「寫新簽呈」與行事曆「新增事項」按鈕（寫入另由 toolbox-auth.js／petition.js 前端擋下） -->
+            <style>
+                html.admin-zone-view-only #page-petition [data-new],
+                html.admin-zone-view-only #admin-calendar .adc-add { display: none !important; }
+            </style>
+            <p id="adz-view-only-note" class="hidden" role="note" style="margin:0;padding:.6rem .9rem;border-radius:.75rem;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;font-size:.92rem;">👀 你目前是行政專區「瀏覽」權限：可以進入並查看各項工具；新增、修改、刪除、勾選、送出簽呈等寫入動作仍限原本的行政專區人員。客訴處理照客服原本的權限使用。</p>
 
             <div class="adz-quick adz-quick--featured adz-quick--2x2">
             <button type="button" class="apt-entry adz-hero adz-hero--points" onclick="showPage('admin-points')">
@@ -16091,13 +16117,13 @@
         <script src="./js/bizsup-guide-exam.js?v=20261206-bgx1"></script>
         <script src="./js/handover-core.js?v=20261123-sop-fix2"></script>
         <script src="./js/biz-handover.js?v=20261123-sop-fix2"></script>
-        <script src="./js/admin-handover.js?v=20261123-sop-fix2"></script>
+        <script src="./js/admin-handover.js?v=20261123-sop-fix2-t256b"></script>
         <script src="./js/office-directory.js?v=20261208-bei2"></script>
         <script src="./js/biz-escrow-handover.js?v=20261228-t246"></script>
         <script src="./js/complaint-address-match.js?v=20261207-addr2"></script>
         <script src="./js/complaint-ai-review.js?v=20261214-mrg1"></script>
         <script src="./js/complaint-desk.js?v=20261223-rel1223b-t223-t256"></script>
-        <script src="./js/guild-visit.js?v=20261219-gv2"></script>
+        <script src="./js/guild-visit.js?v=20261219-gv2-t256b"></script>
         <script src="./js/biz-system-change.js?v=20261223-rel1223b-t224-20261224-t230-t248-t249"></script>
         <script src="./js/service-star-xlsx.js?v=20261202-star5"></script>
         <script src="./js/service-star.js?v=20261209-star6-stab1-r2all1"></script>
@@ -16108,16 +16134,16 @@
         <script src="./js/hr-report.js?v=20261107-hr12-stab1-r2all1"></script>
         <script src="./js/fin-company-compare.js?v=20261214-mrg1-exaddr1-fx1-20261222-fin4"></script>
         <script src="./js/fin-addr-merge.js?v=20261220-am3-20261220-am4-t244"></script>
-        <script src="./js/fin-report.js?v=20261223-rel1223b-t216-t244-t256"></script>
+        <script src="./js/fin-report.js?v=20261223-rel1223b-t216-t244-t256-t256bfin1"></script>
         <script src="./js/biz-receipt-endorse.js?v=20261216-endorse2"></script>
         <script src="./js/fin-wizard.js?v=20261129-finauto7-20261220-am3-20261220-am4-t256"></script>
-        <script src="./js/fin-cs-readonly.js?v=20261229-t256"></script>
+        <script src="./js/fin-cs-readonly.js?v=20261229-t256b-fin1"></script>
         <script src="./js/meeting-scoreboard.js?v=20261123-bonus-rank-mfee1-mfee2"></script>
         <script src="./js/gm-match-fee.js?v=20261215-mfee5"></script>
         <script src="./js/admin-scoreboard.js?v=20261214-asb2"></script>
         <script src="./js/cs-scoreboard.js?v=20261221-csb1"></script>
-        <script src="./js/subsidy-fix-status.js?v=20261228-prod1-t245"></script>
-        <script src="./js/subsidy-notices.js?v=20261228-t247"></script>
+        <script src="./js/subsidy-fix-status.js?v=20261228-prod1-t245-t256b"></script>
+        <script src="./js/subsidy-notices.js?v=20261228-t247-t256b"></script>
         <script src="./js/trust-rent.js?v=20261228-prod1"></script>
         <script src="./js/tele-compare-core.js?v=20261219-tc6"></script>
         <script src="./js/admin-tele-compare.js?v=20261219-tc6"></script>
@@ -16175,10 +16201,10 @@
         <script src="./js/admin-calendar.js?v=20261011-5-20261224-t230"></script>
         <script src="./js/admin-org.js?v=20261218-bizorg1-20261224-t230"></script>
         <script src="./js/doc-ack.js?v=20261218-finmgr1-20261224-t230"></script>
-        <script src="./js/admin-meeting.js?v=20261228-t238-v2"></script>
+        <script src="./js/admin-meeting.js?v=20261228-t238-v2-t256b"></script>
         <script src="./js/admin-weekly-meeting-1228-data.js?v=20261228-minutes1"></script>
         <script src="./js/admin-weekly-meeting.js?v=20261228-minutes1"></script>
-    <script src="./js/petition.js?v=20261018-35-r2all1"></script>
+    <script src="./js/petition.js?v=20261018-35-r2all1-t256b"></script>
         <script src="./js/receipt-endorsement-form.js?v=20261125-1to1b-20261224-t230"></script>
 <script src="./js/lite-hide-api.js?v=20261109-newbie"></script>
 <script src="./js/site-file-search-index.js?v=20261214-mrg1-t234"></script>
