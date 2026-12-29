@@ -278,9 +278,85 @@
     return n;
   }
 
+  /*
+   * T-267：測試版管報修正補充檔（正式 KV 這次不寫入、正式 Worker 不上線）。
+   * 格式 {"v":1,"contracts":{"<合約id>":["<src>","<h>","<fam>"]},"staff":{"<人員id>":"<resignDate 或空字串>"},
+   *       "renewals":{"fetchedAt":"...","rows":[...修正後續約精簡列...]}}
+   * 只在測試版讀（同 isTestSite），正式站不讀；讀不到或格式錯一律安靜略過。
+   */
+  var MGR_FIX_URL = './mgr-fix-t267.json';
+
+  async function loadMgrFix(loc) {
+    if (!isTestSite(loc)) return null;
+    try {
+      var res = await fetch(MGR_FIX_URL + '?v=t267', { cache: 'no-store' });
+      if (!res || !res.ok) return null;
+      var data = await res.json();
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+      return data;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function isPlainObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+
+  /** 依 id 補合約列 src／h／fam、人員 resignDate，並以修正後續約列取代。回傳各補了幾筆。 */
+  function applyMgrFix(pack, fix) {
+    var out = { contracts: 0, staff: 0, renewals: 0 };
+    if (!pack || !isPlainObj(fix)) return out;
+    var str = function (v) { return v == null ? '' : String(v).trim(); };
+    var has = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
+    try {
+      var cmap = isPlainObj(fix.contracts) ? fix.contracts : null;
+      var crow = pack.contracts && Array.isArray(pack.contracts.rows) ? pack.contracts.rows : null;
+      if (cmap && crow) {
+        crow.forEach(function (r) {
+          if (!r || r.id == null) return;
+          var key = String(r.id);
+          if (!has(cmap, key) || !Array.isArray(cmap[key])) return;
+          var a = cmap[key];
+          r.src = str(a[0]);
+          r.h = str(a[1]);
+          r.fam = str(a[2]);
+          out.contracts += 1;
+        });
+      }
+      var smap = isPlainObj(fix.staff) ? fix.staff : null;
+      if (smap && pack.staff) {
+        [pack.staff.hr, pack.staff.meta].forEach(function (part) {
+          if (!part || !Array.isArray(part.staff)) return;
+          part.staff.forEach(function (s) {
+            if (!s || s.id == null) return;
+            var key = String(s.id);
+            if (!has(smap, key)) return;
+            s.resignDate = str(smap[key]) || null;
+            out.staff += 1;
+          });
+        });
+      }
+      var rn = isPlainObj(fix.renewals) ? fix.renewals : null;
+      if (rn && Array.isArray(rn.rows) && rn.rows.length) {
+        var rows = rn.rows.filter(function (r) { return r && r.id != null; });
+        if (rows.length) {
+          var st = {};
+          rows.forEach(function (r) { var k = String(r.st || ''); st[k] = (st[k] || 0) + 1; });
+          pack.renewals = Object.assign({}, pack.renewals || {}, {
+            fetchedAt: rn.fetchedAt || (pack.renewals && pack.renewals.fetchedAt) || null,
+            n: rows.length,
+            st: st,
+            rows: rows
+          });
+          out.renewals = rows.length;
+        }
+      }
+    } catch (err) { /* 格式不對就略過，不影響頁面 */ }
+    return out;
+  }
+
   function startApp() {
     var s = document.createElement('script');
-    s.src = 'app.js?v=202612291800-t263-t264';
+    s.src = 'app.js?v=202612292000-t263-t264-t267';
     s.onload = function () { mgrReportBindUpdate(); };
     document.body.appendChild(s);
   }
@@ -520,6 +596,8 @@
       pack.renewals = await loadSafe('/api/mgr-report/renewals', { fetchedAt: null, n: 0, st: {}, rows: [] }, '續約', notices);
       /* T-263：測試版才補公司系統續約明細欄位（正式站不讀；讀不到就略過） */
       applyRenewalAttr(pack.renewals && pack.renewals.rows, await loadRenewalAttr(window.location));
+      /* T-267：測試版才補合約來源／房屋類型／婚育、人員離職日，並以修正後續約列（已含 eo/oc/ra）取代（正式站不讀；讀不到就略過） */
+      applyMgrFix(pack, await loadMgrFix(window.location));
       pack.extra = await loadSafe('/api/mgr-report/match-extra', { fetchedAt: null, n: 0, rows: [], imported: false }, '媒合補充', notices);
       pack.lookup = await loadLookup(notices);
       applyData(pack, notices);

@@ -7609,8 +7609,31 @@ export function createEngine(window, document, localStorage, location, Chart, Cl
     renderTypeStaff(focusRows, unitName);
   }
 
+  /* T-267：公司系統媒合來源代碼 → 中文標籤（與 mgr-report/app.js 相同）；null、空、04、未知代碼＝未填來源 */
+  const SRC_CODE_LABEL = {
+    '00-591': '陌生開發-591',
+    '00-Path': '陌生開發-通路',
+    '00-People': '陌生開發-人脈推廣',
+    '00-99': '陌生開發-其他',
+    '00-Introduce': '轉介紹-人脈推廣',
+    '00-Introduce2': '轉介紹-既有房東客',
+    'Introduce-other': '轉介紹-其他',
+    'Introduce-broker': '轉介紹-仲介'
+  };
+  const SRC_UNFILLED = { id: '未填來源', group: '未填來源', leaf: '未填來源' };
+  function caseSourceRaw(r) {
+    if (!r) return '';
+    if (Object.prototype.hasOwnProperty.call(r, 'src')) return String(r.src == null ? '' : r.src).trim();
+    const pick = v => (v == null ? '' : String(v).trim());
+    return pick(r.ms) || pick(r.source) || pick((matchExtraOf(r) || {}).src);
+  }
+  function srcLabelOf(v) {
+    const s = String(v == null ? '' : v).trim();
+    if (!s || s === 'null' || s === 'undefined') return '';
+    return Object.prototype.hasOwnProperty.call(SRC_CODE_LABEL, s) ? SRC_CODE_LABEL[s] : s;
+  }
   function caseSource(r) {
-    const raw = String(r.src || r.ms || r.source || '').trim().replace('人脈推廣', '人脈').replace('既有房東客', '既有');
+    const raw = srcLabelOf(caseSourceRaw(r)).replace('人脈推廣', '人脈').replace('既有房東客', '既有');
     if (raw) {
       const hit = SRC_LEAVES.find(x => raw === x.id || raw === x.leaf || (raw.includes(x.leaf) && raw.includes(x.group.slice(0, 2))));
       if (hit) return hit;
@@ -7620,10 +7643,8 @@ export function createEngine(window, document, localStorage, location, Chart, Cl
         return leaf || SRC_LEAVES.find(x => x.group === group && x.leaf === '其他');
       }
     }
-    const key = String(r.id || r.n || r.addr || '');
-    let h = 0;
-    for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
-    return SRC_LEAVES[h % SRC_LEAVES.length];
+    /* T-267：查不到或未填來源一律歸「未填來源」，不再用 id 雜湊隨機分配 */
+    return SRC_UNFILLED;
   }
   function srcRange() {
     if (state.srcGrain === 'year') {
@@ -8852,7 +8873,8 @@ export function createEngine(window, document, localStorage, location, Chart, Cl
       if (id === 'fam') return esc(famLabel(r));
       if (id === 'src') {
         const s = caseSource(r);
-        return esc(s ? (s.group === '轉介紹' ? '轉介' : '陌生') + '-' + s.leaf : '');
+        if (!s || s.group === '未填來源') return esc('未填來源');
+        return esc((s.group === '轉介紹' ? '轉介' : '陌生') + '-' + s.leaf);
       }
       if (id === 'house') {
         const h = houseGroupOf(r);
@@ -9803,9 +9825,8 @@ export function createEngine(window, document, localStorage, location, Chart, Cl
     }));
   }
   function natSrcRef(r) {
-    const m = matchExtraOf(r) || {};
-    const raw = String(r.src || r.ms || r.source || m.src || '');
-    return /轉介/.test(raw);
+    /* T-267：與 caseSource 同一個來源值與代碼對照 */
+    return caseSource(r).group === '轉介紹';
   }
   function natMonthPack(list, y, m, policyList) {
     const rows = list.filter(r => {

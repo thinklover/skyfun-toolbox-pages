@@ -123,6 +123,19 @@ export function mergeRenewals(existingRows, fetchedRows0, ranges, floorNum) {
   return kept.concat(fetchedRows);
 }
 
+/** T-267：依 id 去重（保留第一次出現的列）。公司系統 sortItems:[] 分頁不穩定會跨頁重複。 */
+export function dedupeRenewRows(rows) {
+  var seen = Object.create(null);
+  var out = [];
+  for (var i = 0; i < (rows || []).length; i++) {
+    var key = String(rows[i].id);
+    if (seen[key]) continue;
+    seen[key] = 1;
+    out.push(rows[i]);
+  }
+  return out;
+}
+
 function stopError(msg) { var e = new Error(msg); e.stop = true; return e; }
 
 /**
@@ -143,10 +156,15 @@ export async function advanceRenewalsWindowed(env, deps, jar, build, when) {
   try {
     while (state.ri < state.ranges.length && pages < pagesPerTick) {
       var rg = state.ranges[state.ri];
+      /* T-267：記住這個區間從 state.rows 的哪一列開始，完成時計算區間內唯一 id 數 */
+      if (rg.from == null) {
+        rg.from = 0;
+        for (var pr = 0; pr < state.ri; pr++) rg.from += state.ranges[pr].got || 0;
+      }
       var res = await deps.skyfunFetch(jar, deps.SEARCH_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', Referer: deps.ORIGIN + '/Renewal/Renewal_Index' },
-        body: JSON.stringify({ leaseEndStart: rg.s, leaseEndEnd: rg.e, page: state.page, pageSize: 300, sortItems: [] })
+        body: JSON.stringify({ leaseEndStart: rg.s, leaseEndEnd: rg.e, page: state.page, pageSize: 300, sortItems: [{ field: 'id', dir: 'asc' }] })
       });
       pages += 1; state.calls += 1;
       if (res.status === 403 || res.status === 429 || res.status >= 500) throw stopError('公司系統回應 HTTP ' + res.status + '（續約明細 ' + rg.label + '），已停止，不重試');
@@ -161,6 +179,9 @@ export async function advanceRenewalsWindowed(env, deps, jar, build, when) {
       for (var i = 0; i < list.length; i++) { rg.got = (rg.got || 0) + 1; state.rows.push(slimRenewal(list[i])); }
       if (!list.length || (rg.got || 0) >= rg.total) {
         if ((rg.got || 0) !== rg.total) throw new Error('續約明細 ' + rg.label + ' 列數不完整（' + (rg.got || 0) + '／' + rg.total + '）');
+        /* T-267：列數達標但有重複列（同時代表別的列被跳過）→ 唯一 id 數 ≠ totalCount，放棄這批、保留上一版，不重試 */
+        var uniqN = dedupeRenewRows(state.rows.slice(rg.from || 0)).length;
+        if (uniqN !== rg.total) throw stopError('續約明細 ' + rg.label + ' 唯一筆數不完整（' + uniqN + '／' + rg.total + '，抓到 ' + (rg.got || 0) + ' 列），不覆蓋上一版');
         state.ri += 1; state.page = 1;
       } else state.page += 1;
     }

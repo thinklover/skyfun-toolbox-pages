@@ -7,7 +7,7 @@
 import { LOOKUP_DATA } from './lookup-data.js';
 import { advanceKpi, readSnapshot, KPI_KEY } from './kpi-job.js';
 import { handleAddressLookup } from './address-lookup.js';
-import { advanceRenewalsWindowed, slimRenewal } from './renew-fetch.js';
+import { advanceRenewalsWindowed, slimRenewal, dedupeRenewRows } from './renew-fetch.js';
 
 var SKYFUN_ORIGIN = 'https://skyfunsystem.com';
 var LOGIN_URL = SKYFUN_ORIGIN + '/Home/Login';
@@ -226,7 +226,11 @@ function slim(r) {
     rel: r.relatedContract || '',
     addr: r.rentAddress || '',
     i: r.idClass || r.identityTypeName || r.i || '',
-    nl: r.hasExistingLease || ''
+    nl: r.hasExistingLease || '',
+    /* T-267：媒合來源／房屋類型／青年婚育直接取自合約清單（明細補抓抓不到這些欄位） */
+    src: r.source == null ? '' : String(r.source),
+    h: r.houseType == null ? '' : String(r.houseType),
+    fam: r.youthMarriageProgram == null ? '' : String(r.youthMarriageProgram)
   };
 }
 
@@ -545,7 +549,9 @@ async function fetchStaff(env, jar) {
       office: office,
       officeName: officeName,
       status: String(row.status || ''),
-      dept: dept
+      dept: dept,
+      /* T-267：離職日（ISO 字串或 null），狀態仍為 NORMAL 也可能已有離職日 */
+      resignDate: row.resignDate || null
     };
     hr.push(Object.assign({}, base, {
       title: titleCode,
@@ -590,7 +596,7 @@ async function advanceRenewals(env, jar, build, when) {
         'X-Requested-With': 'XMLHttpRequest',
         Referer: SKYFUN_ORIGIN + '/Renewal/Renewal_Index'
       },
-      body: JSON.stringify({ page: state.page, pageSize: 300, sortItems: [] })
+      body: JSON.stringify({ page: state.page, pageSize: 300, sortItems: [{ field: 'id', dir: 'asc' }] })
     });
     if (!res.ok) throw new Error('續約查詢失敗（HTTP ' + res.status + '）');
     var data = await res.json().catch(function () { return null; });
@@ -608,12 +614,23 @@ async function advanceRenewals(env, jar, build, when) {
     if (!list.length || state.rows.length >= state.total) { done = true; break; }
   }
   if (done) {
+    /* T-267：寫入前依 id 去重；唯一 id 數 ≠ totalCount 視為不完整，放棄這批、保留上一版，不重試 */
+    var uniq = dedupeRenewRows(state.rows);
+    if (uniq.length !== state.total) {
+      await kvDel(env, KEY.renewBuild);
+      build.phase = 'arrears';
+      build.fail = 0;
+      logPhase('renewals', { done: false, stopped: true, error: '續約明細唯一筆數不完整（' + uniq.length + '／' + state.total + '，抓到 ' + state.rows.length + ' 列），不覆蓋上一版', ms: Date.now() - t0 });
+      return;
+    }
+    var uniqSt = {};
+    uniq.forEach(function (r) { uniqSt[r.st] = (uniqSt[r.st] || 0) + 1; });
     var fetchedAt = new Date().toISOString();
     await kvPut(env, KEY.renewals, {
       fetchedAt: fetchedAt,
-      n: state.rows.length,
-      st: state.st,
-      rows: state.rows
+      n: uniq.length,
+      st: uniqSt,
+      rows: uniq
     });
     await kvDel(env, KEY.renewBuild);
     build.phase = 'arrears';

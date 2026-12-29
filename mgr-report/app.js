@@ -7669,8 +7669,33 @@
     renderTypeStaff(focusRows, unitName);
   }
 
+  /* T-267：公司系統媒合來源代碼 → 中文標籤（取自公司系統表單下拉選單）；null、空、04、未知代碼＝未填來源 */
+  const SRC_CODE_LABEL = {
+    '00-591': '陌生開發-591',
+    '00-Path': '陌生開發-通路',
+    '00-People': '陌生開發-人脈推廣',
+    '00-99': '陌生開發-其他',
+    '00-Introduce': '轉介紹-人脈推廣',
+    '00-Introduce2': '轉介紹-既有房東客',
+    'Introduce-other': '轉介紹-其他',
+    'Introduce-broker': '轉介紹-仲介'
+  };
+  const SRC_UNFILLED = { id: '未填來源', group: '未填來源', leaf: '未填來源' };
+  /* 來源原始值：合約列有 src 欄位（公司系統清單）就以它為準；舊快取沒有 src 才退回 ms／source／補充資料 */
+  function caseSourceRaw(r) {
+    if (!r) return '';
+    if (Object.prototype.hasOwnProperty.call(r, 'src')) return String(r.src == null ? '' : r.src).trim();
+    const pick = v => (v == null ? '' : String(v).trim());
+    return pick(r.ms) || pick(r.source) || pick((matchExtraOf(r) || {}).src);
+  }
+  /* 代碼轉中文標籤；其他值（已是中文、04 等未知代碼）原樣回傳，交給 caseSource 判斷（未知代碼對不到組別＝未填來源） */
+  function srcLabelOf(v) {
+    const s = String(v == null ? '' : v).trim();
+    if (!s || s === 'null' || s === 'undefined') return '';
+    return Object.prototype.hasOwnProperty.call(SRC_CODE_LABEL, s) ? SRC_CODE_LABEL[s] : s;
+  }
   function caseSource(r) {
-    const raw = String(r.src || r.ms || r.source || '').trim().replace('人脈推廣', '人脈').replace('既有房東客', '既有');
+    const raw = srcLabelOf(caseSourceRaw(r)).replace('人脈推廣', '人脈').replace('既有房東客', '既有');
     if (raw) {
       const hit = SRC_LEAVES.find(x => raw === x.id || raw === x.leaf || (raw.includes(x.leaf) && raw.includes(x.group.slice(0, 2))));
       if (hit) return hit;
@@ -7680,10 +7705,8 @@
         return leaf || SRC_LEAVES.find(x => x.group === group && x.leaf === '其他');
       }
     }
-    const key = String(r.id || r.n || r.addr || '');
-    let h = 0;
-    for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
-    return SRC_LEAVES[h % SRC_LEAVES.length];
+    /* T-267：查不到或未填來源一律歸「未填來源」，不再用 id 雜湊隨機分配 */
+    return SRC_UNFILLED;
   }
   function srcRange() {
     if (state.srcGrain === 'year') {
@@ -7713,6 +7736,7 @@
     if (gap < 0.08) lines.push('轉介紹與陌生開發比重接近。');
     else if (c.ref > c.cold) lines.push(`轉介紹比重較高，較陌生開發多 ${fmt(c.ref - c.cold)} 件。`);
     else lines.push(`陌生開發比重較高，較轉介紹多 ${fmt(c.cold - c.ref)} 件。`);
+    if (c.unfilled) lines.push(`未填來源 ${fmt(c.unfilled)} 件，占全部 ${revPct(c.unfilled, c.total)}%，未列入轉介紹或陌生開發。`);
     SRC_HEAT.map(leaf => ({
       leaf, n: srcLeafN(rows, '轉介紹', leaf) + srcLeafN(rows, '陌生開發', leaf)
     })).filter(x => x.n).sort((a, b) => b.n - a.n).slice(0, 2).forEach(x => {
@@ -7762,7 +7786,9 @@
       const ref = tagged.filter(s => s && s.group === '轉介紹').length;
       const cold = tagged.filter(s => s && s.group === '陌生開發').length;
       const total = rows.length;
-      return { ref, cold, total, refRate: total ? ref / total : 0, coldRate: total ? cold / total : 0 };
+      /* T-267：未填來源另計，轉介紹＋陌生開發＋未填來源＝總件數 */
+      const unfilled = total - ref - cold;
+      return { ref, cold, unfilled, total, refRate: total ? ref / total : 0, coldRate: total ? cold / total : 0 };
     };
     const decorate = (node) => {
       const kids = (node.kids || []).map(decorate);
@@ -7776,6 +7802,7 @@
       if (srcKey === 'owner') return ownerOf(n.id, n.name);
       if (srcKey === 'ref') return n.c.ref;
       if (srcKey === 'cold') return n.c.cold;
+      if (srcKey === 'unfilled') return n.c.unfilled;
       if (srcKey === 'refRate') return n.c.refRate;
       if (srcKey === 'coldRate') return n.c.coldRate;
       return n.c.total;
@@ -7795,6 +7822,7 @@
         <td>${fmt(node.c.total)}</td>
         <td>${fmt(node.c.ref)}</td>
         <td>${fmt(node.c.cold)}</td>
+        <td>${fmt(node.c.unfilled)}</td>
         <td>${Math.round(node.c.refRate * 100)}%</td>
         <td>${Math.round(node.c.coldRate * 100)}%</td>
       </tr>`);
@@ -7802,7 +7830,7 @@
     };
     walk(root, 0);
     $('srcTable').innerHTML = `<table class="type-tbl ana-tbl"><thead><tr>
-      ${tblTh('src', 'name', '單位／擔當者')}${tblTh('src', 'total', '總件數')}${tblTh('src', 'ref', '轉介紹')}${tblTh('src', 'cold', '陌生開發')}${tblTh('src', 'refRate', '轉介%')}${tblTh('src', 'coldRate', '陌開%')}
+      ${tblTh('src', 'name', '單位／擔當者')}${tblTh('src', 'total', '總件數')}${tblTh('src', 'ref', '轉介紹')}${tblTh('src', 'cold', '陌生開發')}${tblTh('src', 'unfilled', '未填來源')}${tblTh('src', 'refRate', '轉介%')}${tblTh('src', 'coldRate', '陌開%')}
     </tr></thead><tbody>${html.join('')}</tbody></table>`;
 
     const findNode = (node, id) => node.id === id ? node : (node.kids || []).reduce((hit, k) => hit || findNode(k, id), null);
@@ -7828,6 +7856,11 @@
         <div class="k">陌生開發</div>
         <div class="v">${fmt(c.cold)}<span class="unit"> 件</span></div>
         <div class="s">占全部 ${revPct(c.cold, c.total)}%</div>
+      </div>
+      <div class="card kpi">
+        <div class="k">未填來源</div>
+        <div class="v">${fmt(c.unfilled)}<span class="unit"> 件</span></div>
+        <div class="s">占全部 ${revPct(c.unfilled, c.total)}%（公司系統未填或代碼不明）</div>
       </div>
       <div class="card kpi">
         <div class="k">兩類件數差</div>
@@ -8694,6 +8727,7 @@
     if (kind === 'src') {
       if (k === 'ref') return p.rows.filter(r => (srcLeafOf(r) || {}).group === '轉介紹');
       if (k === 'cold') return p.rows.filter(r => (srcLeafOf(r) || {}).group === '陌生開發');
+      if (k === 'unfilled') return p.rows.filter(r => (srcLeafOf(r) || {}).group === '未填來源');
       const parts = String(k).split('|');
       if (parts.length === 2) return p.rows.filter(r => {
         const s = srcLeafOf(r);
@@ -8847,6 +8881,7 @@
     if (kind === 'src') {
       if (k === 'ref') return '轉介紹';
       if (k === 'cold') return '陌生開發';
+      if (k === 'unfilled') return '未填來源';
       return String(k).replace('|', '-');
     }
     if (kind === 'house') return k === 'solo' ? '獨套' : (k === 'whole' ? '整棟(戶)' : k);
@@ -8912,7 +8947,8 @@
       if (id === 'fam') return esc(famLabel(r));
       if (id === 'src') {
         const s = caseSource(r);
-        return esc(s ? (s.group === '轉介紹' ? '轉介' : '陌生') + '-' + s.leaf : '');
+        if (!s || s.group === '未填來源') return esc('未填來源');
+        return esc((s.group === '轉介紹' ? '轉介' : '陌生') + '-' + s.leaf);
       }
       if (id === 'house') {
         const h = houseGroupOf(r);
@@ -9288,6 +9324,7 @@
       const ref = tagged.filter(s => s.group === '轉介紹').length;
       const cold = tagged.filter(s => s.group === '陌生開發').length;
       const total = p.rows.length;
+      const unfilled = total - ref - cold;
       const heat = { 轉介紹: {}, 陌生開發: {} };
       SRC_HEAT.forEach(leaf => {
         heat.轉介紹[leaf] = tagged.filter(s => s.group === '轉介紹' && s.leaf === leaf).length;
@@ -9298,7 +9335,7 @@
         flat['轉介紹|' + leaf] = heat.轉介紹[leaf];
         flat['陌生開發|' + leaf] = heat.陌生開發[leaf];
       });
-      return { ...p, ref, cold, total, refRate: total ? ref / total : 0, coldRate: total ? cold / total : 0, heat, ...flat };
+      return { ...p, ref, cold, unfilled, total, refRate: total ? ref / total : 0, coldRate: total ? cold / total : 0, heat, ...flat };
     }), state.srcStaffSort || 'ref', state.srcStaffDir || 'desc');
     staffPeople.src = people;
     const total = rows.length;
@@ -9328,6 +9365,7 @@
           <th rowspan="2" data-sort="name" class="${staffSortMark('src', 'name')}">業務</th>
           <th rowspan="2" data-sort="ref" class="${staffSortMark('src', 'ref')}">轉介紹</th>
           <th rowspan="2" data-sort="cold" class="${staffSortMark('src', 'cold')}">陌生開發</th>
+          <th rowspan="2" data-sort="unfilled" class="${staffSortMark('src', 'unfilled')}">未填來源</th>
           <th rowspan="2" data-sort="total" class="${staffSortMark('src', 'total')}">總件數</th>
           <th rowspan="2">轉介%</th><th rowspan="2">陌開%</th>
           <th class="g-ref" colspan="${SRC_HEAT.length}">轉介紹</th>
@@ -9337,11 +9375,11 @@
       </thead><tbody>
         ${people.map(p => `<tr>
           <td>${esc(p.office)}</td><td class="name-hit">${esc(p.name)}</td>
-          ${numTd(p.ref, 'ref')}${numTd(p.cold, 'cold')}${numTd(p.total, 'total')}
+          ${numTd(p.ref, 'ref')}${numTd(p.cold, 'cold')}${numTd(p.unfilled, 'unfilled')}${numTd(p.total, 'total')}
           <td>${Math.round(p.refRate * 100)}%</td><td>${Math.round(p.coldRate * 100)}%</td>
           ${SRC_HEAT.map(l => cell(p.heat.轉介紹[l], maxRef, '#fff6d8', '#c4a035', '轉介紹|' + l)).join('')}
           ${SRC_HEAT.map((l, i) => cell(p.heat.陌生開發[l], maxCold, '#f0f0f0', '#4a4a4a', '陌生開發|' + l, i === 0 ? ' split-cold' : '')).join('')}
-        </tr>`).join('') || '<tr><td colspan="19">無資料</td></tr>'}
+        </tr>`).join('') || '<tr><td colspan="20">無資料</td></tr>'}
       </tbody></table></div>
       ${staffCasePanel('src')}`;
   }
@@ -9863,9 +9901,8 @@
     }));
   }
   function natSrcRef(r) {
-    const m = matchExtraOf(r) || {};
-    const raw = String(r.src || r.ms || r.source || m.src || '');
-    return /轉介/.test(raw);
+    /* T-267：與 caseSource 同一個來源值與代碼對照（00-Introduce、00-Introduce2、Introduce-other、Introduce-broker＝轉介紹） */
+    return caseSource(r).group === '轉介紹';
   }
   function natMonthPack(list, y, m, policyList) {
     const rows = list.filter(r => {
