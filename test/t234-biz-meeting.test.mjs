@@ -108,7 +108,8 @@ test('搜尋索引：node 載入後 window.SITE_FILE_SEARCH_INDEX 可用並含�
 
 test('index.html 版本號含 -t234（正式版無 t231）', () => {
   const html = read('index.html');
-  assert.ok(html.includes('./js/site-file-search-index.js?v=20261214-mrg1-t234"'));
+  // T-272 新增業務獎金辦法搜尋項目後，版本號在 -t234 後再加 -t272
+  assert.ok(html.includes('./js/site-file-search-index.js?v=20261214-mrg1-t234-t272"'));
   assert.ok(html.includes('./docs/weekly-meeting/?v=20261209-star6-t234"'));
   assert.ok(!html.includes('./js/site-file-search-index.js?v=20261214-mrg1"'));
   assert.ok(!html.includes('./docs/weekly-meeting/?v=20261209-star6"'));
