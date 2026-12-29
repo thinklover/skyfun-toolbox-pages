@@ -13,6 +13,9 @@
   const SUPPORT_CITY_IDS = CITIES.map(c => SUPPORT_CITY_PFX + c);
   const isSupportCityId = id => String(id || '').startsWith(SUPPORT_CITY_PFX);
   const supportCityName = id => String(id || '').slice(SUPPORT_CITY_PFX.length);
+  /* T-263：續約比較表「業務支援管理部 → 未判定縣市」列（內部 id，不出現在篩選樹） */
+  const RN_UNKNOWN_CITY = '未判定縣市';
+  const SUPPORT_UNKNOWN_CITY_ID = SUPPORT_CITY_PFX + RN_UNKNOWN_CITY;
   const DEPT_CITY = {
     '01': '臺北市',
     '03': '桃園市',
@@ -876,7 +879,12 @@
     if (!offices) return true;
     const o = so || (r && (r.so || r.office)) || '';
     if (!offices.has(o)) return false;
-    if (offices.supportCity && o === '業務支援管理部' && rowLeaseCity(r) !== offices.supportCity) return false;
+    if (offices.supportCity && o === '業務支援管理部') {
+      const city = rowLeaseCity(r);
+      /* T-263：「未判定縣市」只挑縣市無法判定（空白或不在 CITIES）的列 */
+      if (offices.supportCity === RN_UNKNOWN_CITY) return !CITIES.includes(city);
+      if (city !== offices.supportCity) return false;
+    }
     return true;
   }
 
@@ -10078,8 +10086,40 @@
     r._leT = d ? d.getTime() : NaN;
     return r._leT;
   }
+  /* T-263：續約列是否帶有公司系統續約明細欄位（新版 slimRenewal 或測試版補充檔才有 eo／oc／ra）。
+     同時要求 oc 為字串：合約／媒合補充資料也有 eo（＝業績歸屬處），經 rnCaseTag 展開後不可被誤認為公司系統代管營業處。
+     沒有新欄位（舊快取尚未重抓）→ 一律走舊算法。 */
+  function rnHasSysOffice(r) {
+    return !!r && typeof r.eo === 'string' && typeof r.oc === 'string' && r.eo.trim() !== '';
+  }
+  /* 公司系統續約明細的縣市：租賃縣市 oc（須為已知縣市）→ 租賃地址 ra 開頭；都沒有 → '' */
+  function rnSysCity(r) {
+    if (!r) return '';
+    const oc = typeof r.oc === 'string' ? normCity(r.oc.replace(/\s+/g, '')) : '';
+    if (CITIES.includes(oc)) return oc;
+    const ra = typeof r.ra === 'string' ? normCity(r.ra.replace(/\s+/g, '')).slice(0, 3) : '';
+    if (CITIES.includes(ra)) return ra;
+    return '';
+  }
+  /* 續約專用縣市（範圍／業務支援管理部縣市列用）：公司系統 oc／ra 優先，否則與原本 rnRowScope 的合約縣市算法相同 */
+  function rnRenewalCity(r) {
+    if (!r) return '';
+    if (r._rnCity !== undefined) return r._rnCity;
+    let city = rnSysCity(r);
+    if (!city) city = rowLeaseCity(r.city ? r : Object.assign({}, r, { city: (rnContract(r) || {}).city || '' }));
+    r._rnCity = city;
+    return city;
+  }
+  /* 交給 officeSetHasRow／passSupportCity 的續約列：city＝續約專用縣市，addr／a 清空（不改全域 rowLeaseCity） */
+  function rnScopeTag(r) {
+    return Object.assign({}, r, { city: rnRenewalCity(r), addr: '', a: '' });
+  }
   function rnMgmtOffice(r) {
     if (r._rnSo) return r._rnSo;
+    if (rnHasSysOffice(r)) {
+      r._rnSo = crabNormSo(r.eo.trim());
+      return r._rnSo;
+    }
     const c = rnContract(r) || {};
     const extra = matchExtraOf(c) || matchExtraOf(r) || {};
     const raw = r.of || extra.eo || r.eo || c.eo || extra.of || c.of || '';
@@ -10112,14 +10152,15 @@
   function rnCityPeriodOk(r) {
     if (state.cities.length === CITIES.length) return true;
     const c = r.city ? r : (rnContract(r) || r);
-    const city = normCity((c && c.city) || cityOfLease(c) || '');
+    /* T-263：公司系統 oc／ra 優先；舊快取沒有時與原本相同 */
+    const city = rnSysCity(r) || normCity((c && c.city) || cityOfLease(c) || '');
     if (!city) return true;
     return state.cities.includes(city);
   }
   function rnRowScope(r, offices) {
     const set = offices === undefined ? selectedOffices() : offices;
     const so = rnMgmtOffice(r);
-    const tagged = r.city ? r : Object.assign({}, r, { city: (rnContract(r) || {}).city || r.city });
+    const tagged = rnScopeTag(r);
     if (set && !officeSetHasRow(set, tagged, so) && !officeSetHasRow(set, tagged, crabNormSo(so))) return false;
     if (!passSupportCity(tagged, so)) return false;
     return rnCityPeriodOk(r);
@@ -10256,7 +10297,7 @@
     const uni = rnUniverse(start, end);
     const set = offices;
     if (!set) return uni;
-    const hit = r => officeSetHasRow(set, r.city ? r : Object.assign({}, r, { city: (rnContract(r) || {}).city || '' }), rnMgmtOffice(r));
+    const hit = r => officeSetHasRow(set, rnScopeTag(r), rnMgmtOffice(r));
     return rnFinishPack(uni.dueRows.filter(hit), uni.keepRows.filter(hit), uni.validRows.filter(hit));
   }
   function rnPack(y, mFrom, mTo, offices) {
@@ -10394,7 +10435,7 @@
     const rows = rnRowsFromMonthIdx(rnRenewLeIndex(), start, end, rnLeTime).filter(r => rnRowScope(r, top));
     const all = uniqueByRnAddr(rows);
     if (!offices) return all;
-    return uniqueByRnAddr(all.filter(r => officeSetHasRow(offices, r, rnMgmtOffice(r))));
+    return uniqueByRnAddr(all.filter(r => officeSetHasRow(offices, rnScopeTag(r), rnMgmtOffice(r))));
   }
   function rnConvSnap(start, end) {
     const top = selectedOffices();
@@ -10459,7 +10500,7 @@
     };
     if (!set) Object.keys(map || {}).forEach(visit);
     else set.forEach(so => visit(so));
-    const keep = r => officeSetHasRow(set, r, rnMgmtOffice(r) || r.of || r.so);
+    const keep = r => officeSetHasRow(set, rnScopeTag(r), rnMgmtOffice(r) || r.of || r.so);
     const dueRows = uniqueByRnAddr(set && set.supportCity ? due.filter(keep) : due);
     const doneRows = dueRows.filter(r => rnDoneSt(r.st || r.raw));
     return rnConvFinish({
@@ -10625,7 +10666,7 @@
     Object.keys(map || {}).forEach(so => {
       if (set && !set.has(so) && !set.has(crabNormSo(so))) return;
       const x = map[so];
-      const keepCity = r => !set || !set.supportCity || officeSetHasRow(set, r, so);
+      const keepCity = r => !set || !set.supportCity || officeSetHasRow(set, rnScopeTag(r), so);
       due.push.apply(due, (x.due || []).filter(keepCity));
       keep.push.apply(keep, (x.keep || []).filter(keepCity));
       valid.push.apply(valid, (x.valid || []).filter(keepCity));
@@ -11222,7 +11263,7 @@
     const uni = rnUniverse(rg.start, rg.end);
     const groups = {};
     const put = (r, key) => {
-      const city = cityOfLease(rnContract(r) || r) || normCity(r.city);
+      const city = rnSysCity(r) || cityOfLease(rnContract(r) || r) || normCity(r.city);
       if (!city) return;
       if (!groups[city]) groups[city] = { due: [], keep: [], done: [], valid: [] };
       groups[city][key].push(r);
@@ -11272,6 +11313,18 @@
     const on = (state.rnCmpSort || 'rate') === key ? ' sort-on' : '';
     return `<th data-tbl-sort="${key}" class="${extra || ''}${on}">${label}</th>`;
   }
+  /* T-263：業務支援管理部底下，所選期間有「營業處＝業務支援管理部但續約縣市無法判定」的件（應續約或包租應存續 > 0）
+     → 縣市列最後加「未判定縣市」，讓總計＝各縣市列＋未判定縣市列；沒有資料時不出現。 */
+  function rnCmpAddUnknownCity(root, metrics) {
+    const node = root && findUnitNode(root, '業務支援管理部');
+    if (!node || !Array.isArray(node.kids)) return null;
+    if (node.kids.some(k => k.id === SUPPORT_UNKNOWN_CITY_ID)) return null;
+    const m = metrics(SUPPORT_UNKNOWN_CITY_ID);
+    if (!m || !((m.due || 0) > 0 || (m.keep || 0) > 0)) return null;
+    const kid = { id: SUPPORT_UNKNOWN_CITY_ID, name: RN_UNKNOWN_CITY, kids: [], m };
+    node.kids.push(kid);
+    return kid;
+  }
   function renderRnCmp() {
     const grain = state.rnCmpGrain || 'month';
     const y = state.end.getFullYear();
@@ -11306,6 +11359,7 @@
     };
     const ownerOf = (id, name) => LOOKUP.owners[id] || LOOKUP.owners[name] || ownerName(unitOfficeSet(id), name) || '—';
     const root = pruneIdleSalesOffices(decorate(scopedUnitTree()), n => n.m && (n.m.n || n.m.due || n.m.keep)) || decorate(scopedUnitTree());
+    rnCmpAddUnknownCity(root, metrics);
     const sortKey = state.rnCmpSort || '';
     if (sortKey) sortUnitTree(root, n => (sortKey === 'name' ? n.name : (sortKey === 'owner' ? ownerOf(n.id, n.name) : n.m[sortKey])), state.rnCmpDir || 'desc');
     if (!findUnitNode(root, state.rnCmpFocus || '')) state.rnCmpFocus = root.id;
@@ -12055,7 +12109,7 @@
     const ytdYoyRateAll = rnRateOf(y - 1, 1, viewM, metric, null);
     const rateForSet = (pack, set) => {
       if (!set) return pack;
-      const hit = r => officeSetHasRow(set, r.city ? r : Object.assign({}, r, { city: (rnContract(r) || {}).city || '' }), rnMgmtOffice(r));
+      const hit = r => officeSetHasRow(set, rnScopeTag(r), rnMgmtOffice(r));
       return rnFinishPack((pack.dueRows || []).filter(hit), (pack.keepRows || []).filter(hit), (pack.validRows || []).filter(hit));
     };
     const decorate = (node) => {

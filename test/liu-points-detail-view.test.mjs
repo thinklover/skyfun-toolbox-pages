@@ -86,8 +86,8 @@ test('版本號：index.html、admin-points-dashboard.html、growth-compass.html
   const index = readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const dash = readFileSync(path.join(ROOT, 'admin/admin-points-dashboard.html'), 'utf8');
   const compass = readFileSync(path.join(ROOT, 'growth-compass.html'), 'utf8');
-  // T-252 在 index.html、admin-points-dashboard.html、growth-compass.html 的尾端再加上 -t252
-  assert.match(index, /js\/admin-points-core\.js\?v=[^"]*-liuview1(?:-t252)?"/);
-  assert.match(dash, /js\/admin-points-core\.js\?v=[^"]*-liuview1(?:-t252)?"/);
-  assert.match(compass, /js\/admin-points-core\.js\?v=[^"]*-liuview1(?:-t252)?"/);
+  // T-252 在 index.html、admin-points-dashboard.html、growth-compass.html 的尾端再加上 -t252；T-258 再加 -t258
+  assert.match(index, /js\/admin-points-core\.js\?v=[^"]*-liuview1(?:-t252)?(?:-t258)?(?:-t259)?"/);
+  assert.match(dash, /js\/admin-points-core\.js\?v=[^"]*-liuview1(?:-t252)?(?:-t258)?(?:-t259)?"/);
+  assert.match(compass, /js\/admin-points-core\.js\?v=[^"]*-liuview1(?:-t252)?(?:-t258)?(?:-t259)?"/);
 });

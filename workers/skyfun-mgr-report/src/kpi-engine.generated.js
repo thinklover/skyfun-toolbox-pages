@@ -10037,8 +10037,36 @@ export function createEngine(window, document, localStorage, location, Chart, Cl
     if (isCompanyEu(r, extra, r)) return '業務支援管理部';
     return crabNormSo((r && (r.so || r.office)) || extra.so || '');
   }
+  /* T-263（手動同步 mgr-report/app.js）：續約列有公司系統續約明細欄位（eo／oc）→ 營業處＝eo，
+     不再套業績歸屬處、isCompanyEu、業務支援管理部改回業務營業處；沒有新欄位（舊快取）→ 走下方舊算法。 */
+  function rnHasSysOffice(r) {
+    return !!r && typeof r.eo === 'string' && typeof r.oc === 'string' && r.eo.trim() !== '';
+  }
+  function rnSysCity(r) {
+    if (!r) return '';
+    const oc = typeof r.oc === 'string' ? normCity(r.oc.replace(/\s+/g, '')) : '';
+    if (CITIES.includes(oc)) return oc;
+    const ra = typeof r.ra === 'string' ? normCity(r.ra.replace(/\s+/g, '')).slice(0, 3) : '';
+    if (CITIES.includes(ra)) return ra;
+    return '';
+  }
+  function rnRenewalCity(r) {
+    if (!r) return '';
+    if (r._rnCity !== undefined) return r._rnCity;
+    let city = rnSysCity(r);
+    if (!city) city = rowLeaseCity(r.city ? r : Object.assign({}, r, { city: (rnContract(r) || {}).city || '' }));
+    r._rnCity = city;
+    return city;
+  }
+  function rnScopeTag(r) {
+    return Object.assign({}, r, { city: rnRenewalCity(r), addr: '', a: '' });
+  }
   function rnMgmtOffice(r) {
     if (r._rnSo) return r._rnSo;
+    if (rnHasSysOffice(r)) {
+      r._rnSo = crabNormSo(r.eo.trim());
+      return r._rnSo;
+    }
     const c = rnContract(r) || {};
     const extra = matchExtraOf(c) || matchExtraOf(r) || {};
     if (isCompanyEu(r, extra, c)) {
@@ -10060,7 +10088,7 @@ export function createEngine(window, document, localStorage, location, Chart, Cl
       const selected = selectedOffices();
       if (selected && selected.has('業務支援管理部')) {
         const tagged = r.city ? r : ((rnContract(r) || r));
-        const city = normCity(cityOfLease(tagged) || (tagged && tagged.city) || '');
+        const city = rnSysCity(r) || normCity(cityOfLease(tagged) || (tagged && tagged.city) || '');
         if (city) return '業務支援管理部｜' + city;
       }
     }
@@ -10099,7 +10127,7 @@ export function createEngine(window, document, localStorage, location, Chart, Cl
   }
   function rnRowCity(r) {
     const c = r.city ? r : (rnContract(r) || r);
-    return normCity((c && c.city) || cityOfLease(c) || '');
+    return rnSysCity(r) || normCity((c && c.city) || cityOfLease(c) || '');
   }
   function rnCityPeriodOk(r) {
     if (state.cities.length === CITIES.length) return true;
@@ -10158,7 +10186,7 @@ export function createEngine(window, document, localStorage, location, Chart, Cl
   function rnRowScopeBase(r, offices) {
     const set = offices === undefined ? selectedOffices() : offices;
     const so = rnMgmtOffice(r);
-    const tagged = r.city ? r : Object.assign({}, r, { city: (rnContract(r) || {}).city || r.city });
+    const tagged = rnScopeTag(r);
     if (set && !officeSetHasRow(set, tagged, so) && !officeSetHasRow(set, tagged, crabNormSo(so))) return false;
     if (!passSupportCity(tagged, so)) return false;
     if (!rnPassPeriod(r)) return false;
@@ -10363,7 +10391,7 @@ export function createEngine(window, document, localStorage, location, Chart, Cl
     const uni = rnUniverse(start, end);
     const set = offices;
     if (!set) return uni;
-    const hit = r => officeSetHasRow(set, r.city ? r : Object.assign({}, r, { city: (rnContract(r) || {}).city || '' }), rnMgmtOffice(r));
+    const hit = r => officeSetHasRow(set, rnScopeTag(r), rnMgmtOffice(r));
     return rnFinishPack(uni.dueRows.filter(hit), uni.keepRows.filter(hit), uni.validRows.filter(hit));
   }
   function rnPack(y, mFrom, mTo, offices) {
@@ -10501,7 +10529,7 @@ export function createEngine(window, document, localStorage, location, Chart, Cl
     const rows = rnRowsFromMonthIdx(rnRenewLeIndex(), start, end, rnLeTime).filter(r => rnRowScope(r, top));
     const all = uniqueByRnAddr(rows);
     if (!offices) return all;
-    return uniqueByRnAddr(all.filter(r => officeSetHasRow(offices, r, rnMgmtOffice(r))));
+    return uniqueByRnAddr(all.filter(r => officeSetHasRow(offices, rnScopeTag(r), rnMgmtOffice(r))));
   }
   function rnConvSnap(start, end) {
     const top = selectedOffices();
@@ -10566,7 +10594,7 @@ export function createEngine(window, document, localStorage, location, Chart, Cl
     };
     if (!set) Object.keys(map || {}).forEach(visit);
     else set.forEach(so => visit(so));
-    const keep = r => officeSetHasRow(set, r, rnMgmtOffice(r) || r.of || r.so);
+    const keep = r => officeSetHasRow(set, rnScopeTag(r), rnMgmtOffice(r) || r.of || r.so);
     const dueRows = uniqueByRnAddr(set && set.supportCity ? due.filter(keep) : due);
     const doneRows = dueRows.filter(r => rnDoneSt(r.st || r.raw));
     return rnConvFinish({
@@ -10732,7 +10760,7 @@ export function createEngine(window, document, localStorage, location, Chart, Cl
     Object.keys(map || {}).forEach(so => {
       if (set && !set.has(so) && !set.has(crabNormSo(so))) return;
       const x = map[so];
-      const keepCity = r => !set || !set.supportCity || officeSetHasRow(set, r, so);
+      const keepCity = r => !set || !set.supportCity || officeSetHasRow(set, rnScopeTag(r), so);
       due.push.apply(due, (x.due || []).filter(keepCity));
       keep.push.apply(keep, (x.keep || []).filter(keepCity));
       valid.push.apply(valid, (x.valid || []).filter(keepCity));
@@ -12167,7 +12195,7 @@ export function createEngine(window, document, localStorage, location, Chart, Cl
     const ytdYoyRateAll = rnRateOf(y - 1, 1, viewM, metric, null);
     const rateForSet = (pack, set) => {
       if (!set) return pack;
-      const hit = r => officeSetHasRow(set, r.city ? r : Object.assign({}, r, { city: (rnContract(r) || {}).city || '' }), rnMgmtOffice(r));
+      const hit = r => officeSetHasRow(set, rnScopeTag(r), rnMgmtOffice(r));
       return rnFinishPack((pack.dueRows || []).filter(hit), (pack.keepRows || []).filter(hit), (pack.validRows || []).filter(hit));
     };
     const decorate = (node) => {

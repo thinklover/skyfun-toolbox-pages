@@ -548,6 +548,8 @@
     const orig = fr.onShow;
     fr.onShow = function () {
       const r = orig.apply(this, arguments);
+      /* T-256：財會唯讀使用者（客服部／陳品蓁）不初始化填單精靈 */
+      try { if (fr.isCsReadonly && fr.isCsReadonly()) return r; } catch (_) { /* ignore */ }
       try { init(); } catch (err) { console.error('[fin-wizard]', err); }
       return r;
     };

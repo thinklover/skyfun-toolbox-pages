@@ -73,11 +73,13 @@
     function pageAllowed(page) {
         var cat = (findTool(page) || {}).category || '';
         if (page === 'ai-tingting') return can('canEnterAdminZone') || can('canEnterBizSupervisor') || can('canEnterRentmanagerZone');
-        if (page === 'complaint-desk') return can('canEnterAdminZone') || can('canEnterBizSupervisor') || can('isCustomerServiceDept');
-        if (page === 'biz-mgr-case-transfer') return can('canEnterBizSupervisor') || can('isCustomerServiceDept');
+        /* T-256：客服專區內工具比照客服部的人（客服部或個人放行 陳品蓁）；舊版沒有 isCustomerServiceToolUser 時看部門 */
+        var csTool = can('isCustomerServiceToolUser') || can('isCustomerServiceDept');
+        if (page === 'complaint-desk') return can('canEnterAdminZone') || can('canEnterBizSupervisor') || csTool;
+        if (page === 'biz-mgr-case-transfer') return can('canEnterBizSupervisor') || csTool;
         if ((page === 'business-auto-filing' || page === 'business-591-listing') && !isPreviewHost()) return false;
         if (page === 'biz-admin-org' || page === 'bizsup-guide-exam' || /^biz-supervisor/.test(page) || cat.indexOf('業務主管專區') >= 0) {
-            if (!can('canEnterBizSupervisor') && !(page === 'biz-mgr-case-transfer' && can('isCustomerServiceDept'))) return false;
+            if (!can('canEnterBizSupervisor') && !(page === 'biz-mgr-case-transfer' && csTool)) return false;
         }
         if (ADMIN_PAGES.indexOf(page) >= 0 || cat.indexOf('行政專區') >= 0) {
             if (!can('canEnterAdminZone')) return false;

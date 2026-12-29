@@ -179,7 +179,32 @@
     return data;
   }
 
+  /** T-256：財會唯讀使用者只能呼叫唯讀 RPC；其他 fin_report_*（含讀取、送件、補件、上傳、刪除）前端一律擋下，不送出請求 */
+  const FIN_CS_READONLY_RPC = 'fin_report_cs_readonly';
+  const FIN_CS_READONLY_MSG = '唯讀模式：此帳號在財會專區只能查看負責區域的案件，不能送件、補件、編輯、刪除或上傳附件。';
+  const FIN_ZONE_DENIED_MSG = '此帳號沒有財會專區權限。';
+  function assertFinCsReadonlyRpc(name) {
+    const n = String(name || '');
+    if (n.indexOf('fin_report_') !== 0) return;
+    /* 2026-12-29 12:23 為倢：財會專區排除名單（陳思蓓、陳品蓁）任何 fin_report_*（含唯讀 RPC）都不送出 */
+    let denied = false;
+    try { denied = isFinanceZoneDenied(); } catch (e) { denied = false; }
+    if (denied) {
+      const err = new Error(FIN_ZONE_DENIED_MSG);
+      err.code = 'FIN_ZONE_DENIED';
+      throw err;
+    }
+    if (n === FIN_CS_READONLY_RPC) return;
+    let ro = false;
+    try { ro = isFinanceCsReadonly(); } catch (e) { ro = false; }
+    if (!ro) return;
+    const err = new Error(FIN_CS_READONLY_MSG);
+    err.code = 'FIN_CS_READONLY';
+    throw err;
+  }
+
   async function rpc(name, args) {
+    assertFinCsReadonlyRpc(name);
     const sb = ensureClient();
     if (SHARE_RPCS.has(name)) {
       const key = name + '|' + stableKey(args);
@@ -1195,9 +1220,21 @@
     return false;
   }
 
-  /** 客服專區：人資專區名單，再加上客服部（之後要調整權限只改這裡） */
+  /**
+   * T-256（處長 為倢 2026-12-29）：客服專區個人放行名單（客滿部 陳品蓁；正確字是「蓁」）。
+   * 只放她一人，不放整個客滿部；不放行政專區、業務主管專區或其他專區。
+   */
+  const CS_ZONE_EXTRA_NAMES = new Set(['陳品蓁']);
+  function isCsZoneExtraPerson() {
+    if (!session?.user) return false;
+    const u = session?.supabaseUser || session?.user || {};
+    return CS_ZONE_EXTRA_NAMES.has(String(u.name || '').trim());
+  }
+
+  /** 客服專區：人資專區名單，再加上客服部與 T-256 個人放行名單（之後要調整權限只改這裡） */
   function canEnterCustomerServiceZone() {
     if (canEnterFinanceHr()) return true;
+    if (isCsZoneExtraPerson()) return true;
     const u = session?.supabaseUser || session?.user || {};
     const team = String(u.team || '').trim();
     return team === '客服部';
@@ -1209,6 +1246,14 @@
     return String(u.team || '').trim() === '客服部';
   }
 
+  /**
+   * T-256：客服專區內工具（客訴處理、處長代管案件移轉）比照客服部的人：客服部，或客服專區個人放行名單（陳品蓁）。
+   * 不改 isCustomerServiceDept() 本身，避免影響其他用到「部門＝客服部」的地方。
+   */
+  function isCustomerServiceToolUser() {
+    return isCustomerServiceDept() || isCsZoneExtraPerson();
+  }
+
   /** 法務專區：目前比照人資專區名單（之後要調整權限只改這裡） */
   function canEnterLegalZone() {
     return canEnterFinanceHr();
@@ -1218,12 +1263,49 @@
    * 財會專區：既有財會／人資名單，再加上商辦部（只為填商辦表單，不開人資專區），
    * 以及營業處經理／儲備處經理與比照名單（處長 2026-12-18：看自己營業處的案件；不開人資專區）
    */
-  function canEnterFinanceZone() {
+  function hasLegacyFinanceZoneAccess() {
     if (canEnterFinanceHr()) return true;
     const u = session?.supabaseUser || session?.user || {};
     if (isBranchManagerOrEquiv(u)) return true;
     const team = String(u.team || '').trim();
     return team === '商辦部';
+  }
+
+  /**
+   * T-256（處長 為倢 2026-12-29 12:23「陳思蓓拿掉，陳品蓁不用看到」）：財會專區排除名單。
+   * 名單內的人不能進財會專區、不是唯讀、看不到任何財會入口（即使部門＝客服部）。
+   * 陳品蓁的客服專區放行（CS_ZONE_EXTRA_NAMES）照舊，不受影響。
+   */
+  const FINANCE_ZONE_DENY_NAMES = new Set(['陳思蓓', '陳品蓁']);
+  function isFinanceZoneDenied() {
+    if (!session?.user) return false;
+    const u = session?.supabaseUser || session?.user || {};
+    return FINANCE_ZONE_DENY_NAMES.has(String(u.name || '').replace(/\s/g, ''));
+  }
+
+  /**
+   * T-256（處長 為倢 2026-12-29）：部門＝客服部的人也可進財會專區，但一律唯讀（只看負責區域）。
+   * 排除名單（陳思蓓、陳品蓁）不算。
+   * 原本就有財會權限的人（含賴言甫、租管師專區可進財會頁的人）維持原權限，不算唯讀。
+   */
+  function isFinanceCsViewerCandidate() {
+    if (!session?.user) return false;
+    if (isFinanceZoneDenied()) return false;
+    return isCustomerServiceDept();
+  }
+
+  /** T-256：財會專區唯讀使用者（只能走獨立唯讀畫面與 fin_report_cs_readonly，不能送件／補件／編輯／刪除／上傳） */
+  function isFinanceCsReadonly() {
+    if (!isFinanceCsViewerCandidate()) return false;
+    if (hasLegacyFinanceZoneAccess()) return false;
+    if (canEnterRentmanagerZone()) return false;
+    return true;
+  }
+
+  function canEnterFinanceZone() {
+    if (isFinanceZoneDenied()) return false;
+    if (hasLegacyFinanceZoneAccess()) return true;
+    return isFinanceCsViewerCandidate();
   }
 
   /** 租管師專區：租賃管理部、行政、儲備處經理以上（含營業處經理、區協理、總經理室） */
@@ -1246,8 +1328,8 @@
   const CS_SUB_EMPTY = '相關工具陸續建置中。';
   const CS_SUB_WITH_TOOLS = '客服常用工具入口；其他工具陸續建置中。';
   function syncCustomerServiceEntries(loggedIn) {
-    const cdOk = loggedIn && (canEnterAdminZone() || canEnterBizSupervisor() || isCustomerServiceDept());
-    const bctOk = loggedIn && (canEnterBizSupervisor() || isCustomerServiceDept());
+    const cdOk = loggedIn && (canEnterAdminZone() || canEnterBizSupervisor() || isCustomerServiceToolUser());
+    const bctOk = loggedIn && (canEnterBizSupervisor() || isCustomerServiceToolUser());
     const csbOk = loggedIn && canEnterCustomerServiceZone();
     [['cs-complaint-desk-card', cdOk], ['cs-case-transfer-card', bctOk], ['cs-scoreboard-card', csbOk]].forEach(([id, ok]) => {
       const el = $(id);
@@ -1278,6 +1360,10 @@
       el.classList.toggle('hidden', !finOk);
       el.toggleAttribute('aria-hidden', !finOk);
     });
+    /* T-256：財會唯讀使用者 → 標記並切換財會專區為獨立唯讀畫面；登出／換人時一併還原（不殘留權限或資料） */
+    const finRo = loggedIn && isFinanceCsReadonly();
+    document.documentElement.classList.toggle('fin-cs-readonly', finRo);
+    try { window.FinCsReadonly?.sync?.(); } catch (e) { /* ignore */ }
     const hrOk = loggedIn && canEnterFinanceHr();
     document.querySelectorAll('.home-card-hr').forEach((el) => {
       el.classList.toggle('hidden', !hrOk);
@@ -1725,6 +1811,9 @@
     canEnterFinanceHr,
     canEnterCustomerServiceZone,
     isCustomerServiceDept,
+    isCustomerServiceToolUser,
+    isFinanceCsReadonly,
+    isFinanceZoneDenied,
     canEnterLegalZone,
     canEnterFinanceZone,
     canEnterRentmanagerZone,

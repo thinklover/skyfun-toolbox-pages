@@ -1147,6 +1147,8 @@ div.apt-lvr-office-hit { cursor: default; }
 .apt-kpi-table td.apt-kpi--y { background: #fef9c3; color: #92400e; }
 .apt-kpi-table td.apt-kpi--r { background: #fee2e2; color: #b91c1c; }
 .apt-kpi-table td.apt-kpi--none { color: #94a3b8; }
+/* T-258 AI承接率：未設目標，中性灰色，不標紅綠 */
+.apt-kpi-table td.apt-kpi--n { background: #f1f5f9; color: #334155; }
 .apt-kpi-table td.apt-kpi-sum { box-shadow: inset 2px 0 #6366f1; }
 .apt-row-muted td { color: #94a3b8; }
 .apt-nil { color: #64748b; font-weight: 800; }

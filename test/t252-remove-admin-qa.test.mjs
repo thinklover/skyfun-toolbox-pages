@@ -289,10 +289,10 @@ test('不動「行政 QA」問答功能本身', () => {
 });
 
 test('快取版本號：admin-points.js、admin-points-core.js 尾端加 -t252', () => {
-  // T-260 在 admin-points.js 尾端再加 -t260
-  assert.match(INDEX, /<script src="\.\/js\/admin-points\.js\?v=20261228-prod1-t241-t243-t252(?:-t260)?"><\/script>/);
-  assert.ok(INDEX.includes('<script src="./js/admin-points-core.js?v=20261221-weekview1-hermit1-liuview1-t252"></script>'));
-  assert.ok(DASH.includes('<script src="../js/admin-points-core.js?v=20261128-lvrall-nore2-hermit1-liuview1-t252"></script>'));
+  assert.match(INDEX, /<script src="\.\/js\/admin-points\.js\?v=20261228-prod1-t241-t243-t252(?:-t260)?(?:-t258)?(?:-t259)?"><\/script>/);
+  assert.match(INDEX, /<script src="\.\/js\/admin-points-core\.js\?v=20261221-weekview1-hermit1-liuview1-t252(?:-t258)?(?:-t259)?"><\/script>/);
+  assert.match(DASH, /<script src="\.\.\/js\/admin-points-core\.js\?v=20261128-lvrall-nore2-hermit1-liuview1-t252(?:-t258)?(?:-t259)?"><\/script>/);
+  assert.match(COMPASS, /<script src="\.\/js\/admin-points-core\.js\?v=20261128-lvrall-nore2-liuview1-t252(?:-t258)?(?:-t259)?"><\/script>/);
   assert.equal((INDEX.match(/js\/admin-points\.js\?v=/g) || []).length, 1);
   assert.equal((INDEX.match(/js\/admin-points-core\.js\?v=/g) || []).length, 1);
 });

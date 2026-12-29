@@ -234,9 +234,53 @@
     window.MGR_REPORT_NOTICES = notices.filter(Boolean).join('。');
   }
 
+  /*
+   * T-263：測試版續約歸屬補充檔（正式快取這次不重抓）。
+   * 格式 {"v":1,"rows":{"<續約id>":["<eo>","<oc>","<ra>"], ...}}；只在測試版（*.pages.dev、localhost、127.0.0.1）讀，
+   * 正式站 toolbox.skyfunsystem.com 不讀。讀不到（404、格式錯）一律安靜略過。
+   */
+  var RENEWAL_ATTR_URL = './renewal-attr-t263.json';
+
+  function isTestSite(loc) {
+    var h = String((loc && loc.hostname) || '').toLowerCase();
+    return h === 'pages.dev' || /\.pages\.dev$/.test(h) || h === 'localhost' || h === '127.0.0.1';
+  }
+
+  async function loadRenewalAttr(loc) {
+    if (!isTestSite(loc)) return null;
+    try {
+      var res = await fetch(RENEWAL_ATTR_URL + '?v=t263', { cache: 'no-store' });
+      if (!res || !res.ok) return null;
+      var data = await res.json();
+      if (!data || !data.rows || typeof data.rows !== 'object' || Array.isArray(data.rows)) return null;
+      return data;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function applyRenewalAttr(rows, attr) {
+    if (!attr || !attr.rows || !Array.isArray(rows)) return 0;
+    var map = attr.rows;
+    var str = function (v) { return v == null ? '' : String(v).trim(); };
+    var n = 0;
+    rows.forEach(function (r) {
+      if (!r || r.id == null) return;
+      var key = String(r.id);
+      if (!Object.prototype.hasOwnProperty.call(map, key)) return;
+      var a = map[key];
+      if (!Array.isArray(a)) return;
+      r.eo = str(a[0]);
+      r.oc = str(a[1]);
+      r.ra = str(a[2]);
+      n += 1;
+    });
+    return n;
+  }
+
   function startApp() {
     var s = document.createElement('script');
-    s.src = 'app.js?v=202612091439';
+    s.src = 'app.js?v=202612291500-t263';
     s.onload = function () { mgrReportBindUpdate(); };
     document.body.appendChild(s);
   }
@@ -474,6 +518,8 @@
       pack.staff = await loadSafe('/api/mgr-report/staff', { fetchedAt: null, hr: { staff: [] }, meta: { staff: [] } }, '人員', notices);
       pack.arrears = await loadSafe('/api/mgr-report/arrears', { fetchedAt: null, source: 'ArrearsManagement/Search', srcRecords: 0, rows: [] }, '應收帳款', notices);
       pack.renewals = await loadSafe('/api/mgr-report/renewals', { fetchedAt: null, n: 0, st: {}, rows: [] }, '續約', notices);
+      /* T-263：測試版才補公司系統續約明細欄位（正式站不讀；讀不到就略過） */
+      applyRenewalAttr(pack.renewals && pack.renewals.rows, await loadRenewalAttr(window.location));
       pack.extra = await loadSafe('/api/mgr-report/match-extra', { fetchedAt: null, n: 0, rows: [], imported: false }, '媒合補充', notices);
       pack.lookup = await loadLookup(notices);
       applyData(pack, notices);

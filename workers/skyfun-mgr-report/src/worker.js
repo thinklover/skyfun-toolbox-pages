@@ -7,7 +7,7 @@
 import { LOOKUP_DATA } from './lookup-data.js';
 import { advanceKpi, readSnapshot, KPI_KEY } from './kpi-job.js';
 import { handleAddressLookup } from './address-lookup.js';
-import { advanceRenewalsWindowed } from './renew-fetch.js';
+import { advanceRenewalsWindowed, slimRenewal } from './renew-fetch.js';
 
 var SKYFUN_ORIGIN = 'https://skyfunsystem.com';
 var LOGIN_URL = SKYFUN_ORIGIN + '/Home/Login';
@@ -600,19 +600,8 @@ async function advanceRenewals(env, jar, build, when) {
     list.forEach(function (raw) {
       var st = String(raw.renewalStatus || raw.applyStatus || raw.status || '');
       state.st[st] = (state.st[st] || 0) + 1;
-      state.rows.push({
-        id: raw.id,
-        cid: raw.contractId || raw.contratId || null,
-        st: st,
-        raw: raw.renewalStatus || raw.status || '',
-        ct: raw.contratType || raw.contractType || raw.entrustType || '',
-        ft: raw.contratFromType || raw.caseType || '',
-        ag: raw.sales || raw.agentName || raw.business || '',
-        of: raw.salesOffice || raw.branchOfficeName || raw.escrowOfficeName || '',
-        ls: raw.leaseStart || '',
-        le: raw.leaseEnd || '',
-        n: raw.matchNo || ''
-      });
+      /* T-263：與減量抓法共用 slimRenewal，欄位一致（含 eo／oc／ra） */
+      state.rows.push(slimRenewal(raw));
     });
     state.page += 1;
     pages += 1;

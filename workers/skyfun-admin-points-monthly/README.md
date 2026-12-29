@@ -8,6 +8,12 @@
 - 之後台北 09:00 的 DB 排程 `admin-miss-target-monthly`（`admin_miss_target_cron()`）判斷 < 250 並通知（目前測試模式，只發簡為倢）。
 - 公司系統流量：**零**。新程式不 import `skyfun-core.js`，只讀 KV（`get`）與呼叫 `SUPABASE_URL` 的 REST（程式內強制檢查主機，其他網址一律拒絕）。KV 唯一寫入：`admin-points-monthly:status`（TTL 90 天）。
 
+## T-259 續約提前認列（2026-12 業績月起）
+- 代管／包租續約改以「新合約在審核紀錄變成已生效」的業績月認列（原租約迄日往前最多兩個月）；共用純函式 `Core.RenewalEarly`（`js/admin-points-core.js` 的 T259-RENEWAL-EARLY 區塊）。
+- 月結 M 另讀（只讀 KV）：`admin-points:renewals1` 的 M+1、M+2；判斷需要的較早月份審核快照 `admin-points:renewal-audit1:起:迄`（沒有再讀 `audit3`）。缺少／過期 → gaps `renewEarly` → `partial`；需要的審核月份缺 → 該筆續約本次不計（不退回依 leaseEnd，避免重複）。
+- 每日排程（bundle `refreshAdminPointsDaily`）呼叫 `prepareRenewalEarlyDaily`（`shared/renewal-early-prep.js`，bundle 內同一份 T259-RENEWAL-PREP 區塊）：08:00 完整更新的本月／上月審核紀錄寫精簡快照（TTL 120 天，只有合約生效紀錄、無審核人）；缺的較早月份先用 audit3 快取、沒有才抓一次；未來兩個月續約快取。序列、遇 403／429／5xx 立即停、前面步驟已停止就不發新請求。
+- 已知限制：2 月業績月在非閏年沒有 29 日，`shouldRunMonthly` 只在台北 29 日跑（既有行為，T-259 未改）。
+
 ## 放在哪（為什麼不是 skyfun-arrears-rpa）
 - 放在 **`skyfun-admin-points`**：它本來就是行政點數的背景 Worker，已有 `ARREARS_KV`、`SUPABASE_URL`、`SUPABASE_SERVICE_ROLE`、`OPS_ALERT_SECRET`，每天台北 08:00 先把本月與上月快取更新完才輪到 08:30。
 - `skyfun-arrears-rpa`（主 API）沒有 `SUPABASE_SERVICE_ROLE` secret、cron 在 11/27 已清空，且 12/06～12/09 有多次別人的部署；改它需要新增 secret 又容易覆蓋別人的版本，所以不放那裡。

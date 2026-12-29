@@ -77,6 +77,8 @@
     }
     function canSeeFinance(u) {
         var a = auth();
+        /* T-256：財會唯讀使用者（客服部／陳品蓁）不呼叫 fin_report_mine；唯讀畫面只走 fin_report_cs_readonly */
+        try { if (a && typeof a.isFinanceCsReadonly === 'function' && a.isFinanceCsReadonly()) return false; } catch (e) { /* ignore */ }
         if (a && typeof a.canEnterFinanceZone === 'function') {
             try { return !!(a.canEnterFinanceZone() || (a.canEnterRentmanagerZone && a.canEnterRentmanagerZone())); } catch (e) { /* fallthrough */ }
         }

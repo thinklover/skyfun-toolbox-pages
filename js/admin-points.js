@@ -250,6 +250,111 @@
     }
   }
 
+  /* ===== T-259 續約提前認列：額外讀取（M+1、M+2 續約；判斷需要的 M-2、M-1 審核紀錄） =====
+   * 只讀既有 API（/admin-points/renewals、/admin-points/audit-log），永不帶 refresh=1。
+   * 記憶體快取 5 分鐘（失敗 1 分鐘）＋同 key 合併；最多 2 個並行；遇 403／429／5xx → 10 分鐘內停止所有額外請求、不重試；
+   * 「重新抓取」已停止（refreshRun.stopped）時也不再發額外請求。早於 Core.RENEWAL_EARLY_FROM 的業績月完全不讀。 */
+  const RE_CACHE_MS = 5 * 60 * 1000;
+  const RE_FAIL_CACHE_MS = 60 * 1000;
+  const RE_HALT_MS = 10 * 60 * 1000;
+  const RE_MAX_PARALLEL = 2;
+  const reCache = new Map();
+  const reQueue = [];
+  let reActive = 0;
+  let reHalt = null;
+
+  function reKey(path, range) {
+    return `${path}|${range.start}|${range.end}`;
+  }
+  /** 原流程已讀到的本月續約／審核紀錄放進快取，給相鄰月份重用（不另發請求） */
+  function reSeed(path, range, payload) {
+    if (!Core.RenewalEarly.payloadOk(payload)) return;
+    reCache.set(reKey(path, range), { at: Date.now(), ok: true, p: Promise.resolve(payload) });
+  }
+  function reDrain() {
+    while (reActive < RE_MAX_PARALLEL && reQueue.length) {
+      const { task, resolve } = reQueue.shift();
+      reActive += 1;
+      Promise.resolve()
+        .then(task)
+        .then(resolve, (err) => resolve({ ok: false, rows: [], error: String(err?.message || err) }))
+        .finally(() => {
+          reActive -= 1;
+          reDrain();
+        });
+    }
+  }
+  function reEnqueue(task) {
+    return new Promise((resolve) => {
+      reQueue.push({ task, resolve });
+      reDrain();
+    });
+  }
+  async function reFetchOnce(path, label, range) {
+    if (refreshRun?.stopped) return { ok: false, rows: [], error: '重新抓取已停止，未讀取', skipped: true };
+    if (reHalt && reHalt.until > Date.now()) return { ok: false, rows: [], error: reHalt.msg, skipped: true };
+    const q = new URLSearchParams({ start: range.start, end: range.end });
+    let res;
+    try {
+      res = await fetch(`${RPA_BASE}${path}?${q}`, { headers: { 'X-Skyfun-Session': token() } });
+    } catch {
+      return { ok: false, rows: [], error: `${label}連不到星鴻資料服務` };
+    }
+    const data = await res.json().catch(() => null);
+    if (res.status === 403 || res.status === 429 || res.status >= 500) {
+      const msg = `${label}讀取失敗（HTTP ${res.status}），已停止其他額外讀取、不重試`;
+      reHalt = { until: Date.now() + RE_HALT_MS, msg };
+      return { ok: false, rows: [], error: msg };
+    }
+    if (!res.ok || !data?.ok) return { ok: false, rows: [], error: data?.error || `${label}讀取失敗（HTTP ${res.status}）` };
+    return data;
+  }
+  function reFetch(path, label, range) {
+    const key = reKey(path, range);
+    const hit = reCache.get(key);
+    if (hit && Date.now() - hit.at < (hit.ok === false ? RE_FAIL_CACHE_MS : RE_CACHE_MS)) return hit.p;
+    const entry = { at: Date.now(), ok: null, p: null };
+    entry.p = reEnqueue(() => reFetchOnce(path, label, range)).then((data) => {
+      entry.ok = Core.RenewalEarly.payloadOk(data);
+      if (!entry.ok && data?.skipped) reCache.delete(key);
+      return data;
+    });
+    reCache.set(key, entry);
+    return entry.p;
+  }
+  /** 只讀未來兩個月續約（不依賴其他資料，可與原流程同時開始） */
+  function fetchRenewEarlyRenewals(range) {
+    const plan = Core.RenewalEarly.plan(range.year, range.month);
+    if (!plan.applies) return Promise.resolve(null);
+    return Promise.all(
+      plan.renewMonths.map((m) => reFetch('/admin-points/renewals', `${m.month} 月續約`, m).then((payload) => ({ year: m.year, month: m.month, payload })))
+    );
+  }
+  /**
+   * 查看業績月 range 的提前認列額外資料：{ renewals, audits }；早於起始月 → null（維持舊行為）。
+   * @param renew 本月續約 payload；audit 本月審核紀錄 payload（原始）；renewalsP 可傳入已開始的 fetchRenewEarlyRenewals
+   */
+  async function fetchRenewEarly(range, renew, audit, renewalsP) {
+    if (!Core.RenewalEarly.applies(range.year, range.month)) return null;
+    reSeed('/admin-points/renewals', range, renew);
+    reSeed('/admin-points/audit-log', range, audit);
+    const renewals = (await (renewalsP || fetchRenewEarlyRenewals(range))) || [];
+    const need = Core.RenewalEarly.neededAuditMonths({ range, renew, renewExtra: renewals });
+    const audits = await Promise.all(
+      need.map((m) => reFetch('/admin-points/audit-log', `${m.month} 月審核時間紀錄`, m).then((payload) => ({ year: m.year, month: m.month, payload })))
+    );
+    return { renewals, audits };
+  }
+  /**
+   * 給 Core.computePoints 的續約列：起始月以後用新約已生效時間認列，否則原樣（依 leaseEnd）。
+   * @returns { rows, re: RenewalEarly.rowsForMonth 結果或 null }
+   */
+  function renewRowsWithEarly(range, renew, audit, extra) {
+    if (!extra) return { rows: auditRowsOf(renew), re: null };
+    const re = Core.RenewalEarly.rowsForMonth({ range, renew, audit, renewExtra: extra.renewals, auditExtra: extra.audits });
+    return { rows: Core.dropExcludedRows(re.rows, excludedStaff), re };
+  }
+
   function termNote(term) {
     if (!term) return '';
     if (term.error) return `解約資料暫時讀不到（${term.error}），解約點數先不計`;
@@ -383,6 +488,8 @@
     setMsg(`讀取 ${range.month} 月業績（${range.start}～${range.end}）…第一次約需 5～10 秒`);
     try {
       const T = refresh && refreshRun ? refreshTimed : (_k, _l, p) => p;
+      /* T-259：一般讀取時未來兩個月續約可同時開始；重新抓取時等原流程成功後才讀（停止就不讀） */
+      const earlyRenewalsP = refresh ? null : fetchRenewEarlyRenewals(range);
       const [audit, expenses, term, renew, dis, sb, lvrBf] = await Promise.all([
         T('audit', '審核紀錄', fetchWorker('/admin-points/audit-log', '審核時間紀錄', range, refresh)),
         T('expenses', '補助審核', fetchWorker('/admin-points/expenses', '補助審核', range, refresh)),
@@ -393,10 +500,13 @@
         fetchLvrBackfill(range).catch(() => ({ ok: true, credits: [], empty: true }))
       ]);
       if (refresh && refreshRun?.stopped) throw refreshAborted();
+      const renewExtra = await fetchRenewEarly(range, renew, audit, earlyRenewalsP);
+      const renewEarly = renewRowsWithEarly(range, renew, audit, renewExtra);
       state.auditRows = auditRowsOf(audit);
       state.expenseRows = auditRowsOf(expenses);
       state.termRows = auditRowsOf(term);
-      state.renewRows = auditRowsOf(renew);
+      state.renewRows = renewEarly.rows;
+      state.renewEarly = renewEarly.re;
       state.disableRows = auditRowsOf(dis);
       state.disableSuppressIds = Array.isArray(dis.suppressIds) ? dis.suppressIds : [];
       state.lvrBackfillRows = Core.dropExcludedRows(lvrRowsOf(lvrBf), excludedStaff);
@@ -416,7 +526,7 @@
         lvrBackfill: state.lvrBackfillRows,
         ...Core.disableCreditOpts(dis, sb.excluded)
       }));
-      state.termNote = mergeNotes(lvrNote(lvrBf), termNote(term), renewNote(renew), disableNote(dis));
+      state.termNote = mergeNotes(lvrNote(lvrBf), termNote(term), renewNote(renew), Core.RenewalEarly.note(renewEarly.re), disableNote(dis));
       state.meta = { range, fetchedAt: audit.fetchedAt, total: audit.total, staffCount: (sb.staff || []).length };
       state.sb = sb;
       const today = Core.isoDate(new Date());
@@ -1711,6 +1821,8 @@
           ]);
           auditRows = auditRowsOf(audit);
           sb = sbData;
+          /* T-259：與 load() 同一套續約提前認列（起始月以前維持 leaseEnd） */
+          const renewEarly = renewRowsWithEarly(mr, renew, audit, await fetchRenewEarly(mr, renew, audit));
           result = promoteAiRobot(Core.computePoints(auditRows, {
             start: mr.start,
             end: mr.end,
@@ -1720,7 +1832,7 @@
             opinions: sb.opinions || [],
             expenses: auditRowsOf(expenses),
             terminations: auditRowsOf(term),
-            renewals: auditRowsOf(renew),
+            renewals: renewEarly.rows,
             lvrBackfill: Core.dropExcludedRows(lvrRowsOf(lvrBf), excludedStaff),
             ...Core.disableCreditOpts(dis, sb.excluded)
           }));
@@ -2636,6 +2748,8 @@
         fetchLvrBackfill(pr)
       ]);
       // 與 Worker 每月 29 日自動月結同一個純函式；extraExcluded 帶入先前各月累積的駐府人員（與原本 auditRowsOf 用的集合相同）
+      // T-259：renewEarly（M+1、M+2 續約＋判斷需要的審核紀錄）；起始月以前 fetchRenewEarly 回 null＝舊行為
+      const renewEarly = await fetchRenewEarly(pr, renew, audit);
       const { result: res, excluded } = Core.computeMonthFromPayloads({
         range: pr,
         audit,
@@ -2645,7 +2759,8 @@
         dis,
         sb,
         lvr: lvrBf,
-        extraExcluded: excludedStaff
+        extraExcluded: excludedStaff,
+        ...(renewEarly ? { renewEarly } : {})
       });
       excluded.forEach((n) => excludedStaff.add(n));
       state.prev = { key, totals: new Map(res.people.map((p) => [p.name, p.month.total])) };
@@ -3494,7 +3609,7 @@
     if (state.lkpi?.key !== key) loadLeaderKpi(range).catch((e) => console.warn('組長週報 KPI', e));
     const lk = state.lkpi;
     const regions = scope ? scopeRegions(scope) : ['全區', ...Core.KPI_REGIONS];
-    const title = `<h4 class="apt-sec-title">${scope ? esc(scopeLabel(scope)) : '各地區'}｜第一階段達成率・行政承接率・清冊／審件作業良率</h4>`;
+    const title = `<h4 class="apt-sec-title">${scope ? esc(scopeLabel(scope)) : '各地區'}｜第一階段達成率・行政承接率・AI承接率・清冊／審件作業良率</h4>`;
     if (!regions.length) return `${title}<p class="apt-empty">這位組長的組員在人力明細沒有部別，對不到地區</p>`;
     const cols = scope && regions.length > 1 ? [...regions, '小計'] : regions;
     const partsOf = (g) => (g === '小計' ? regions : [g]);
@@ -3531,6 +3646,20 @@
       }
       return { rate: total ? local / total : null, text: `行${local}／總${total}` };
     };
+    /** T-258 AI承接率：同一批案件、同一個總件數，分子＝審核人為 AI Robot 的件數 */
+    const aiTakeupX = (g, col) => {
+      if (!lk?.takeup || col < 0) return null;
+      let ai = 0;
+      let total = 0;
+      for (const r of partsOf(g)) {
+        const x = lk.takeup.get(r, 'total', col);
+        if (x) {
+          ai += x.ai || 0;
+          total += x.total;
+        }
+      }
+      return { rate: total ? ai / total : null, text: `AI${ai}／總${total}` };
+    };
     const qualityX = (kind, g) => {
       const q = lk?.quality;
       if (!q || q.error) return null;
@@ -3540,6 +3669,7 @@
     const rows = [
       { label: '第一階段以上達成率', sub: `業績月累計到 ${short(stageEnd)}`, target: 0.8, get: stageX, empty: '無正職行政' },
       { label: '行政承接率', sub: '本業績月累計', target: 0.8, get: (g) => takeupX(g, 'all'), loading: !lk?.takeup },
+      { label: 'AI承接率', sub: '本業績月累計', target: null, get: (g) => aiTakeupX(g, 'all'), loading: !lk?.takeup },
       { label: '清冊作業良率', sub: `公會期數 ${lk?.guild || prevGuild(range).guild}`, target: 0.9, get: (g) => qualityX('roster', g), loading: !lk?.quality },
       { label: '審件作業良率', sub: `公會期數 ${lk?.guild || prevGuild(range).guild}`, target: 0.9, get: (g) => qualityX('audit', g), loading: !lk?.quality }
     ];
@@ -3547,7 +3677,7 @@
       if (row.loading) return '<td class="apt-kpi-cell apt-kpi--none">讀取中…</td>';
       const x = row.get(g);
       if (!x || x.rate == null) return `<td class="apt-kpi-cell apt-kpi--none">—<small>${row.label.includes('良率') && lk?.quality?.error ? '讀取失敗' : row.empty || '無件數'}</small></td>`;
-      const tone = x.rate >= row.target ? 'g' : x.rate >= row.target - 0.1 ? 'y' : 'r';
+      const tone = row.target == null ? 'n' : x.rate >= row.target ? 'g' : x.rate >= row.target - 0.1 ? 'y' : 'r';
       return `<td class="apt-kpi-cell apt-kpi--${tone}${g === '小計' ? ' apt-kpi-sum' : ''}"><b>${(x.rate * 100).toFixed(1)}%</b><small>${x.text}</small></td>`;
     };
     const notes = [];
@@ -3560,10 +3690,10 @@
       <div class="apt-table-wrap"><table class="apt-table apt-kpi-table">
         <thead><tr><th>指標</th><th class="num">目標</th>${cols.map((g) => `<th class="apt-kpi-head">${esc(g)}</th>`).join('')}</tr></thead>
         <tbody>${rows
-          .map((row) => `<tr><th class="apt-kpi-label">${row.label}<small>${esc(row.sub)}</small></th><td class="num">${Math.round(row.target * 100)}%</td>${cols.map((g) => cell(row, g)).join('')}</tr>`)
+          .map((row) => `<tr><th class="apt-kpi-label">${row.label}<small>${esc(row.sub)}</small></th><td class="num">${row.target == null ? '—' : `${Math.round(row.target * 100)}%`}</td>${cols.map((g) => cell(row, g)).join('')}</tr>`)
           .join('')}</tbody>
       </table></div>
-      <p class="apt-sub-note">和後台「各地區KPI指標」同一套算法，${areaNames ? '地區依區主管負責的北區／中區／南區／高雄列出' : '地區依組長負責的北／中／南區列出'}。第一階段以上達成率＝在職正職行政中，業績月第一天累計到本週日（或業績月最後一天）點數達 ${Core.STAGE_1} 點的人數 ÷ 人數（依人力明細部別分區${areaNames ? '，只算營業處的行政，不含租賃管理部' : ''}）。承接率＝行政審核件數 ÷ 總件數（案件依物件／合約縣市、房審依房客縣市分區）。清冊／審件作業良率＝（總件數 − 公會意見錯誤件數）÷ 總件數，依公會期數按月計算，採上個月（同主管簡報月報）；清冊／案件為四期＋增辦四期＋五期加總。顏色：達目標綠、差 10% 以內黃、其餘紅。${notes.length ? `<br><span class="apt-bad">${esc(notes.join('；'))}</span>` : ''}</p>`;
+      <p class="apt-sub-note">和後台「各地區KPI指標」同一套算法，${areaNames ? '地區依區主管負責的北區／中區／南區／高雄列出' : '地區依組長負責的北／中／南區列出'}。第一階段以上達成率＝在職正職行政中，業績月第一天累計到本週日（或業績月最後一天）點數達 ${Core.STAGE_1} 點的人數 ÷ 人數（依人力明細部別分區${areaNames ? '，只算營業處的行政，不含租賃管理部' : ''}）。承接率＝行政審核件數 ÷ 總件數（案件依物件／合約縣市、房審依房客縣市分區）。AI承接率＝同一批案件中審核人為 AI Robot 的件數 ÷ 同一個總件數（與行政承接率同分母，依審核人姓名判斷，不看人力明細；未設目標，不標顏色）。清冊／審件作業良率＝（總件數 − 公會意見錯誤件數）÷ 總件數，依公會期數按月計算，採上個月（同主管簡報月報）；清冊／案件為四期＋增辦四期＋五期加總。顏色：達目標綠、差 10% 以內黃、其餘紅（AI承接率無目標，以灰色中性顯示）。${notes.length ? `<br><span class="apt-bad">${esc(notes.join('；'))}</span>` : ''}</p>`;
   }
 
   /* ---------- 品質儀表板：內部審件良率（本業績月抽查）、公會審件／清冊良率（公會意見，採上個月公會期數） ---------- */
@@ -11421,6 +11551,8 @@
       fetchSupabase(range),
       fetchLvrBackfill(range).catch(() => ({ ok: true, credits: [], empty: true }))
     ]);
+    /* T-259：與 load() 同一套續約提前認列 */
+    const renewEarly = renewRowsWithEarly(range, renew, audit, await fetchRenewEarly(range, renew, audit));
     const result = promoteAiRobot(Core.computePoints(auditRowsOf(audit), {
       start: range.start,
       end: range.end,
@@ -11430,7 +11562,7 @@
       opinions: sb.opinions || [],
       expenses: auditRowsOf(expenses),
       terminations: auditRowsOf(term),
-      renewals: auditRowsOf(renew),
+      renewals: renewEarly.rows,
       lvrBackfill: Core.dropExcludedRows(lvrRowsOf(lvrBf), excludedStaff),
       ...Core.disableCreditOpts(dis, sb.excluded)
     }));

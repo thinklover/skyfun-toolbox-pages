@@ -6,6 +6,8 @@
  *   - 不呼叫 skyfunsystem.com，也不 import skyfun-core.js 任何會抓公司系統的函式。
  *   - 只讀 env.ARREARS_KV 既有快取（KV.get；不寫快取）；只呼叫 env.SUPABASE_URL 底下的 REST，其他主機一律拒絕。
  *   - KV 只寫一個狀態 key：admin-points-monthly:status（TTL 90 天）。
+ *   - T-259（2026-12 業績月起）：另讀 M+1、M+2 續約（admin-points:renewals1）與判斷需要的較早審核快照
+ *     （admin-points:renewal-audit1，由每日排程 renewal-early-prep.js 準備；沒有再讀 audit3），缺少記 renewEarly 缺口（partial）。
  *   - 不印、不記錄任何金鑰；錯誤訊息會先遮蔽金鑰再記錄。
  *
  * 計算與前端行政績效中心同一份核心（shared/admin-points-core.js 由 /workspace/admin-points-monthly/sync-core.sh
@@ -252,6 +254,81 @@ export async function readCachesOnly(env, range) {
   return { audit, expenses, term, renew, dis, lvrV2, legacy, legacyNote, lvr: { ...lvrV2, legacy }, keys };
 }
 
+/* ───────────── T-259 續約提前認列（只讀 KV） ───────────── */
+
+/** 每日排程寫的精簡「合約已生效」審核快照（renewal-early-prep.js） */
+export function renewalAuditKey(range) {
+  return `admin-points:renewal-audit1:${range.start}:${range.end}`;
+}
+
+function fetchedAfterEnd(p, range) {
+  const endMs = monthEndMs(range);
+  if (endMs == null) return true;
+  const t = Date.parse(String((p && p.fetchedAt) || ""));
+  return Number.isFinite(t) && t >= endMs;
+}
+
+/**
+ * 讀業績月 M 提前認列需要的額外快取：續約 M+1、M+2（admin-points:renewals1）；
+ * 判斷需要的較早審核紀錄（先讀快照 renewal-audit1，沒有或不完整再讀 audit3）。
+ * 缺少／過期 → gaps（source "renewEarly"）；讀不到的審核月份由 rowsForMonth 標 unknown（該筆不計）再另記缺口。
+ * @returns { applies, renewals:[{year,month,payload}], audits:[{year,month,payload}], gaps, notes }
+ */
+export async function readRenewalEarly(env, range, baseRenew) {
+  const RE = Core.RenewalEarly;
+  const out = { applies: false, renewals: [], audits: [], gaps: [], notes: [] };
+  if (!RE || !RE.applies(range.year, range.month)) return out;
+  out.applies = true;
+  const kv = kvOf(env);
+  const plan = RE.plan(range.year, range.month);
+  for (const m of plan.renewMonths) {
+    const p = await readAdminPointsCache(kv, cacheKeys(m).renew);
+    let reason = "";
+    if (!p || p.missing) reason = (p && p.reason) || "沒有快取";
+    else if (p.error) reason = `讀取錯誤：${String(p.error).slice(0, 120)}`;
+    else if (Number(p.pending) > 0) reason = `還有 ${Number(p.pending)} 件補抓中（pending）`;
+    else if (!Array.isArray(p.rows)) reason = "快取沒有 rows";
+    else if (!fetchedAfterEnd(p, range)) reason = `快取抓取時間 ${p.fetchedAt || "（無）"} 早於業績月結束`;
+    if (reason) out.gaps.push({ source: "renewEarly", reason: `${m.key} 續約（提前認列用）${reason}` });
+    out.renewals.push({ year: m.year, month: m.month, payload: RE.payloadOk(p) ? p : { missing: true, reason } });
+  }
+  const need = RE.neededAuditMonths({ range, renew: baseRenew, renewExtra: out.renewals });
+  for (const m of need) {
+    const snap = await readAdminPointsCache(kv, renewalAuditKey(m));
+    if (RE.payloadOk(snap) && fetchedAfterEnd(snap, m)) {
+      out.audits.push({ year: m.year, month: m.month, payload: snap });
+      continue;
+    }
+    const audit = await readAdminPointsCache(kv, cacheKeys(m).audit);
+    if (RE.payloadOk(audit) && fetchedAfterEnd(audit, m)) {
+      out.audits.push({ year: m.year, month: m.month, payload: audit });
+      continue;
+    }
+    out.notes.push(`${m.key} 審核紀錄（續約提前認列判斷用）沒有完整快照`);
+    out.audits.push({ year: m.year, month: m.month, payload: { missing: true } });
+  }
+  return out;
+}
+
+/**
+ * 依提前認列規則產生給 Core.computeMonthFromPayloads 的續約 payload（bundle 內同一段程式）。
+ * @returns { renew: payload, summary, gaps }
+ */
+export function renewForMonthly(range, caches, early) {
+  const RE = Core.RenewalEarly;
+  if (!early || !early.applies) return { renew: caches.renew, summary: null, gaps: [] };
+  const res = RE.rowsForMonth({ range, renew: caches.renew, audit: caches.audit, renewExtra: early.renewals, auditExtra: early.audits });
+  const gaps = [];
+  if (res.unknown.length) {
+    gaps.push({
+      source: "renewEarly",
+      reason: `${res.unknown.length} 件續約缺 ${res.missingAudit.join("、")} 審核紀錄，無法確認是否已在前月認列，暫不計（避免重複計點）`
+    });
+  }
+  const summary = { early: res.early, movedOut: res.movedOut, unknown: res.unknown.length, missingRenew: res.missingRenew, missingAudit: res.missingAudit, counted: res.rows.length };
+  return { renew: RE.toPayload(res.rows, RE.payloadOk(caches.renew) ? caches.renew : null), summary, gaps };
+}
+
 /* ───────────── Supabase ───────────── */
 
 /** POST {SUPABASE_URL}/rest/v1/rpc/admin_points_payload（service_role 專用，回傳同 admin_points_view） */
@@ -420,6 +497,8 @@ export async function runMonthlyPoints(env, opts = {}) {
     }
 
     const caches = await readCachesOnly(env, range);
+    // T-259：續約提前認列需要的 M+1、M+2 續約與較早審核紀錄（只讀 KV）
+    const early = await readRenewalEarly(env, range, caches.renew);
     let sb = null;
     let sbError = "";
     try {
@@ -439,19 +518,25 @@ export async function runMonthlyPoints(env, opts = {}) {
       return finishRun(env, status, rows, dry);
     }
 
+    const renewEarly = renewForMonthly(range, caches, early);
+    const earlyGaps = [...early.gaps, ...renewEarly.gaps];
+    status.gaps.push(...earlyGaps);
+    status.notes.push(...early.notes);
+    if (renewEarly.summary) status.renewEarly = renewEarly.summary;
+
     const { result } = Core.computeMonthFromPayloads({
       range,
       audit: caches.audit,
       expenses: caches.expenses,
       term: caches.term,
-      renew: caches.renew,
+      renew: renewEarly.renew,
       dis: caches.dis,
       sb,
       lvr: caches.lvr
     });
 
-    const partial = gap.partial;
-    const gapSources = gap.gaps.map((g) => g.source);
+    const partial = gap.partial || earlyGaps.length > 0;
+    const gapSources = [...new Set(status.gaps.map((g) => g.source))];
     let invalid = 0;
     for (const p of eligiblePeople(result)) {
       const pts = p?.month?.total;

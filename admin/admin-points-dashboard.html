@@ -9,7 +9,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="../js/supabase-config.js?v=20260922-qa-sync1"></script>
   <script src="../js/r2-files.js?v=20261223-r2prod1"></script>
-  <script src="../js/admin-points-core.js?v=20261128-lvrall-nore2-hermit1-liuview1-t252"></script>
+  <script src="../js/admin-points-core.js?v=20261128-lvrall-nore2-hermit1-liuview1-t252-t258-t259"></script>
   <script src="../js/admin-deck.js?v=20261012-2"></script>
   <script src="../js/admin-boss-deck.js?v=20261012-3"></script>
   <script src="../js/guide-exam-data.js?v=20261010-1"></script>
@@ -141,6 +141,9 @@
     .rpt-sheet .kpi-table td.tk-cell b { font-size: 0.95rem; }
     .rpt-sheet .kpi-table td.tk-cell small { font-size: 0.68rem; word-break: keep-all; }
     .rpt-sheet .kpi-table td.tk-none { background: #f8fafc; color: #94a3b8; }
+    /* T-258 AI承接率：未設目標，中性灰色 */
+    .rpt-sheet .kpi-table td.tk-n { background: #f1f5f9; color: #334155; }
+    .tk-ai-sum { font-size: 0.8rem; color: #334155; background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 0.4rem; padding: 0.35rem 0.6rem; margin-top: 0.5rem; }
     .rpt-sheet .kpi-table th.tk-label { min-width: 0; white-space: normal; word-break: keep-all; }
     .kpi-src td, .kpi-src th { text-align: center; }
     .kpi-src td.l, .kpi-src th.l { text-align: left; }
@@ -523,10 +526,11 @@
     </div>
 
     <div id="tab-kpi" class="space-y-4 hidden">
-      <div class="page-head"><h2>各地區KPI指標</h2><p>第一階段以上達成率、行政承接率、清冊／審件作業良率，分地區與全區</p></div>
+      <div class="page-head"><h2>各地區KPI指標</h2><p>第一階段以上達成率、行政承接率、AI承接率、清冊／審件作業良率，分地區與全區</p></div>
       <details class="help"><summary>資料來源與算法</summary>
         <p><b>第一階段以上達成率</b>（目標 80%）：同月份業績月（前月 29 日～當月 28 日）在職正職行政中，月累計點數達 250 點以上的人數 ÷ 正職行政人數，依人力明細的地區分（部別寫「大台北」的算在台北），點數和「點數月累計」相同。週報為業績月第一天累計到該週最後一天。</p>
         <p class="mt-2"><b>行政承接率</b>（目標 80%）：和「各地區行政承接率」相同算法（行政審核件數 ÷ 總件數，房審依房客縣市），改依案件縣市分到這 12 區；全區含其他縣市。週報為該週的件數。</p>
+        <p class="mt-2"><b>AI承接率</b>（未設目標）：和行政承接率同一批案件、同一個總件數，分子＝審核人為 AI Robot 的件數（姓名去空白、不分大小寫，只看審核人，不看人力明細），AI承接率＝AI Robot 審核件數 ÷ 總件數；分地區、週報各週的方式與行政承接率相同。沒有目標，目標欄顯示「—」，以灰色中性顯示，不標紅綠。</p>
         <p class="mt-2"><b>清冊／審件作業良率</b>（目標 90%）：正確率＝（總件數－錯誤件數）÷ 總件數。清冊總件數＝星鴻「表單製作」表單04＋表單09（期別二、表單狀態已歸檔）的筆數，每個縣市抓 4 期、4-1 期、5 期；台北的 4 期、4-1 期抓星華，嘉義的 4 期、4-1 期抓星華嘉義，新竹含竹市竹縣、嘉義 5 期含嘉市嘉縣。審件總件數＝「媒合管理」起租日在當月、狀態已生效的案件，依登記縣市分區。錯誤件數＝行政填寫的清冊意見／案件意見中，公會期數等於這個月的筆數，依填寫的縣市分區（案件意見沒填縣市時依媒合編號判斷）。全區含其他縣市與分不到地區的件數。星鴻資料快取 6 小時，按「重新抓取」會重讀最新資料。</p>
         <p class="mt-2">週別從業績月第一天起算，每週到星期五為止（和地區承接率相同）。清冊／審件作業良率依公會期數按月計算，只在月報顯示。</p>
       </details>
@@ -1367,7 +1371,14 @@
         const tenant = tn.error
           ? `房客地區暫時查不到（${tn.error}），本月房審 ${u.tenant} 件未列入`
           : `依房客管理的縣市分區${u.tenant ? `；${u.tenant} 件查不到縣市未列入` : ''}${tn.pending ? `（還有 ${tn.pending} 位房客的地區在查詢中，稍後按「重新產出」會補上）` : ''}`;
-        return `承接率＝行政審核件數／總件數；行＝人力明細上的行政，非＝其他人（業務、主管等）。※ 房審：${tenant}。${u.noAddress ? `另有 ${u.noAddress} 件地址看不出縣市，未列入。` : ''}`;
+        return `承接率＝行政審核件數／總件數；行＝人力明細上的行政，非＝其他人（業務、主管等）。AI承接率＝同一批案件中審核人為 AI Robot 的件數／同一個總件數（只看審核人姓名）。※ 房審：${tenant}。${u.noAddress ? `另有 ${u.noAddress} 件地址看不出縣市，未列入。` : ''}`;
+      }
+      /** T-258：全區摘要（本業績月合計，同分母）：行政承接率＋AI承接率 */
+      function tkAiSummary(t) {
+        const x = t.get('全區', 'total', 'all');
+        if (!x || !x.total) return '全區：本業績月無件數（行政承接率 —、AI承接率 —）';
+        const pct = (n) => `${((n / x.total) * 100).toFixed(1)}%`;
+        return `全區（本業績月合計）：總${x.total}件｜行政承接率 ${pct(x.local)}（行${x.local}／總${x.total}）｜AI承接率 ${pct(x.ai || 0)}（AI${x.ai || 0}／總${x.total}）`;
       }
 
       function renderTakeup() {
@@ -1392,6 +1403,7 @@
             <div class="rpt-title">${r.year - 1911}年${r.month}月｜各地區行政承接率</div>
             <div class="rpt-info">業績月：${slashDate(r.start)}–${slashDate(r.end)}　｜　資料截至：${slashDate(r.end < today ? r.end : today)}</div>
             <div class="rpt-note">${esc(tkNote(t))}</div>
+            <div class="tk-ai-sum" data-tk-ai-sum>${esc(tkAiSummary(t))}</div>
             <div style="height:0.7rem"></div>
             ${areas || '<p class="muted">本業績月沒有可分地區的案件</p>'}
           </div>`;
@@ -1476,6 +1488,7 @@
           };
           line(`${r.year - 1911}年${r.month}月｜各地區行政承接率`, st.title, 26);
           line(tkNote(t), st.note, 34);
+          line(tkAiSummary(t), st.note, 22);
           for (const a of t.areas) {
             aoa.push([]);
             line(`${a.name}｜案件所在地行政承接率`, st.title);
@@ -1516,6 +1529,8 @@
       const KPI_ROWS = [
         { key: 'stage', label: '第一階段以上達成率', week: '累計到該週', target: 0.8, rate: (x) => (x.total ? x.hit / x.total : null), text: (x) => `達標${x.hit}／${x.total}人`, empty: '無正職行政' },
         { key: 'takeup', label: '行政承接率', week: '各週件數', target: 0.8, rate: (x) => (x.total ? x.local / x.total : null), text: (x) => `行${x.local}／總${x.total}`, empty: '無件數' },
+        /* T-258：AI承接率＝同一批案件中 AI Robot 審核件數 ÷ 同一個總件數；未設目標（target null＝目標「—」、中性色）；主管簡報不列（noBoss） */
+        { key: 'ai', label: 'AI承接率', week: '各週件數', target: null, noBoss: true, rate: (x) => (x.total ? (x.ai || 0) / x.total : null), text: (x) => `AI${x.ai || 0}／總${x.total}`, empty: '無件數' },
         { key: 'roster', label: '清冊作業良率', target: 0.9, monthly: true, rate: kpiErrRate, text: (x) => `錯${x.err}／總${x.total}`, empty: '無件數' },
         { key: 'audit', label: '審件作業良率', target: 0.9, monthly: true, rate: kpiErrRate, text: (x) => `錯${x.err}／總${x.total}`, empty: '無件數' }
       ];
@@ -1539,8 +1554,11 @@
         return kpiM(year, month);
       }
       const kpiPct = (rate) => `${(rate * 100).toFixed(1).replace(/\.0$/, '')}%`;
+      /** 目標欄文字：沒有目標（AI承接率）顯示「—」 */
+      const kpiGoal = (row) => (row.target == null ? '—' : kpiPct(row.target));
       function kpiClass(rate, target) {
         if (rate == null) return 'tk-none';
+        if (target == null) return 'tk-n';
         if (rate >= target) return 'tk-g';
         if (rate >= target - 0.1) return 'tk-y';
         return 'tk-r';
@@ -1667,7 +1685,7 @@
       function kpiValue(k, row, g, col) {
         if (row.monthly) return col === 'all' ? k[row.key][g] : null;
         if (!k.perf.range) return null;
-        return row.key === 'stage' ? k.perf.stage.get(g, col) : k.perf.takeup.get(g, 'total', col);
+        return row.key === 'stage' ? k.perf.stage.get(g, col) : k.perf.takeup.get(g, 'total', col); /* takeup 與 ai 共用同一格（local／ai／total） */
       }
       function kpiEmpty(k, row) {
         return row.monthly || k.perf.range ? row.empty : k.perf.missing;
@@ -1712,7 +1730,7 @@
         return KPI_BLOCKS.map((regions) => `<table class="tk-table kpi-table"><thead>
             <tr><th class="tk-label" rowspan="2">KPI 指標</th>${regions.map((g) => `<th class="tk-region" colspan="2">${g}</th>`).join('')}</tr>
             <tr>${regions.map(() => '<th class="tk-week">目標</th><th class="tk-week">本月<wbr>實績</th>').join('')}</tr>
-          </thead><tbody>${KPI_ROWS.map((row) => `<tr><th class="tk-label">${row.label}</th>${regions.map((g) => `<td class="kpi-goal">${kpiPct(row.target)}</td>${kpiCellHtml(k, row, g, 'all')}`).join('')}</tr>`).join('')}</tbody></table>`).join('<div style="height:0.8rem"></div>');
+          </thead><tbody>${KPI_ROWS.map((row) => `<tr><th class="tk-label">${row.label}</th>${regions.map((g) => `<td class="kpi-goal">${kpiGoal(row)}</td>${kpiCellHtml(k, row, g, 'all')}`).join('')}</tr>`).join('')}</tbody></table>`).join('<div style="height:0.8rem"></div>');
       }
 
       function kpiWeekTables(k) {
@@ -1720,7 +1738,7 @@
         if (!cols.length) return `<p class="muted">${esc(k.perf.missing || '這個業績月還沒開始')}，沒有週資料。</p>`;
         const regions = ['全區', ...Core.KPI_REGIONS];
         return KPI_ROWS.filter((row) => !row.monthly).map((row) => `<div class="tk-area">
-            <div class="tk-area-title">${row.label}｜目標 ${kpiPct(row.target)}｜${row.week}</div>
+            <div class="tk-area-title">${row.label}｜目標 ${kpiGoal(row)}｜${row.week}</div>
             <table class="tk-table kpi-table kpi-week"><thead>
               <tr><th class="tk-label">地區</th>${cols.map((c) => `<th class="tk-week">${c.label}<small>${c.sub}</small></th>`).join('')}<th class="tk-week">本月<small>整月</small></th></tr>
             </thead><tbody>${regions.map((g) => `<tr class="${g === '全區' ? 'tk-total' : ''}"><th class="tk-label">${g}</th>${cols.map((c) => kpiCellHtml(k, row, g, c.key)).join('')}${kpiCellHtml(k, row, g, 'all')}</tr>`).join('')}</tbody></table>
@@ -1949,7 +1967,7 @@
           const font = (o) => Object.assign({ name: 'Microsoft JhengHei', sz: 10 }, o);
           const center = { horizontal: 'center', vertical: 'center', wrapText: true };
           const fill = (rgb) => ({ fgColor: { rgb } });
-          const FILL = { 'tk-g': 'D9F2D9', 'tk-y': 'FFF2CC', 'tk-r': 'F8D7DA', 'tk-none': 'F8FAFC' };
+          const FILL = { 'tk-g': 'D9F2D9', 'tk-y': 'FFF2CC', 'tk-r': 'F8D7DA', 'tk-none': 'F8FAFC', 'tk-n': 'F1F5F9' };
           const st = {
             title: { font: font({ bold: true, sz: 13, color: { rgb: 'FFFFFF' } }), fill: fill('0B1F44'), alignment: center },
             info: { font: font({ bold: true, sz: 9 }), fill: fill('FBF3E4'), alignment: { wrapText: true, vertical: 'center' } },
@@ -2004,7 +2022,7 @@
             ms.aoa.push([ms.blank(st.head), ...regions.flatMap(() => [{ v: '目標', t: 's', s: st.head }, { v: '本月實績', t: 's', s: st.head }])]);
             for (const row of KPI_ROWS) {
               ms.heights[ms.aoa.length] = 30;
-              ms.aoa.push([{ v: row.label, t: 's', s: st.head }, ...regions.flatMap((g) => [{ v: kpiPct(row.target), t: 's', s: st.goal }, xCell(row, g, 'all')])]);
+              ms.aoa.push([{ v: row.label, t: 's', s: st.head }, ...regions.flatMap((g) => [{ v: kpiGoal(row), t: 's', s: st.goal }, xCell(row, g, 'all')])]);
             }
           }
           XLSX.utils.book_append_sheet(wb, finishSheet(ms, [{ wch: 18 }, ...Array.from({ length: width - 1 }, (_, i) => ({ wch: i % 2 ? 13 : 7 }))]), `${k.m.month}月KPI`);
@@ -2017,7 +2035,7 @@
             ws.line(kpiInfo(k), st.info, 46);
             for (const row of KPI_ROWS.filter((r) => !r.monthly)) {
               ws.aoa.push([]);
-              ws.line(`${row.label}｜目標 ${kpiPct(row.target)}｜${row.week}`, st.title);
+              ws.line(`${row.label}｜目標 ${kpiGoal(row)}｜${row.week}`, st.title);
               ws.heights[ws.aoa.length] = 30;
               ws.aoa.push([{ v: '地區', t: 's', s: st.head }, ...cols.map((c) => ({ v: `${c.label}\n${c.sub}`, t: 's', s: st.head })), { v: '本月', t: 's', s: st.head }]);
               for (const g of ['全區', ...Core.KPI_REGIONS]) {
@@ -4017,7 +4035,7 @@
             `清冊／審件良率：本月實績採${kPrev.m.year}年${pad2(kPrev.m.month)}月（公會期數）；去年同期只有全區（取自管理部KPI月報）`
           ],
           blocks: KPI_BLOCKS,
-          rows: KPI_ROWS,
+          rows: KPI_ROWS.filter((row) => !row.noBoss), /* T-258：主管簡報維持原本四項，不列 AI承接率 */
           cell(row, g) {
             if (row.monthly) {
               const x = kPrev[row.key][g];
@@ -4802,21 +4820,24 @@
           say(err.message);
         }
       });
+      /** T-261 匯出「審件狀態」「系統／紙本問題」：照列表，只有案件意見有值；空值輸出空白 */
+      const opCaseOnly = (o, v) => (o.kind === 'case' && v != null ? String(v).trim() : '');
       $('op-xlsx').addEventListener('click', async () => {
         const rows = opFiltered(false);
         if (!rows.length) return say('沒有可以匯出的資料');
         try {
           await loadXlsx();
           const grp = OP_GROUP[$('op-group').value] || OP_GROUP.guild;
-          const aoa = [[grp.label, '類別', '填寫時間', '行政', '組別', '公會期數', '縣市', '媒合編號／清冊期數', '意見時間', '缺失類別', '公會意見內容', '行政檢討對策', '點數']].concat(
+          const aoa = [[grp.label, '類別', '填寫時間', '行政', '組別', '公會期數', '縣市', '媒合編號／清冊期數', '意見時間', '審件狀態', '系統／紙本問題', '缺失類別', '公會意見內容', '行政檢討對策', '點數']].concat(
             rows.slice().sort((a, b) => grp.sort(grp.key(a), grp.key(b))).map((o) => [
               grp.key(o), OP_KIND[o.kind] || o.kind, opTime(o), o.name || '', opLeader(o.name), o.guildPeriod || '', o.region || '',
-              opRef(o) + (o.rosterItem && !opIsRosterAll(o) ? `（${o.rosterItem}）` : ''), o.opinionDate || '', o.category || '', o.content || '', o.measure || '',
+              opRef(o) + (o.rosterItem && !opIsRosterAll(o) ? `（${o.rosterItem}）` : ''), o.opinionDate || '',
+              opCaseOnly(o, o.auditStatus), opCaseOnly(o, o.systemPaper), o.category || '', o.content || '', o.measure || '',
               o.noPoints ? `不給點${o.noPointsReason ? `：${o.noPointsReason}` : ''}` : 1
             ])
           );
           const ws = XLSX.utils.aoa_to_sheet(aoa);
-          ws['!cols'] = [{ wch: 12 }, { wch: 9 }, { wch: 11 }, { wch: 9 }, { wch: 10 }, { wch: 9 }, { wch: 6 }, { wch: 20 }, { wch: 11 }, { wch: 22 }, { wch: 60 }, { wch: 40 }, { wch: 18 }];
+          ws['!cols'] = [{ wch: 12 }, { wch: 9 }, { wch: 11 }, { wch: 9 }, { wch: 10 }, { wch: 9 }, { wch: 6 }, { wch: 20 }, { wch: 11 }, { wch: 9 }, { wch: 16 }, { wch: 22 }, { wch: 60 }, { wch: 40 }, { wch: 18 }];
           const wb = XLSX.utils.book_new();
           XLSX.utils.book_append_sheet(wb, ws, '公會意見');
           XLSX.writeFile(wb, `公會意見_依${grp.label}.xlsx`);

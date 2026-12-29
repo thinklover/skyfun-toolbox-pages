@@ -220,13 +220,16 @@ test('js/admin-points.js：所有 computePoints／durationReport 結果都經過
 test('不動週會應閱／小考名單與核心：相關檔案不含 AI Robot 特例', () => {
   // 主線已合併 T-238（115/12/28 行政週會），週會檔不再與 2ad5c82 逐字比對；只確認名單與核心沒有 AI Robot 特例
   for (const f of ['js/admin-points-core.js', 'js/admin-weekly-meeting.js', 'js/admin-meeting.js', 'js/growth-compass.js']) {
-    assert.ok(!/ai\s*robot/i.test(read(f)), `${f} 不可有 AI Robot 特例`);
+    let text = read(f);
+    // T-258：核心只允許 takeupReport 用的 isAiReviewer（AI承接率另外累加，不改點數／行政判定）
+    if (f === 'js/admin-points-core.js') text = text.replace(/\n  function isAiReviewer\(name\) \{\n[^\n]*\n  \}\n/, '\n');
+    assert.ok(!/ai\s*robot/i.test(text), `${f} 不可有 AI Robot 特例`);
   }
 });
 
 test('index.html：admin-points.js 版本號為 20261228-prod1-t241（合併 T-243 後為 20261228-prod1-t241-t243），且只引用一次', () => {
   // 本批次合併多個功能，不再限制 index.html 只改一處
   // T-252 在尾端加上 -t252
-  assert.match(INDEX, /<script src="\.\/js\/admin-points\.js\?v=20261228-prod1-t241(?:-t243)?(?:-t252)?(?:-t260)?"><\/script>/);
+  assert.match(INDEX, /<script src="\.\/js\/admin-points\.js\?v=20261228-prod1-t241(?:-t243)?(?:-t252)?(?:-t260)?(?:-t258)?(?:-t259)?"><\/script>/);
   assert.equal((INDEX.match(/js\/admin-points\.js\?v=/g) || []).length, 1, 'admin-points.js 只引用一次');
 });

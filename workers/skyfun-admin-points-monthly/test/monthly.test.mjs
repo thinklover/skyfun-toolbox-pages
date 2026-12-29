@@ -69,6 +69,10 @@ function seedFromFixture(fx, drop = []) {
     [k.lvrLegacy]: JSON.stringify(fx.lvrLegacy)
   };
   for (const d of drop) delete seed[k[d]];
+  // T-259：2026-12 起月結另讀 M+1、M+2 續約（提前認列）；給空的完整快取，維持原本 done 的情境
+  for (const m of [Core.perfMonthRange(2027, 1), Core.perfMonthRange(2027, 2)]) {
+    seed[cacheKeys(m).renew] = JSON.stringify({ ok: true, fields: ['id', 'no', 'name', 'contractType', 'leaseEnd', 'auditor', 'time', 'date'], rows: [], pending: 0, fetchedAt: '2026-12-29T00:04:00.000Z' });
+  }
   return seed;
 }
 

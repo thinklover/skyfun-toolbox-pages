@@ -1007,10 +1007,12 @@
       return String((u && (u.name || u.username)) || '').slice(0, 40);
     } catch (e) { return ''; }
   }
-  /* 部門為客服部（toolbox-auth.js 有 isCustomerServiceDept 就用它，舊版快取則看 getUser().team） */
+  /* 部門為客服部（toolbox-auth.js 有 isCustomerServiceDept 就用它，舊版快取則看 getUser().team）
+   * T-256：有 isCustomerServiceToolUser 時改用它——客服部或客服專區個人放行（陳品蓁），客訴處理比照客服部 */
   function isCsDept() {
     var a = global.skyfunAuth;
     if (!a) return false;
+    if (typeof a.isCustomerServiceToolUser === 'function') return !!a.isCustomerServiceToolUser();
     if (typeof a.isCustomerServiceDept === 'function') return !!a.isCustomerServiceDept();
     try {
       var u = typeof a.getUser === 'function' ? a.getUser() : null;

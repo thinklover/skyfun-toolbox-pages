@@ -719,7 +719,32 @@
     try { return window.skyfunAuth?.getToken?.() || ''; } catch (_) { return ''; }
   }
 
+  /* ===== T-256（處長 為倢 2026-12-29）：客服部／陳品蓁 財會專區一律唯讀 =====
+   * 唯讀使用者改走 js/fin-cs-readonly.js 的獨立畫面（只呼叫 fin_report_cs_readonly）；
+   * 本檔所有讀寫入口（RPC、Storage 上傳、修改 Worker、公司系統查詢、送件／補件／止付／刪除／狀態／檔案）都在這裡擋下。 */
+  const FIN_CS_READONLY_MSG = '唯讀模式：此帳號在財會專區只能查看負責區域的案件，不能送件、補件、編輯、刪除或上傳附件。';
+  function isCsReadonly() {
+    try {
+      const a = window.skyfunAuth;
+      return !!(a && typeof a.isFinanceCsReadonly === 'function' && a.isFinanceCsReadonly());
+    } catch (_) { return false; }
+  }
+  function assertNotCsReadonly() {
+    if (!isCsReadonly()) return;
+    const err = new Error(FIN_CS_READONLY_MSG);
+    err.code = 'FIN_CS_READONLY';
+    throw err;
+  }
+  /** UI 入口用：唯讀時提示並回傳 true（呼叫端直接 return） */
+  function csReadonlyBlocked() {
+    if (!isCsReadonly()) return false;
+    try { setMsg(FIN_CS_READONLY_MSG, 'err'); } catch (_) { /* ignore */ }
+    try { window.FinCsReadonly?.show?.(); } catch (_) { /* ignore */ }
+    return true;
+  }
+
   function rpaHeaders() {
+    assertNotCsReadonly();
     const h = { 'Content-Type': 'application/json' };
     const t = token();
     if (t) {
@@ -3391,6 +3416,7 @@
   }
 
   async function storageUploadOnce(sb, bucket, path, file, opts) {
+    if (isCsReadonly()) return { error: new Error(FIN_CS_READONLY_MSG), thrown: true };
     try {
       const res = await sb.storage.from(bucket).upload(path, file, opts);
       return res || {};
@@ -3432,6 +3458,7 @@
 
   async function rpc(name, args) {
     if (!window.skyfunAuth?.rpc) throw new Error('請先登入工具箱');
+    assertNotCsReadonly();
     return window.skyfunAuth.rpc(name, args);
   }
 
@@ -5329,6 +5356,7 @@
   }
 
   async function submitDupDelete() {
+    if (csReadonlyBlocked()) return; /* T-256 唯讀 */
     const ctx = state.dupdel;
     if (!ctx || state.dupdelBusy) return;
     setDupDelBusy(true);
@@ -5496,6 +5524,7 @@
 
   /** 依序上傳已選財務檔案（同 uploadSelected 流程，但用 finFileExt／固定 contentType；已上傳過的不重傳） */
   async function uploadFinanceFiles(items, onProgress) {
+    assertNotCsReadonly(); /* T-256 唯讀 */
     if (!items.length) return [];
     const sb = sbClient();
     if (!sb) throw new Error('尚未設定 Supabase 連線');
@@ -5632,6 +5661,7 @@
   }
 
   async function financeSetFiles(id, add, removeIds) {
+    assertNotCsReadonly(); /* T-256 唯讀 */
     let res;
     try {
       res = await rpc('fin_report_finance_set_files', {
@@ -5654,6 +5684,7 @@
 
   /** 已通過案件補傳（p_add）或刪除（p_remove_ids）財務檔案 */
   async function manageFinanceFiles(id, mode, fileId, fileName) {
+    if (csReadonlyBlocked()) return; /* T-256 唯讀 */
     const key = String(id);
     if (state.finBusy[key]) return;
     if (pendingFileCopies.size) { await waitFileCopies(); if (state.finBusy[key]) return; } /* T-207：等選檔複本完成 */
@@ -6346,6 +6377,7 @@
 
   /** 帶財務提供檔案通過：只呼叫 5 參數版；後端未更新時明確報錯，絕不默默改成不帶檔案通過 */
   async function financeSetStatusWithFiles(id, status, note, financeFiles) {
+    assertNotCsReadonly(); /* T-256 唯讀 */
     const trimmed = String(note || '').trim().slice(0, 1000);
     const args = {
       p_token: token(),
@@ -6374,6 +6406,7 @@
   }
 
   async function financeSetStatus(id, status, note, financeFiles) {
+    assertNotCsReadonly(); /* T-256 唯讀 */
     if (Array.isArray(financeFiles) && financeFiles.length) {
       return financeSetStatusWithFiles(id, status, note, financeFiles);
     }
@@ -6414,6 +6447,7 @@
   }
 
   async function financeReject(id, reason) {
+    assertNotCsReadonly(); /* T-256 唯讀 */
     const res = await rpc('fin_report_finance_reject', {
       p_token: token(),
       p_id: Number(id),
@@ -6426,6 +6460,7 @@
   }
 
   async function loadMine() {
+    if (isCsReadonly()) { clearFinStateForReadonly(); return; } /* T-256 唯讀：不呼叫 fin_report_mine／list_for_finance */
     state.mine = [];
     state.mineFull = null;
     state.leaderAreas = [];
@@ -7613,6 +7648,7 @@
   }
 
   async function uploadSelected(files) {
+    assertNotCsReadonly(); /* T-256 唯讀 */
     if (!files.length) return [];
     const sb = sbClient();
     if (!sb) throw new Error('尚未設定 Supabase 連線');
@@ -7693,6 +7729,7 @@
 
   /** 呼叫 Worker；回傳 JSON（{ok,...}），HTTP 狀態碼放在 res.httpStatus。不把 token 放進網址。 */
   async function finEditCall(path, body) {
+    if (isCsReadonly()) return { ok: false, error: FIN_CS_READONLY_MSG, code: 'FIN_CS_READONLY' };
     let resp;
     try {
       resp = await fetch(FIN_EDIT_BASE + path, {
@@ -8243,6 +8280,7 @@
 
   /** mode：'rejected'（已退回，既有 RPC fin_report_get_for_edit）或 'pending'（待處理，Worker /pending-edit/get） */
   async function openRejectEdit(row, btn, mode) {
+    if (csReadonlyBlocked()) return; /* T-256 唯讀 */
     mode = mode === 'pending' ? 'pending' : 'rejected';
     const mt = reditModeText(mode);
     if (state.redit || state.reditOpening) return;
@@ -8300,6 +8338,7 @@
   }
 
   async function submitRejectEdit() {
+    if (csReadonlyBlocked()) return; /* T-256 唯讀 */
     if (pendingFileCopies.size) await waitFileCopies(); /* T-207：等選檔複本完成 */
     const ctx = state.redit;
     if (!ctx || state.reditBusy) return;
@@ -8520,6 +8559,7 @@
   }
 
   async function submitStopPause() {
+    if (csReadonlyBlocked()) return; /* T-256 唯讀 */
     const ctx = state.spause;
     if (!ctx || state.spauseBusy) return;
     const ta = $('fin-spause-reason');
@@ -9142,6 +9182,7 @@
   }
 
   async function confirmCheckModalSubmit() {
+    if (csReadonlyBlocked()) return; /* T-256 唯讀 */
     if (state.busy || !state.pendingSubmit) return;
     const gate = needsCompanyCompare(state.pendingSubmit.issueType)
       ? evaluateCompareGate(true)
@@ -9167,6 +9208,7 @@
   }
 
   async function doActualSubmit(ctx) {
+    if (csReadonlyBlocked()) return; /* T-256 唯讀 */
     if (!ctx || state.busy) return;
     const { fullName, office, issueType, payload } = ctx;
     /* T-155 ISSUE_PAY（任何細項）：有查且全部相符 → 真實比對結果；其餘 → 「略過比對」誠實紀錄（見 payCompanyComparePayload） */
@@ -10317,7 +10359,18 @@
   document.addEventListener('skyfun-auth-ready', function () {
     const page = $('page-finance');
     if (!page || page.classList.contains('hidden')) return;
+    /* T-256：唯讀使用者不載入 fin_report_mine 等任何既有財會查詢，改顯示獨立唯讀畫面 */
+    if (isCsReadonly()) {
+      clearFinStateForReadonly();
+      try { window.FinCsReadonly?.show?.(); } catch (_) { /* ignore */ }
+      return;
+    }
     state.mineLoaded = false;
+    /* T-256：前一位是唯讀使用者（本頁從未綁定填單／儀表板）→ 換成一般使用者時完整跑一次 onShow，避免畫面未綁定 */
+    if (!state.dashBound && window.FinReport && typeof window.FinReport.onShow === 'function') {
+      window.FinReport.onShow();
+      return;
+    }
     const run = function () {
       if (state.mineLoading) {
         setTimeout(run, 80);
@@ -10373,6 +10426,18 @@
 
   window.finGoBack = finGoBack;
 
+  /** T-256：切換成唯讀使用者時，清掉前一位使用者留在記憶體與畫面上的財會資料（避免換人登入後殘留） */
+  function clearFinStateForReadonly() {
+    state.mine = [];
+    state.mineFull = null;
+    state.errPool = null;
+    state.mineLoaded = false;
+    state.pendingSubmit = null;
+    ['fin-gauges', 'fin-detail-list'].forEach(function (id) { const el = $(id); if (el) el.innerHTML = ''; });
+    const det = $('fin-detail');
+    if (det) { det.hidden = true; det.classList.add('hidden'); }
+  }
+
   window.FinReport = {
     assertInlineCheck() { return inlineCheckMissing(); },
     assertInlineCheckNext() { return inlineCheckNextMessage(); },
@@ -10382,12 +10447,13 @@
     },
     syncInlineCheck() { renderInlineCheck(); },
     syncReceivable() { applyReceivableUi(); },
-    saveDraft() { return saveFinDraft({ fromButton: true, includeFiles: true }); },
-    listDrafts() { return listFinDrafts(); },
-    openDraft(id) { return openFinDraft(id); },
-    deleteDraft(id) { return deleteFinDraftById(id); },
-    startNewDraft() { return startNewFinDraft(); },
-    openIssue(issueType) { openIssueCard(issueType); },
+    /* T-256：唯讀使用者呼叫填單／暫存相關入口一律擋下 */
+    saveDraft() { if (csReadonlyBlocked()) return Promise.resolve(null); return saveFinDraft({ fromButton: true, includeFiles: true }); },
+    listDrafts() { if (isCsReadonly()) return Promise.resolve([]); return listFinDrafts(); },
+    openDraft(id) { if (csReadonlyBlocked()) return Promise.resolve(); return openFinDraft(id); },
+    deleteDraft(id) { if (csReadonlyBlocked()) return Promise.resolve(); return deleteFinDraftById(id); },
+    startNewDraft() { if (csReadonlyBlocked()) return Promise.resolve(); return startNewFinDraft(); },
+    openIssue(issueType) { if (csReadonlyBlocked()) return; openIssueCard(issueType); },
     _addrMergeTest: {
       canAddCategory, addCategoryInlineHtml, startAddCategory, pickAddCategoryType, backToAddCategoryPick,
       clearAddCategoryContext, finishAddCategory, renderCaseList, renderDetail, applyOpenCaseDetailDom,
@@ -10399,7 +10465,17 @@
       /* 12/20 am4 模式切換／不捲動測試用 */
       bind, bindDash, renderDash, syncFinModeUi, openIssueCard, exitFinListMode
     },
+    isCsReadonly() { return isCsReadonly(); },
+    /** T-256：唯讀畫面顯示時呼叫，清掉前一位使用者留在填單／儀表板的資料 */
+    resetForCsReadonly() { if (isCsReadonly()) clearFinStateForReadonly(); },
     onShow() {
+      /* T-256：唯讀使用者（客服部／陳品蓁）不綁定填單、不載入既有財會資料；改顯示獨立唯讀畫面 */
+      if (isCsReadonly()) {
+        clearFinStateForReadonly();
+        syncFinBackBtn();
+        try { window.FinCsReadonly?.show?.(); } catch (err) { console.error('[fin-cs-readonly]', err); }
+        return;
+      }
       bind();
       bindDash();
       fillOffice();

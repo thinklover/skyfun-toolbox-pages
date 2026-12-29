@@ -49,6 +49,21 @@
         .hidden {
             display: none !important;
         }
+        /* T-256：財會專區唯讀使用者（客服部／陳品蓁）只看獨立唯讀畫面，隱藏填單表單、寫入按鈕與財會後台入口 */
+        html.fin-cs-readonly #page-finance > .fin-home-shell { display: none !important; }
+        html:not(.fin-cs-readonly) #fin-cs-readonly-root { display: none !important; }
+        .fin-cs-ro .fin-cs-ro-msg { margin: 1rem 0; padding: 0.9rem 1rem; border-radius: 0.9rem; background: #f8fafc; border: 1px solid #cbd5e1; color: #334155; font-weight: 700; }
+        .fin-cs-ro .fin-cs-ro-msg--warn { background: #fffbeb; border-color: #fbbf24; color: #78350f; }
+        .fin-cs-ro .fin-cs-ro-scope, .fin-cs-ro .fin-cs-ro-count { margin: 0.6rem 0; color: #475569; font-size: 0.92rem; }
+        .fin-cs-ro .fin-cs-ro-list { display: grid; gap: 0.6rem; }
+        .fin-cs-ro .fin-cs-ro-row { padding: 0.75rem 0.9rem; border-radius: 0.9rem; border: 1px solid #e2e8f0; background: #fff; }
+        .fin-cs-ro .fin-cs-ro-row-head { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; font-weight: 700; }
+        .fin-cs-ro .fin-cs-ro-status { padding: 0.1rem 0.55rem; border-radius: 9999px; background: #e0f2fe; color: #0c4a6e; font-size: 0.82rem; }
+        .fin-cs-ro .fin-cs-ro-status--rejected { background: #ffe4e6; color: #881337; }
+        .fin-cs-ro .fin-cs-ro-status--closed { background: #d1fae5; color: #064e3b; }
+        .fin-cs-ro .fin-cs-ro-no { margin-left: auto; color: #94a3b8; font-size: 0.82rem; }
+        .fin-cs-ro .fin-cs-ro-addr { margin-top: 0.3rem; color: #0f172a; }
+        .fin-cs-ro .fin-cs-ro-meta, .fin-cs-ro .fin-cs-ro-reason { margin-top: 0.25rem; color: #64748b; font-size: 0.86rem; }
 
         /* 統一按鈕外觀（依專區配色；含全站視覺升級後的最終值） */
         .btn {
@@ -4667,7 +4682,7 @@
 #toolbox-auth-admin-link{display:block;margin-top:.65rem;text-align:center;font-size:.72rem;color:#94a3b8}
         .deep-link-hit { outline: 3px solid rgba(147, 51, 234, 0.55); outline-offset: 4px; border-radius: 6px; transition: outline-color 0.6s ease; }
 </style>
-<link rel="stylesheet" href="./css/admin-points.css?v=20261221-weekview1-t243-t260">
+<link rel="stylesheet" href="./css/admin-points.css?v=20261221-weekview1-t243-t260-t258">
 <link rel="stylesheet" href="./css/spot-audit-log.css?v=20261222-spotwf1">
 <link rel="stylesheet" href="./css/auto-filing.css?v=20261214-mrg1">
 <link rel="stylesheet" href="./css/admin-zone.css?v=20261218-bizlayout1">
@@ -4766,7 +4781,7 @@
     <!-- T-207：登入提早綁定＋本機鎖版 supabase-js（2.121.0）＋全站單一 client；不加 defer（後面 inline script 依賴同步載入順序） -->
     <script src="./js/vendor/supabase-js-2.min.js?v=20261222-stab1"></script>
     <script src="./js/supabase-config.js?v=20261222-stab1"></script>
-    <script src="./js/toolbox-auth.js?v=20261218-finmgr1-csb1-stab1-20261224-t230"></script>
+    <script src="./js/toolbox-auth.js?v=20261218-finmgr1-csb1-stab1-20261224-t230-t256"></script>
     <script src="./js/r2-files.js?v=20261223-r2prod1"></script>
 
 <!-- 開站彈窗：金句 -->
@@ -6820,6 +6835,8 @@
                 <!-- 專區頁面：財會 -->
         <div id="page-finance" class="hidden max-w-4xl mx-auto space-y-6">
             <button type="button" id="fin-back-btn" onclick="window.finGoBack ? window.finGoBack() : showPage('home')" class="mb-4 btn btn-sm tone-slate-soft">← 返回首頁</button>
+            <!-- T-256：客服部／陳品蓁 財會專區唯讀畫面（js/fin-cs-readonly.js；只呼叫 fin_report_cs_readonly，不載入其他財會查詢） -->
+            <div id="fin-cs-readonly-root" class="bz-shell fin-cs-ro" hidden aria-live="polite"></div>
             <div class="bz-shell fin-home-shell">
             <header class="adz-head">
                 <div>
@@ -16064,7 +16081,7 @@
         <script src="./js/admin-qa.js?v=20261013-5-stab1-r2all1-20261224-t230"></script>
         <script src="./js/ai-tingting.js?v=20261125-prod3x"></script>
         <script src="./js/reveal.js?v=20261019-8"></script>
-        <script src="./js/admin-points-core.js?v=20261221-weekview1-hermit1-liuview1-t252"></script>
+        <script src="./js/admin-points-core.js?v=20261221-weekview1-hermit1-liuview1-t252-t258-t259"></script>
         <script src="./js/admin-points-charts.js?v=20261109-zoom"></script>
         <script src="./js/admin-training-content.js?v=20261118-term-bonus-exam"></script>
         <script src="./js/guide-exam-data.js?v=20261010-1"></script>
@@ -16079,7 +16096,7 @@
         <script src="./js/biz-escrow-handover.js?v=20261228-t246"></script>
         <script src="./js/complaint-address-match.js?v=20261207-addr2"></script>
         <script src="./js/complaint-ai-review.js?v=20261214-mrg1"></script>
-        <script src="./js/complaint-desk.js?v=20261223-rel1223b-t223"></script>
+        <script src="./js/complaint-desk.js?v=20261223-rel1223b-t223-t256"></script>
         <script src="./js/guild-visit.js?v=20261219-gv2"></script>
         <script src="./js/biz-system-change.js?v=20261223-rel1223b-t224-20261224-t230-t248-t249"></script>
         <script src="./js/service-star-xlsx.js?v=20261202-star5"></script>
@@ -16091,9 +16108,10 @@
         <script src="./js/hr-report.js?v=20261107-hr12-stab1-r2all1"></script>
         <script src="./js/fin-company-compare.js?v=20261214-mrg1-exaddr1-fx1-20261222-fin4"></script>
         <script src="./js/fin-addr-merge.js?v=20261220-am3-20261220-am4-t244"></script>
-        <script src="./js/fin-report.js?v=20261223-rel1223b-t216-t244"></script>
+        <script src="./js/fin-report.js?v=20261223-rel1223b-t216-t244-t256"></script>
         <script src="./js/biz-receipt-endorse.js?v=20261216-endorse2"></script>
-        <script src="./js/fin-wizard.js?v=20261129-finauto7-20261220-am3-20261220-am4"></script>
+        <script src="./js/fin-wizard.js?v=20261129-finauto7-20261220-am3-20261220-am4-t256"></script>
+        <script src="./js/fin-cs-readonly.js?v=20261229-t256"></script>
         <script src="./js/meeting-scoreboard.js?v=20261123-bonus-rank-mfee1-mfee2"></script>
         <script src="./js/gm-match-fee.js?v=20261215-mfee5"></script>
         <script src="./js/admin-scoreboard.js?v=20261214-asb2"></script>
@@ -16114,7 +16132,7 @@
         <script src="./js/improve-plan.js?v=20261017-61"></script>
         <script src="./js/growth-compass.js?v=20261124-nosim-stab1"></script>
         <script src="./js/spot-audit-log.js?v=20261222-spotwf1"></script>
-        <script src="./js/admin-points.js?v=20261228-prod1-t241-t243-t252-t260"></script>
+        <script src="./js/admin-points.js?v=20261228-prod1-t241-t243-t252-t260-t258-t259"></script>
         <script src="./js/auto-filing-rules.js?v=20261214-mrg1"></script>
         <script src="./js/auto-filing.js?v=20261214-mrg1"></script>
         <script src="./js/spot-notice.js?v=20261013-1-20261224-t230"></script>
@@ -18035,7 +18053,7 @@
             { external: 'https://www.etax.nat.gov.tw/etwmain/etw113w1/address/query', title: '營登查詢系統', category: '外部連結', keywords: '營登 營業登記' },
         ];
         </script>
-        <script src="./js/home-search.js?v=20261224-trprod1"></script>
+        <script src="./js/home-search.js?v=20261224-trprod1-t256"></script>
         <script>
         const PAGE_ROUTE_MAP = {
             landlord: 'page-landlord',
@@ -18331,6 +18349,13 @@
             } catch (e) { /* ignore */ }
         }
 
+        /** T-256：客服專區內工具（客訴處理、處長代管案件移轉）比照客服部的人：客服部或個人放行（陳品蓁）；舊版快取沒有新函式時退回部門判斷 */
+        function csToolUser() {
+            const a = window.skyfunAuth;
+            if (a && typeof a.isCustomerServiceToolUser === 'function') return !!a.isCustomerServiceToolUser();
+            return !!a?.isCustomerServiceDept?.();
+        }
+
         /** 處長代管案件移轉的返回鈕：從客服專區卡片進來（且仍有客服專區權限）回客服專區，其餘一律回業務主管專區 */
         function syncCaseTransferBack(fromPage) {
             const btn = document.getElementById('bct-back-btn');
@@ -18342,7 +18367,7 @@
                 src = sessionStorage.getItem('bct-back') || '';
             } catch (e) { src = ''; }
             const toCs = (src === 'customer-service'
-                || (!window.skyfunAuth?.canEnterBizSupervisor?.() && !!window.skyfunAuth?.isCustomerServiceDept?.()))
+                || (!window.skyfunAuth?.canEnterBizSupervisor?.() && !!csToolUser()))
                 && !!window.skyfunAuth?.canEnterCustomerServiceZone?.();
             const target = toCs ? 'customer-service' : 'biz-supervisor';
             btn.setAttribute('data-bct-target', target);
@@ -18377,7 +18402,7 @@
                 const cdOk = !!(
                     window.skyfunAuth?.canEnterAdminZone?.()
                     || window.skyfunAuth?.canEnterBizSupervisor?.()
-                    || window.skyfunAuth?.isCustomerServiceDept?.()
+                    || csToolUser()
                 );
                 if (!cdOk) {
                     window.alert('客訴處理專區僅限行政專區、業務主管專區或客服部使用。');
@@ -18399,12 +18424,12 @@
                 pageName = 'home';
             }
             if (BIZ_SUPERVISOR_PAGES[pageName] && !window.skyfunAuth?.canEnterBizSupervisor?.()
-                && !(pageName === 'biz-mgr-case-transfer' && window.skyfunAuth?.isCustomerServiceDept?.())) {
+                && !(pageName === 'biz-mgr-case-transfer' && csToolUser())) {
                 window.alert('業務主管專區僅限儲備處經理以上使用。');
                 pageName = 'home';
             }
             if (FINANCE_PAGES[pageName] && !window.skyfunAuth?.canEnterFinanceZone?.() && !window.skyfunAuth?.canEnterRentmanagerZone?.()) {
-                window.alert('財會專區僅限行政、財務部、商辦部、租管師與授權人員使用。');
+                window.alert('財會專區僅限行政、財務部、商辦部、租管師、客服部與授權人員使用。');
                 pageName = 'home';
             }
             if (HR_PAGES[pageName] && !window.skyfunAuth?.canEnterFinanceHr?.()) {

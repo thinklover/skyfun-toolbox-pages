@@ -544,6 +544,329 @@
     return v2.concat(prodOnly);
   }
 
+  /* ==== T259-RENEWAL-EARLY BEGIN（此區塊原樣複製到 Worker bundle；只用區塊內的函式，不依賴區塊外任何名稱） ==== */
+  /**
+   * T-259 續約提前認列（代管／包租續約）：新合約在審核紀錄變成「已生效」的時間＝認列日。
+   * 規則：續約原租約迄日 leaseEnd 的業績月 L；在 L-2、L-1、L 三個業績月的審核紀錄（type=contract、
+   * 地址正規化後相同、targetId≠續約 id、狀態變更後為「已生效」）找最早生效時間 → 認列在該業績月 E。
+   * 只有 E ≥ START（2026-12 業績月）才搬；更早生效、找不到生效時間 → 維持原 leaseEnd。
+   * 一致性（同一件只算一次，與查看哪個月無關）：
+   *   - 每筆續約只看自己的視窗 [L-2, L]，選最早；之後才出現的紀錄只會更晚，不會改變「是否落在某月」。
+   *   - 「已生效 → 已生效」（已生效後再編輯）只在該合約沒有其他進入已生效紀錄時才當生效時間，且只接受落在 L 當月：
+   *     L 以前的「已生效→已生效」之後可能才出現真正的「待產編→已生效」而改判，提早認列會造成重複，因此不據以提前。
+   *   - 需要的審核月份讀不到（unknown）→ 該筆本次不計並回報，絕不退回依 leaseEnd 計（避免與前月重複）。
+   */
+  const RenewalEarly = (function () {
+    const START = { year: 2026, month: 12 };
+    const SPAN = 2;
+    const EFFECTIVE = '已生效';
+    const p2 = (n) => String(n).padStart(2, '0');
+    const idxOf = (year, month) => Number(year) * 12 + (Number(month) - 1);
+    const START_IDX = idxOf(START.year, START.month);
+    function monthOfIdx(idx) {
+      const year = Math.floor(idx / 12);
+      const month = (idx % 12) + 1;
+      const s = new Date(Date.UTC(year, month - 2, 29));
+      const e = new Date(Date.UTC(year, month - 1, 28));
+      const iso = (d) => `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())}`;
+      return { year, month, start: iso(s), end: iso(e), key: `${year}-${p2(month)}` };
+    }
+    /** 'YYYY-MM-DD'／'YYYY/MM/DD ...' → 'YYYY-MM-DD'；不認得 → '' */
+    function isoOf(v) {
+      const m = String(v || '').trim().match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})/);
+      return m ? `${m[1]}-${p2(m[2])}-${p2(m[3])}` : '';
+    }
+    /** 比較用時間鍵 'YYYY-MM-DD HH:mm:ss' */
+    function timeKey(v) {
+      const s = String(v || '').trim();
+      const d = isoOf(s);
+      if (!d) return '';
+      const t = s.match(/[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?/);
+      return `${d} ${t ? `${p2(t[1])}:${p2(t[2])}:${p2(t[3] || 0)}` : '00:00:00'}`;
+    }
+    /** 日期所屬業績月（29 日起算下個月） */
+    function perfIdxOfDate(v) {
+      const d = isoOf(v);
+      if (!d) return null;
+      const [y, m, day] = d.split('-').map(Number);
+      return idxOf(y, m) + (day >= 29 ? 1 : 0);
+    }
+    function addrKey(a) {
+      return String(a || '').normalize('NFKC').replace(/\s+/g, '').replace(/臺/g, '台');
+    }
+    function stateParts(status) {
+      const s = String(status || '').replace(/\s+/g, ' ').trim();
+      const i = s.lastIndexOf('→');
+      if (i < 0) return { before: '', after: s };
+      return { before: s.slice(0, i).trim(), after: s.slice(i + 1).trim() };
+    }
+    /** 狀態變更後為已生效：'x → 已生效' 或單純 '已生效'；weak＝'已生效 → 已生效' */
+    function effectiveKind(status) {
+      const p = stateParts(status);
+      if (p.after !== EFFECTIVE) return null;
+      return p.before === EFFECTIVE ? 'weak' : 'real';
+    }
+    function payloadOk(p) {
+      return !!(p && typeof p === 'object' && !p.missing && !p.error && p.ok !== false && Array.isArray(p.rows));
+    }
+    function payloadRows(p) {
+      const fields = (p && p.fields) || [];
+      return ((p && p.rows) || []).map((arr) => {
+        if (!Array.isArray(arr)) return { ...arr };
+        const r = {};
+        fields.forEach((f, i) => {
+          r[f] = arr[i];
+        });
+        return r;
+      });
+    }
+    function applies(year, month) {
+      return idxOf(year, month) >= START_IDX;
+    }
+    /** 查看業績月 M 需要的額外資料：續約 M+1、M+2；審核紀錄 M-2、M-1（M 本身由原流程讀） */
+    function plan(year, month) {
+      const M = idxOf(year, month);
+      const ok = M >= START_IDX;
+      const renewMonths = [];
+      const auditMonths = [];
+      if (ok) {
+        for (let k = 1; k <= SPAN; k++) renewMonths.push(monthOfIdx(M + k));
+        for (let k = SPAN; k >= 1; k--) auditMonths.push(monthOfIdx(M - k));
+      }
+      return { applies: ok, month: monthOfIdx(M), renewMonths, auditMonths };
+    }
+    /** 續約列（去重、限 leaseEnd 業績月 ∈ [M, M+2]） */
+    function collectRenewals(M, renew, renewExtra) {
+      const list = [{ idx: M, payload: renew }].concat(
+        (renewExtra || []).map((x) => ({ idx: idxOf(x.year, x.month), payload: x.payload }))
+      );
+      const missing = [];
+      const rows = [];
+      for (const x of list) {
+        if (!payloadOk(x.payload)) {
+          if (x.idx !== M) missing.push(monthOfIdx(x.idx).key);
+          continue;
+        }
+        for (const r of payloadRows(x.payload)) {
+          const L = perfIdxOfDate(r.date || r.leaseEnd);
+          if (L == null || L < M || L > M + SPAN) continue;
+          rows.push({ r, L });
+        }
+      }
+      rows.sort((a, b) => {
+        const da = isoOf(a.r.date || a.r.leaseEnd);
+        const db = isoOf(b.r.date || b.r.leaseEnd);
+        if (da !== db) return da < db ? -1 : 1;
+        return String(a.r.id ?? '').localeCompare(String(b.r.id ?? ''));
+      });
+      const seen = new Set();
+      const out = [];
+      for (const x of rows) {
+        const id = String(x.r.id ?? '').trim();
+        if (id) {
+          if (seen.has(id)) continue;
+          seen.add(id);
+        }
+        out.push(x);
+      }
+      return { rows: out, missing: [...new Set(missing)] };
+    }
+    /**
+     * 判斷所需（M 以前）的審核業績月：每筆續約 [L-2, min(L, M)]，不含 M。
+     * 早於 START 的月份只在「可能提前到 START 以後、L 以前」時才影響結果（L-1 ≥ START），否則不用讀。
+     */
+    function neededAuditMonths(input) {
+      const o = input || {};
+      const M = idxOf(o.range.year, o.range.month);
+      if (M < START_IDX) return [];
+      const { rows } = collectRenewals(M, o.renew, o.renewExtra);
+      const need = new Set();
+      for (const { L } of rows) {
+        for (let i = L - SPAN; i <= Math.min(L, M); i++) {
+          if (i < M && (i >= START_IDX || L - 1 >= START_IDX)) need.add(i);
+        }
+      }
+      return [...need].sort((a, b) => a - b).map(monthOfIdx);
+    }
+    /** 審核紀錄中「合約進入已生效」的精簡列（也用來產生 Worker 快照 admin-points:renewal-audit1） */
+    function effectiveRows(payload) {
+      const out = [];
+      for (const r of payloadRows(payload)) {
+        if (r.type != null && String(r.type) !== 'contract') continue;
+        const kind = effectiveKind(r.status);
+        if (!kind) continue;
+        const tk = timeKey(r.time);
+        const targetId = String(r.targetId ?? '').trim();
+        if (!tk || !targetId) continue;
+        out.push({ type: 'contract', targetId, no: String(r.no || ''), name: String(r.name || ''), status: String(r.status || '').replace(/\s+/g, ' ').trim(), time: String(r.time || '') });
+      }
+      return out;
+    }
+    const SNAP_FIELDS = ['type', 'targetId', 'no', 'name', 'status', 'time'];
+    /** 審核紀錄 payload → 精簡快照（只含合約生效紀錄；不含審核人等其他欄位） */
+    function snapshotOf(payload, meta) {
+      const rows = effectiveRows(payload).map((r) => SNAP_FIELDS.map((f) => r[f]));
+      return {
+        ok: true,
+        v: 1,
+        kind: 'renewal-audit',
+        start: (payload && payload.start) || (meta && meta.start) || '',
+        end: (payload && payload.end) || (meta && meta.end) || '',
+        fetchedAt: (payload && payload.fetchedAt) || '',
+        snapshotAt: (meta && meta.at) || '',
+        fields: SNAP_FIELDS,
+        rows
+      };
+    }
+    /** 依地址建索引；只收 idx ≤ M 的紀錄 */
+    function buildIndex(M, audit, auditExtra) {
+      const list = [{ idx: M, payload: audit }].concat(
+        (auditExtra || []).map((x) => ({ idx: idxOf(x.year, x.month), payload: x.payload }))
+      );
+      const available = new Set();
+      const byAddr = new Map();
+      const seen = new Set();
+      for (const x of list) {
+        if (!payloadOk(x.payload)) continue;
+        available.add(x.idx);
+        for (const r of effectiveRows(x.payload)) {
+          const tk = timeKey(r.time);
+          const idx = perfIdxOfDate(tk);
+          if (idx == null || idx > M) continue;
+          const key = addrKey(r.name);
+          if (!key) continue;
+          const dk = `${r.targetId}|${tk}|${r.status}`;
+          if (seen.has(dk)) continue;
+          seen.add(dk);
+          if (!byAddr.has(key)) byAddr.set(key, []);
+          byAddr.get(key).push({ targetId: r.targetId, no: r.no, status: r.status, time: r.time, tk, idx, weak: effectiveKind(r.status) === 'weak' });
+        }
+      }
+      return { available, byAddr };
+    }
+    /** 單筆續約：回傳 { found, unknown, missing } */
+    function resolveOne(r, L, M, index) {
+      const lo = L - SPAN;
+      const hi = Math.min(L, M);
+      const own = String(r.id ?? '').trim();
+      const recs = (index.byAddr.get(addrKey(r.name)) || []).filter((x) => x.idx >= lo && x.idx <= hi && x.targetId !== own);
+      const byContract = new Map();
+      for (const x of recs) {
+        if (!byContract.has(x.targetId)) byContract.set(x.targetId, { real: null, weak: null });
+        const c = byContract.get(x.targetId);
+        const slot = x.weak ? 'weak' : 'real';
+        if (!c[slot] || x.tk < c[slot].tk) c[slot] = x;
+      }
+      let found = null;
+      for (const [, c] of byContract) {
+        const pick = c.real || (c.weak && c.weak.idx === L ? c.weak : null);
+        if (!pick) continue;
+        if (!found || pick.tk < found.tk || (pick.tk === found.tk && pick.targetId.localeCompare(found.targetId) < 0)) found = pick;
+      }
+      /* 讀不到的月份若可能藏有更早的生效紀錄，且會改變「認列在哪個業績月」→ unknown（本次不計） */
+      const outcome = found && found.idx >= START_IDX ? found.idx : L;
+      const missing = [];
+      for (let i = lo; i <= hi; i++) if (!index.available.has(i)) missing.push(i);
+      const unknown = missing.some((i) => (!found || i < found.idx) && (i >= START_IDX ? i : L) !== outcome);
+      return { found: unknown ? null : found, unknown, missing };
+    }
+    /**
+     * 查看業績月 range 的續約認列列（給 compute 的 renewals）。
+     * @param input.range  { year, month, start, end }
+     * @param input.renew  本月（M）續約 payload（fields／rows）
+     * @param input.audit  本月（M）審核紀錄 payload（原始、未依排除人員過濾）
+     * @param input.renewExtra [{ year, month, payload }]：M+1、M+2 續約
+     * @param input.auditExtra [{ year, month, payload }]：M-2、M-1 審核紀錄（可只給 neededAuditMonths 需要的）
+     * @returns { applies, rows, early, movedOut, unknown:[...], missingRenew:[YYYY-MM], missingAudit:[YYYY-MM] }
+     *   rows 只含認列日落在本業績月者；date／time＝認列日（保留 originalDate／originalTime／leaseEnd／effectiveTime）。
+     */
+    function rowsForMonth(input) {
+      const o = input || {};
+      const range = o.range || {};
+      const M = idxOf(range.year, range.month);
+      if (!(M >= START_IDX)) {
+        return { applies: false, rows: payloadOk(o.renew) ? payloadRows(o.renew) : [], early: 0, movedOut: 0, unknown: [], missingRenew: [], missingAudit: [] };
+      }
+      const cur = monthOfIdx(M);
+      const { rows, missing: missingRenew } = collectRenewals(M, o.renew, o.renewExtra);
+      const index = buildIndex(M, o.audit, o.auditExtra);
+      const out = [];
+      const unknown = [];
+      const missAudit = new Set();
+      let early = 0;
+      let movedOut = 0;
+      for (const { r, L } of rows) {
+        const res = resolveOne(r, L, M, index);
+        if (res.unknown) {
+          res.missing.forEach((i) => missAudit.add(i));
+          unknown.push({ id: r.id, no: r.no || '', leaseEnd: r.leaseEnd || r.date, contractType: r.contractType || '', auditor: r.auditor || '', months: res.missing.map((i) => monthOfIdx(i).key) });
+          continue;
+        }
+        const f = res.found;
+        let row = r;
+        if (f && f.idx >= START_IDX) {
+          row = {
+            ...r,
+            leaseEnd: r.leaseEnd || r.date,
+            originalDate: r.date,
+            originalTime: r.time,
+            date: f.tk.slice(0, 10),
+            time: f.time,
+            effectiveTime: f.time,
+            effectiveContractId: f.targetId,
+            effectiveNo: f.no || '',
+            renewEarly: f.idx < L
+          };
+        }
+        const at = isoOf(row.date);
+        if (at >= cur.start && at <= cur.end) {
+          out.push(row);
+          if (L > M) early += 1;
+        } else if (L === M) movedOut += 1;
+      }
+      return {
+        applies: true,
+        rows: out,
+        early,
+        movedOut,
+        unknown,
+        missingRenew,
+        missingAudit: [...missAudit].sort((a, b) => a - b).map((i) => monthOfIdx(i).key)
+      };
+    }
+    /** rows → fields／rows payload（給只吃 payload 的 computeMonthFromPayloads；欄位取聯集） */
+    function toPayload(rows, base) {
+      const fields = [];
+      for (const r of rows || []) for (const k of Object.keys(r)) if (!fields.includes(k)) fields.push(k);
+      return { ...(base && typeof base === 'object' ? base : {}), ok: true, fields, rows: (rows || []).map((r) => fields.map((f) => r[f])) };
+    }
+    function note(res) {
+      if (!res || !res.applies) return '';
+      const parts = [];
+      if (res.missingRenew.length) parts.push(`${res.missingRenew.join('、')} 業績月續約讀不到，已在本月簽回（已生效）的後續續約暫未計入`);
+      if (res.unknown.length) parts.push(`${res.unknown.length} 件續約因 ${res.missingAudit.join('、')} 審核紀錄讀不到，無法確認是否已在前月認列，暫不計（避免重複計點）`);
+      return parts.length ? `續約提前認列：${parts.join('；')}` : '';
+    }
+    return {
+      START,
+      SPAN,
+      applies,
+      plan,
+      neededAuditMonths,
+      effectiveRows,
+      snapshotOf,
+      rowsForMonth,
+      toPayload,
+      note,
+      addrKey,
+      perfIdxOfDate,
+      monthOfIdx,
+      idxOf,
+      payloadOk
+    };
+  })();
+  /* ==== T259-RENEWAL-EARLY END ==== */
+
   /**
    * 一個業績月的點數（純函式；前端 loadPrev 與 Worker 每月 29 日自動月結共用）。
    * 流程與 js/admin-points.js 的 load()／loadPrev() 相同：
@@ -558,7 +881,9 @@
    * @param input.sb       admin_points_view／admin_points_payload 原始 JSON（尚未 stripExcluded）
    * @param input.lvr      { ...lvr-credits-v2, legacy }（同前端 fetchLvrBackfill 回傳）
    * @param input.extraExcluded 選用：另外要排除的姓名（前端用來帶入先前各月累積的駐府人員，與原本行為一致）
-   * @returns { result: computePoints 結果, excluded: Set<姓名>, suppressIds: 同租期停用不給點的合約 id }
+   * @param input.renewEarly 選用（T-259）：{ renewals:[{year,month,payload}]（M+1、M+2 續約）, audits:[{year,month,payload}]（M-2、M-1 審核紀錄） }；
+   *   有給且業績月 ≥ RenewalEarly.START 時，續約改用 RenewalEarly.rowsForMonth（新約已生效時間認列）。沒給＝舊行為（依 leaseEnd）。
+   * @returns { result: computePoints 結果, excluded: Set<姓名>, suppressIds: 同租期停用不給點的合約 id, renewEarly: rowsForMonth 結果或 null }
    */
   function computeMonthFromPayloads(input) {
     const o = input || {};
@@ -567,6 +892,10 @@
     const excluded = new Set([...(o.extraExcluded || []), ...(sb.excluded || [])]);
     const rowsOf = (payload) => dropExcludedRows(rowsFromPayload(payload), excluded);
     const disOpts = disableCreditOpts(o.dis, sb.excluded);
+    const renewEarly =
+      o.renewEarly && RenewalEarly.applies(range.year, range.month)
+        ? RenewalEarly.rowsForMonth({ range, renew: o.renew, audit: o.audit, renewExtra: o.renewEarly.renewals, auditExtra: o.renewEarly.audits })
+        : null;
     const result = computePoints(rowsOf(o.audit), {
       start: range.start,
       end: range.end,
@@ -576,11 +905,11 @@
       opinions: sb.opinions || [],
       expenses: rowsOf(o.expenses),
       terminations: rowsOf(o.term),
-      renewals: rowsOf(o.renew),
+      renewals: renewEarly ? dropExcludedRows(renewEarly.rows, excluded) : rowsOf(o.renew),
       lvrBackfill: dropExcludedRows(lvrRowsFromPayload(o.lvr), excluded),
       ...disOpts
     });
-    return { result, excluded, suppressIds: disOpts.disableSuppressIds };
+    return { result, excluded, suppressIds: disOpts.disableSuppressIds, renewEarly };
   }
 
   var LVR_V2_BASE = 'https://skyfun-arrears-rpa.dahwork123.workers.dev';
@@ -719,7 +1048,9 @@
         item: renewItem,
         points: itemPoints(renewItem, r.date),
         type: 'renewal',
-        status: `${r.contractType || ''}續約 → 已生效`
+        status: r.renewEarly
+          ? `${r.contractType || ''}續約 → 已生效（新約 ${r.date} 生效提前認列；原租約迄日 ${r.originalDate || r.leaseEnd || ''}）`
+          : `${r.contractType || ''}續約 → 已生效`
       });
     }
 
@@ -2216,6 +2547,11 @@
       .sort((a, b) => officeRank(a.office) - officeRank(b.office));
   }
 
+  /** T-258 AI承接率的審核人判斷：與前台 admin-points.js 的 AI 判斷相同（姓名去前後空白、忽略大小寫後比對） */
+  function isAiReviewer(name) {
+    return String(name ?? '').trim().toLowerCase() === 'ai robot';
+  }
+
   /** 承接率週別：業績月第一天起算，每週到星期五為止（週六～週五） */
   function takeupWeeks(range) {
     const out = [];
@@ -2233,6 +2569,8 @@
    * 各地區行政承接率：行＝人力明細上的人（含已離職、工讀生）審核，非＝其他人審核。
    * 案件判定、去重與點數表相同；解約不列入。
    * 每筆另計入「全區」（含分不到地區的案件）。
+   * AI承接率（T-258）：同一批案件中審核人為 AI（isAiReviewer：姓名去空白、忽略大小寫）的件數 ÷ 同一個總件數；
+   * 只看審核人姓名，不看人力明細，行／非的判定完全不變（ai 是另外累加的計數）。
    * @param opts { start, end, staff, expenses, tenantCities: Map(房客 targetId → 縣市), regionOf?: 縣市 → 地區 }
    */
   function takeupReport(auditRows, opts) {
@@ -2246,11 +2584,12 @@
     const outsiders = new Map();
     const unplaced = { tenant: 0, noAddress: 0 };
     const cell = (k) => {
-      if (!cells.has(k)) cells.set(k, { local: 0, other: 0 });
+      if (!cells.has(k)) cells.set(k, { local: 0, other: 0, ai: 0 });
       return cells.get(k);
     };
     for (const p of res.people) {
       const local = p.group === '行政';
+      const ai = isAiReviewer(p.name);
       for (const r of p.records) {
         if (!items.has(r.item)) continue;
         const city = r.item === 'tenant' ? tenantCities.get(String(r.targetId)) || '' : cityOf(r.name);
@@ -2258,7 +2597,11 @@
         const w = weeks.findIndex((x) => r.date >= x.start && r.date <= x.end);
         const add = (g) => {
           for (const col of [w, 'all']) {
-            for (const item of [r.item, 'total']) cell(`${g}|${item}|${col}`)[local ? 'local' : 'other'] += 1;
+            for (const item of [r.item, 'total']) {
+              const c = cell(`${g}|${item}|${col}`);
+              c[local ? 'local' : 'other'] += 1;
+              if (ai) c.ai += 1;
+            }
           }
         };
         add('全區');
@@ -2278,7 +2621,7 @@
       const c = cells.get(`${region}|${item}|${col}`);
       if (!c) return null;
       const total = c.local + c.other;
-      return { local: c.local, other: c.other, total, rate: total ? c.local / total : null };
+      return { local: c.local, other: c.other, ai: c.ai, total, rate: total ? c.local / total : null, aiRate: total ? c.ai / total : null };
     };
     const areas = TAKEUP_AREAS.map((a) => ({
       name: a.name,
@@ -2495,6 +2838,7 @@
     weekRanking,
     takeupWeeks,
     takeupReport,
+    isAiReviewer,
     tenantReviewerReport,
     PROGRESS_AREAS,
     weeklyProgress,
@@ -2543,6 +2887,8 @@
     lvrFromRegistrarOf,
     lvrRowsFromPayload,
     computeMonthFromPayloads,
+    RenewalEarly,
+    RENEWAL_EARLY_FROM: RenewalEarly.START,
     fetchLvrRows,
     computePoints,
     compute,

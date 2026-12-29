@@ -24,9 +24,15 @@ export function slimRenewal(raw) {
     of: raw.salesOffice || raw.branchOfficeName || raw.escrowOfficeName || '',
     ls: raw.leaseStart || '',
     le: raw.leaseEnd || '',
-    n: raw.matchNo || ''
+    n: raw.matchNo || '',
+    /* T-263：公司系統續約明細的代管營業處／租賃縣市／租賃地址（管報續約歸屬用） */
+    eo: rnStr(raw.escrowOffice),
+    oc: rnStr(raw.objectCity),
+    ra: rnStr(raw.rentAddress)
   };
 }
+
+function rnStr(v) { return v == null ? '' : String(v).trim(); }
 
 /** '115/03/05' → 11503；空或格式不對 → 0 */
 export function ymNum(roc) {

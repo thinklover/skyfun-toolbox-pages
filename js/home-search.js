@@ -269,23 +269,38 @@
         legal: true
     };
 
+    /** T-256：客服專區內工具比照客服部的人（客服部或個人放行 陳品蓁）；舊版 toolbox-auth 沒有新函式時退回部門判斷 */
+    function csToolUser() {
+        const a = window.skyfunAuth;
+        if (a && typeof a.isCustomerServiceToolUser === 'function') return !!a.isCustomerServiceToolUser();
+        return !!a?.isCustomerServiceDept?.();
+    }
+
     function adminZoneSearchOk(item) {
         const page = item && item.page;
         const cat = String((item && item.category) || '');
+        /* T-256：財會唯讀使用者（客服部／陳品蓁）不顯示財會後台入口 */
+        if (item && item.file && /fin-report-dashboard/.test(String(item.file)) && window.skyfunAuth?.isFinanceCsReadonly?.() === true) {
+            return false;
+        }
+        /* T-256 12:23 為倢：財會專區排除名單（陳思蓓、陳品蓁）也不顯示財會後台入口 */
+        if (item && item.file && /fin-report-dashboard/.test(String(item.file)) && window.skyfunAuth?.isFinanceZoneDenied?.() === true) {
+            return false;
+        }
         if (page === 'bizsup-guide-exam' || page === 'biz-admin-org') {
             return window.skyfunAuth?.canEnterBizSupervisor?.() === true;
         }
         if (page === 'biz-mgr-case-transfer') {
             return !!(
                 window.skyfunAuth?.canEnterBizSupervisor?.()
-                || window.skyfunAuth?.isCustomerServiceDept?.()
+                || csToolUser()
             );
         }
         if (page === 'complaint-desk') {
             return !!(
                 window.skyfunAuth?.canEnterAdminZone?.()
                 || window.skyfunAuth?.canEnterBizSupervisor?.()
-                || window.skyfunAuth?.isCustomerServiceDept?.()
+                || csToolUser()
             );
         }
         if (page === 'guild-visit') {
