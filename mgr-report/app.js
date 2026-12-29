@@ -16275,43 +16275,493 @@
     const raw = (t && t.textContent || '區塊').replace(/\s+/g, ' ').trim().slice(0, 40);
     return (raw || '區塊') + '.png';
   }
+  // T-264：截圖要包含區塊內全部已呈現內容（捲動容器內的最右欄、最後一列）。
+  // 做法：只在 html2canvas 的 clone 文件內展開，原頁面 DOM / inline style / 捲動位置都不動。
+  /** 瀏覽器 canvas 上限（保守值）。iOS / Safari / 行動裝置面積約 16.7M px；桌機 Chrome、Firefox 單邊 32767。 */
+  function snapCanvasLimits(ua, touchPoints) {
+    const s = String(ua || '');
+    const ios = /iP(hone|ad|od)/.test(s) || (/Macintosh/.test(s) && (touchPoints || 0) > 1);
+    const safari = /Safari/.test(s) && !/Chrome|Chromium|CriOS|FxiOS|EdgiOS|Edg\/|OPR|Android/.test(s);
+    const mobile = /Android|Mobile/.test(s);
+    if (ios || safari) return { maxSide: 16384, maxArea: 16000000 };
+    if (mobile) return { maxSide: 16384, maxArea: 16000000 };
+    return { maxSide: 32000, maxArea: 64000000 };
+  }
+  /** 小圖維持 scale 2；只有超過上限才降低，確保仍是一張完整圖片。 */
+  function snapPickScale(w, h, lim, base) {
+    const want = base || 2;
+    const W = Math.max(1, Math.ceil(Number(w) || 0));
+    const H = Math.max(1, Math.ceil(Number(h) || 0));
+    const L = lim || { maxSide: 16384, maxArea: 16000000 };
+    let s = Math.min(want, L.maxSide / W, L.maxSide / H, Math.sqrt(L.maxArea / (W * H)));
+    if (s >= want) return want;
+    s = Math.floor(s * 100) / 100;
+    while (s > 0.01 && (Math.floor(W * s) > L.maxSide || Math.floor(H * s) > L.maxSide || Math.floor(W * s) * Math.floor(H * s) > L.maxArea)) s = Math.round((s - 0.01) * 100) / 100;
+    return Math.max(0.01, s);
+  }
+  function snapIsScroller(n, cs) {
+    if (!n || !cs || /^(TEXTAREA|SELECT|INPUT)$/i.test(n.tagName || '')) return false;
+    const re = /^(auto|scroll|overlay)$/;
+    return re.test(cs.overflowX || '') || re.test(cs.overflowY || '');
+  }
+  /**
+   * 捲動容器截圖時要展開的軸：auto/scroll 的軸一定展開；另一軸若是 hidden/clip 且裁到實際資料也展開
+   * （例如 overflow-x:auto + overflow-y:hidden 但內容比容器高）。
+   */
+  function snapScrollAxes(n, cs) {
+    const re = /^(auto|scroll|overlay)$/;
+    let x = re.test(cs.overflowX || '');
+    let y = re.test(cs.overflowY || '');
+    if (!x && n.scrollWidth > n.clientWidth + 1 && snapClipsContent(n, cs, 'x')) x = true;
+    if (!y && n.scrollHeight > n.clientHeight + 1 && snapClipsContent(n, cs, 'y')) y = true;
+    return { x, y };
+  }
+  /** overflow hidden / clip 的容器是否裁到表格或實際資料（文字、按鈕、圖）。省略號、進度條等裝飾不算。axis 'x'/'y' 只看單一軸。 */
+  function snapClipsContent(n, cs, axis) {
+    if (!n || !cs || /^(TEXTAREA|SELECT|INPUT|IMG|CANVAS|SVG|VIDEO|IFRAME)$/i.test(n.tagName || '')) return false;
+    const clip = /^(hidden|clip)$/;
+    if (!clip.test(cs.overflowX || '') && !clip.test(cs.overflowY || '')) return false;
+    if (!/^(block|flex|grid|flow-root|list-item)$/.test(cs.display || 'block')) return false;
+    if (/ellipsis/.test(cs.textOverflow || '')) return false;
+    const overW = axis !== 'y' && n.scrollWidth > n.clientWidth + 1;
+    const overH = axis !== 'x' && n.scrollHeight > n.clientHeight + 1;
+    if (!overW && !overH) return false;
+    const r = n.getBoundingClientRect();
+    const out = d => {
+      const q = d.getBoundingClientRect();
+      return (overW && q.right > r.right + 1) || (overH && q.bottom > r.bottom + 1);
+    };
+    if ([...n.querySelectorAll('table')].some(out)) return true;
+    if ([...n.querySelectorAll('button, img, canvas, svg, input, .snap-select')].some(out)) return true;
+    const leaves = n.querySelectorAll('*');
+    for (let i = 0; i < leaves.length && i < 5000; i++) {
+      const d = leaves[i];
+      if (!(d.children && d.children.length) && (d.textContent || '').trim() && out(d)) return true;
+    }
+    return false;
+  }
+  /**
+   * 橫向排行榜（捲動容器內單一 grid，子項為多個相同的欄，如 .off-rank-3 的 .rank-list）：
+   * 截圖時改成多列換行，避免整張卡片被拉到數千 px。回傳換行計畫或 null。
+   */
+  function snapWrapPlan(n, win) {
+    const px = v => parseFloat(v) || 0;
+    if (!n || !n.children || n.children.length !== 1) return null;
+    if (!(n.scrollWidth > n.clientWidth + 1)) return null;
+    const g = n.children[0];
+    const gcs = win.getComputedStyle(g);
+    if (!gcs || !/grid/.test(gcs.display || '')) return null;
+    const cols = [...g.children];
+    if (cols.length < 2 || g.querySelector('table')) return null;
+    if (cols.some(c => c.tagName !== cols[0].tagName || (c.className || '') !== (cols[0].className || ''))) return null;
+    const ncs = win.getComputedStyle(n);
+    const avail = n.clientWidth - px(ncs.paddingLeft) - px(ncs.paddingRight);
+    const gap = px(gcs.columnGap);
+    const rowGap = Math.max(px(gcs.rowGap), 8);
+    let colW = 0;
+    let colH = 0;
+    cols.forEach(c => {
+      const q = c.getBoundingClientRect();
+      colW = Math.max(colW, q.width);
+      colH = Math.max(colH, q.height);
+    });
+    if (!(colW > 0) || !(avail > 0)) return null;
+    const k = Math.max(1, Math.min(cols.length, Math.floor((avail + gap) / (colW + gap))));
+    if (k >= cols.length) return null;
+    const rows = Math.ceil(cols.length / k);
+    const newH = rows * colH + (rows - 1) * rowGap;
+    const gh = g.getBoundingClientRect().height;
+    return { grid: g, k, rowGap, extraH: Math.max(0, Math.ceil(newH - gh)) };
+  }
+  /** 應收帳款明細表：width:max-content 被長備註列（tr.ar-case-note）撐寬的表格 */
+  function snapNoteTables(root) {
+    return [...root.querySelectorAll('table.ar-case-tbl')].filter(t => t.querySelector('tr.ar-case-note'));
+  }
+  function snapIsNoteRow(tr) {
+    return (' ' + (tr.className || '') + ' ').includes(' ar-case-note ');
+  }
+  /** 節點內容（文字／行內元素）實際寬度，唯讀量測 */
+  function snapContentWidth(node, win) {
+    const doc = node.ownerDocument || (win && win.document);
+    if (!doc || !doc.createRange) return 0;
+    const rg = doc.createRange();
+    rg.selectNodeContents(node);
+    return rg.getBoundingClientRect().width || 0;
+  }
+  /** 表格父容器可用內寬（「原容器寬度」） */
+  function snapNoteAvail(t, win) {
+    const px = v => parseFloat(v) || 0;
+    const box = t.parentElement;
+    if (!box) return 0;
+    const bcs = win.getComputedStyle(box) || {};
+    return Math.floor(box.clientWidth - px(bcs.paddingLeft) - px(bcs.paddingRight));
+  }
+  /**
+   * 原頁面唯讀估計：備註換行後的表格寬度（主要資料欄所需寬度與原容器寬度取大）
+   * 及備註換行增加的高度。不需處理時回傳 null。
+   */
+  function snapNoteTablePlan(t, win) {
+    const px = v => parseFloat(v) || 0;
+    const avail = snapNoteAvail(t, win);
+    const before = t.getBoundingClientRect().width;
+    if (!(before > avail + 1)) return null;
+    const cols = [];
+    t.querySelectorAll('tr').forEach(tr => {
+      if (snapIsNoteRow(tr)) return;
+      let ci = 0;
+      [...tr.children].forEach(td => {
+        const span = Math.max(1, td.colSpan || 1);
+        if (span === 1) {
+          const cs = win.getComputedStyle(td) || {};
+          const w = snapContentWidth(td, win) + px(cs.paddingLeft) + px(cs.paddingRight) + px(cs.borderLeftWidth) + px(cs.borderRightWidth);
+          cols[ci] = Math.max(cols[ci] || 0, w);
+        }
+        ci += span;
+      });
+    });
+    const tcs = win.getComputedStyle(t) || {};
+    const mainW = Math.ceil(cols.reduce((a, b) => a + (b || 0), 0) + px(tcs.borderLeftWidth) + px(tcs.borderRightWidth));
+    const w = Math.max(mainW, avail);
+    if (!(w < before - 1)) return null;
+    // 備註換行後的額外高度：每段文字目前的單行寬度 ÷ 新的備註欄寬
+    let extraH = 0;
+    t.querySelectorAll('tr').forEach(tr => {
+      if (!snapIsNoteRow(tr)) return;
+      const cells = [...tr.children];
+      const cell = cells[cells.length - 1];
+      if (!cell) return;
+      const cs = win.getComputedStyle(cell) || {};
+      const lead = cells.slice(0, -1).reduce((a, c, i) => a + (cols[i] || 0), 0);
+      const cellW = Math.max(40, w - lead - px(cs.paddingLeft) - px(cs.paddingRight));
+      const lh = px(cs.lineHeight) || (px(cs.fontSize) || 12) * 1.55;
+      const parts = cell.children && cell.children.length ? [...cell.children] : [cell];
+      parts.forEach(d => {
+        const lines = Math.ceil(snapContentWidth(d, win) / cellW);
+        if (lines > 1) extraH += (lines - 1) * lh;
+      });
+    });
+    return { table: t, w, shrink: before - w, extraH: Math.ceil(extraH) };
+  }
+  /** 估計展開後尺寸（原頁面唯讀量測，用來先決定 scale） */
+  function snapEstimateSize(el, win) {
+    const r = el.getBoundingClientRect();
+    // 備註會換行的明細表：寬度以主要資料欄為準，不用長備註撐出的 max-content 寬度
+    const notes = snapNoteTables(el).map(t => snapNoteTablePlan(t, win)).filter(Boolean);
+    const sw = n => {
+      let cut = 0;
+      notes.forEach(p => { if (n === p.table || (n.contains && n.contains(p.table))) cut = Math.max(cut, p.shrink); });
+      return Math.max(n.clientWidth || 0, (n.scrollWidth || 0) - cut);
+    };
+    // 沒有捲動容器、直接溢出卡片的內容（overflow visible 或根元素本身固定高度）
+    let extraW = Math.max(0, sw(el) - (el.clientWidth || 0));
+    let extraH = Math.max(0, (el.scrollHeight || 0) - (el.clientHeight || 0));
+    notes.forEach(p => { extraH += p.extraH; });
+    [el, ...el.querySelectorAll('*')].forEach(n => {
+      const cs = win.getComputedStyle(n);
+      if (!cs) return;
+      let ax = { x: true, y: true };
+      if (snapIsScroller(n, cs)) {
+        // 橫向排行榜截圖時會換行：只增加高度，不增加寬度
+        const plan = snapWrapPlan(n, win);
+        if (plan) { extraH += plan.extraH; return; }
+        ax = snapScrollAxes(n, cs);
+      } else if (n === el || !snapClipsContent(n, cs)) return;
+      if (ax.x) extraW = Math.max(extraW, sw(n) - (n.clientWidth || 0));
+      if (ax.y) extraH += Math.max(0, (n.scrollHeight || 0) - (n.clientHeight || 0));
+    });
+    return { w: Math.ceil(r.width + extraW), h: Math.ceil(r.height + extraH) };
+  }
+  /**
+   * clone 內：明細表的長備註換行，表格寬度改為主要資料欄所需寬度（不小於原容器寬度）。
+   * 全部列、欄與備註文字都保留，只改寬度與換行。回傳處理的表格數。
+   */
+  function snapFitNoteTables(root, win) {
+    const imp = (n, k, v) => n.style.setProperty(k, v, 'important');
+    let fitted = 0;
+    snapNoteTables(root).forEach(t => {
+      const avail = snapNoteAvail(t, win);
+      const before = t.getBoundingClientRect().width;
+      if (!(before > avail + 1)) return;
+      // 暫時隱藏備註列，量主要資料欄的 max-content 寬度
+      const notes = [...t.querySelectorAll('tr')].filter(snapIsNoteRow);
+      notes.forEach(tr => imp(tr, 'display', 'none'));
+      const mainW = Math.ceil(t.getBoundingClientRect().width);
+      notes.forEach(tr => tr.style.removeProperty('display'));
+      const w = Math.max(mainW, avail);
+      if (!(w < before - 1)) return;
+      notes.forEach(tr => [...tr.children].forEach(td => {
+        imp(td, 'white-space', 'normal');
+        imp(td, 'overflow-wrap', 'anywhere');
+        imp(td, 'word-break', 'break-word');
+      }));
+      imp(t, 'box-sizing', 'border-box');
+      imp(t, 'width', w + 'px');
+      imp(t, 'min-width', w + 'px');
+      imp(t, 'max-width', w + 'px');
+      fitted++;
+    });
+    return fitted;
+  }
+  /**
+   * 在 clone 內：取消 sticky、橫向排行榜換行、由內而外展開捲動容器與裁到資料的 hidden/clip 容器、
+   * 溢出的工具列換行，最後只把根元素加寬／加高到實際內容需要的尺寸。
+   */
+  function snapExpandClone(root, win) {
+    const px = v => parseFloat(v) || 0;
+    const imp = (n, k, v) => n.style.setProperty(k, v, 'important');
+    const clipRe = /^(hidden|clip)$/;
+    const all = [root, ...root.querySelectorAll('*')];
+    const scrollers = new Set();
+    const clippers = new Set();
+    let sticky = 0;
+    all.forEach(n => {
+      if (!n.style) return;
+      const cs = win.getComputedStyle(n);
+      if (!cs) return;
+      if (/sticky/.test(cs.position || '')) {
+        // sticky 在展開後會黏到 clone 視窗上，造成表頭/欄位重複或遮住內容
+        imp(n, 'position', 'relative');
+        imp(n, 'top', 'auto'); imp(n, 'right', 'auto'); imp(n, 'bottom', 'auto'); imp(n, 'left', 'auto');
+        sticky++;
+      }
+      if (snapIsScroller(n, cs)) scrollers.add(n);
+      else if (n !== root && (clipRe.test(cs.overflowX || '') || clipRe.test(cs.overflowY || ''))) clippers.add(n);
+    });
+    // 0) 應收帳款明細表：長備註換行，表格不再被備註撐寬（須在展開捲動容器之前）
+    const noteTables = snapFitNoteTables(root, win);
+    // 1) 橫向排行榜：改成多列換行（保留全部項目，列優先排列維持原本順序）
+    const wrapped = [];
+    scrollers.forEach(n => {
+      const plan = snapWrapPlan(n, win);
+      if (!plan) return;
+      const g = plan.grid;
+      imp(g, 'grid-template-columns', `repeat(${plan.k}, minmax(0, 1fr))`);
+      imp(g, 'grid-auto-flow', 'row');
+      imp(g, 'row-gap', plan.rowGap + 'px');
+      imp(g, 'width', 'auto');
+      imp(g, 'min-width', '0');
+      imp(g, 'max-width', '100%');
+      n.scrollTop = 0;
+      n.scrollLeft = 0;
+      imp(n, 'overflow', 'visible');
+      imp(n, 'max-height', 'none');
+      imp(n, 'height', 'auto');
+      wrapped.push(n);
+    });
+    wrapped.forEach(n => scrollers.delete(n));
+    // 2) 由內而外展開：捲動容器 + 裁到表格/資料的 hidden/clip 容器
+    const expanded = [];
+    for (let i = all.length - 1; i >= 0; i--) {
+      const n = all[i];
+      const isScroll = scrollers.has(n);
+      if (!isScroll && !clippers.has(n)) continue;
+      const cs = win.getComputedStyle(n);
+      let canX = true;
+      let canY = true;
+      if (isScroll) {
+        // 單軸 auto/scroll、另一軸 hidden：hidden 軸若裁到資料也一起展開
+        const ax = snapScrollAxes(n, cs);
+        canX = ax.x;
+        canY = ax.y;
+      } else if (!snapClipsContent(n, cs)) continue;
+      const overW = canX && n.scrollWidth > n.clientWidth + 1;
+      const overH = canY && n.scrollHeight > n.clientHeight + 1;
+      if (!overW && !overH) continue;
+      const fullW = Math.ceil(n.scrollWidth + px(cs.borderLeftWidth) + px(cs.borderRightWidth));
+      n.scrollTop = 0;
+      n.scrollLeft = 0;
+      const parentCs = n.parentElement ? win.getComputedStyle(n.parentElement) : null;
+      const flexCol = parentCs && /flex/.test(parentCs.display || '') && /column/.test(parentCs.flexDirection || '');
+      const flexRow = parentCs && /flex/.test(parentCs.display || '') && !/column/.test(parentCs.flexDirection || '');
+      if (canX && canY) imp(n, 'overflow', 'visible');
+      if (overH) {
+        imp(n, 'max-height', 'none');
+        imp(n, 'height', 'auto');
+        if (flexCol) imp(n, 'flex-shrink', '0');
+      }
+      if (overW) {
+        const w = (canX && canY) ? fullW : fullW + 1;
+        imp(n, 'box-sizing', 'border-box');
+        imp(n, 'max-width', 'none');
+        imp(n, 'width', w + 'px');
+        imp(n, 'min-width', w + 'px');
+        if (flexRow) imp(n, 'flex-shrink', '0');
+      }
+      expanded.push(n);
+    }
+    // 3) 工具列（含按鈕等控制項的 flex 列）溢出：改為可換行，讓控制項完整出現
+    let bars = 0;
+    const CTRL = 'button, select, input, label, a, .snap-select';
+    all.forEach(n => {
+      if (!n.style || !n.children || !n.children.length) return;
+      const cs = win.getComputedStyle(n);
+      if (!cs || !/flex/.test(cs.display || '') || /column/.test(cs.flexDirection || '')) return;
+      if (!(n.scrollWidth > n.clientWidth + 1)) return;
+      const nr = n.getBoundingClientRect();
+      if (nr.height > 160 || n.querySelector('table') || !n.querySelector(CTRL)) return;
+      const edge = nr.right - px(cs.borderRightWidth) - px(cs.paddingRight);
+      if (!/^wrap/.test(cs.flexWrap || '')) imp(n, 'flex-wrap', 'wrap');
+      [...n.children].forEach(c => {
+        if (!c.style || c.getBoundingClientRect().right <= edge + 1) return;
+        imp(c, 'flex-shrink', '1');
+        imp(c, 'min-width', '0');
+        imp(c, 'max-width', '100%');
+        const ccs = win.getComputedStyle(c);
+        if (ccs && /flex/.test(ccs.display || '') && !/^wrap/.test(ccs.flexWrap || '')) imp(c, 'flex-wrap', 'wrap');
+      });
+      bars++;
+    });
+    // 中間層若把展開／換行後的內容裁掉，放開該層
+    const grown = expanded.concat(wrapped);
+    const unclipAncestors = () => grown.forEach(n => {
+      const r = n.getBoundingClientRect();
+      for (let a = n.parentElement; a && a !== root; a = a.parentElement) {
+        const acs = win.getComputedStyle(a);
+        if (acs.overflowX === 'visible' && acs.overflowY === 'visible') continue;
+        const ar = a.getBoundingClientRect();
+        const cutX = r.right > ar.right + 1;
+        const cutY = r.bottom > ar.bottom + 1;
+        if (!cutX && !cutY) continue;
+        imp(a, 'overflow', 'visible');
+        if (cutY) { imp(a, 'max-height', 'none'); imp(a, 'height', 'auto'); }
+      }
+    });
+    // 量測根元素內實際內容的右緣／下緣（只往下看有溢出且未裁切的節點，避免掃整張表）
+    const measure = () => {
+      const rr = root.getBoundingClientRect();
+      const rcs = win.getComputedStyle(root);
+      const innerR = rr.right - px(rcs.borderRightWidth) - px(rcs.paddingRight);
+      const innerB = rr.bottom - px(rcs.borderBottomWidth) - px(rcs.paddingBottom);
+      let needR = 0;
+      let needB = 0;
+      const visit = n => {
+        [...(n.children || [])].forEach(c => {
+          const cs = win.getComputedStyle(c);
+          if (!cs || cs.display === 'none' || /fixed/.test(cs.position || '')) return;
+          const q = c.getBoundingClientRect();
+          if (q.width <= 0 && q.height <= 0) { visit(c); return; }
+          needR = Math.max(needR, q.right - innerR);
+          needB = Math.max(needB, q.bottom - innerB);
+          const vis = (cs.overflowX || 'visible') === 'visible' && (cs.overflowY || 'visible') === 'visible';
+          if (vis && (c.scrollWidth > c.clientWidth + 1 || c.scrollHeight > c.clientHeight + 1)) visit(c);
+        });
+      };
+      visit(root);
+      return { rr, needR, needB };
+    };
+    let widened = false;
+    let grewH = false;
+    let prevR = Infinity;
+    for (let round = 0; round < 6; round++) {
+      unclipAncestors();
+      const m = measure();
+      let changed = false;
+      if (m.needB > 1 && !grewH) {
+        // 根元素固定高度（如 .rank-card 絕對定位 inset:0）也要完整顯示；只做一次，不重複空轉
+        const rcs = win.getComputedStyle(root);
+        imp(root, 'max-height', 'none');
+        imp(root, 'height', 'auto');
+        imp(root, 'align-self', 'flex-start');
+        if (/absolute|fixed/.test(rcs.position || '')) imp(root, 'bottom', 'auto');
+        if (rcs.overflowX !== 'visible' || rcs.overflowY !== 'visible') imp(root, 'overflow', 'visible');
+        grewH = true;
+        changed = true;
+      }
+      if (m.needR > 0.5) {
+        // 加寬後缺口沒有縮小＝內容會跟著根元素一起變寬，停止以免無限擴大
+        if (m.needR >= prevR - 0.5) break;
+        prevR = m.needR;
+        const w = Math.ceil(m.rr.width + m.needR);
+        imp(root, 'box-sizing', 'border-box');
+        imp(root, 'max-width', 'none');
+        imp(root, 'width', w + 'px');
+        imp(root, 'min-width', w + 'px');
+        widened = true;
+        changed = true;
+      }
+      if (!changed) break;
+    }
+    const fr = root.getBoundingClientRect();
+    return { expanded: expanded.length, wrapped: wrapped.length, noteTables, bars, sticky, widened, grewH, w: Math.ceil(fr.width), h: Math.ceil(fr.height) };
+  }
+  const SNAP_BTN_SEL = '.snap-btn, [data-ar-snap], [data-ar-watch-snap], [data-ar-ag-snap], [data-ar-debt-snap], [data-rnprog-snap], [data-rnconv-snap], [data-rnwatch-snap], [data-week-kpi-snap]';
+  let snapBusy = false;
   async function snapBlock(el, btn) {
+    if (!el) return;
     if (!window.html2canvas) {
       snapToast('擷取元件尚未載入，請重新整理頁面');
       return;
     }
+    if (snapBusy) {
+      snapToast('正在擷取其他區塊，請稍候');
+      return;
+    }
+    snapBusy = true;
     const prev = btn ? btn.textContent : '';
     if (btn) { btn.disabled = true; btn.textContent = '擷取中…'; }
-    const saved = [];
-    el.querySelectorAll('.table-scroll, .sum-tbl-wrap, .month-wrap, .org-idle-scroll, .org-mem-scroll, .staff-case-scroll, .ar-debt-rank-scroll, .ar-debt-off-scroll, .ar-debtor-scroll').forEach(n => {
-      saved.push([n, n.getAttribute('style')]);
-      n.style.overflow = 'visible';
-      n.style.maxHeight = 'none';
-      n.style.height = 'auto';
-    });
-    el.querySelectorAll('select').forEach(sel => {
+    const winX = window.pageXOffset;
+    const winY = window.pageYOffset;
+    const restoreWinScroll = () => {
+      if (window.pageXOffset !== winX || window.pageYOffset !== winY) window.scrollTo(winX, winY);
+    };
+    // select 轉文字：只讀原頁面，不寫入任何屬性
+    const selLabels = [...el.querySelectorAll('select')].map(sel => {
       const opt = sel.options[sel.selectedIndex];
-      sel.setAttribute('data-snap-label', (opt && (opt.textContent || opt.text)) || sel.value || '');
+      return (opt && (opt.textContent || opt.text)) || sel.getAttribute('data-snap-label') || sel.value || '';
     });
+    const lim = snapCanvasLimits(navigator.userAgent, navigator.maxTouchPoints);
+    let measured = null;
     try {
-      const canvas = await window.html2canvas(el, {
-        scale: 2,
-        backgroundColor: '#ffffff',
-        useCORS: true,
-        logging: false,
-        imageTimeout: 4000,
-        onclone: doc => {
-          doc.querySelectorAll('.snap-btn, [data-ar-snap], [data-ar-watch-snap], [data-ar-ag-snap], [data-ar-debt-snap], [data-rnprog-snap], [data-rnconv-snap], [data-rnwatch-snap], [data-week-kpi-snap]').forEach(b => { b.style.display = 'none'; });
-          doc.querySelectorAll('select').forEach(sel => {
-            const lab = doc.createElement('span');
-            lab.className = 'snap-select';
-            lab.textContent = sel.getAttribute('data-snap-label') || '';
-            if (sel.parentNode) sel.parentNode.replaceChild(lab, sel);
-          });
-        }
-      });
-      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-      if (!blob) throw new Error('empty');
+      const est = snapEstimateSize(el, window);
+      const render = async scale => {
+        const opts = {
+          scale,
+          backgroundColor: '#ffffff',
+          useCORS: true,
+          logging: false,
+          imageTimeout: 4000,
+          onclone: (doc, cloned) => {
+            const root = cloned || (el.id ? doc.getElementById(el.id) : null);
+            doc.querySelectorAll(SNAP_BTN_SEL).forEach(b => { b.style.display = 'none'; });
+            if (!root) return;
+            const sels = [...root.querySelectorAll('select')];
+            sels.forEach((sel, i) => {
+              let text = sels.length === selLabels.length ? selLabels[i] : '';
+              if (!text) {
+                const opt = sel.options && sel.options[sel.selectedIndex];
+                text = (opt && (opt.textContent || opt.text)) || sel.getAttribute('data-snap-label') || sel.value || '';
+              }
+              const lab = doc.createElement('span');
+              lab.className = 'snap-select';
+              lab.textContent = text;
+              if (sel.parentNode) sel.parentNode.replaceChild(lab, sel);
+            });
+            measured = snapExpandClone(root, doc.defaultView || window);
+            // html2canvas 1.4.1 在 onclone 之後才讀 scale；展開後若超過上限就再降
+            const exact = snapPickScale(measured.w, measured.h, lim, 2);
+            if (exact < opts.scale) opts.scale = exact;
+          }
+        };
+        const canvas = await window.html2canvas(el, opts);
+        restoreWinScroll();
+        if (!canvas || !canvas.width || !canvas.height) throw new Error('empty');
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        if (!blob) throw new Error('empty');
+        return { blob, scale: opts.scale };
+      };
+      const first = snapPickScale(est.w, est.h, lim, 2);
+      let out;
+      try {
+        out = await render(first);
+      } catch (err) {
+        restoreWinScroll();
+        // 失敗多半是 canvas 過大：以更保守的上限重試一次，仍輸出完整一張圖
+        const size = measured || est;
+        const retry = Math.min(first / 2, snapPickScale(size.w, size.h, { maxSide: lim.maxSide / 2, maxArea: lim.maxArea / 4 }, 2));
+        if (!(retry > 0 && retry < first)) throw err;
+        out = await render(retry);
+      }
+      const blob = out.blob;
       let copied = false;
       if (navigator.clipboard && window.ClipboardItem) {
         try {
@@ -16331,11 +16781,8 @@
     } catch (err) {
       snapToast('擷取失敗，請再試一次');
     } finally {
-      saved.forEach(([n, css]) => {
-        if (css == null) n.removeAttribute('style');
-        else n.setAttribute('style', css);
-      });
-      el.querySelectorAll('select[data-snap-label]').forEach(sel => sel.removeAttribute('data-snap-label'));
+      restoreWinScroll();
+      snapBusy = false;
       if (btn) { btn.disabled = false; btn.textContent = prev || '擷取'; }
     }
   }

@@ -292,7 +292,7 @@ test('快取版本號：admin-points.js、admin-points-core.js 尾端加 -t252',
   assert.match(INDEX, /<script src="\.\/js\/admin-points\.js\?v=20261228-prod1-t241-t243-t252(?:-t260)?(?:-t258)?(?:-t259)?"><\/script>/);
   assert.match(INDEX, /<script src="\.\/js\/admin-points-core\.js\?v=20261221-weekview1-hermit1-liuview1-t252(?:-t258)?(?:-t259)?"><\/script>/);
   assert.match(DASH, /<script src="\.\.\/js\/admin-points-core\.js\?v=20261128-lvrall-nore2-hermit1-liuview1-t252(?:-t258)?(?:-t259)?"><\/script>/);
-  assert.match(COMPASS, /<script src="\.\/js\/admin-points-core\.js\?v=20261128-lvrall-nore2-liuview1-t252(?:-t258)?(?:-t259)?"><\/script>/);
+  assert.match(readFileSync(path.join(ROOT, "growth-compass.html"), "utf8"), /<script src="\.\/js\/admin-points-core\.js\?v=20261128-lvrall-nore2-liuview1-t252(?:-t258)?(?:-t259)?"><\/script>/);
   assert.equal((INDEX.match(/js\/admin-points\.js\?v=/g) || []).length, 1);
   assert.equal((INDEX.match(/js\/admin-points-core\.js\?v=/g) || []).length, 1);
 });

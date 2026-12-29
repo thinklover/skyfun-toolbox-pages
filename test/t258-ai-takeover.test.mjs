@@ -331,10 +331,10 @@ test('後台各地區行政承接率：上方全區摘要（同分母）；0 件
 
 test('說明文字與快取版本號（-t258）', () => {
   assert.match(DASH, /<b>AI承接率<\/b>（未設目標）/);
-  assert.ok(INDEX.includes('<script src="./js/admin-points.js?v=20261228-prod1-t241-t243-t252-t258"></script>'));
-  assert.ok(INDEX.includes('<script src="./js/admin-points-core.js?v=20261221-weekview1-hermit1-liuview1-t252-t258"></script>'));
-  assert.ok(INDEX.includes('css/admin-points.css?v=20261221-weekview1-t243-t258'));
-  assert.ok(DASH.includes('<script src="../js/admin-points-core.js?v=20261128-lvrall-nore2-hermit1-liuview1-t252-t258"></script>'));
-  assert.ok(read('growth-compass.html').includes('admin-points-core.js?v=20261128-lvrall-nore2-liuview1-t252-t258'));
+  assert.match(INDEX, /<script src="\.\/js\/admin-points\.js\?v=20261228-prod1-t241-t243-t252(?:-t260)?-t258(?:-t259)?"><\/script>/);
+  assert.match(INDEX, /<script src="\.\/js\/admin-points-core\.js\?v=20261221-weekview1-hermit1-liuview1-t252-t258(?:-t259)?"><\/script>/);
+  assert.match(INDEX, /css\/admin-points\.css\?v=20261221-weekview1-t243(?:-t260)?-t258/);
+  assert.match(DASH, /<script src="\.\.\/js\/admin-points-core\.js\?v=20261128-lvrall-nore2-hermit1-liuview1-t252-t258(?:-t259)?"><\/script>/);
+  assert.match(read('growth-compass.html'), /admin-points-core\.js\?v=20261128-lvrall-nore2-liuview1-t252-t258(?:-t259)?/);
   assert.match(CSS, /\.apt-kpi-table td\.apt-kpi--n \{/);
 });

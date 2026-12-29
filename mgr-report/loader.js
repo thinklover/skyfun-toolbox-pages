@@ -280,7 +280,7 @@
 
   function startApp() {
     var s = document.createElement('script');
-    s.src = 'app.js?v=202612291500-t263';
+    s.src = 'app.js?v=202612291800-t263-t264';
     s.onload = function () { mgrReportBindUpdate(); };
     document.body.appendChild(s);
   }
