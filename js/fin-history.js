@@ -3,8 +3,7 @@
  *  - 只在展開該案時才讀一次（同一份清單內有快取），不對列表每一列發請求。
  *  - 呼叫端每次從伺服器重新載入清單、登出／換使用者時呼叫 clearCache()，展開中的案件會重新讀最新歷程。
  *  - 一律用 textContent 輸出，不組 HTML 字串。
- *  - 資料庫尚未套用（RPC 不存在）或其他錯誤：顯示簡短說明＋「目前已知的最後一次資料（非完整歷程）」，不影響原畫面。
- *  - 「查看示意歷程」只在 skyfun-toolbox-preview.pages.dev（含子網域）與 localhost 出現；示意資料不混入真實案件。 */
+ *  - 資料庫尚未套用（RPC 不存在）或其他錯誤：顯示簡短說明＋「目前已知的最後一次資料（非完整歷程）」，不影響原畫面。 */
 (function (root) {
   'use strict';
 
@@ -55,17 +54,6 @@
       return t.getUTCFullYear() + '/' + pad(t.getUTCMonth() + 1) + '/' + pad(t.getUTCDate()) + ' ' +
         pad(t.getUTCHours()) + ':' + pad(t.getUTCMinutes());
     }
-  }
-
-  function isDemoHost(host) {
-    var h = str(host).toLowerCase().replace(/\.$/, '');
-    if (!h) return false;
-    if (h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h === '::1' || /\.localhost$/.test(h)) return true;
-    return h === 'skyfun-toolbox-preview.pages.dev' || /\.skyfun-toolbox-preview\.pages\.dev$/.test(h);
-  }
-
-  function currentHost() {
-    try { return root.location ? root.location.hostname : ''; } catch (_) { return ''; }
   }
 
   function isMissingRpc(err) {
@@ -132,20 +120,6 @@
     return normalizeRows(out);
   }
 
-  /** 示意資料（假資料），只給 isDemoHost 使用 */
-  function demoRows() {
-    return normalizeRows([
-      { kind: 'submit', at: '2026-12-01T01:12:00Z', actor: '示意・填寫人' },
-      { kind: 'reject', seq: 1, at: '2026-12-01T06:30:00Z', actor: '示意・財務', reason: '示意：缺租約第 3 頁' },
-      { kind: 'resubmit', seq: 1, at: '2026-12-02T02:05:00Z', actor: '示意・填寫人', note: '示意：已補上租約' },
-      { kind: 'edit', at: '2026-12-02T03:40:00Z', actor: '示意・代理人', note: '示意：改聯絡電話' },
-      { kind: 'reject', seq: 2, at: '2026-12-03T07:15:00Z', actor: '示意・財務', reason: '示意：金額與合約不符' },
-      { kind: 'resubmit', seq: 2, at: '2026-12-04T01:20:00Z', actor: '示意・組長', note: '示意：已更正金額' },
-      { kind: 'processing', at: '2026-12-04T05:00:00Z', actor: '' },
-      { kind: 'close', at: '2026-12-05T08:45:00Z', actor: '示意・財務', note: '示意：已撥款', legacy: false }
-    ]);
-  }
-
   function el(doc, tag, cls, text) {
     var e = doc.createElement(tag);
     if (cls) e.className = cls;
@@ -193,10 +167,7 @@
     '.fhist-when{color:#475569;font-variant-numeric:tabular-nums}',
     '.fhist-tag{font-size:.7rem;padding:0 .4rem;border-radius:999px;background:#e2e8f0;color:#475569}',
     '.fhist-meta,.fhist-reason,.fhist-note{color:#334155}',
-    '.fhist-demo-btn{margin-left:auto;font-size:.75rem;padding:.15rem .55rem;border-radius:999px;border:1px dashed #a855f7;background:#faf5ff;color:#7e22ce;cursor:pointer}',
-    '.fhist-demo{margin-top:.5rem;padding:.55rem .65rem;border:2px dashed #a855f7;border-radius:.6rem;background:#faf5ff}',
-    '.fhist-demo-banner{font-weight:900;color:#fff;background:#9333ea;border-radius:.4rem;padding:.3rem .5rem;margin-bottom:.4rem;text-align:center}',
-    '@media (max-width:640px){.fhist{font-size:.8rem;padding:.5rem .55rem}.fhist-demo-btn{margin-left:0}}'
+    '@media (max-width:640px){.fhist{font-size:.8rem;padding:.5rem .55rem}}'
   ].join('\n');
 
   function ensureStyle(doc) {
@@ -205,18 +176,6 @@
     s.id = 'fin-history-style';
     s.textContent = STYLE;
     (doc.head || doc.documentElement).appendChild(s);
-  }
-
-  function renderDemo(doc, box) {
-    if (!isDemoHost(currentHost())) return null; // 正式站：不產生任何示意資料
-    var wrap = el(doc, 'div', 'fhist-demo');
-    wrap.setAttribute('data-fhist-demo', '1');
-    wrap.appendChild(el(doc, 'div', 'fhist-demo-banner', '⚠ 示意資料｜非此案件的真實紀錄（只在測試版顯示）'));
-    var items = demoRows();
-    wrap.appendChild(el(doc, 'div', 'fhist-sum', '（示意）' + summaryText(items)));
-    wrap.appendChild(buildList(doc, items));
-    box.appendChild(wrap);
-    return wrap;
   }
 
   /**
@@ -235,20 +194,6 @@
     top.appendChild(el(doc, 'span', 'fhist-h', '案件歷程'));
     var sum = el(doc, 'span', 'fhist-sum', '');
     top.appendChild(sum);
-    if (isDemoHost(currentHost())) {
-      var btn = el(doc, 'button', 'fhist-demo-btn', '查看示意歷程');
-      btn.type = 'button';
-      btn.setAttribute('data-fhist-demo-btn', '1');
-      var demo = null;
-      btn.addEventListener('click', function (e) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (demo) { demo.remove(); demo = null; btn.textContent = '查看示意歷程'; return; }
-        demo = renderDemo(doc, box);
-        if (demo) btn.textContent = '關閉示意歷程';
-      });
-      top.appendChild(btn);
-    }
     box.appendChild(top);
     var body = el(doc, 'div', 'fhist-body');
     body.appendChild(el(doc, 'p', 'fhist-msg', '載入中…'));
@@ -321,11 +266,9 @@
   var api = {
     KIND_LABEL: KIND_LABEL,
     fmtTaipei: fmtTaipei,
-    isDemoHost: isDemoHost,
     isMissingRpc: isMissingRpc,
     normalizeRows: normalizeRows,
     lastKnownRows: lastKnownRows,
-    demoRows: demoRows,
     buildList: buildList,
     summaryText: summaryText,
     itemTitle: itemTitle,

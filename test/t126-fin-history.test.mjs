@@ -58,14 +58,12 @@ test('fmtTaipei：Asia/Taipei 到分鐘、跨日、壞時間', () => {
   assert.equal(FH.fmtTaipei(null), '時間不明');
 });
 
-test('isDemoHost：只限 skyfun-toolbox-preview.pages.dev（含子網域）與 localhost', () => {
-  for (const h of ['skyfun-toolbox-preview.pages.dev', 'abc123.skyfun-toolbox-preview.pages.dev', 'localhost', '127.0.0.1', 'SKYFUN-TOOLBOX-PREVIEW.PAGES.DEV']) {
-    assert.equal(FH.isDemoHost(h), true, h);
-  }
-  for (const h of ['toolbox.skyfunsystem.com', 'skyfun-toolbox.pages.dev', 'evilskyfun-toolbox-preview.pages.dev',
-    'skyfun-toolbox-preview.pages.dev.evil.com', 'other.pages.dev', '', null]) {
-    assert.equal(FH.isDemoHost(h), false, String(h));
-  }
+test('正式版：示意功能整段移除（程式碼、匯出、樣式、註解都沒有）', () => {
+  assert.ok(!/示意|demo/i.test(HIST_JS), 'fin-history.js 不含示意／demo 字樣');
+  assert.ok(!/hostname|location/.test(HIST_JS), '不依網域判斷顯示內容');
+  for (const k of ['isDemoHost', 'demoRows', 'renderDemo']) assert.equal(k in FH, false, k);
+  assert.deepEqual(Object.keys(FH).sort(), ['KIND_LABEL', 'buildList', 'clearCache', 'fmtTaipei', 'isMissingRpc', 'itemTitle', 'lastKnownRows', 'mount', 'normalizeRows', 'summaryText']);
+  assert.ok(!/fhist-demo|示意歷程/.test(FIN + DASH), '前台／後台沒有示意入口');
 });
 
 test('isMissingRpc：PGRST202／404／function does not exist／後台 NOT_READY 訊息', () => {
@@ -175,39 +173,21 @@ test('其他錯誤（網路等）：顯示暫時無法載入，不丟例外', { 
   assert.match(slot2.textContent, /暫時無法載入/);
 });
 
-/* ---------- 示意資料限制 ---------- */
-test('正式站：沒有「查看示意歷程」入口、畫面不出現示意資料', { skip: NO_DOM }, async () => {
-  for (const url of ['https://toolbox.skyfunsystem.com/', 'https://skyfun-toolbox.pages.dev/', 'https://evil-skyfun-toolbox-preview.pages.dev.example.com/']) {
+/* ---------- 正式版：任何網域都只有真實歷程 ---------- */
+test('任何網域（正式站、測試版、localhost）：沒有示意入口與示意資料，只顯示真實歷程', { skip: NO_DOM }, async () => {
+  for (const url of ['https://toolbox.skyfunsystem.com/', 'https://skyfun-toolbox.pages.dev/', 'https://skyfun-toolbox-preview.pages.dev/',
+    'https://f00d.skyfun-toolbox-preview.pages.dev/', 'http://localhost:8080/', 'http://127.0.0.1:5500/']) {
     const w = makeWin(url);
     const slot = w.document.getElementById('slot');
-    await w.FinHistory.mount(slot, { id: 1, scope: 'p', load: async () => ({ ok: true, rows: ROWS.slice(0, 2) }) });
-    assert.equal(slot.querySelector('[data-fhist-demo-btn]'), null, url);
+    await w.FinHistory.mount(slot, { id: 1, scope: 'd', load: async () => ({ ok: true, rows: ROWS.slice(0, 3) }) });
+    assert.equal(slot.querySelectorAll('button, [data-fhist-demo], [data-fhist-demo-btn], .fhist-demo, .fhist-demo-btn').length, 0, url);
     assert.ok(!/示意/.test(w.document.body.textContent), url);
-  }
-});
-
-test('測試版／localhost：獨立入口開啟示意歷程，醒目標示「示意資料」「非此案件的真實紀錄」，真實清單不混入', { skip: NO_DOM }, async () => {
-  for (const url of ['https://skyfun-toolbox-preview.pages.dev/', 'https://f00d.skyfun-toolbox-preview.pages.dev/', 'http://localhost:8080/']) {
-    const w = makeWin(url);
-    const slot = w.document.getElementById('slot');
-    await w.FinHistory.mount(slot, { id: 1, scope: 'd', load: async () => ({ ok: true, rows: ROWS.slice(0, 2) }) });
-    const realList = slot.querySelector('.fhist-body .fhist-list');
-    assert.equal(realList.querySelectorAll('.fhist-item').length, 2);
-    assert.ok(!/示意/.test(slot.querySelector('.fhist-body').textContent), '真實清單沒有示意資料');
-    assert.equal(slot.querySelector('[data-fhist-demo]'), null, '沒按之前不顯示');
-    const btn = slot.querySelector('[data-fhist-demo-btn]');
-    assert.equal(btn.textContent, '查看示意歷程');
-    btn.click();
-    const demo = slot.querySelector('[data-fhist-demo]');
-    assert.ok(demo);
-    const banner = demo.querySelector('.fhist-demo-banner').textContent;
-    assert.match(banner, /示意資料/);
-    assert.match(banner, /非此案件的真實紀錄/);
-    assert.equal(demo.querySelectorAll('.fhist-item').length, 8);
-    assert.ok(!demo.contains(realList) && !realList.contains(demo), '示意區與真實清單分開');
-    assert.equal(realList.querySelectorAll('.fhist-item').length, 2, '真實清單筆數不變');
-    btn.click();
-    assert.equal(slot.querySelector('[data-fhist-demo]'), null, '再按一次關閉');
+    assert.ok(!/demo/i.test(w.document.getElementById('fin-history-style').textContent), url);
+    const items = slot.querySelectorAll('.fhist .fhist-item');
+    assert.equal(items.length, 3, url);
+    assert.deepEqual(Array.from(slot.querySelectorAll('.fhist-title')).map((x) => x.textContent), ['送出案件', '第 1 次退件', '第 1 次補件'], url);
+    assert.equal(slot.querySelector('.fhist-sum').textContent, '退件 1 次・補件 1 次', url);
+    assert.equal(slot.querySelector('.fhist-h').textContent, '案件歷程', url);
   }
 });
 
@@ -457,9 +437,14 @@ const PENDING = path.join(WT, 'supabase', 'pending-t126-fin-history');
 test('SQL 草稿：每檔開頭註明未執行；apply 只新增 4 個函式＋表＋trigger；rollback 只刪本次物件；回填獨立', () => {
   const dir = fs.existsSync(path.join(SQL_DIR, 'apply.sql')) ? SQL_DIR : PENDING;
   const f = (n) => fs.readFileSync(path.join(dir, n), 'utf8');
-  for (const n of ['apply.sql', 'rollback.sql', 'backfill.sql', 'backfill-rollback.sql', 'README.md']) {
+  for (const n of ['apply.sql', 'rollback.sql', 'backfill.sql', 'backfill-rollback.sql']) {
     assert.match(f(n).split('\n')[0], /草稿，未執行/, n);
   }
+  /* repo 內 README：正式版說明資料庫已於 2026-12-30 套用、示意功能已移除 */
+  const readme = fs.readFileSync(path.join(PENDING, 'README.md'), 'utf8');
+  assert.match(readme.split('\n')[0], /已套用/);
+  assert.match(readme, /2026-12-30/);
+  assert.match(readme, /已移除.*示意/);
   const apply = f('apply.sql');
   const created = (apply.match(/create or replace function public\.([a-z_]+)/gi) || []).map((s) => s.split('.').pop()).sort();
   assert.deepEqual(created, ['fin_report_bo_history_list', 'fin_report_history_capture', 'fin_report_history_list', 'fin_report_history_rows']);
@@ -477,7 +462,7 @@ test('SQL 草稿：每檔開頭註明未執行；apply 只新增 4 個函式＋�
   assert.ok(!/fin_report_(submit|mine|list_for_finance|resubmit_edit|bo_reject|finance_reject|admin_reject)\b/.test(rb));
   assert.match(rb, /備份/);
   if (dir === SQL_DIR && fs.existsSync(PENDING)) {
-    for (const n of ['apply.sql', 'rollback.sql', 'backfill.sql', 'backfill-rollback.sql', 'README.md']) {
+    for (const n of ['apply.sql', 'rollback.sql', 'backfill.sql', 'backfill-rollback.sql']) {
       assert.equal(fs.readFileSync(path.join(PENDING, n), 'utf8'), f(n), 'repo 副本一致：' + n);
     }
   }
