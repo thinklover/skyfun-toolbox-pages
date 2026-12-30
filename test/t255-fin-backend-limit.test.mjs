@@ -30,7 +30,8 @@ test('後台達上限提示文字存在', () => {
 });
 
 test('index.html 兩處後台連結帶 -t255，舊版號已移除', () => {
-  const hits = indexHtml.match(/\.\/admin\/fin-report-dashboard\.html\?v=20261222-fin4-r2all1-t255"/g) || [];
+  /* T-126：後台加案件歷程，版號再加 -t126h1 */
+  const hits = indexHtml.match(/\.\/admin\/fin-report-dashboard\.html\?v=20261222-fin4-r2all1-t255(-t126h1)?"/g) || [];
   assert.equal(hits.length, 2);
   assert.ok(!indexHtml.includes('fin-report-dashboard.html?v=20261222-fin4-r2all1"'));
 });

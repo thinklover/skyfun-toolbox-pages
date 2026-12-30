@@ -360,7 +360,8 @@ test('fin-cs-readonly.js：只呼叫列表與明細兩個唯讀 RPC；沒有任�
 
 test('index.html：快取版本號更新（toolbox-auth／fin-report／fin-cs-readonly）與明細樣式', () => {
   assert.ok(INDEX.includes('./js/fin-cs-readonly.js?v=20261229-t256b-fin1"'));
-  assert.ok(INDEX.includes('./js/fin-report.js?v=20261223-rel1223b-t216-t244-t256-t256bfin1"'));
+  /* T-126：fin-report.js 再加 -t126h1（案件歷程） */
+  assert.ok(INDEX.includes('./js/fin-report.js?v=20261223-rel1223b-t216-t244-t256-t256bfin1-t126h1"'));
   assert.ok(INDEX.includes('./js/toolbox-auth.js?v=20261218-finmgr1-csb1-stab1-20261224-t230-t256-t256b-fin1"'));
   assert.ok(read('mgr-report/index.html').includes('../js/toolbox-auth.js?v=20261218-finmgr1-csb1-stab1-20261224-t230-t256-t256b-fin1"'));
   assert.match(INDEX, /\.fin-cs-ro \.fin-cs-ro-detail \{/);

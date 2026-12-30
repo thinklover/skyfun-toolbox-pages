@@ -15,6 +15,7 @@
   <script src="../js/supabase-config.js"></script>
   <script src="../js/r2-files.js?v=20261223-r2prod1"></script>
   <script src="../js/fin-addr-merge.js?v=20261219-am2-t244"></script>
+  <script src="../js/fin-history.js?v=20261230-t126h1"></script>
   <link rel="stylesheet" href="../css/admin-shell.css?v=20261013-1" />
   <style>
     table { font-size: 0.85rem; }
@@ -190,6 +191,13 @@
     .cmp-caret { color: #2563eb; font-size: 0.72rem; font-weight: 800; }
     .cmp-caret::after { content: "展開"; }
     .cmp-box[open] .cmp-caret::after { content: "收合"; }
+    /* T-126 案件歷程（內容樣式由 js/fin-history.js 注入） */
+    .hist-box { margin-top: 0.5rem; }
+    .hist-sum { cursor: pointer; font-size: 0.78rem; font-weight: 700; color: #1d4ed8; list-style: revert; }
+    .hist-back { position: fixed; inset: 0; z-index: 900; background: rgba(15, 23, 42, 0.45); }
+    .hist-dlg { position: fixed; z-index: 901; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(640px, calc(100vw - 1.5rem)); max-height: calc(100vh - 2rem); overflow: auto; box-sizing: border-box; padding: 0.9rem 1rem 1rem; background: #fff; border-radius: 0.75rem; box-shadow: 0 20px 50px rgba(15, 23, 42, 0.3); text-align: left; white-space: normal; word-break: normal; overflow-wrap: anywhere; }
+    .hist-dlg-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.5rem; font-size: 0.95rem; font-weight: 800; color: #0f172a; }
+    .hist-close { border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; border-radius: 0.5rem; padding: 0.25rem 0.7rem; font-size: 0.8rem; font-weight: 700; cursor: pointer; }
     .office-item-wrap { display: grid; gap: 0.35rem; }
     .office-item-wrap[hidden] { display: none !important; }
     .office-item-tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; }
@@ -1321,7 +1329,71 @@
           '<div class="body-row"><div class="body-k">' + esc(r.label) + '</div><div class="body-v">' + esc(r.value) + '</div></div>'
         ).join('') + '</div>';
       }
+      /* T-126（為倢 12/30）案件歷程：每案一個可展開的「案件歷程」，展開時才讀該案（fin_report_bo_history_list），唯讀後台人員也看得到 */
+      const histOpen = new Set();
+      function caseHistoryHtml(r) {
+        if (!r || r.id == null || !window.FinHistory) return '';
+        const id = String(r.id);
+        return '<details class="hist-box" data-fin-hist-bo="' + esc(id) + '"' + (histOpen.has(id) ? ' open' : '') + '>' +
+          '<summary class="hist-sum">案件歷程（退件／補件時間）</summary>' +
+          /* 展開後以置中對話框顯示（.body 欄太窄）；點背景、關閉鈕、Esc 或再點入口都會收合 */
+          '<div class="hist-back" data-fin-hist-close></div>' +
+          '<div class="hist-dlg" role="dialog" aria-modal="true" aria-label="案件歷程 #' + esc(id) + '">' +
+            '<div class="hist-dlg-head"><span>案件歷程 #' + esc(id) + '（退件／補件時間）</span>' +
+            '<button type="button" class="hist-close" data-fin-hist-close>關閉</button></div>' +
+            '<div class="hist-slot" data-fin-hist-slot="' + esc(id) + '"></div>' +
+          '</div></details>';
+      }
+      function closeCaseHistories(except) {
+        document.querySelectorAll('details[data-fin-hist-bo][open]').forEach((d) => {
+          if (d === except) return;
+          d.open = false;
+          histOpen.delete(String(d.getAttribute('data-fin-hist-bo') || ''));
+        });
+      }
+      document.addEventListener('click', (e) => {
+        const t = e.target && e.target.closest ? e.target.closest('[data-fin-hist-close]') : null;
+        if (!t) return;
+        e.preventDefault();
+        closeCaseHistories();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && document.querySelector('details[data-fin-hist-bo][open]')) closeCaseHistories();
+      });
+      function mountCaseHistory(details) {
+        const api = window.FinHistory;
+        if (!api || !details) return;
+        const id = String(details.getAttribute('data-fin-hist-bo') || '');
+        const slot = details.querySelector('[data-fin-hist-slot]');
+        if (!id || !slot) return;
+        const row = allRows.find((x) => String(x.id) === id) || null;
+        try {
+          api.mount(slot, {
+            id,
+            scope: 'bo',
+            status: row ? String(row.status || '') : '',
+            row,
+            /* 直接用 rpc（不用 boRpc）：歷程讀取失敗不觸發導回登入卡，也不受唯讀前端寫入攔截影響（伺服器端另有 fin_report_bo_gate_view） */
+            load: () => rpc('fin_report_bo_history_list', { p_token: token(), p_id: Number(id) })
+          });
+        } catch (_) { /* 歷程失敗不影響後台 */ }
+      }
+      function mountOpenCaseHistories() {
+        document.querySelectorAll('details[data-fin-hist-bo][open]').forEach(mountCaseHistory);
+      }
+      document.addEventListener('toggle', (e) => {
+        const d = e.target;
+        if (!d || !d.matches || !d.matches('details[data-fin-hist-bo]')) return;
+        const id = String(d.getAttribute('data-fin-hist-bo') || '');
+        if (d.open) {
+          closeCaseHistories(d); /* 一次只開一個對話框 */
+          histOpen.clear(); histOpen.add(id); mountCaseHistory(d);
+        } else histOpen.delete(id);
+      }, true);
       function payloadHtml(r) {
+        return payloadHtmlBody(r) + caseHistoryHtml(r);
+      }
+      function payloadHtmlBody(r) {
         const p = (r && r.payload) || {};
         const rows = payloadEntries(p, r && r.issueType);
         const pending = !!(p.systemDataPendingFix || (p.companyCompare && p.companyCompare.systemDataPendingFix));
@@ -1981,6 +2053,7 @@
         const idx = allRows.findIndex((r) => String(r.id) === String(row.id));
         if (idx < 0) return false;
         allRows[idx] = row;
+        window.FinHistory?.clearCache?.(); /* T-126：退件／結案等操作成功後重讀歷程 */
         return true;
       }
       function stopActionHtml(r) {
@@ -2240,6 +2313,7 @@
           '</tr>';
         }
         document.getElementById('rows').innerHTML = entries.map((e) => e.kind === 'group' ? renderGroupRow(e) : renderSingleRow(e.row)).join('');
+        mountOpenCaseHistories();
         updateBulkBar(exportable);
       }
       /** 商辦項目膠囊與「一鍵下載此類全部」的範圍：狀態＋搜尋＋（12/14 起）地區／縣市／月份／案件時間；未設這些新篩選時與原本相同 */
@@ -2581,6 +2655,7 @@
         document.body.classList.toggle('fin-ro', readOnly);
         if (data.actor) setActor(data.actor);
         allRows = Array.isArray(data.rows) ? data.rows : [];
+        window.FinHistory?.clearCache?.(); /* T-126：重新載入清單 → 展開中的案件重讀最新歷程 */
         boListHitLimit = allRows.length >= FIN_BO_LIST_LIMIT;
         render();
       }
@@ -3100,6 +3175,7 @@
           const res = await boRejectWithEscrow(id, reason, escrowStaff);
           if (!res || res.ok === false) throw new Error((res && res.error) || '退件失敗');
           const idx = allRows.findIndex((r) => String(r.id) === String(id));
+          window.FinHistory?.clearCache?.(); /* T-126：退件後重讀歷程 */
           if (idx >= 0 && res.row) allRows[idx] = res.row;
           else await load();
           render();

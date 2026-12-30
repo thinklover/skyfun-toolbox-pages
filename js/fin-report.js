@@ -3801,7 +3801,42 @@
     return '<div class="fin-case-body">' +
       '<div class="fin-case-fields">' + fields + cmpHtml + '</div>' +
       '<div class="fin-case-files"><div class="fin-case-files-title">附件</div>' + fileHtml + '</div>' +
-      '</div>';
+      '</div>' + caseHistorySlotHtml(r);
+  }
+
+  /* T-126（為倢 12/30）案件歷程：明細展開時才放佔位，插進 DOM 後才讀該案歷程（不對列表每列發請求） */
+  const finHistRows = new Map();
+  let finHistQueued = false;
+  function caseHistorySlotHtml(r) {
+    if (!r || r.id == null || !window.FinHistory) return '';
+    finHistRows.set(String(r.id), r);
+    if (!finHistQueued) {
+      finHistQueued = true;
+      setTimeout(mountCaseHistories, 0);
+    }
+    return '<div class="fin-case-history" data-fin-hist="' + esc(r.id) + '"></div>';
+  }
+  /* 重新載入清單、登出／換使用者時清掉歷程快取（同一份清單的重新渲染仍共用快取） */
+  function clearFinHistCache() {
+    try { window.FinHistory?.clearCache?.(); } catch (_) { /* ignore */ }
+  }
+  function mountCaseHistories() {
+    finHistQueued = false;
+    const api = window.FinHistory;
+    if (!api) return;
+    document.querySelectorAll('.fin-case-history[data-fin-hist]:not([data-fhist-on])').forEach((slot) => {
+      const id = String(slot.getAttribute('data-fin-hist') || '');
+      const row = finHistRows.get(id) || null;
+      try {
+        api.mount(slot, {
+          id,
+          scope: 'front',
+          status: row ? String(row.status || '') : '',
+          row,
+          load: () => rpc('fin_report_history_list', { p_token: token(), p_id: Number(id) })
+        });
+      } catch (_) { /* 歷程失敗不影響明細 */ }
+    });
   }
 
   function finStatusBucket(st) {
@@ -6460,6 +6495,7 @@
   }
 
   async function loadMine() {
+    clearFinHistCache(); /* T-126：每次從伺服器重新載入清單都重讀歷程 */
     if (isCsReadonly()) { clearFinStateForReadonly(); return; } /* T-256 唯讀：不呼叫 fin_report_mine／list_for_finance */
     state.mine = [];
     state.mineFull = null;
@@ -10357,6 +10393,8 @@
   }
 
   document.addEventListener('skyfun-auth-ready', function () {
+    clearFinHistCache(); /* T-126：換使用者不沿用前一位的歷程 */
+    finHistRows.clear();
     const page = $('page-finance');
     if (!page || page.classList.contains('hidden')) return;
     /* T-256：唯讀使用者不載入 fin_report_mine 等任何既有財會查詢，改顯示獨立唯讀畫面 */
@@ -10428,6 +10466,8 @@
 
   /** T-256：切換成唯讀使用者時，清掉前一位使用者留在記憶體與畫面上的財會資料（避免換人登入後殘留） */
   function clearFinStateForReadonly() {
+    clearFinHistCache();
+    finHistRows.clear();
     state.mine = [];
     state.mineFull = null;
     state.errPool = null;
