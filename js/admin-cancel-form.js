@@ -6,9 +6,11 @@
     const STATUS = {
         pending: ['pending', '未審核'],
         done: ['done', '同意解編'],
-        rejected: ['rejected', '不同意解編']
+        rejected: ['rejected', '不同意解編'],
+        // T-273：退回補正中＝ status 仍是 pending，另由 object_cancel_return_info 標示 isReturned（不改 status 值）
+        returned: ['returned', '已退回補正']
     };
-    const FILTERS = [['', '全部', 'all'], ['pending', '未審核', 'pending'], ['done', '同意解編', 'done'], ['rejected', '不同意解編', 'rejected']];
+    const FILTERS = [['', '全部', 'all'], ['pending', '未審核', 'pending'], ['returned', '已退回補正', 'returned'], ['done', '同意解編', 'done'], ['rejected', '不同意解編', 'rejected']];
 
     const $ = (id) => document.getElementById(id);
     const auth = () => window.skyfunAuth;
@@ -31,8 +33,21 @@
         return !!(u && DECIDE_ACCOUNT_IDS.has(String(u.id || '')));
     }
 
+    /* T-273 退回補正：現有三位審核人 邱奕棋、黃怡婷、簡為倢（在職帳號；為倢 12/30 09:56）。
+       以伺服器 object_cancel_return_info 回傳的 canReturn 為準（後端 object_cancel_can_return：三人 id＋active＋object_cancel_can_decide），
+       前端再加一道：登入帳號 id 必須在上方 DECIDE_ACCOUNT_IDS（雙重限制）。函式不存在或失敗時不顯示退回功能，列表照常。 */
+    const RETURN_DENIED_MSG = '只有邱奕棋、黃怡婷、簡為倢可以退回補正';
+    function isReviewerAccount() {
+        const u = auth()?.getUser?.();
+        return !!(u && DECIDE_ACCOUNT_IDS.has(String(u.id || '')));
+    }
+
     const state = {
         items: [],
+        returns: {},
+        returnInfoOk: false,
+        canReturn: false,
+        resubmitId: null,
         allItems: [],
         counts: {},
         filter: '',
@@ -48,6 +63,16 @@
         listMonth: 'all',
         dash: { loading: false, loaded: false, rows: [], error: '', month: '' }
     };
+
+    function retOf(it) { return (it && state.returns[it.id]) || null; }
+    /** 目前處於退回補正中：status 仍為 pending 且 isReturned */
+    function isReturned(it) {
+        const r = retOf(it);
+        return !!(r && r.isReturned && (it.status || 'pending') === 'pending');
+    }
+    /** 畫面用的狀態鍵：pending／returned／done／rejected */
+    function statusKey(it) { return isReturned(it) ? 'returned' : (it?.status || 'pending'); }
+    function canReturn() { return !!(state.returnInfoOk && state.canReturn && isReviewerAccount()); }
 
     function esc(s) {
         return String(s == null ? '' : s)
@@ -144,11 +169,49 @@
         }
     }
 
+    const LEAD_NEW = '所有欄位皆必填。送出後會出現在下方列表，大家都看得到。';
+    const LEAD_RESUBMIT = '↩️ 修改退回補正的申請：已帶入原本內容，請依退回原因修改後按「重新送出」，送出後回到「未審核」。如需補簽呈，請在下方這筆申請明細的「📄 簽呈」上傳。';
+
+    /** 切換表單模式：id＝重新送出該筆（退回補正）；null＝新增申請 */
+    function setFormMode(id) {
+        state.resubmitId = id || null;
+        const lead = document.querySelector('#acf-form .acf-lead');
+        if (lead) lead.textContent = state.resubmitId ? LEAD_RESUBMIT : LEAD_NEW;
+        const btn = $('acf-submit');
+        if (btn && !state.busy) btn.textContent = state.resubmitId ? '重新送出' : '送出申請';
+    }
+
+    const FORM_FIELDS = ['dept', 'applicant', 'agentName', 'region', 'objectType', 'contractStatus',
+        'leaseStart', 'leaseEnd', 'address', 'note', 'takerCompany', 'takerAgent'];
+
+    /** 退回補正：打開表單並帶入原本內容（含業務備註等所有欄位） */
+    function openResubmit(id) {
+        const form = $('acf-form');
+        const item = (state.allItems || []).find((it) => it.id === id);
+        if (!form || !item) return;
+        const r = retOf(item);
+        if (!r || !r.mine || !isReturned(item)) { detailMsg('只有原送件人可以修改退回補正的申請', 'err'); return; }
+        form.reset();
+        aiReset();
+        form.querySelectorAll('.acf-field.is-invalid').forEach((el) => el.classList.remove('is-invalid'));
+        FORM_FIELDS.forEach((name) => {
+            const el = form.elements[name];
+            if (!el) return;
+            let v = item[name] == null ? '' : String(item[name]);
+            if (el.type === 'date') v = v.slice(0, 10);
+            el.value = v;
+        });
+        setFormMode(id);
+        showForm(true);
+        if (typeof form.scrollIntoView === 'function') form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
     function showForm(show) {
         const form = $('acf-form');
         if (!form) return;
         form.hidden = !show;
         $('acf-new').hidden = show;
+        if (!show) setFormMode(null);
         if (show) {
             setMsg('');
             prefill();
@@ -355,7 +418,10 @@
             }
         }
 
-        if (!window.confirm('確定送出「星鴻註銷物件申請」？送出後大家都看得到，無法自行修改。')) return;
+        const resubmitId = state.resubmitId;
+        if (!window.confirm(resubmitId
+            ? '確定重新送出這筆退回補正的申請？送出後回到「未審核」。'
+            : '確定送出「星鴻註銷物件申請」？送出後大家都看得到，無法自行修改。')) return;
 
         const data = {};
         [...form.elements].forEach((el) => { if (el.name) data[el.name] = el.value; });
@@ -363,6 +429,28 @@
         state.busy = true;
         const btn = $('acf-submit');
         if (btn) { btn.disabled = true; btn.textContent = '送出中…'; }
+        if (resubmitId) {
+            // T-273 退回補正重送：呼叫 object_cancel_resubmit（不是 object_cancel_submit）；不另發 LINE
+            try {
+                await rpc('object_cancel_resubmit', { p_token: token(), p_id: resubmitId, p_data: data });
+                form.reset();
+                aiReset();
+                state.busy = false;
+                showForm(false);
+                flash('✅ 已重新送出，回到「未審核」。如需補簽呈，可在這筆申請的「📄 簽呈」上傳。', 8000);
+                state.filter = '';
+                state.openId = resubmitId;
+                await loadList();
+                state.dash.loaded = false;
+                loadDash(true);
+            } catch (e) {
+                setMsg(e.message, 'err');
+            } finally {
+                state.busy = false;
+                if (btn) { btn.disabled = false; btn.textContent = state.resubmitId ? '重新送出' : '送出申請'; }
+            }
+            return;
+        }
         try {
             const res = await rpc('object_cancel_submit', { p_token: token(), p_data: data });
             form.reset();
@@ -519,9 +607,10 @@
         const box = $('acf-filters');
         if (!box) return;
         const rows = listMonthRows();
-        const n = (st) => rows.filter((it) => (it.status || 'pending') === st).length;
-        const counts = { all: rows.length, pending: n('pending'), done: n('done'), rejected: n('rejected') };
-        box.innerHTML = FILTERS.map(([value, label, key]) =>
+        const n = (st) => rows.filter((it) => statusKey(it) === st).length;
+        const counts = { all: rows.length, pending: n('pending'), returned: n('returned'), done: n('done'), rejected: n('rejected') };
+        // 「已退回補正」頁籤：退回資訊讀得到（object_cancel_return_info 已套用）才顯示
+        box.innerHTML = FILTERS.filter(([value]) => value !== 'returned' || state.returnInfoOk || state.filter === 'returned').map(([value, label, key]) =>
             '<button type="button" class="acf-chip' + (state.filter === value ? ' is-active' : '') + '" data-filter="' + value + '">' +
             label + ' ' + (counts[key] ?? 0) + '</button>').join('');
     }
@@ -552,12 +641,13 @@
         const inMonth = month === 'all' ? pool.slice() : pool.filter((r) => dashYm(r.createdAt) === month);
         state.counts = {
             all: inMonth.length,
-            pending: inMonth.filter((r) => (r.status || 'pending') === 'pending').length,
+            pending: inMonth.filter((r) => statusKey(r) === 'pending').length,
+            returned: inMonth.filter((r) => statusKey(r) === 'returned').length,
             done: inMonth.filter((r) => r.status === 'done').length,
             rejected: inMonth.filter((r) => r.status === 'rejected').length
         };
         const filtered = state.filter
-            ? inMonth.filter((r) => (r.status || 'pending') === state.filter)
+            ? inMonth.filter((r) => statusKey(r) === state.filter)
             : inMonth;
         filtered.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
         state.items = filtered;
@@ -594,21 +684,43 @@
                 '<p class="acf-done-by acf-done-by--flat' + (item.decisionLineAt ? '' : ' acf-line-miss') + '">' + line + '</p>' +
                 (canDecide() ? '<div class="acf-reject-btns"><button type="button" class="acf-reject-btn acf-reject-btn--muted" data-decide="reset" data-id="' + item.id + '">撤銷決定</button></div>' : '') +
                 '</div>';
+        } else if (isReturned(item)) {
+            // T-273 退回補正中：大家都看得到原因／退回人／時間；審核人不顯示同意／不同意；申請人本人可修改重送
+            const r = retOf(item);
+            handle = '<div class="acf-box acf-box--returned">' +
+                '<p class="acf-box-title">↩️ 已退回補正，待申請人修改重送</p>' +
+                '<p class="acf-reject-reason">退回原因：' + esc(r.reason || '—') + '</p>' +
+                '<p class="acf-done-by acf-done-by--flat">由 ' + esc(r.returnedByName || '—') + ' 於 ' + esc(fmtTime(r.returnedAt)) + ' 退回' +
+                (Number(r.returnCount) > 1 ? '（第 ' + esc(r.returnCount) + ' 次）' : '') + '</p>' +
+                (r.mine
+                    ? '<div class="acf-reject-btns"><button type="button" class="acf-decide-btn acf-decide-btn--return" data-resubmit-open="' + item.id + '">✏️ 修改並重新送出</button></div>'
+                    : '<p class="acf-done-by acf-done-by--flat">申請人修改重新送出後，會回到「未審核」再審核。</p>') +
+                '</div>';
         } else {
             const kind = state.rejecting?.id === item.id ? state.rejecting.kind : '';
+            const kindHint = {
+                reject: '請寫不同意的原因（必填），會一起 LINE 給送件人',
+                approve: '備註（選填），會一起 LINE 給送件人',
+                return: '請寫退回原因（必填），申請人會看到，修改後重新送出'
+            };
             const form = kind
                 ? '<div class="acf-reject-form">' +
-                    '<textarea id="acf-reject-reason" rows="3" maxlength="1000" placeholder="' +
-                    (kind === 'reject' ? '請寫不同意的原因（必填），會一起 LINE 給送件人' : '備註（選填），會一起 LINE 給送件人') + '"></textarea>' +
+                    '<textarea id="acf-reject-reason" rows="3" maxlength="1000" placeholder="' + esc(kindHint[kind] || '') + '"></textarea>' +
                     '<div class="acf-reject-btns">' +
-                    '<button type="button" class="acf-decide-btn acf-decide-btn--' + kind + '" data-decide="' + kind + '" data-id="' + item.id + '">確認' + (kind === 'reject' ? '不同意解編' : '同意解編') + '</button>' +
+                    (kind === 'return'
+                        ? '<button type="button" class="acf-decide-btn acf-decide-btn--return" data-return="' + item.id + '">確認退回補正</button>'
+                        : '<button type="button" class="acf-decide-btn acf-decide-btn--' + kind + '" data-decide="' + kind + '" data-id="' + item.id + '">確認' + (kind === 'reject' ? '不同意解編' : '同意解編') + '</button>') +
                     '<button type="button" class="acf-reject-btn acf-reject-btn--muted" data-decide-cancel>取消</button>' +
                     '</div></div>'
+                : '';
+            const returnBtn = canReturn()
+                ? '<button type="button" class="acf-decide-btn acf-decide-btn--return" data-return-open="' + item.id + '">↩️ 退回補正</button>'
                 : '';
             handle = !canDecide()
                 ? '<div class="acf-box">' +
                     '<p class="acf-box-title">🗳️ 審核</p>' +
                     '<p class="acf-done-by acf-done-by--flat">尚未審核。同意解編、不同意解編由邱奕棋、黃怡婷、簡為倢處理。</p>' +
+                    (returnBtn ? (kind ? form : '<div class="acf-reject-btns">' + returnBtn + '</div>') : '') +
                     '</div>'
                 : '<div class="acf-box">' +
                 '<p class="acf-box-title">🗳️ 審核（決定後會 LINE 通知送件人' + (item.userName ? ' ' + esc(item.userName) : '') + '）</p>' +
@@ -616,9 +728,20 @@
                     '<div class="acf-reject-btns">' +
                     '<button type="button" class="acf-decide-btn acf-decide-btn--approve" data-decide-open="approve" data-id="' + item.id + '">✅ 同意解編</button>' +
                     '<button type="button" class="acf-decide-btn acf-decide-btn--reject" data-decide-open="reject" data-id="' + item.id + '">❌ 不同意解編</button>' +
+                    returnBtn +
                     '</div>') +
                 form +
                 '</div>';
+        }
+        // 曾經退回、已重新送出：保留上次退回原因供參考
+        const past = retOf(item);
+        if (past && !isReturned(item) && past.returnedAt) {
+            handle = '<div class="acf-box acf-box--return-history">' +
+                '<p class="acf-box-title">↩️ 曾退回補正' + (Number(past.returnCount) > 1 ? ' ' + esc(past.returnCount) + ' 次' : '') + '</p>' +
+                '<p class="acf-reject-reason">上次退回原因：' + esc(past.reason || '—') + '</p>' +
+                '<p class="acf-done-by acf-done-by--flat">由 ' + esc(past.returnedByName || '—') + ' 於 ' + esc(fmtTime(past.returnedAt)) + ' 退回' +
+                (past.resubmittedAt ? '；申請人於 ' + esc(fmtTime(past.resubmittedAt)) + ' 重新送出' : '') + '</p>' +
+                '</div>' + handle;
         }
         return '<div class="acf-detail">' +
             '<dl class="acf-kv">' +
@@ -652,9 +775,9 @@
             return;
         }
         box.innerHTML = shown.map((it) => {
-            const [cls, label] = STATUS[it.status] || STATUS.pending;
+            const [cls, label] = STATUS[statusKey(it)] || STATUS.pending;
             const open = state.openId === it.id;
-            return '<div class="acf-item' + (it.status === 'done' ? ' is-done' : '') + (it.status === 'rejected' ? ' is-rejected' : '') + (open ? ' is-open' : '') + '">' +
+            return '<div class="acf-item' + (it.status === 'done' ? ' is-done' : '') + (it.status === 'rejected' ? ' is-rejected' : '') + (isReturned(it) ? ' is-returned' : '') + (open ? ' is-open' : '') + '">' +
                 '<button type="button" class="acf-row" data-open="' + it.id + '" aria-expanded="' + open + '">' +
                 '<span class="acf-row-addr">' + esc(it.address) + '</span>' +
                 '<span class="acf-row-side"><span class="acf-badge acf-badge--' + cls + '">' + label + '</span>' +
@@ -815,6 +938,8 @@
         const pending = n('pending');
         const done = n('done');
         const rejected = n('rejected');
+        // T-273：退回補正中仍是 status=pending，計入「未審核」，另外標出其中幾件已退回補正
+        const returned = rows.filter((r) => isReturned(r)).length;
         const rate = Math.round((done / total) * 100) + '%';
         const byDept = dashCountMap(rows, (r) => r.dept);
         const byRegion = dashCountMap(rows, (r) => r.region);
@@ -829,6 +954,7 @@
         chips.innerHTML =
             '<span class="apt-chip"><strong>' + total + '</strong>申請</span>' +
             '<span class="apt-chip apt-chip--warn"><strong>' + pending + '</strong>未審核</span>' +
+            (returned ? '<span class="apt-chip apt-chip--warn"><strong>' + returned + '</strong>其中已退回補正</span>' : '') +
             '<span class="apt-chip apt-chip--ok"><strong>' + done + '</strong>同意解編</span>' +
             '<span class="apt-chip"><strong>' + rejected + '</strong>不同意</span>' +
             '<span class="apt-chip"><strong>' + rate + '</strong>同意率</span>' +
@@ -912,6 +1038,51 @@
             if (state.openId) loadFiles(state.openId);
         } catch (e) {
             renderList(e.message);
+            return;
+        }
+        await loadReturns();
+    }
+
+    /** T-273：退回補正資訊（另外呼叫；函式不存在或失敗時保持原列表，不顯示退回功能） */
+    async function loadReturns() {
+        try {
+            const res = await rpc('object_cancel_return_info', { p_token: token() });
+            const map = {};
+            (Array.isArray(res.items) ? res.items : []).forEach((r) => { if (r && r.id != null) map[Number(r.id)] = r; });
+            state.returns = map;
+            state.canReturn = res.canReturn === true;
+            state.returnInfoOk = true;
+        } catch (e) {
+            state.returns = {};
+            state.canReturn = false;
+            state.returnInfoOk = false;
+            if (state.filter === 'returned') state.filter = '';
+        }
+        applyListView();
+        if (state.openId && !state.items.some((it) => it.id === state.openId)) state.openId = null;
+        renderList();
+        if (state.dash.loaded) renderDash();
+    }
+
+    async function returnRequest(id, btn) {
+        if (!canReturn()) { detailMsg(RETURN_DENIED_MSG, 'err'); return; }
+        const box = $('acf-reject-reason');
+        const reason = (box?.value || '').trim();
+        if (!reason) { detailMsg('請填寫退回原因', 'err'); box?.focus(); return; }
+        if (!window.confirm('確定退回補正？申請人會看到退回原因，修改後重新送出。')) return;
+        if (btn) btn.disabled = true;
+        try {
+            const res = await rpc('object_cancel_return', { p_token: token(), p_id: id, p_reason: reason });
+            state.rejecting = null;
+            await loadList();
+            state.dash.loaded = false;
+            loadDash(true);
+            if (!res.lineEnabled) flash('↩️ 已退回補正，申請人可在列表看到原因並修改重送');
+            else if (res.lineRecipients) flash('↩️ 已退回補正，並已 LINE 通知送件人');
+            else flash('↩️ 已退回補正（LINE 沒有通知到：' + (res.lineError || '未知原因') + '）', 10000);
+        } catch (e) {
+            if (btn) btn.disabled = false;
+            detailMsg(e.message, 'err');
         }
     }
 
@@ -1013,7 +1184,7 @@
         form.addEventListener('input', (e) => { if (e.target.name === 'note') updateNoteCount(form); });
         form.addEventListener('change', clear);
         form.addEventListener('submit', (e) => { e.preventDefault(); submit(form); });
-        $('acf-new')?.addEventListener('click', () => showForm(true));
+        $('acf-new')?.addEventListener('click', () => { setFormMode(null); showForm(true); });
         $('acf-cancel')?.addEventListener('click', () => { form.reset(); aiReset(); showForm(false); });
         $('acf-ai')?.addEventListener('click', () => { aiBullets(form); });
         $('acf-ai-undo')?.addEventListener('click', () => aiUndo(form));
@@ -1060,6 +1231,18 @@
                 $('acf-reject-reason')?.focus();
                 return;
             }
+            const retOpen = e.target.closest('[data-return-open]');
+            if (retOpen) {
+                if (!canReturn()) { detailMsg(RETURN_DENIED_MSG, 'err'); return; }
+                state.rejecting = { id: Number(retOpen.dataset.returnOpen), kind: 'return' };
+                renderList();
+                $('acf-reject-reason')?.focus();
+                return;
+            }
+            const retGo = e.target.closest('[data-return]');
+            if (retGo) { returnRequest(Number(retGo.dataset.return), retGo); return; }
+            const resub = e.target.closest('[data-resubmit-open]');
+            if (resub) { openResubmit(Number(resub.dataset.resubmitOpen)); return; }
             if (e.target.closest('[data-decide-cancel]')) { state.rejecting = null; renderList(); return; }
             const act = e.target.closest('[data-decide]');
             if (act) decide(Number(act.dataset.id), act.dataset.decide, act);

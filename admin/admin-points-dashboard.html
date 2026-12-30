@@ -5249,8 +5249,22 @@
       });
 
       /* ---------- 解編（註銷物件申請）後台 ---------- */
-      const cancelA = { loaded: false, rows: [], busy: false };
+      const cancelA = { loaded: false, rows: [], busy: false, returns: {} };
       const CANCEL_ST = { pending: '未審核', done: '同意解編', rejected: '不同意解編' };
+      /* T-273 退回補正：status 仍是 pending；另呼叫 object_cancel_return_info（工具箱登入 token，不帶後台密碼），失敗就照舊 */
+      function cancelIsReturned(r) {
+        const x = r && cancelA.returns[Number(r.id)];
+        return !!(x && x.isReturned && String(r.status || 'pending') === 'pending');
+      }
+      async function loadCancelReturns() {
+        cancelA.returns = {};
+        if (!toolboxToken()) return;
+        try {
+          const { data: d, error } = await sb().rpc('object_cancel_return_info', { p_token: toolboxToken() });
+          if (error || !d || d.ok !== true) return;
+          (Array.isArray(d.items) ? d.items : []).forEach((x) => { if (x && x.id != null) cancelA.returns[Number(x.id)] = x; });
+        } catch { cancelA.returns = {}; }
+      }
 
       function renderCancelAdmin() {
         const q = String($('cancel-a-q')?.value || '').trim().toLowerCase();
@@ -5262,6 +5276,7 @@
           stats.innerHTML = [
             ['申請件數', all.length],
             ['未審核', n('pending')],
+            ...(all.some(cancelIsReturned) ? [['其中已退回補正', all.filter(cancelIsReturned).length]] : []),
             ['同意解編', n('done')],
             ['不同意解編', n('rejected')]
           ].map(([label, v]) => `<div class="stat"><b>${v}</b><span>${label}</span></div>`).join('');
@@ -5291,7 +5306,9 @@
             <td>${esc(r.objectType || '')}</td>
             <td style="white-space:normal;max-width:12rem">${esc(r.contractStatus || '')}</td>
             <td>${esc(r.takerCompany || '')}${r.takerAgent ? `<div class="muted">${esc(r.takerAgent)}</div>` : ''}</td>
-            <td>${esc(CANCEL_ST[status] || status)}</td>
+            <td>${cancelIsReturned(r)
+              ? `<b style="color:#c2410c">已退回補正</b><div class="muted" style="white-space:normal;max-width:12rem">${esc(cancelA.returns[id].reason || '')}｜${esc(cancelA.returns[id].returnedByName || '')}</div>`
+              : esc(CANCEL_ST[status] || status)}</td>
             <td><textarea class="cancel-a-note" rows="2" style="min-width:9rem" maxlength="2000" placeholder="不同意原因／備註">${esc(r.adminNote || '')}</textarea></td>
             <td style="white-space:nowrap">
               ${!canDecideCancelHere() ? `
@@ -5319,6 +5336,7 @@
         try {
           const res = await rpc('object_cancel_admin_list', { p_query: '', p_status: '', p_limit: 2000 });
           cancelA.rows = Array.isArray(res?.items) ? res.items : [];
+          await loadCancelReturns();
           cancelA.loaded = true;
           renderCancelAdmin();
         } catch (err) {

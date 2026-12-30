@@ -19,6 +19,7 @@
     .b-pending { background: #fef3c7; color: #92400e; }
     .b-done { background: #d1fae5; color: #065f46; }
     .b-rejected { background: #fee2e2; color: #b91c1c; }
+    .b-returned { background: #ffedd5; color: #9a3412; }
     .stat { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 0.65rem; padding: 0.6rem 0.75rem; }
     .stat[data-status] { cursor: pointer; }
     .stat.is-active { border-color: #4f46e5; box-shadow: 0 0 0 1px #4f46e5 inset; }
@@ -259,6 +260,24 @@
       function badge(st) {
         const [cls, label] = STATUS[st] || STATUS.pending;
         return '<span class="badge ' + cls + '">' + label + '</span>';
+      }
+      /* T-273 退回補正：status 仍是 pending；另呼叫 object_cancel_return_info（需工具箱登入），失敗就照舊顯示 */
+      let returns = {};
+      function retOf(it) { return (it && returns[it.id]) || null; }
+      function isReturnedHere(it) {
+        const r = retOf(it);
+        return !!(r && r.isReturned && (it.status || 'pending') === 'pending');
+      }
+      function itemBadge(it) {
+        return isReturnedHere(it) ? '<span class="badge b-returned">已退回補正</span>' : badge(it.status);
+      }
+      async function loadReturns() {
+        returns = {};
+        if (!toolboxToken()) return;
+        try {
+          const res = await rpc('object_cancel_return_info', { p_token: toolboxToken() });
+          (Array.isArray(res.items) ? res.items : []).forEach((r) => { if (r && r.id != null) returns[Number(r.id)] = r; });
+        } catch { returns = {}; }
       }
       const pad = (n) => String(n).padStart(2, '0');
       const ymdOf = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
@@ -588,12 +607,18 @@
           kv('審核', it.status !== 'pending' ? (it.doneByName || '—') + '・' + fmt(it.handledAt) : '') +
           kv('結果 LINE 通知', it.status === 'pending' ? '' : it.decisionLineAt ? '已通知送件人・' + fmt(it.decisionLineAt) : '未通知：' + (it.decisionLineError || '—')) +
           kv('LINE 通知', it.lineNotifiedAt ? '已通知・' + fmt(it.lineNotifiedAt) : (it.lineError ? '未通知：' + it.lineError : '未通知')) +
+          (retOf(it) && retOf(it).returnedAt
+            ? kv(isReturnedHere(it) ? '已退回補正（待申請人修改重送）' : '曾退回補正',
+                (retOf(it).reason || '—') + '｜' + (retOf(it).returnedByName || '—') + '・' + fmt(retOf(it).returnedAt) +
+                (!isReturnedHere(it) && retOf(it).resubmittedAt ? '｜已重新送出・' + fmt(retOf(it).resubmittedAt) : ''), true)
+            : '') +
           '</dl>' +
           '<div class="mt-4"><p class="text-xs text-slate-400 mb-1">簽呈</p>' + filesHtml(it.id) + '</div>' +
           '<div class="mt-4 space-y-2">' +
           '<label class="block text-xs text-slate-400">原因／備註（不同意時填寫，會一起 LINE 給送件人）</label>' +
           '<textarea id="admin-note" rows="2" maxlength="1000" class="w-full">' + esc(it.adminNote || '') + '</textarea>' +
           '<div class="flex flex-wrap gap-2">' +
+          (isReturnedHere(it) ? '<p class="text-xs text-amber-300 w-full">↩️ 已退回補正，待申請人修改重送（重新送出後回到未審核再審核）。</p>' : '') +
           (canDecideHere()
             ? '<button type="button" class="act bg-emerald-600 text-white" data-act="done">同意解編</button>' +
               '<button type="button" class="act bg-rose-700 text-white" data-act="rejected">不同意解編</button>' +
@@ -612,7 +637,7 @@
           '<td class="nw">' + fmt(it.createdAt) + '</td><td class="nw">' + esc(it.dept) + '</td><td class="nw">' + esc(it.applicant) + '</td>' +
           '<td>' + esc(it.agentName) + '</td><td class="nw">' + esc(it.region) + '</td><td class="nw">' + esc(it.objectType) + '</td>' +
           '<td>' + esc(it.address) + '</td><td class="nw">' + roc(it.leaseStart) + ' ～ ' + roc(it.leaseEnd) + '</td>' +
-          '<td class="nw">' + (it.fileCount || 0) + '</td><td>' + badge(it.status) + '</td></tr>' +
+          '<td class="nw">' + (it.fileCount || 0) + '</td><td>' + itemBadge(it) + '</td></tr>' +
           (openId === it.id ? '<tr><td colspan="10" class="detail" data-detail="' + it.id + '">' + detailHtml(it) + '</td></tr>' : '')
         ).join('') || '<tr><td colspan="10" class="muted">沒有符合條件的資料</td></tr>';
       }
@@ -623,6 +648,7 @@
         try {
           const res = await rpc('object_cancel_admin_list', { p_secret: secret, p_query: '', p_status: '', p_limit: 2000 });
           allItems = res.items || [];
+          await loadReturns();
           msg.textContent = '';
           fillSelects();
           apply();
@@ -718,7 +744,7 @@
       function exportCsv() {
         const head = ['送出時間', '狀態', '申請處所', '申請人', '星鴻業務姓名', '物件所在區域', '物件型態', '合約狀況', '註銷原因', '租約開始日期', '租約到期日',
           '註銷物件地址', '業務備註', '承接業者', '承接業者業務姓名', '簽呈數', '管理部回覆', '完成勾選人', '處理時間', '送出帳號', '帳號處別'];
-        const rows = items.map((it) => [fmt(it.createdAt), (STATUS[it.status] || STATUS.pending)[1], it.dept, it.applicant, it.agentName, it.region,
+        const rows = items.map((it) => [fmt(it.createdAt), isReturnedHere(it) ? '已退回補正' : (STATUS[it.status] || STATUS.pending)[1], it.dept, it.applicant, it.agentName, it.region,
           it.objectType, it.contractStatus, reasonOf(it), roc(it.leaseStart), roc(it.leaseEnd), it.address, it.note, it.takerCompany, it.takerAgent,
           it.fileCount || 0, it.adminNote, it.status === 'done' ? it.doneByName : '', it.handledAt ? fmt(it.handledAt) : '', it.username, it.team]);
         const csv = [head].concat(rows).map((r) => r.map((v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
