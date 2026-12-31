@@ -4256,7 +4256,9 @@
         try {
           const res = await rpc('admin_org_admin_get', {});
           const d = res.data || {};
+          /* T-268 v10：保留其他頂層欄位（hiddenSyntheticVacancies、keptEmptyOffices 等工具箱畫面設定），整份儲存時不丟失 */
           org.data = {
+            ...d,
             title: d.title || '行政管理部｜全台行政組織與人力配置',
             note: d.note || '',
             lead: Array.isArray(d.lead) ? d.lead.map((l) => ({ role: l.role || '', name: l.name || '' })) : [],

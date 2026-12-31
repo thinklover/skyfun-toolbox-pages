@@ -39,6 +39,10 @@
  *   工讀生改列在所屬營業處分組（秘書之後），不計入秘書／現有／待補／規劃；底部第三區只留駐府人員。
  *   租管部秘書改成與專案秘書相同的一整張寬表：每個行政組一列深色分隔（含現有／待補／規劃），底下接人員列。
  *   專案秘書「處所｜處長」「區主管直屬」改為 rowspan 合併儲存格，文字水平與垂直置中；編輯表單列計入 rowspan。
+ * 2026-12-31 T-268 v10：（1）專案秘書寬表把中區的桃／竹／彰／嘉各處拆成「桃竹彰嘉區｜賴重丞」（AREA_SPLIT_DISPLAY，只限畫面；
+ *   AREA_MANAGERS、行政點數、權限不變），排在中區後；兩區之間的區主管直屬（行政）依部別分區、同一人只列一次，人數依顯示重算。
+ *   （2）組織圖編輯者（view.canEdit）每個待補列都有「刪除」：合成待補記在組織圖 JSON 頂層 hiddenSyntheticVacancies，
+ *   一般待補從組織圖移除該待補列；都經現有 admin_org_user_save 保存（不帶 p_leave、不需改資料庫）；刪光的處所記在 keptEmptyOffices 保留空列。
  */
 (function () {
     const P = (status, name, dept, joined, office, deputy) => ({ status, name, dept, joined, office, deputy: deputy || '' });
@@ -204,6 +208,12 @@
         const o = AREA_MANAGER_DISPLAY.find((x) => x.area === area && x.from === manager);
         return o ? o.to : manager;
     };
+    /** T-268 v10：行政人力明細「只限畫面顯示」的拆區（不改 AdminPointsCore.AREA_MANAGERS，行政點數、區主管範圍、權限都不受影響）。
+     *  from 區裡處名開頭在 heads 的營業處（桃一處、竹一處、彰一處、嘉一處…）另成一區，排在 from 區後面；
+     *  兩區之間的區主管直屬（行政）依部別：在 depts（臺／台、市／縣不拘）→ 新區；其他部別留在 from 區；部別空白依所屬營業處的區。 */
+    const AREA_SPLIT_DISPLAY = [{ from: '中區', area: '桃竹彰嘉區', manager: '賴重丞', heads: ['桃', '竹', '彰', '嘉'], depts: ['桃園', '新竹', '彰化', '嘉義'] }];
+    const normDept = (d) => String(d || '').replace(/\s+/g, '').replace(/臺/g, '台').replace(/[市縣]$/, '');
+    const officeHead = (office) => { const m = String(office || '').trim().match(/^(.{1,2}?)[一二三四五六七八九十]+處/); return m ? m[1] : ''; };
     /** 營業處所屬區主管設定：AdminPointsCore.officeArea → AREA_MANAGERS 的哪一筆（idx＝設定順序）；模組不存在、對不到或出錯回傳 null */
     function areaOf(office) {
         try {
@@ -213,8 +223,11 @@
             const list = Array.isArray(core.AREA_MANAGERS) ? core.AREA_MANAGERS : [];
             let idx = list.indexOf(m);
             if (idx < 0) idx = list.findIndex((x) => x && x.area === m.area && x.manager === m.manager);
+            if (idx < 0) idx = list.length;
             const area = String(m.area || '').trim();
-            return { idx: idx < 0 ? list.length : idx, area, manager: displayManager(area, String(m.manager || '').trim()) };
+            const sp = AREA_SPLIT_DISPLAY.find((x) => x.from === area && x.heads.includes(officeHead(office)));
+            if (sp) return { idx: idx + 0.5, area: sp.area, manager: sp.manager, splitFrom: area };
+            return { idx, area, manager: displayManager(area, String(m.manager || '').trim()) };
         } catch {
             return null;
         }
@@ -261,6 +274,13 @@
         project: String((s && s.project) || '').trim(), leader: String((s && s.leader) || '').trim()
     });
     const hireToJoined = (h) => (/^\d{4}-\d{2}-\d{2}/.test(h) ? isoToJoined(h.slice(0, 10)) : h);
+    /** T-268 v10：組織圖 JSON 頂層的兩個畫面設定（存在同一份 admin_org_chart.data，經 admin_org_user_save 整份保存，不需改資料庫）
+     *  hiddenSyntheticVacancies：已刪除的合成待補 key（x:北五處:0）；keptEmptyOffices：待補刪光後仍保留「處所｜處長」空列的營業處 */
+    const HIDDEN_SYN = 'hiddenSyntheticVacancies';
+    const KEPT_OFFICES = 'keptEmptyOffices';
+    const strList = (v) => (Array.isArray(v) ? [...new Set(v.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim()))] : []);
+    const hiddenSyntheticOf = (data) => strList(data && data[HIDDEN_SYN]);
+    const keptOfficesOf = (data) => strList(data && data[KEPT_OFFICES]);
 
     /**
      * 組織圖＋人力明細（＋人工職稱）→ 三區顯示資料。不改 data。
@@ -400,13 +420,16 @@
             });
         });
 
-        /* T-268 v6：畫面設定的營業處（北五處）：資料已有同一處就沿用，不重複；現有秘書＋待補不足規劃名額才補合成待補列 */
+        /* T-268 v6：畫面設定的營業處（北五處）：資料已有同一處就沿用，不重複；現有秘書＋待補不足規劃名額才補合成待補列
+         * v10：組織圖編輯者刪掉的合成待補記在 data.hiddenSyntheticVacancies（key＝x:處:序號），不再補 */
+        const hiddenSyn = new Set(hiddenSyntheticOf(data));
         PROJECT_OFFICE_EXTRA.forEach((x) => {
             const go = projectGroupOffice(x.office);
             const g = projects.get(go);
             const have = g ? g.members.length + g.vacancies.length : 0;
             for (let n = have; n < (x.plan || 0); n++) {
                 const key = `x:${go}:${n}`;
+                if (hiddenSyn.has(key)) continue;
                 addProject(go, {
                     kind: 'vacancy', synthetic: true, gi: null, i: null, p: null, status: PENDING, name: '', title: '—', titleManual: false, titleEditable: false,
                     dept: '', joined: '', deputy: '', officeLocation: '', key, office: go, leader: directorOf(go) || PENDING
@@ -414,6 +437,11 @@
                 count.open.add(key);
             }
             if (!projects.has(go)) projects.set(go, { members: [], interns: [], vacancies: [], seen: new Set() }); /* plan 0 也顯示處長分段 */
+        });
+        /* v10：待補刪到沒有任何列的處所，保留一列「處所｜處長」（data.keptEmptyOffices，刪除時記錄） */
+        keptOfficesOf(data).forEach((o) => {
+            const go = projectGroupOffice(o);
+            if (!projects.has(go)) projects.set(go, { members: [], interns: [], vacancies: [], seen: new Set() });
         });
 
         const byPerson = (a, b) =>
@@ -443,24 +471,58 @@
         /* T-268 v6：職稱「行政」（人工指定優先，否則自動判斷）不放處長底下，改列在區主管分隔列正下方（區主管直屬）；
          * 同區同一人只列一次（依處排序取第一處那一列，編輯仍用該列的原始位置）；兼兩區的人兩區各列一次，總人數仍只算一次。
          * 處長底下的人都移走時保留處長分段。人數不變（同一批人，只是換位置）。 */
-        const projectAreas = [...areaMap.values()].sort((a, b) => a.idx - b.idx).map((a) => {
+        const isDirect = (r) => r.kind === 'person' && r.title === '行政' && !r.intern;
+        const areaList = [...areaMap.values()];
+        /* v10：拆區（畫面）：from 區與新區之間的區主管直屬，同一人只列一次，依部別分到其中一區 */
+        const directTo = new Map(); /* area entry → [row]（已定案的直屬列） */
+        const pairDone = new Set();
+        AREA_SPLIT_DISPLAY.forEach((sp) => {
+            let src = areaList.find((a) => a.area === sp.from);
+            let tgt = areaList.find((a) => a.area === sp.area);
+            if (!src && !tgt) return;
+            const pool = [src, tgt].filter(Boolean).flatMap((a) => a.offices.flatMap((o) => o.rows).filter(isDirect).map((r) => ({ r, a })));
+            const byName = new Map();
+            pool.forEach((x) => {
+                const k = normName(x.r.name);
+                if (!byName.has(k)) byName.set(k, { r: x.r, origins: [] });
+                if (!byName.get(k).origins.includes(x.a)) byName.get(k).origins.push(x.a);
+            });
+            byName.forEach(({ r, origins }) => {
+                const d = normDept(r.dept);
+                let want;
+                if (d && sp.depts.includes(d)) want = 'tgt';
+                else if (d && src) want = 'src';
+                else want = origins[0] === src ? 'src' : 'tgt';
+                if (want === 'tgt' && !tgt) {
+                    tgt = { key: `split|${sp.area}|${sp.manager}`, idx: (src ? src.idx : Infinity) + 0.5, area: sp.area, manager: sp.manager, offices: [] };
+                    areaList.push(tgt);
+                }
+                if (want === 'src' && !src) want = 'tgt';
+                const a = want === 'tgt' ? tgt : src;
+                if (!directTo.has(a)) directTo.set(a, []);
+                directTo.get(a).push(r);
+            });
+            [src, tgt].filter(Boolean).forEach((a) => pairDone.add(a));
+        });
+        const projectAreas = areaList.sort((a, b) => a.idx - b.idx).map((a) => {
             const rows = a.offices.flatMap((o) => o.rows);
             const direct = [];
             const seenDirect = new Set();
-            const isDirect = (r) => r.kind === 'person' && r.title === '行政' && !r.intern;
-            rows.filter(isDirect).forEach((r) => {
+            (pairDone.has(a) ? (directTo.get(a) || []) : rows.filter(isDirect)).forEach((r) => {
                 const k = normName(r.name);
                 if (seenDirect.has(k)) return;
                 seenDirect.add(k);
                 direct.push({ ...r, direct: true, leader: a.manager || PENDING });
             });
             direct.sort((x, y) => joinedRank(x.joined) - joinedRank(y.joined) || byPerson(x, y));
+            /* 人數依這一區實際顯示的列：處長底下（非直屬）＋區主管直屬；同區去重 */
+            const shown = rows.filter((r) => !isDirect(r)).concat(direct);
             return {
                 key: a.key, area: a.area, manager: a.manager, direct,
                 offices: a.offices.map((o) => ({ office: o.office, director: o.director, rows: o.rows.filter((r) => !isDirect(r)) })),
-                now: new Set(rows.filter((r) => r.kind === 'person' && !r.intern).map((r) => normName(r.name))).size,
-                intern: new Set(rows.filter((r) => r.intern).map((r) => normName(r.name))).size,
-                open: new Set(rows.filter((r) => r.kind === 'vacancy').map((r) => r.key)).size
+                now: new Set(shown.filter((r) => r.kind === 'person' && !r.intern).map((r) => normName(r.name))).size,
+                intern: new Set(shown.filter((r) => r.intern).map((r) => normName(r.name))).size,
+                open: new Set(shown.filter((r) => r.kind === 'vacancy').map((r) => r.key)).size
             };
         });
         rentSegs.forEach((sg) => {
@@ -472,7 +534,7 @@
             officeRank(a.office) - officeRank(b.office));
 
         return {
-            rent: rentSegs, project: offices.map((o) => ({ office: o.office, director: o.director, rows: o.rows })), projectAreas, extra,
+            rent: rentSegs, project: offices.map((o) => ({ office: o.office, director: o.director, area: o.area, rows: o.rows })), projectAreas, extra,
             missing: [...new Set(missing)],
             counts: {
                 rent: count.rent.size, project: count.project.size, intern: count.intern.size, resident: count.resident.size,
@@ -486,7 +548,9 @@
     const view = {
         data: null, updatedAt: null, canEdit: false, edit: null, busy: false, msg: '', staff: null, staffState: 'idle',
         /* T-268 v2：人工職稱（normName → 行政／秘書）；titleBusy＝儲存中的人；titleMsg＝該人職稱儲存失敗訊息 */
-        titles: new Map(), titleBusy: new Set(), titleMsg: new Map()
+        titles: new Map(), titleBusy: new Set(), titleMsg: new Map(),
+        /* T-268 v10：待補列「刪除」：vacBusy＝刪除中的 key；vacMsg＝key → 刪除失敗訊息 */
+        vacBusy: '', vacMsg: new Map()
     };
     let curRoot = 'admin-org'; /* 正在畫哪一個區塊；編輯表單只出現在點選的那一邊 */
     const BIZ_ROOT = 'biz-admin-org';
@@ -553,6 +617,20 @@
 
     const rowOrig = (r) => (r.gi != null && r.i != null && view.data && view.data.groups && view.data.groups[r.gi]
         ? (view.data.groups[r.gi].people || [])[r.i] : null);
+    /** T-268 v10：這一列能不能直接刪除（只限組織圖編輯者）：合成待補，或組織圖原始位置確實是「待補」的列（在職人員絕不給刪） */
+    function vacDeletable(r) {
+        if (!r || r.kind !== 'vacancy' || !view.canEdit || editMode(curRoot) !== 'full' || !view.data) return false;
+        if (r.synthetic) return /^x:/.test(String(r.key || ''));
+        const orig = rowOrig(r);
+        return !!orig && isOpen(orig) && r.key === `${r.gi}:${r.i}`;
+    }
+    function vacDelCell(r) {
+        if (!vacDeletable(r)) return '';
+        const busy = view.vacBusy === r.key;
+        const msg = view.vacMsg.get(r.key);
+        return `<button type="button" class="ado2-vac-del" data-org-act="del-vac" data-key="${esc(r.key)}" aria-label="刪除這個待補（${esc(r.office || '')}）"${view.busy ? ' disabled' : ''}>${busy ? '刪除中…' : '刪除'}</button>` +
+            (msg ? `<small class="ado2-tt-msg" role="alert" data-org-vac-msg>${esc(msg)}</small>` : '');
+    }
     /** 這一列這次重畫會不會跟著出現編輯表單（兼兩處只出一次） */
     function willShowForm(r, seen) {
         const orig = rowOrig(r);
@@ -592,7 +670,7 @@
                 return `<td class="ado2-od is-first${r.direct ? ' is-direct' : ''}"${span} data-org-od="${esc(r.od)}">${esc(r.od)}</td>`;
             },
             st: () => `<td class="ado2-st">${esc(r.status)}</td>`,
-            name: () => `<td class="ado2-name">${esc(r.name)}</td>`,
+            name: () => `<td class="ado2-name">${esc(r.name)}${vacDelCell(r)}</td>`,
             title: () => `<td class="ado2-tt">${titleCell(r)}</td>`,
             dept: () => `<td>${esc(r.dept)}</td>`,
             joined: () => `<td class="ado2-joined"${r.joined ? ` title="到職日 ${esc(joinedFull(r.joined))}"` : ''}>${esc(joinedMonth(r.joined))}</td>`,
@@ -723,7 +801,7 @@
     /** 新版：租管部秘書 → 專案秘書 → 工讀生及駐府人員（上下排列；前兩區為卡片） */
     function splitHtml() {
         const groups = (view.data && Array.isArray(view.data.groups)) ? view.data.groups : [];
-        const m = buildSplit({ groups }, view.staff || [], view.titles);
+        const m = buildSplit({ ...(view.data || {}), groups }, view.staff || [], view.titles); /* v10：連同頂層畫面設定（已刪除的合成待補等） */
         const c = m.counts;
         const seen = new Set();
         const stat = (now, open, unit) => `<span>${unit} <b>${now}</b> 人</span><i>｜</i><span>待補 <b>${open}</b> 人</span><i>｜</i><span>規劃 <b>${now + open}</b> 人</span>`;
@@ -738,7 +816,7 @@
             '</tbody>').join('');
         /* T-268 v4：專案秘書一整張寬表；每區一個 tbody：區主管深色分隔列（含該區人數）→ 處長子分隔列 → 秘書列 */
         const NP = PROJECT_COLS.length;
-        const AREA_ACCENT = { 北區: '#2f5f8a', 中區: '#3f6b4e', 南區: '#8a5a32', 高雄: '#2f6a6a', 未分區: '#6b7280' };
+        const AREA_ACCENT = { 北區: '#2f5f8a', 中區: '#3f6b4e', 桃竹彰嘉區: '#6b4f8f', 南區: '#8a5a32', 高雄: '#2f6a6a', 未分區: '#6b7280' };
         const grpMark = (gi, first) => ({ grp: gi, grpAlt: gi % 2 === 1, grpFirst: !!first });
         const projBodies = m.projectAreas.map((a) => {
             let gi = 0;
@@ -902,7 +980,11 @@
             /* 浮動表頭副本（放在 body，避開 .app-shell 的 backdrop-filter 對 fixed 的影響） */
             '.ado2-float-head { position: fixed; z-index: 30; overflow: hidden; pointer-events: none; background: #f4efe4; box-shadow: 0 2px 6px rgba(20, 34, 56, 0.12); }',
             '.ado2-float-head[hidden] { display: none; }',
-            '.ado2-float-head .ado2-table { table-layout: fixed; min-width: 0; }'
+            '.ado2-float-head .ado2-table { table-layout: fixed; min-width: 0; }',
+            /* T-268 v10：待補列「刪除」按鈕（只有組織圖編輯者看得到） */
+            '.ado2-vac-del { font: inherit; font-size: 12.5px; font-weight: 700; line-height: 1.2; color: #a0452a; background: #fff; border: 1px solid #e2b9a8; border-radius: 0.35rem; padding: 0.12rem 0.5rem; cursor: pointer; }',
+            '.ado2-vac-del:hover { background: #fdf0ec; }',
+            '.ado2-vac-del:disabled { opacity: 0.6; cursor: wait; }'
         ].join('\n');
         document.head.appendChild(st);
     }
@@ -932,7 +1014,7 @@
                 </a>`}
             </div>
             ${o.hideDoc ? '' : '<div class="ado2-ack" data-doc-ack="secretary-policy-1151012"></div>'}
-            ${editMode(curRoot) === 'full' ? '<p class="ado2-edit-tip">✏️ 你可以修改組織圖：點人員那一列就能改；職稱直接用該列的選單選「行政／秘書」；離職會記離職日並轉成待補，儲存後會自動停用他的工具箱帳號並強制登出（若之後復職，需到後台帳號管理手動重新啟用）。</p>' : ''}
+            ${editMode(curRoot) === 'full' ? '<p class="ado2-edit-tip">✏️ 你可以修改組織圖：點人員那一列就能改；職稱直接用該列的選單選「行政／秘書」；待補列可按「刪除」；離職會記離職日並轉成待補，儲存後會自動停用他的工具箱帳號並強制登出（若之後復職，需到後台帳號管理手動重新啟用）。</p>' : ''}
             ${editMode(curRoot) === 'limited' ? '<p class="ado2-edit-tip">✏️ 你可以修改代理人與辦公室地點：點人員那一列就能改。</p>' : ''}
             ${body}
             ${d.note ? `<p class="ado2-note">${esc(d.note)}</p>` : ''}`;
@@ -1135,7 +1217,7 @@
 
     function onClick(e) {
         const rootId = (e.currentTarget && e.currentTarget.id) || 'admin-org';
-        if (e.target.closest('[data-org-title], [data-org-title-msg], .ado2-tt-note')) return; /* 職稱選單不開該列的編輯表單 */
+        if (e.target.closest('[data-org-title], [data-org-title-msg], [data-org-vac-msg], .ado2-tt-note')) return; /* 職稱選單不開該列的編輯表單 */
         const act = e.target.closest('[data-org-act]');
         if (act) {
             const a = act.dataset.orgAct;
@@ -1149,7 +1231,9 @@
                 view.edit = null;
                 render();
             } else if (a === 'save') save();
-            else if (a === 'delete') {
+            else if (a === 'del-vac') {
+                if (view.canEdit) deleteVacancy(act.dataset.key || ''); /* 只開放組織圖編輯者；伺服器 admin_org_editor 會再檢查 */
+            } else if (a === 'delete') {
                 if (view.canEdit && view.edit && !view.edit.limited) remove(); /* 刪除待補只開放組織圖編輯者 */
             }
             return;
@@ -1341,9 +1425,82 @@
         if (view.busy || !view.edit || view.edit.i < 0) return;
         const p = view.data.groups[view.edit.g].people[view.edit.i];
         if (!isOpen(p) || !confirm(`刪除「${p.office || ''}」這個待補職缺？`)) return;
+        const before = splitOf(view.data);
         const next = JSON.parse(JSON.stringify(view.data));
         next.groups[view.edit.g].people.splice(view.edit.i, 1);
+        afterVacancyRemoved(next, before);
         commit(next, null);
+    }
+
+    /* ===== T-268 v10：待補列直接「刪除」（只限組織圖編輯者 view.canEdit；伺服器 admin_org_user_save 會再檢查 admin_org_editor） =====
+     * 合成待補（北五處規劃名額）：key 記到 data.hiddenSyntheticVacancies；一般待補：從組織圖移除該待補列（確認原始位置確實是待補）。
+     * 都用現有 admin_org_user_save 整份保存（樂觀鎖 p_updated_at，不帶 p_leave → 不是離職），不存瀏覽器本機；失敗提示並保留原列。 */
+    const splitOf = (data) => buildSplit(data, view.staff || [], view.titles);
+    const synKeys = (m) => m.project.flatMap((o) => o.rows).filter((r) => r.synthetic).map((r) => r.key);
+    /** 移除一般待補後：因此自動補回的合成待補一併隱藏；刪到沒有任何列的處所記下來保留「處所｜處長」空列 */
+    function afterVacancyRemoved(next, before) {
+        const had = new Set(synKeys(before));
+        const added = synKeys(splitOf(next)).filter((k) => !had.has(k));
+        if (added.length) next[HIDDEN_SYN] = strList(hiddenSyntheticOf(next).concat(added));
+        const now = new Set(splitOf(next).project.map((o) => o.office));
+        const lost = before.project.map((o) => o.office).filter((o) => o && !now.has(o));
+        if (lost.length) next[KEPT_OFFICES] = strList(keptOfficesOf(next).concat(lost));
+    }
+    const VAC_GONE = '找不到這個待補（可能剛被其他人改過），請重新整理後再試';
+    async function deleteVacancy(key) {
+        if (!key || !view.canEdit || view.busy || !view.data || !Array.isArray(view.data.groups)) return;
+        collect(); /* 保留目前開著的編輯表單內容 */
+        const before = splitOf(view.data);
+        const hits = before.rent.flatMap((s) => s.rows).concat(before.project.flatMap((o) => o.rows), before.extra)
+            .filter((r) => r.kind === 'vacancy' && r.key === key);
+        const r = hits[0];
+        const gone = () => { view.vacMsg.set(key, VAC_GONE); render(); };
+        if (!r) return gone();
+        const where = [...new Set(hits.map((x) => x.office).filter(Boolean))].join('、') || '未填營業處';
+        const next = JSON.parse(JSON.stringify(view.data));
+        let shiftG = null;
+        if (r.synthetic) {
+            if (!/^x:/.test(key)) return gone();
+            if (!confirm(`刪除「${where}」這個待補（畫面規劃名額）？刪除後所有人都不會再看到。`)) return;
+            next[HIDDEN_SYN] = strList(hiddenSyntheticOf(next).concat(key));
+            const now = new Set(splitOf(next).project.map((o) => o.office));
+            const lost = before.project.map((o) => o.office).filter((o) => o && !now.has(o));
+            if (lost.length) next[KEPT_OFFICES] = strList(keptOfficesOf(next).concat(lost));
+        } else {
+            const people = next.groups[r.gi] && next.groups[r.gi].people;
+            const p = Array.isArray(people) ? people[r.i] : null;
+            if (!p || !isOpen(p) || key !== `${r.gi}:${r.i}`) return gone(); /* 絕不刪在職人員 */
+            if (!confirm(`刪除「${String(p.office || where)}」這個待補職缺？刪除後所有人都不會再看到。`)) return;
+            people.splice(r.i, 1);
+            shiftG = r.gi;
+            afterVacancyRemoved(next, before);
+        }
+        const auth = window.skyfunAuth;
+        const token = auth?.getToken?.();
+        if (!token || !auth?.rpc) { view.vacMsg.set(key, '請先登入工具箱，待補未刪除'); render(); return; }
+        view.busy = true;
+        view.vacBusy = key;
+        view.vacMsg.delete(key);
+        render();
+        let msg = '';
+        try {
+            const res = await auth.rpc('admin_org_user_save', { p_token: token, p_data: next, p_updated_at: view.updatedAt });
+            if (res == null) msg = '儲存失敗（沒有回應），待補未刪除';
+            else if (!res.ok) msg = `${String(res.error || '儲存失敗')}，待補未刪除`;
+            else {
+                view.updatedAt = res.updatedAt;
+                view.data = next;
+                view.vacMsg.clear(); /* 待補位置可能變動，舊訊息不再對應 */
+                if (view.edit && shiftG != null && view.edit.g === shiftG) view.edit = null; /* 同組列序已變 */
+            }
+        } catch (err) {
+            msg = `待補未刪除：${(err && err.message) || '連線失敗，請稍後再試'}`;
+        }
+        view.busy = false;
+        view.vacBusy = '';
+        if (msg) view.vacMsg.set(key, msg);
+        render();
+        if (!msg && shiftG != null) refreshStaff();
     }
 
     /** 人力明細（admin_points_staff，經唯讀 admin_points_view；日期範圍＝台北今天同一天），只保留 staff。

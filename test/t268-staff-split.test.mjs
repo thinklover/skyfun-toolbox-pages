@@ -30,6 +30,11 @@ const H_FALLBACK = ['狀態', '姓名／職稱', '職稱', '部別', '到職日'
 const clone = (x) => JSON.parse(JSON.stringify(x));
 /* v9：行政人力明細畫面上的區主管名稱（只限顯示；北區 郭涵菲 → 王凱靖，共用 AREA_MANAGERS 不改） */
 const shownMgr = (area, manager) => (area === '北區' && manager === '郭涵菲' ? '王凱靖' : manager);
+/* v10：中區的桃／竹／彰／嘉各處，行政人力明細畫面上另成「桃竹彰嘉區｜賴重丞」（共用 AREA_MANAGERS 不改） */
+const SPLIT_AREA = '桃竹彰嘉區';
+const SPLIT_MGR = '賴重丞';
+const shownArea = (core, office) => (core.area === '中區' && /^[桃竹彰嘉][一二三四五六七八九十]+處/.test(office)
+  ? [SPLIT_AREA, SPLIT_MGR] : [core.area, shownMgr(core.area, core.manager)]);
 
 /* 合成資料：人名皆為測試用 */
 const synthOrg = () => ({
@@ -98,7 +103,7 @@ function makeDom(o) {
         store.set(args.p_name, args.p_title);
         return { ok: true, name: args.p_name, title: args.p_title };
       }
-      if (name === 'admin_org_user_save') return { ok: true, updatedAt: 'u1' };
+      if (name === 'admin_org_user_save') return opts.userSave ? opts.userSave(args) : { ok: true, updatedAt: 'u1' };
       if (name === BIZ_RPC) return { ok: true, updatedAt: 'u2' };
       return null;
     }
@@ -683,14 +688,14 @@ test('v8 寬表：量測丟錯不影響資料顯示', async () => {
   assert.ok(rowsIn(sheet(b.adm, 'project')).length > 0);
 });
 
-test('reload 同時重抓組織圖、人力明細、人工職稱；index.html 快取參數改為 -t268-v9', async () => {
+test('reload 同時重抓組織圖、人力明細、人工職稱；index.html 快取參數改為 -t268-v10', async () => {
   const { w, calls } = makeDom({});
   await wait();
   await w.AdminOrg.reload();
   assert.equal(calls.filter((c) => c[0] === 'admin_org_get').length, 2);
   assert.equal(calls.filter((c) => c[0] === 'admin_points_view').length, 2);
   assert.equal(calls.filter((c) => c[0] === LIST_RPC).length, 2);
-  assert.match(HTML, /js\/admin-org\.js\?v=20261218-bizorg1-20261224-t230-t268-v9"/);
+  assert.match(HTML, /js\/admin-org\.js\?v=20261218-bizorg1-20261224-t230-t268-v10"/);
   assert.equal((HTML.match(/js\/admin-org\.js\?v=/g) || []).length, 1, '只載入一次');
 });
 
@@ -1001,12 +1006,16 @@ test('資料快照：人數、職稱、三層結構、北四處處長待補、�
   assert.equal(m.projectAreas.reduce((n, a) => n + a.offices.length, 0), m.project.length);
   const C = w.AdminPointsCore;
   const D = w.OfficeDirectory;
-  const order = m.projectAreas.filter((a) => a.area !== '未分區').map((a) => C.AREA_MANAGERS.findIndex((x) => x.area === a.area && shownMgr(x.area, x.manager) === a.manager));
+  /* v10：桃竹彰嘉區（畫面拆區）排在中區後面 */
+  const order = m.projectAreas.filter((a) => a.area !== '未分區').map((a) => (a.area === SPLIT_AREA
+    ? C.AREA_MANAGERS.findIndex((x) => x.area === '中區') + 0.5
+    : C.AREA_MANAGERS.findIndex((x) => x.area === a.area && shownMgr(x.area, x.manager) === a.manager)));
+  assert.ok(order.every((x) => x >= 0), JSON.stringify(order));
   assert.deepEqual(clone(order), clone(order).sort((a, b) => a - b), '依 AREA_MANAGERS 順序');
   for (const a of m.projectAreas) for (const o of a.offices) {
     const want = C.officeArea(o.office);
     if (a.area === '未分區') assert.equal(want, null, o.office);
-    else assert.deepEqual([want.area, shownMgr(want.area, want.manager)], [a.area, a.manager], o.office);
+    else assert.deepEqual(shownArea(want, o.office), [a.area, a.manager], o.office);
   }
   for (const root of [adm, biz]) {
     const proj = sheet(root, 'project');
@@ -1051,7 +1060,9 @@ test('資料快照：人數、職稱、三層結構、北四處處長待補、�
     assert.equal(nSegs.indexOf('北五處｜陳玉原'), nSegs.indexOf('北四處｜待補') + 1);
     assert.equal(nSegs.indexOf(`宜一處｜${D.head('宜一處')}`), nSegs.indexOf('北五處｜陳玉原') + 1);
     assert.equal(proj.querySelectorAll('tr[data-org-synthetic]').length, 1);
-    const want = new Map([['吳羽涵', 0], ['張庭筠', 1], ['郭沛琳', 1], ['温馨', 1]]);
+    /* v10：新竹、嘉義的行政改列桃竹彰嘉區（第 3 區）直屬；台中留在中區 */
+    assert.equal(areaHead(areas[2]), `${SPLIT_AREA}｜${SPLIT_MGR}`);
+    const want = new Map([['吳羽涵', 0], ['張庭筠', 2], ['郭沛琳', 1], ['温馨', 2]]);
     for (const [n, ai] of want) {
       const rs = findRows(proj, n);
       assert.equal(rs.length, 1, n);
@@ -1108,6 +1119,7 @@ test('v6 版面：行政在區主管分隔列正下方（處長分段之前）�
       `[北一處｜${D.head('北一處')}]empty`, `[北二處｜${D.head('北二處')}]empty`, '[北五處｜陳玉原]synthetic', `[宜一處｜${D.head('宜一處')}]row:宜秘`
     ], root.id + ' v7 北區：直屬在區主管分隔列正下方；處長底下的人都移走仍保留一列處所｜處長');
     assert.deepEqual(layoutOf(areas[1]), ['area', '[區主管直屬]direct:跨區行', `[竹一處｜${D.head('竹一處')}]row:竹秘`, 'vac'], root.id + ' 中區');
+    assert.equal(areaHead(areas[1]), '桃竹彰嘉區｜賴重丞', 'v10：竹一處改列桃竹彰嘉區；資料沒有其他中區處所時，部別宜蘭的行政照所屬營業處放這一區');
     /* v7：沒有直屬標題列、沒有處長分隔列；空處所列一格顯示處所｜處長、其餘合併、不可編輯 */
     assert.equal(areas[0].querySelector('tr[data-org-direct-head], tr[data-org-director]'), null);
     const empty = areas[0].querySelectorAll('tr[data-org-office-empty]');
@@ -1279,14 +1291,15 @@ test('v6 業務主管專區有限編輯：直屬列可改代理人／辦公室�
   assert.deepEqual(saves[0][1].p_data, want);
 });
 
-test('admin-org.js v6：北五處是畫面設定常數；行政判斷用實際顯示職稱、不寫死行政人名；快取 -t268-v9', () => {
+test('admin-org.js v6：北五處是畫面設定常數；行政判斷用實際顯示職稱、不寫死行政人名；快取 -t268-v10', () => {
   assert.match(ORG_JS, /PROJECT_OFFICE_EXTRA = \[\{ office: '北五處', director: '陳玉原', plan: 1 \}\]/);
   const t268 = ORG_JS.slice(ORG_JS.indexOf('/* ===== T-268'));
   for (const n of ['吳羽涵', '張庭筠', '郭沛琳', '温馨']) assert.equal(t268.includes(n), false, n);
   assert.match(ORG_JS, /r\.title === '行政'/);
-  assert.match(HTML, /js\/admin-org\.js\?v=20261218-bizorg1-20261224-t230-t268-v9"/);
+  assert.match(HTML, /js\/admin-org\.js\?v=20261218-bizorg1-20261224-t230-t268-v10"/);
   assert.doesNotMatch(HTML, /admin-org\.js\?v=[^"]*t268-v5"/);
   assert.doesNotMatch(HTML, /admin-org\.js\?v=[^"]*t268-v8"/);
+  assert.doesNotMatch(HTML, /admin-org\.js\?v=[^"]*t268-v9"/);
 });
 
 /* ===== v7（2026-12-31）：職稱下拉加「工讀生」；專案秘書寬表拿掉處長分隔列，改第一欄「處所｜處長」 ===== */
@@ -1471,4 +1484,280 @@ test('v9 北區區主管顯示「王凱靖」：只改行政人力明細畫面�
   const heads2 = areasIn(sheet(renamed.adm, 'project')).map(areaHead);
   assert.ok(heads2.includes('北區｜新主管'), heads2.join(','));
   assert.equal(heads2.some((h) => h.includes('王凱靖')), false);
+});
+
+/* ===== v10（2026-12-31）：(1) 中區拆出「桃竹彰嘉區｜賴重丞」（只限畫面）；(2) 組織圖編輯者可直接刪除待補（含北五處合成待補） ===== */
+const v10Org = () => ({
+  title: '行政管理部｜測試', lead: [], note: '', keepTop: { a: 1 },
+  groups: [{ name: '中區行政組', lead: '中組長', people: [
+    { status: '在職', name: '桃行', dept: '桃園市', joined: '113年01月', office: '桃一處', deputy: '' },
+    { status: '在職', name: '竹行', dept: '新竹', joined: '113年02月', office: '竹一處 中一處', deputy: '' },
+    { status: '在職', name: '中行', dept: '臺中', joined: '113年03月', office: '中一處 彰一處', deputy: '' },
+    { status: '在職', name: '嘉行', dept: '', joined: '113年04月', office: '嘉一處', deputy: '' },
+    { status: '在職', name: '嘉縣行', dept: '嘉義縣', joined: '113年05月', office: '中二處', deputy: '' },
+    { status: '在職', name: '中秘', dept: '台中', joined: '114年01月', office: '中二處', deputy: '' },
+    { status: '在職', name: '桃秘', dept: '桃園', joined: '114年02月', office: '桃一處', deputy: '' },
+    { status: '在職', name: '彰工讀', dept: '彰化', joined: '114年03月', office: '彰一處', deputy: '' },
+    { status: '待補', name: '', dept: '新竹', joined: '', office: '竹一處', deputy: '' },
+    { status: '待補', name: '', dept: '台中', joined: '', office: '中一處', deputy: '' }
+  ] }]
+});
+const v10Staff = (org) => (org || v10Org()).groups.flatMap((g) => g.people).filter((p) => p.status === '在職').map((p) => ({
+  name: p.name, status: '在職', kind: /工讀/.test(p.name) ? '工讀生' : '正職', region: p.dept, office: p.office,
+  project: /行/.test(p.name) ? ADMIN_PROJECT : '', leader: ''
+}));
+
+test('v10 桃竹彰嘉區：桃／竹／彰／嘉各處拆出、排在中區後；中二處留中區；直屬行政依部別分區、同一人一次、leader 同步；人數重算、總數不變', async () => {
+  const { w, adm, biz } = makeDom({ org: v10Org(), staff: v10Staff(), canEdit: false });
+  await wait();
+  const C = w.AdminPointsCore;
+  const D = w.OfficeDirectory;
+  const mid = C.officeArea('中一處').manager;
+  const m = w.AdminOrg.buildSplit(v10Org(), v10Staff());
+  const heads = m.projectAreas.map((a) => `${a.area}｜${a.manager}`);
+  assert.deepEqual(clone(heads), ['北區｜王凱靖', `中區｜${mid}`, '桃竹彰嘉區｜賴重丞'], '北區只因北五處合成待補出現');
+  const [, zh, tz] = m.projectAreas;
+  assert.deepEqual(clone(zh.offices.map((o) => o.office)), ['中一處', '中二處']);
+  assert.deepEqual(clone(tz.offices.map((o) => o.office)), ['桃一處', '竹一處', '彰一處', '嘉一處']);
+  assert.deepEqual(clone(zh.direct.map((r) => r.name)), ['中行'], '部別臺中 → 中區（兼彰一處也只在中區一次）');
+  assert.deepEqual(clone(tz.direct.map((r) => r.name)), ['桃行', '竹行', '嘉行', '嘉縣行'],
+    '桃園市／新竹（兼中一處）／部別空白依嘉一處／嘉義縣（營業處在中二處）→ 桃竹彰嘉區');
+  assert.ok(zh.direct.every((r) => r.leader === mid));
+  assert.ok(tz.direct.every((r) => r.leader === '賴重丞'), 'leader 同步為新區主管');
+  const allDirect = m.projectAreas.flatMap((a) => a.direct.map((r) => r.name));
+  assert.equal(allDirect.length, new Set(allDirect).size, '同一人只出現一次');
+  assert.deepEqual([zh.now, zh.open, zh.intern], [2, 1, 0], '中區：中秘＋中行；中一處待補');
+  assert.deepEqual([tz.now, tz.open, tz.intern], [5, 1, 1], '桃竹彰嘉區：桃秘＋4 位直屬；竹一處待補；彰工讀');
+  assert.equal(m.counts.project, 7);
+  assert.equal(m.projectAreas.reduce((n, a) => n + a.now, 0), m.counts.project, '總數不變（沒有跨區重複）');
+  assert.deepEqual([m.counts.open, m.counts.intern], [3, 1]);
+  /* office.area 與所在區一致 */
+  for (const a of m.projectAreas) for (const o of a.offices) {
+    const p = m.project.find((x) => x.office === o.office);
+    assert.equal(p.area ? p.area.area : '未分區', a.area, o.office);
+  }
+  for (const root of [adm, biz]) {
+    const areas = areasIn(sheet(root, 'project'));
+    assert.deepEqual(areas.map(areaHead), ['北區｜王凱靖', `中區｜${mid}`, '桃竹彰嘉區｜賴重丞'], root.id);
+    assert.deepEqual(layoutOf(areas[1]), ['area', '[區主管直屬]direct:中行', `[中一處｜${D.head('中一處') || '待補'}]vac`, `[中二處｜${D.head('中二處') || '待補'}]row:中秘`], root.id);
+    assert.deepEqual(layoutOf(areas[2]), ['area', '[區主管直屬]direct:桃行', 'direct:竹行', 'direct:嘉行', 'direct:嘉縣行',
+      `[桃一處｜${D.head('桃一處') || '待補'}]row:桃秘`, `[竹一處｜${D.head('竹一處') || '待補'}]vac`, `[彰一處｜${D.head('彰一處') || '待補'}]row:彰工讀`,
+      `[嘉一處｜${D.head('嘉一處') || '待補'}]empty`], root.id);
+    assert.match(areaStats(areas[1]), /秘書 2 人.*待補 1 人.*規劃 3 人.*工讀生 0 人/s);
+    assert.match(areaStats(areas[2]), /秘書 5 人.*待補 1 人.*規劃 6 人.*工讀生 1 人/s);
+    assert.match(root.querySelector('.ado2-total').textContent, /現有人力 7 人.*待補 3 人.*規劃 10 人/s);
+    assert.match(areas[2].getAttribute('style'), /--ado2-area-accent:#6b4f8f/, '新區獨立色條');
+    assert.notEqual(areas[1].getAttribute('style'), areas[2].getAttribute('style'));
+    /* rowspan 正確 */
+    const direct = areas[2].querySelector('td.ado2-od.is-direct');
+    assert.equal(direct.getAttribute('rowspan'), '4');
+  }
+  /* 共用設定不變：行政點數、區主管範圍、權限照舊用中區 */
+  assert.equal(C.officeArea('桃一處').area, '中區');
+  assert.equal(C.AREA_MANAGERS.some((x) => x.area === '桃竹彰嘉區' || x.manager === '賴重丞'), false);
+  assert.doesNotMatch(CORE_JS, /賴重丞|桃竹彰嘉/);
+  const trust = fs.readFileSync(path.join(WT, 'js/trust-rent.js'), 'utf8');
+  assert.doesNotMatch(trust, /賴重丞|桃竹彰嘉/);
+});
+
+test('v10 桃竹彰嘉區：AdminPointsCore 缺少時照舊「未分區」；中區若有部別台中的行政只在新區處所，仍留中區', async () => {
+  const { w } = makeDom({ noLogin: true, noCore: true });
+  const m0 = w.AdminOrg.buildSplit(v10Org(), v10Staff());
+  assert.deepEqual(clone(m0.projectAreas.map((a) => a.area)), ['未分區']);
+  const { w: w2 } = makeDom({ noLogin: true });
+  const org = v10Org();
+  org.groups[0].people.push({ status: '在職', name: '台中行', dept: '台中', joined: '112年01月', office: '竹一處', deputy: '' });
+  const m = w2.AdminOrg.buildSplit(org, v10Staff(org));
+  const zh = m.projectAreas.find((a) => a.area === '中區');
+  const tz = m.projectAreas.find((a) => a.area === '桃竹彰嘉區');
+  assert.ok(zh.direct.some((r) => r.name === '台中行'), '部別台中 → 中區直屬');
+  assert.equal(tz.direct.some((r) => r.name === '台中行'), false);
+  assert.equal(zh.now, 3, '人數跟著顯示位置');
+  assert.equal(m.projectAreas.reduce((n, a) => n + a.now, 0), m.counts.project);
+});
+
+const delBtns = (root) => Array.from(root.querySelectorAll('[data-org-act="del-vac"]'));
+const callsOf = (calls, n) => calls.filter((c) => c[0] === n);
+
+test('v10 刪除合成待補（北五處｜陳玉原）：只有組織圖編輯者看得到；確認後用 admin_org_user_save 保存 hiddenSyntheticVacancies、不帶 p_leave；保留空處所列；重新整理仍不出現', async () => {
+  /* 一般使用者、業務主管專區有限編輯：看不到刪除 */
+  for (const o of [{ canEdit: false }, { canEdit: false, biz: true }]) {
+    const d = makeDom({ org: v6Org(), staff: v6Staff(), ...o });
+    await wait();
+    assert.equal(delBtns(d.adm).length + delBtns(d.biz).length, 0, JSON.stringify(o));
+    /* 硬塞按鈕點下去也不會呼叫寫入 */
+    const tr = d.biz.querySelector('tr[data-org-synthetic]');
+    tr.insertAdjacentHTML('beforeend', '<td><button data-org-act="del-vac" data-key="x:北五處:0">刪除</button></td>');
+    click(d.w, tr.querySelector('button'));
+    await wait(40);
+    assert.equal(callsOf(d.calls, 'admin_org_user_save').length, 0);
+  }
+  const org = v6Org();
+  const { w, calls, adm, biz } = makeDom({ org, staff: v6Staff(), canEdit: true });
+  await wait();
+  const D = w.OfficeDirectory;
+  for (const root of [adm, biz]) {
+    const syn = root.querySelector('tr[data-org-synthetic]');
+    assert.ok(syn.querySelector('[data-org-act="del-vac"]'), root.id + ' 合成待補有刪除');
+    /* 每個待補列都有、在職人員列沒有 */
+    assert.ok(delBtns(root).every((b) => b.closest('tr').classList.contains('is-open')));
+    assert.equal(delBtns(root).length, root.querySelectorAll('[data-org-sheet] tr.is-open').length);
+  }
+  assert.match(areaStats(areasIn(sheet(adm, 'project'))[0]), /待補 1 人/);
+  /* 取消確認 → 不送出 */
+  w.confirm = () => false;
+  click(w, adm.querySelector('tr[data-org-synthetic] [data-org-act="del-vac"]'));
+  await wait(40);
+  assert.equal(callsOf(calls, 'admin_org_user_save').length, 0);
+  assert.ok(adm.querySelector('tr[data-org-synthetic]'));
+  /* 確認 → 保存 */
+  let asked = '';
+  w.confirm = (t) => { asked = t; return true; };
+  click(w, biz.querySelector('tr[data-org-synthetic] [data-org-act="del-vac"]'));
+  await wait(60);
+  assert.match(asked, /北五處/);
+  const saves = callsOf(calls, 'admin_org_user_save');
+  assert.equal(saves.length, 1);
+  assert.deepEqual(Object.keys(saves[0][1]).sort(), ['p_data', 'p_token', 'p_updated_at'], '不帶 p_leave（不是離職）');
+  assert.equal(saves[0][1].p_updated_at, 'u0', '樂觀鎖');
+  const want = v6Org();
+  want.hiddenSyntheticVacancies = ['x:北五處:0'];
+  assert.deepEqual(saves[0][1].p_data, want, '只多頂層 hiddenSyntheticVacancies，groups 不變');
+  for (const root of [adm, biz]) {
+    const proj = sheet(root, 'project');
+    assert.equal(proj.querySelectorAll('tr[data-org-synthetic]').length, 0, root.id);
+    const north = areasIn(proj)[0];
+    assert.ok(layoutOf(north).includes('[北五處｜陳玉原]empty'), '刪光仍保留處所｜處長空列');
+    assert.match(areaStats(north), /秘書 4 人.*待補 0 人.*規劃 4 人/s, '人數重算');
+    assert.match(root.querySelector('.ado2-total').textContent, /待補 1 人/);
+  }
+  /* 之後的一般存檔保留頂層欄位 */
+  click(w, findRows(sheet(adm, 'project'), '宜秘')[0].tr);
+  const form = adm.querySelector('[data-org-form]');
+  form.querySelector('[data-f="officeLocation"]').value = '宜蘭';
+  click(w, form.querySelector('[data-org-act="save"]'));
+  await wait(60);
+  assert.deepEqual(callsOf(calls, 'admin_org_user_save')[1][1].p_data.hiddenSyntheticVacancies, ['x:北五處:0']);
+  /* 重新整理（讀回保存的 data）：編輯者與一般使用者都不再出現 */
+  for (const canEdit of [true, false]) {
+    const d = makeDom({ org: saves[0][1].p_data, staff: v6Staff(), canEdit });
+    await wait();
+    for (const root of [d.adm, d.biz]) {
+      assert.equal(root.querySelectorAll('tr[data-org-synthetic]').length, 0);
+      assert.ok(layoutOf(areasIn(sheet(root, 'project'))[0]).includes('[北五處｜陳玉原]empty'));
+    }
+  }
+  assert.ok(D);
+});
+
+test('v10 刪除待補失敗：顯示錯誤、保留原列、資料不變；丟錯也一樣', async () => {
+  let mode = 'fail';
+  const { w, calls, adm } = makeDom({
+    org: v6Org(), staff: v6Staff(), canEdit: true,
+    userSave: () => { if (mode === 'throw') throw new Error('網路斷線'); return { ok: false, error: '組織圖剛被其他人改過，請重新整理後再改' }; }
+  });
+  await wait();
+  click(w, adm.querySelector('tr[data-org-synthetic] [data-org-act="del-vac"]'));
+  await wait(60);
+  let syn = adm.querySelector('tr[data-org-synthetic]');
+  assert.ok(syn, '保留原列');
+  assert.match(syn.querySelector('[data-org-vac-msg]').textContent, /剛被其他人改過.*待補未刪除/);
+  assert.match(areaStats(areasIn(sheet(adm, 'project'))[0]), /待補 1 人/);
+  mode = 'throw';
+  click(w, findRows(sheet(adm, 'project'), '竹秘')[0].tr.closest('tbody').querySelector('tr.is-open:not([data-org-synthetic]) [data-org-act="del-vac"]'));
+  await wait(60);
+  assert.equal(adm.querySelectorAll('tr.is-open').length, 2, '一般待補也保留');
+  assert.match(adm.textContent, /待補未刪除：網路斷線/);
+  assert.equal(callsOf(calls, 'admin_org_user_save').length, 2);
+  /* 資料沒被改：之後的一般存檔不含隱藏設定、待補仍在 */
+  mode = 'ok';
+  w.AdminOrg.render();
+  syn = adm.querySelector('tr[data-org-synthetic]');
+  click(w, findRows(sheet(adm, 'project'), '宜秘')[0].tr);
+  click(w, adm.querySelector('[data-org-form] [data-org-act="save"]'));
+  await wait(60);
+  const last = callsOf(calls, 'admin_org_user_save').pop()[1].p_data;
+  assert.equal('hiddenSyntheticVacancies' in last, false);
+  const wantG = v6Org().groups;
+  wantG[0].people[3].officeLocation = ''; /* 一般存檔會補空的辦公室地點 */
+  assert.deepEqual(last.groups, wantG, '待補都還在');
+  assert.ok(syn);
+});
+
+test('v10 刪除一般待補：確認原始位置是待補才移除該列；刪光的處所保留空列（keptEmptyOffices）；不刪在職人員；不帶 p_leave', async () => {
+  const org = synthOrg();
+  const { w, calls, adm, biz } = makeDom({ org, canEdit: true });
+  await wait();
+  const D = w.OfficeDirectory;
+  const nan2 = () => areasIn(sheet(adm, 'project')).find((tb) => dirSegs(tb).some((t) => t.startsWith('南二處')));
+  assert.deepEqual(layoutOf(nan2()).slice(1), [`[南二處｜${D.head('南二處') || '待補'}]vac`]);
+  click(w, nan2().querySelector('[data-org-act="del-vac"]'));
+  await wait(60);
+  const saves = callsOf(calls, 'admin_org_user_save');
+  assert.equal(saves.length, 1);
+  assert.equal('p_leave' in saves[0][1], false);
+  const want = synthOrg();
+  want.groups[1].people.splice(1, 1);
+  want.keptEmptyOffices = ['南二處'];
+  assert.deepEqual(saves[0][1].p_data, want, '只移除那一列待補（在職人員、其他欄位不動）');
+  for (const root of [adm, biz]) {
+    const tb = areasIn(sheet(root, 'project')).find((x) => dirSegs(x).some((t) => t.startsWith('南二處')));
+    assert.deepEqual(layoutOf(tb).slice(1), [`[南二處｜${D.head('南二處') || '待補'}]empty`], root.id + ' 保留空處所列');
+    assert.match(areaStats(tb), /秘書 0 人.*待補 0 人.*規劃 0 人/s);
+    assert.match(sheet(root, 'project').querySelector('.ado2-stats').textContent, /待補 1 人/, '只剩北五處合成待補');
+  }
+  /* 重新整理後仍是空列 */
+  const d = makeDom({ org: saves[0][1].p_data, canEdit: false });
+  await wait();
+  assert.ok(areasIn(sheet(d.adm, 'project')).flatMap(dirSegs).includes(`南二處｜${D.head('南二處') || '待補'}`));
+  assert.equal(d.adm.querySelectorAll('[data-org-sheet="project"] tr.is-open').length, 1);
+  /* 位置已變（被別人改過）：該位置不是待補 → 不刪、提示 */
+  const stale = makeDom({ org: synthOrg(), canEdit: true });
+  await wait();
+  const btn = Array.from(stale.adm.querySelectorAll('[data-org-act="del-vac"]')).find((b) => b.dataset.key === '1:1');
+  btn.dataset.key = '0:0'; /* 在職人員的位置 */
+  click(stale.w, btn);
+  await wait(40);
+  assert.equal(callsOf(stale.calls, 'admin_org_user_save').length, 0, '絕不刪在職人員');
+});
+
+test('v10 刪除北五處原有待補：合成待補不會自動補回（一併記錄隱藏）；編輯表單「刪除這個待補」也一樣', async () => {
+  const withVac = v6Org();
+  withVac.groups[0].people.push({ status: '待補', name: '', dept: '新北', joined: '', office: '北五處', deputy: '' });
+  for (const via of ['button', 'form']) {
+    const { w, calls, adm } = makeDom({ org: clone(withVac), staff: v6Staff(), canEdit: true });
+    await wait();
+    const tr = Array.from(adm.querySelectorAll('tr.is-open')).find((x) => x.dataset.g === '0' && x.dataset.i === '5');
+    if (via === 'button') click(w, tr.querySelector('[data-org-act="del-vac"]'));
+    else {
+      click(w, tr);
+      click(w, adm.querySelector('[data-org-form] [data-org-act="delete"]'));
+    }
+    await wait(60);
+    const saves = callsOf(calls, 'admin_org_user_save');
+    assert.equal(saves.length, 1, via);
+    const p = saves[0][1].p_data;
+    assert.equal(p.groups[0].people.length, 5, via);
+    assert.deepEqual(p.hiddenSyntheticVacancies, ['x:北五處:0'], via);
+    assert.equal(adm.querySelectorAll('tr[data-org-synthetic]').length, 0, via + ' 刪了不會又出現');
+    assert.ok(layoutOf(areasIn(sheet(adm, 'project'))[0]).includes('[北五處｜陳玉原]empty'), via);
+  }
+});
+
+test('v10 頂層欄位不會被其他存檔丟掉：有限編輯（業務主管專區）、後台組織圖編輯器', async () => {
+  const org = v6Org();
+  org.hiddenSyntheticVacancies = ['x:北五處:0'];
+  const { w, calls, biz } = makeDom({ org, staff: v6Staff(), canEdit: false, biz: true });
+  await wait();
+  assert.equal(biz.querySelectorAll('tr[data-org-synthetic]').length, 0);
+  click(w, findRows(sheet(biz, 'project'), '宜秘')[0].tr);
+  const form = biz.querySelector('[data-org-form]');
+  form.querySelector('[data-f="officeLocation"]').value = '羅東';
+  click(w, form.querySelector('[data-org-act="save"]'));
+  await wait(60);
+  assert.deepEqual(callsOf(calls, BIZ_RPC)[0][1].p_data.hiddenSyntheticVacancies, ['x:北五處:0']);
+  const dash = fs.readFileSync(path.join(WT, 'admin/admin-points-dashboard.html'), 'utf8');
+  assert.match(dash, /org\.data = \{\s*(?:\/\*[^*]*\*\/\s*)?\.\.\.d,/, '後台組織圖讀取時保留其他頂層欄位');
+  assert.match(ORG_JS, /hiddenSyntheticVacancies/);
+  assert.equal(/localStorage|sessionStorage/.test(ORG_JS), false);
 });
