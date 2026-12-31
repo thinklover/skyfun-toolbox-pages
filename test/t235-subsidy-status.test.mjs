@@ -206,7 +206,7 @@ test('原始碼：正式 API base、無 -preview Worker、不使用 localStorage
 test('index.html：五個版本號更新為 20261228-prod1（subsidy-notices.css／js 為 20261228-t247，subsidy-fix-status.js 為 20261228-prod1-t245），subsidy-fix-status.js 在 subsidy-notices.js 之前；不帶入測試版檔案', () => {
   assert.match(INDEX, /<link rel="stylesheet" href="\.\/css\/subsidy-notices\.css\?v=20261228-t247">/);
   assert.match(INDEX, /<script src="\.\/js\/subsidy-fix-status\.js\?v=20261228-prod1-t245(?:-t256b)?"><\/script>\s*<script src="\.\/js\/subsidy-notices\.js\?v=20261228-t247(?:-t256b)?"><\/script>/);
-  assert.match(INDEX, /<script src="\.\/js\/trust-rent\.js\?v=20261228-prod1"><\/script>/);
+  assert.match(INDEX, /<script src="\.\/js\/trust-rent\.js\?v=20261231-t282"><\/script>/);
   assert.match(INDEX, /<script src="\.\/js\/admin-points\.js\?v=20261228-prod1(?:-t241)?(?:-t243)?(?:-t252)?(?:-t260)?(?:-t258)?(?:-t259)?"><\/script>/);
   assert.equal((INDEX.match(/subsidy-fix-status\.js/g) || []).length, 1);
   assert.ok(INDEX.indexOf('<script src="./js/subsidy-fix-status.js') < INDEX.indexOf('<script src="./js/subsidy-notices.js'));

@@ -75,7 +75,14 @@ const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 async function settle() {
   for (let i = 0; i < 10; i++) await tick(0);
 }
-const lastUrl = (calls) => new URL(calls[calls.length - 1].url);
+/** 清單查詢：略過 T-282 儀表板在「有狀態篩選」時另打的、不帶 status 的同月份請求 */
+const lastUrl = (calls) => {
+  for (let i = calls.length - 1; i >= 0; i--) {
+    const u = new URL(calls[i].url);
+    if (u.searchParams.get('status')) return u;
+  }
+  return new URL(calls[calls.length - 1].url);
+};
 const optionValues = (d) => [...d.getElementById('tr-month').options].map((o) => o.value);
 const optionTexts = (d) => [...d.getElementById('tr-month').options].map((o) => o.textContent);
 const itemCount = (d) => [...d.querySelectorAll('#tr-list .tr-item')].length;
@@ -242,8 +249,10 @@ test('7. 自動輪詢沿用目前的月份與狀態', async () => {
     const u = new URL(c.url);
     assert.equal(u.origin, PROD);
     assert.equal(u.searchParams.get('month'), '2026-12');
-    assert.equal(u.searchParams.get('status'), 'pending');
+    const st = u.searchParams.get('status');
+    assert.ok(st === 'pending' || st == null, '輪詢只帶清單狀態或儀表板不帶狀態');
   }
+  assert.ok(e.calls.slice(before).some((c) => new URL(c.url).searchParams.get('status') === 'pending'), '輪詢仍帶清單狀態');
   e.d.getElementById('page-trust-rent').classList.add('hidden');
   await settle();
 });

@@ -85,7 +85,14 @@
     hasWaiting: false,
     pollTimer: null,
     modalUrl: '',
-    lastFocus: null
+    lastFocus: null,
+    /** T-282：最近一次清單資料（狀態篩選後），供處所點選篩選重繪 */
+    lastItems: [],
+    /** T-282：儀表板用的同月份、不含狀態篩選的清單 */
+    dashItems: [],
+    dashMonth: '',
+    /** T-282：點選的處所；空字串＝不篩 */
+    officeFilter: ''
   };
 
   /* ---------- 小工具 ---------- */
@@ -113,6 +120,22 @@
     } catch (e) {
       return '';
     }
+  }
+
+  /** T-282：目前登入者（姓名／職稱／處別），供儀表板可見範圍判斷 */
+  function getUser() {
+    try {
+      const a = window.ToolboxAuth;
+      if (a && typeof a.getUser === 'function') {
+        const u = a.getUser();
+        if (u) return u;
+      }
+    } catch (e) { /* 忽略 */ }
+    try {
+      const b = window.skyfunAuth;
+      if (b && typeof b.getUser === 'function') return b.getUser() || {};
+    } catch (e) { /* 忽略 */ }
+    return {};
   }
 
   function getBack() {
@@ -291,6 +314,22 @@
       '#page-trust-rent .tr-filters[hidden]{display:none;}',
       '#page-trust-rent .tr-chip{border:1px solid #cbd5e1;background:#fff;border-radius:999px;padding:.32rem .85rem;font-size:.85rem;font-weight:700;color:var(--tr-sub);cursor:pointer;}',
       '#page-trust-rent .tr-chip.is-active{background:var(--tr-brand);border-color:var(--tr-brand);color:#fff;}',
+      '#page-trust-rent .tr-dash{margin:0 0 .9rem;border:1px solid var(--tr-line);border-radius:12px;background:var(--tr-bg);padding:.7rem .8rem .75rem;}',
+      '#page-trust-rent .tr-dash[hidden]{display:none;}',
+      '#page-trust-rent .tr-dash-title{margin:0 0 .2rem;font-size:.95rem;font-weight:800;color:var(--tr-ink);}',
+      '#page-trust-rent .tr-dash-hint{margin:0 0 .55rem;font-size:.78rem;color:var(--tr-sub);line-height:1.45;}',
+      '#page-trust-rent .tr-dash-scroll{overflow-x:auto;}',
+      '#page-trust-rent .tr-dash-table{width:100%;border-collapse:collapse;font-size:.82rem;}',
+      '#page-trust-rent .tr-dash-table th,#page-trust-rent .tr-dash-table td{padding:.28rem .4rem;text-align:right;white-space:nowrap;border-bottom:1px solid #e2e8f0;}',
+      '#page-trust-rent .tr-dash-table th:first-child,#page-trust-rent .tr-dash-table td:first-child{text-align:left;font-weight:700;}',
+      '#page-trust-rent .tr-dash-table th{color:#64748b;font-weight:700;font-size:.75rem;}',
+      '#page-trust-rent .tr-dash-table tbody tr{cursor:pointer;}',
+      '#page-trust-rent .tr-dash-table tbody tr:hover{background:#f0fdfa;}',
+      '#page-trust-rent .tr-dash-table tbody tr.is-active{background:#ccfbf1;}',
+      '#page-trust-rent .tr-dash-table tfoot td{font-weight:800;border-bottom:0;padding-top:.4rem;}',
+      '#page-trust-rent .tr-dash-bar{display:block;height:.45rem;min-width:2.4rem;background:#e2e8f0;border-radius:999px;overflow:hidden;}',
+      '#page-trust-rent .tr-dash-bar>span{display:block;height:100%;background:linear-gradient(90deg,#0f766e,#14b8a6);border-radius:999px;}',
+      '#page-trust-rent .tr-dash-filter{margin:.45rem 0 0;font-size:.78rem;font-weight:700;color:#0f766e;}',
       '#page-trust-rent .tr-list{display:flex;flex-direction:column;gap:.85rem;}',
       '#page-trust-rent .tr-empty{text-align:center;color:#64748b;padding:1.6rem .5rem;font-size:.95rem;}',
       '#page-trust-rent .tr-item{border:1px solid var(--tr-line);border-radius:14px;padding:1rem 1.05rem;background:#fff;display:flex;flex-direction:column;gap:.55rem;}',
@@ -583,6 +622,12 @@
       filters.appendChild(b);
     });
     card.appendChild(filters);
+
+    const dash = el('div', 'tr-dash');
+    dash.id = 'tr-dash';
+    dash.hidden = true;
+    dash.setAttribute('aria-label', '各處所調閱件數');
+    card.appendChild(dash);
 
     const msg = el('p', 'tr-msg');
     msg.id = 'tr-list-msg';
@@ -1305,6 +1350,376 @@
 
   const VIEW_SCOPES = ['all', 'area', 'office', 'self'];
 
+  /* ---------- T-282：各處所調閱件數儀表板 ---------- */
+
+  /** 全部處所：業主指定三人（不含工具箱全區開通的其他人） */
+  const DASH_ALL_NAMES = ['簡為倢', '黃怡婷', '邱奕棋'];
+  /** 與 toolbox-auth.js isBranchManagerOrEquiv 相同職稱 */
+  const OFFICE_MGR_TITLES = ['營業處經理', '處經理', '儲備處經理', '儲備營業處經理'];
+  /** 與 toolbox-auth.js canEnterBizSupervisor 相同職稱 */
+  const REGION_TITLES = ['營業區協理', '區協理'];
+  /** 與 toolbox-auth.js MANAGER_EQUIV_NAMES 相同 */
+  const MANAGER_EQUIV_NAMES = ['趙韋竣', '陳佩嬋', '陳志誠'];
+  /**
+   * 區主管姓名 → 轄區（對齊 js/admin-points-core.js AREA_MANAGERS；
+   * 信任租 Worker 的 scope_label 用北區／中區／南區）。
+   */
+  const AREA_MANAGERS = [
+    { manager: '郭涵菲', area: '北區', heads: ['北', '基', '宜'] },
+    { manager: '林敬國', area: '中區', heads: ['桃', '竹', '中', '彰', '投', '南投', '嘉'] },
+    { manager: '葉芮恩', area: '南區', heads: ['南一'] },
+    { manager: '葉建志', area: '南區', heads: ['南二'] },
+    { manager: '林昕伶', area: '南區', heads: ['高', '屏'] },
+    { manager: '林昕伶', area: '高雄', heads: ['高', '屏'] }
+  ];
+  const OFFICE_NUM = '一二三四五六七八九十';
+  const STATUS_ORDER = ['done', 'processing', 'pending', 'failed'];
+  const UNKNOWN_OFFICE = '（未填單位）';
+
+  function userTitle(u) {
+    return str(u && (u.jobTitle || u.job_title));
+  }
+
+  function userTeam(u) {
+    return str(u && (u.team || u.dept || u.department));
+  }
+
+  function canonOffice(name) {
+    const s = str(name);
+    try {
+      if (window.OfficeDirectory && typeof window.OfficeDirectory.canonical === 'function') {
+        return window.OfficeDirectory.canonical(s) || s;
+      }
+    } catch (e) { /* 忽略 */ }
+    if (s === '新北二處' || s === '北三處') return '北二處';
+    return s;
+  }
+
+  function itemOffice(it) {
+    const raw = pick(it, ['applicant_dept', 'applicant_department', 'requester_dept', 'dept', 'applicant_office', 'office', 'unit', 'team']);
+    return canonOffice(raw) || UNKNOWN_OFFICE;
+  }
+
+  function officeParts(office) {
+    const m = String(office || '').match(/^(.{1,2}?)([一二三四五六七八九十]+)處/);
+    return m ? { head: m[1], unit: m[1] + m[2], num: OFFICE_NUM.indexOf(m[2][0]) } : null;
+  }
+
+  function officeInArea(office, areaLabel) {
+    const area = str(areaLabel);
+    if (!area) return true;
+    const p = officeParts(canonOffice(office));
+    if (!p) return false;
+    /* Worker 對僅負責單一處所的區主管回傳「南區（南一處）」等標籤 */
+    const single = area.match(/^.+（(.+處)）$/);
+    if (single) return p.unit + '處' === canonOffice(single[1]);
+    if (area.indexOf('、') >= 0) {
+      return area.split('、').some(function (part) {
+        return !!str(part) && officeInArea(office, part);
+      });
+    }
+    for (let i = 0; i < AREA_MANAGERS.length; i++) {
+      const m = AREA_MANAGERS[i];
+      if (m.area !== area && m.manager !== area) continue;
+      if (m.heads.indexOf(p.unit) >= 0 || m.heads.indexOf(p.head) >= 0) return true;
+    }
+    return false;
+  }
+
+  function officesMatch(a, b) {
+    const ca = canonOffice(a);
+    const cb = canonOffice(b);
+    if (!ca || !cb) return false;
+    try {
+      if (window.OfficeDirectory && typeof window.OfficeDirectory.same === 'function') {
+        return window.OfficeDirectory.same(ca, cb);
+      }
+    } catch (e) { /* 忽略 */ }
+    return ca === cb;
+  }
+
+  function labelOffices(label) {
+    return str(label).split(/[・、,，/／\s]+/).map(canonOffice).filter(Boolean);
+  }
+
+  /**
+   * 儀表板可見範圍。
+   * 優先：三人姓名 → 全部；Worker view_scope（清單 API 已依此裁切）；
+   * 再以姓名／職稱／處別對上處長、區主管（與 toolbox-auth、office-directory、AREA_MANAGERS 相同來源）。
+   */
+  function dashAccess(user, viewScope, scopeLabel) {
+    const u = user || {};
+    const name = str(u.name);
+    const title = userTitle(u);
+    const team = canonOffice(userTeam(u));
+    const scope = VIEW_SCOPES.indexOf(viewScope) >= 0 ? viewScope : 'self';
+    const label = str(scopeLabel);
+
+    if (DASH_ALL_NAMES.indexOf(name) >= 0) return { show: true, mode: 'all', offices: null, area: '' };
+
+    if (scope === 'all') {
+      if (name) return { show: false, mode: '', offices: null, area: '' };
+      return { show: true, mode: 'all', offices: null, area: '' };
+    }
+    if (scope === 'area') return { show: true, mode: 'area', offices: null, area: label };
+    if (scope === 'office') {
+      const offices = labelOffices(label);
+      if (!offices.length && team) offices.push(team);
+      return { show: true, mode: 'office', offices: offices, area: '' };
+    }
+
+    if (title === '工讀生') return { show: false, mode: '', offices: null, area: '' };
+
+    for (let i = 0; i < AREA_MANAGERS.length; i++) {
+      if (AREA_MANAGERS[i].manager === name) {
+        return { show: true, mode: 'area', offices: null, area: AREA_MANAGERS[i].area };
+      }
+    }
+    if (REGION_TITLES.indexOf(title) >= 0) {
+      return { show: true, mode: 'area', offices: null, area: label };
+    }
+
+    try {
+      const heads = window.OfficeDirectory && window.OfficeDirectory.head;
+      if (typeof heads === 'function' && team && heads(team) === name) {
+        return { show: true, mode: 'office', offices: [team], area: '' };
+      }
+    } catch (e) { /* 忽略 */ }
+    if (OFFICE_MGR_TITLES.indexOf(title) >= 0 || MANAGER_EQUIV_NAMES.indexOf(name) >= 0) {
+      const offices = team ? [team] : labelOffices(label);
+      if (offices.length) return { show: true, mode: 'office', offices: offices, area: '' };
+    }
+    return { show: false, mode: '', offices: null, area: '' };
+  }
+
+  function itemInDashScope(it, access) {
+    if (!access || !access.show) return false;
+    const office = itemOffice(it);
+    if (access.mode === 'all') return true;
+    if (access.mode === 'office') {
+      const list = access.offices || [];
+      if (!list.length) return true;
+      for (let i = 0; i < list.length; i++) {
+        if (officesMatch(office, list[i])) return true;
+      }
+      return false;
+    }
+    if (access.mode === 'area') {
+      if (!access.area) return true;
+      if (office === UNKNOWN_OFFICE) return false;
+      if (!officeParts(office)) return true;
+      return officeInArea(office, access.area);
+    }
+    return false;
+  }
+
+  function statusKeysOf(items) {
+    const seen = {};
+    (items || []).forEach(function (it) {
+      const s = str(it && it.status).toLowerCase() || 'unknown';
+      seen[s] = 1;
+    });
+    const keys = STATUS_ORDER.filter(function (k) { return seen[k]; });
+    Object.keys(seen).forEach(function (k) {
+      if (keys.indexOf(k) < 0) keys.push(k);
+    });
+    return keys.length ? keys : STATUS_ORDER.slice();
+  }
+
+  function statusLabel(code) {
+    return STATUS_LABELS[code] || (code === 'unknown' ? '未知狀態' : code);
+  }
+
+  /** 依處所彙總；statuses 為資料中出現的狀態。排序：合計由大到小，同數依處所名稱。 */
+  function aggregateByOffice(items, access) {
+    const scoped = (Array.isArray(items) ? items : []).filter(function (it) {
+      return it && typeof it === 'object' && itemInDashScope(it, access);
+    });
+    const statuses = statusKeysOf(scoped);
+    const map = {};
+    scoped.forEach(function (it) {
+      const office = itemOffice(it);
+      if (!map[office]) {
+        map[office] = { office: office, total: 0, counts: {} };
+        statuses.forEach(function (k) { map[office].counts[k] = 0; });
+      }
+      const st = str(it.status).toLowerCase() || 'unknown';
+      if (map[office].counts[st] == null) map[office].counts[st] = 0;
+      map[office].counts[st] += 1;
+      map[office].total += 1;
+    });
+    const rows = Object.keys(map).map(function (k) { return map[k]; });
+    rows.sort(function (a, b) {
+      if (b.total !== a.total) return b.total - a.total;
+      return String(a.office).localeCompare(String(b.office), 'zh-Hant');
+    });
+    const totals = { office: '合計', total: 0, counts: {} };
+    statuses.forEach(function (k) { totals.counts[k] = 0; });
+    rows.forEach(function (r) {
+      totals.total += r.total;
+      statuses.forEach(function (k) { totals.counts[k] += r.counts[k] || 0; });
+    });
+    return { rows: rows, statuses: statuses, totals: totals, maxTotal: rows.length ? rows[0].total : 0 };
+  }
+
+  function dashQuery() {
+    const month = state.month === 'all' || MONTH_RE.test(state.month) ? state.month : taipeiMonth();
+    return '?month=' + encodeURIComponent(month);
+  }
+
+  function hideDash() {
+    const box = $('tr-dash');
+    if (!box) return;
+    box.hidden = true;
+    box.textContent = '';
+  }
+
+  function renderDashboard() {
+    const box = $('tr-dash');
+    if (!box) return;
+    const access = dashAccess(getUser(), state.viewScope, state.scopeLabel);
+    if (!access.show) {
+      hideDash();
+      return;
+    }
+    const agg = aggregateByOffice(state.dashItems, access);
+    box.hidden = false;
+    box.textContent = '';
+    box.appendChild(el('p', 'tr-dash-title', '各處所調閱件數'));
+    const monthText = state.month === 'all' ? '全部月份' : (state.month || '');
+    box.appendChild(el('p', 'tr-dash-hint', (monthText ? monthText + '　' : '') + '點選處所列可篩選下方清單，再點一次取消。'));
+
+    const scroll = el('div', 'tr-dash-scroll');
+    const table = el('table', 'tr-dash-table');
+    const thead = document.createElement('thead');
+    const hr = document.createElement('tr');
+    hr.appendChild(el('th', null, '處所'));
+    hr.appendChild(el('th', null, '合計'));
+    agg.statuses.forEach(function (k) { hr.appendChild(el('th', null, statusLabel(k))); });
+    hr.appendChild(el('th', null, ''));
+    thead.appendChild(hr);
+    table.appendChild(thead);
+
+    const tbody = document.createElement('tbody');
+    if (!agg.rows.length) {
+      const tr = document.createElement('tr');
+      const td = el('td', null, '目前沒有可統計的處所');
+      td.colSpan = 3 + agg.statuses.length;
+      td.style.textAlign = 'center';
+      td.style.fontWeight = '600';
+      td.style.color = '#64748b';
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+    } else {
+      agg.rows.forEach(function (r) {
+        const tr = document.createElement('tr');
+        tr.dataset.office = r.office;
+        tr.tabIndex = 0;
+        tr.setAttribute('role', 'button');
+        tr.setAttribute('aria-pressed', state.officeFilter === r.office ? 'true' : 'false');
+        if (state.officeFilter === r.office) tr.classList.add('is-active');
+        tr.appendChild(el('td', null, r.office));
+        tr.appendChild(el('td', null, String(r.total)));
+        agg.statuses.forEach(function (k) { tr.appendChild(el('td', null, String(r.counts[k] || 0))); });
+        const barTd = document.createElement('td');
+        const bar = el('span', 'tr-dash-bar');
+        const fill = document.createElement('span');
+        const pct = agg.maxTotal > 0 ? Math.round((r.total / agg.maxTotal) * 100) : 0;
+        fill.style.width = pct + '%';
+        bar.appendChild(fill);
+        barTd.appendChild(bar);
+        tr.appendChild(barTd);
+        const toggle = function () {
+          state.officeFilter = state.officeFilter === r.office ? '' : r.office;
+          renderDashboard();
+          renderListItems(state.lastItems);
+        };
+        tr.addEventListener('click', toggle);
+        tr.addEventListener('keydown', function (ev) {
+          if (ev.key === 'Enter' || ev.key === ' ') {
+            ev.preventDefault();
+            toggle();
+          }
+        });
+        tbody.appendChild(tr);
+      });
+    }
+    table.appendChild(tbody);
+
+    const tfoot = document.createElement('tfoot');
+    const fr = document.createElement('tr');
+    fr.appendChild(el('td', null, '合計'));
+    fr.appendChild(el('td', null, String(agg.totals.total)));
+    agg.statuses.forEach(function (k) { fr.appendChild(el('td', null, String(agg.totals.counts[k] || 0))); });
+    fr.appendChild(el('td', null, ''));
+    tfoot.appendChild(fr);
+    table.appendChild(tfoot);
+    scroll.appendChild(table);
+    box.appendChild(scroll);
+    if (state.officeFilter) {
+      box.appendChild(el('p', 'tr-dash-filter', '目前篩選：' + state.officeFilter + '（再點一次該列可取消）'));
+    }
+  }
+
+  function renderListItems(items) {
+    const list = $('tr-list');
+    if (!list) return;
+    const src = Array.isArray(items) ? items : [];
+    const shown = state.officeFilter
+      ? src.filter(function (it) { return it && typeof it === 'object' && itemOffice(it) === state.officeFilter; })
+      : src;
+    clearListDom(list);
+    if (!shown.length) {
+      const extra = state.officeFilter ? '「' + state.officeFilter + '」' : '';
+      const base = emptyText(state.month, state.status);
+      list.appendChild(el('p', 'tr-empty', extra ? base.replace('目前沒有', '目前沒有' + extra) : base));
+    } else {
+      shown.forEach(function (it) {
+        if (it && typeof it === 'object') list.appendChild(buildItem(it));
+      });
+    }
+  }
+
+  async function loadDashItems(token, seq) {
+    const access = dashAccess(getUser(), state.viewScope, state.scopeLabel);
+    if (!access.show) {
+      state.dashItems = [];
+      hideDash();
+      return;
+    }
+    if (!state.status) {
+      state.dashItems = state.lastItems.slice();
+      state.dashMonth = state.month;
+      renderDashboard();
+      return;
+    }
+    try {
+      const res = await fetch(API_BASE + '/api/requests' + dashQuery(), {
+        method: 'GET',
+        headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
+        cache: 'no-store'
+      });
+      const data = await res.json().catch(function () { return null; });
+      if (seq !== state.seq) return;
+      if (!res.ok || !data || data.ok === false) {
+        state.dashItems = [];
+        hideDash();
+        return;
+      }
+      const items = Array.isArray(data.items) ? data.items
+        : Array.isArray(data.requests) ? data.requests
+          : Array.isArray(data.data) ? data.data
+            : Array.isArray(data) ? data : [];
+      state.dashItems = items;
+      state.dashMonth = state.month;
+      renderDashboard();
+    } catch (e) {
+      if (seq !== state.seq) return;
+      state.dashItems = [];
+      hideDash();
+    }
+  }
+
   /** T-232：清單查詢字串（月份一律帶；狀態只在主管類 view_scope !== 'self' 時帶） */
   function listQuery() {
     const p = [];
@@ -1335,6 +1750,10 @@
     if (!token) {
       state.loading = false;
       state.hasWaiting = false;
+      state.lastItems = [];
+      state.dashItems = [];
+      state.officeFilter = '';
+      hideDash();
       clearListDom(list);
       setListMsg('請先登入工具箱後再查看調閱紀錄', 'err');
       return;
@@ -1360,6 +1779,9 @@
           return;
         }
         state.hasWaiting = false;
+        state.lastItems = [];
+        state.dashItems = [];
+        hideDash();
         clearListDom(list);
         setListMsg(apiErrorMessage(res, data, '調閱紀錄載入失敗'), 'err');
         return;
@@ -1379,27 +1801,26 @@
         : Array.isArray(data.requests) ? data.requests
           : Array.isArray(data.data) ? data.data
             : Array.isArray(data) ? data : [];
+      state.lastItems = items;
       state.hasWaiting = itemsHaveWaiting(items);
       let key = '';
-      try { key = JSON.stringify([state.viewScope, state.scopeLabel, state.status, state.month, items]); } catch (e) { key = ''; }
+      try { key = JSON.stringify([state.viewScope, state.scopeLabel, state.status, state.month, state.officeFilter, items]); } catch (e) { key = ''; }
       const unchanged = silent && key && key === state.lastListKey && list && list.childNodes.length > 0;
       if (list && !unchanged) {
-        clearListDom(list);
-        if (!items.length) {
-          list.appendChild(el('p', 'tr-empty', emptyText(state.month, state.status)));
-        } else {
-          items.forEach(function (it) {
-            if (it && typeof it === 'object') list.appendChild(buildItem(it));
-          });
-        }
+        renderListItems(items);
         state.lastListKey = key;
       }
+      await loadDashItems(token, seq);
+      if (seq !== state.seq) return;
       setListMsg('', '');
       schedulePoll();
     } catch (e) {
       if (seq !== state.seq) return;
       if (silent) { schedulePoll(); return; }
       state.hasWaiting = false;
+      state.lastItems = [];
+      state.dashItems = [];
+      hideDash();
       clearListDom(list);
       setListMsg('網路連線失敗，請稍後按「重新整理」再試', 'err');
     } finally {
@@ -1549,6 +1970,7 @@
     if (!mount()) return;
     /* T-232：每次進入頁面預設當月（台北時區） */
     state.month = taipeiMonth();
+    state.officeFilter = '';
     syncMonthSelect();
     loadList();
   }
@@ -1569,6 +1991,14 @@
       emptyText: emptyText,
       permText: permText,
       guardId: guardId
+    },
+    /** T-282：供測試使用的純函式（不含任何資料） */
+    _t282: {
+      dashAccess: dashAccess,
+      aggregateByOffice: aggregateByOffice,
+      itemOffice: itemOffice,
+      officeInArea: officeInArea,
+      DASH_ALL_NAMES: DASH_ALL_NAMES
     }
   };
 
