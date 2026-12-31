@@ -16,6 +16,7 @@
   <script src="../js/r2-files.js?v=20261223-r2prod1"></script>
   <script src="../js/fin-addr-merge.js?v=20261219-am2-t244"></script>
   <script src="../js/fin-history.js?v=20261230-t126h1"></script>
+  <script src="../js/fin-pay-date.js?v=20261231-t279pd1"></script>
   <link rel="stylesheet" href="../css/admin-shell.css?v=20261013-1" />
   <style>
     table { font-size: 0.85rem; }
@@ -451,6 +452,8 @@
       const ffBusy = {};
       /* 結案「通過備註」輸入暫存（重繪表格時不會不見） */
       const closeNotes = {};
+      /* T-279：結案對話框開著／送出中的案件（防重複送出） */
+      const closingIds = new Set();
       /* 12/14 緊急聯絡人列內編輯：展開中的案件與輸入暫存（重繪表格時不會不見） */
       const emgOpen = new Set();
       const emgDrafts = {};
@@ -1391,7 +1394,12 @@
         } else histOpen.delete(id);
       }, true);
       function payloadHtml(r) {
-        return payloadHtmlBody(r) + caseHistoryHtml(r);
+        return payDateBodyHtml(r) + payloadHtmlBody(r) + caseHistoryHtml(r);
+      }
+      /** T-279：後台案件明細也顯示預計出帳日期（只限已結案；payload 空白也顯示；舊結案件沒有 → 「—」） */
+      function payDateBodyHtml(r) {
+        if (String((r && r.status) || '') !== 'closed') return '';
+        return '<div class="pay-date-body" style="margin:0 0 0.35rem;font-size:0.8rem;font-weight:700;color:#0f172a">預計出帳日期：' + esc(payDateText(r) || '—') + '</div>';
       }
       function payloadHtmlBody(r) {
         const p = (r && r.payload) || {};
@@ -1485,6 +1493,7 @@
         rows.push(['狀態', statusText(r.status)]);
         if (r.rejectReason) rows.push(['退件原因', r.rejectReason]);
         if (r.reviewNote) rows.push(['通過備註', r.reviewNote]);
+        if (String(r.status || '') === 'closed') rows.push(['預計出帳日期', payDateText(r) || '—']);
         stopPauseEntries(r.payload).forEach((e) => rows.push([e.label, e.value]));
         stopCancelEntries(r.payload).forEach((e) => rows.push([e.label, e.value]));
         statusResetEntries(r.payload).forEach((e) => rows.push([e.label, e.value]));
@@ -2029,20 +2038,29 @@
       /**
        * 改狀態：fin_report_bo_set_status（處理中／結案／回到待處理）。
        * 舊的 fin_report_admin_set_status 是密碼版，已不再退回呼叫；函式不存在就提示尚未啟用、不送出。
+       * T-279：只有結案多帶 p_expected_pay_date（必填）；開始處理／退回待處理參數維持原樣。
+       *   資料庫還沒有新參數（PGRST202）→ 明確報錯「預計出帳日期功能尚未啟用，案件未結案」，絕不改用不帶日期的舊呼叫。
        */
-      async function setStatus(id, status, note, files) {
+      async function setStatus(id, status, note, files, payDate) {
         const hasFiles = Array.isArray(files) && files.length > 0;
+        const closing = status === 'closed';
+        if (closing && !(window.FinPayDate && window.FinPayDate.isValid(payDate))) {
+          throw new Error('請填寫預計出帳日期才能結案（案件未結案）');
+        }
+        const args = {
+          p_id: Number(id),
+          p_status: status,
+          p_note: note || '',
+          p_finance_files: hasFiles ? files : null
+        };
+        if (closing) args.p_expected_pay_date = payDate;
         let res;
         try {
-          res = await boRpc('fin_report_bo_set_status', {
-            p_id: Number(id),
-            p_status: status,
-            p_note: note || '',
-            p_finance_files: hasFiles ? files : null
-          });
+          res = await boRpc('fin_report_bo_set_status', args);
         } catch (err) {
           if (!isMissingRpc(err)) throw err;
-          const label = status === 'submitted' ? '退回待處理' : (status === 'closed' ? '結案' : '開始處理');
+          if (closing) throw new Error(window.FinPayDate.NOT_READY_MSG);
+          const label = status === 'submitted' ? '退回待處理' : '開始處理';
           throw new Error(label + '：' + NOT_READY_MSG);
         }
         if (!res || res.ok === false) throw new Error((res && res.error) || '更新狀態失敗');
@@ -2074,6 +2092,14 @@
         if (st === 'submitted') return '';
         return '<button type="button" data-fin-reset="' + esc(r.id) + '" title="退回待處理（status 改為待處理；退件原因、備註、財務檔案保留）">退回待處理</button>';
       }
+      /** T-279 已結案：預計出帳日期（字串直接轉 YYYY/MM/DD，不經時區；舊結案件沒有 → 「—」） */
+      function payDateText(r) {
+        const v = r && r.expectedPayDate;
+        return (window.FinPayDate && window.FinPayDate.format(v)) || '';
+      }
+      function payDateLineHtml(r) {
+        return '<p class="muted pay-date" style="margin:0.15rem 0 0">預計出帳日期：' + esc(payDateText(r) || '—') + '</p>';
+      }
       /** 唯讀身分的行動區：只顯示狀態與備註、可下載，沒有任何處理按鈕 */
       function readOnlyActionHtml(r) {
         const st = String(r.status || 'submitted');
@@ -2085,6 +2111,7 @@
           html += '<p class="reject-reason"><b>退件原因</b><br>' + esc(r.rejectReason || '—') + '</p>';
         } else if (st === 'closed') {
           html += '<p class="muted" style="margin:0.25rem 0 0">結案時間：' + esc(fmt(r.handledAt)) + (r.handledBy ? '（' + esc(r.handledBy) + '）' : '') + '</p>';
+          html += payDateLineHtml(r);
           if (r.reviewNote) html += '<p class="review-note"><b>通過備註：</b>' + esc(r.reviewNote) + '</p>';
           if (isFinanceFileCase(r)) {
             const files = financeFilesOf(r);
@@ -2117,6 +2144,7 @@
         }
         if (st === 'closed') {
           html += '<p class="muted" style="margin:0.25rem 0 0">結案時間：' + esc(fmt(r.handledAt)) + (r.handledBy ? '（' + esc(r.handledBy) + '）' : '') + '</p>';
+          html += payDateLineHtml(r);
           if (r.reviewNote) html += '<p class="review-note"><b>通過備註：</b>' + esc(r.reviewNote) + '</p>';
           html += financeFilesBlockHtml(r);
           html += zipBtnHtml(r);
@@ -3127,30 +3155,56 @@
           const id = statusBtn.getAttribute('data-fin-id');
           const next = statusBtn.getAttribute('data-fin-status');
           const row = allRows.find((x) => String(x.id) === String(id));
+          if (statusBtn.disabled || closingIds.has(String(id))) return; /* T-279 防重複送出 */
           const noteEl = next === 'closed' ? document.querySelector('[data-fin-close-note="' + String(id).replace(/["\\]/g, '') + '"]') : null;
-          const note = next === 'closed' ? String((noteEl ? noteEl.value : closeNotes[String(id)]) || '').trim().slice(0, 1000) : '';
+          let note = next === 'closed' ? String((noteEl ? noteEl.value : closeNotes[String(id)]) || '').trim().slice(0, 1000) : '';
           const ffKey = 'close-' + id;
           const items = next === 'closed' && row && isFinanceFileCase(row) ? (ffPicked[ffKey] || []) : [];
           if (next === 'closed' && row && isFinanceFileCase(row) && !items.length &&
               !confirm('尚未選擇要上傳的金流明細檔案，確定直接結案嗎？')) return;
           const prevText = statusBtn.textContent;
           statusBtn.disabled = true;
+          /* T-279：結案先跳「預計出帳日期」對話框（必填；帶入通過備註可修改）；取消就不送出、不上傳 */
+          let payDate = '';
+          if (next === 'closed') {
+            closingIds.add(String(id));
+            if (!window.FinPayDate) {
+              closingIds.delete(String(id));
+              statusBtn.disabled = false;
+              msgEl.textContent = '結案元件未載入，請重新整理頁面後再試（案件未結案）';
+              return;
+            }
+            const ans = await window.FinPayDate.ask({ id, note });
+            if (!ans) {
+              closingIds.delete(String(id));
+              statusBtn.disabled = false;
+              return;
+            }
+            payDate = ans.date;
+            note = ans.note;
+            closeNotes[String(id)] = note;
+            const liveNote = document.querySelector('[data-fin-close-note="' + String(id).replace(/["\\]/g, '') + '"]');
+            if (liveNote) liveNote.value = note;
+            statusBtn.textContent = '結案中…';
+          }
           if (items.length) ffBusy[String(id)] = true;
           try {
             const uploaded = items.length
               ? await uploadAdminFinanceFiles(items, (i, n) => { statusBtn.textContent = '上傳中 ' + i + '／' + n + '…'; })
               : [];
             if (items.length) statusBtn.textContent = '結案中…';
-            const res = await setStatus(id, next, note, uploaded);
+            const res = await setStatus(id, next, note, uploaded, payDate);
+            closingIds.delete(String(id));
             delete closeNotes[String(id)];
             delete ffPicked[ffKey];
             ffBusy[String(id)] = false;
             if (!replaceRow(res.row)) await load();
             render();
             msgEl.textContent = next === 'closed'
-              ? ('已結案 #' + id + (note ? '（含通過備註）' : '') + (uploaded.length ? '，已附 ' + uploaded.length + ' 個財務檔案' : ''))
+              ? ('已結案 #' + id + '（預計出帳日期 ' + window.FinPayDate.format(payDate) + '）' + (note ? '（含通過備註）' : '') + (uploaded.length ? '，已附 ' + uploaded.length + ' 個財務檔案' : ''))
               : ('已改為處理中 #' + id);
           } catch (err) {
+            closingIds.delete(String(id));
             ffBusy[String(id)] = false;
             statusBtn.disabled = false;
             statusBtn.textContent = prevText;

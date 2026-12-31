@@ -3588,6 +3588,8 @@
       rejectReason: r.rejectReason || '',
       reviewNote: String(r.reviewNote || r.approveNote || '').trim(),
       handledAt: r.handledAt || null,
+      /* T-279 預計出帳日期：伺服器回 'YYYY-MM-DD' 字串；舊件／資料庫未更新時沒有這個欄位 → '' */
+      expectedPayDate: typeof r.expectedPayDate === 'string' ? r.expectedPayDate.trim() : '',
       rejectedAt: r.rejectedAt || null,
       rejectedBy: String(r.rejectedBy || '').trim(),
       payload: p,
@@ -3782,8 +3784,19 @@
     return parts.join('／') + '（共 ' + total + ' 項）';
   }
 
+  /** T-279：已結案且有日期才回傳「YYYY/MM/DD」（字串直接切，不經 Date／時區）；舊結案件沒有日期 → '' 不顯示 */
+  function payDateDisplay(r) {
+    if (!r || String(r.status || '') !== 'closed') return '';
+    const api = window.FinPayDate;
+    if (api && typeof api.format === 'function') return api.format(r.expectedPayDate);
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(r.expectedPayDate || ''));
+    return m ? (m[1] + '/' + m[2] + '/' + m[3]) : '';
+  }
+
   function renderCasePayloadHtml(r) {
-    const rows = finPayloadEntries(r.payload, r.issueType);
+    const payDate = payDateDisplay(r);
+    const rows = (payDate ? [{ key: 'expectedPayDate', label: '預計出帳日期', value: payDate }] : [])
+      .concat(finPayloadEntries(r.payload, r.issueType));
     const fields = rows.length
       ? '<div class="fin-case-dl">' + rows.map((row) =>
           '<div class="fin-case-dl-row"><span class="fin-case-k">' + esc(row.label) + '</span>' +
@@ -5664,16 +5677,29 @@
     if (pendingFileCopies.size) { await waitFileCopies(); if (state.finBusy[key]) return; } /* T-207：等選檔複本完成 */
     const items = finPickedList(key);
     const noteEl = document.getElementById('fin-approve-note-' + key);
-    const note = String((noteEl ? noteEl.value : state.finApproveNote[key]) || '').trim();
+    let note = String((noteEl ? noteEl.value : state.finApproveNote[key]) || '').trim();
     if (!items.length && !window.confirm('尚未上傳金流明細檔案，確定直接通過嗎？')) return;
     const btnSel = '#page-finance [data-fin-approve-box="' + key + '"] [data-fin-act="closed"]';
+    /* T-279：上傳前先問預計出帳日期（必填）；取消就不上傳、不通過 */
     state.finBusy[key] = true;
+    setFinBusyBtn(btnSel, '');
+    const ans = await askFinPayDate(key, note);
+    if (!ans) {
+      state.finBusy[key] = false;
+      const b0 = document.querySelector(btnSel);
+      if (b0) { b0.disabled = false; b0.textContent = '確認通過'; }
+      return;
+    }
+    note = ans.note;
+    state.finApproveNote[key] = note;
+    const noteLive = document.getElementById('fin-approve-note-' + key);
+    if (noteLive) noteLive.value = note;
     setFinBusyBtn(btnSel, items.length ? ('上傳中 0／' + items.length + '…') : '通過中…');
     document.querySelectorAll('#page-finance [data-finfile-input="' + key + '"]').forEach((el) => { el.disabled = true; });
     try {
       const uploaded = await uploadFinanceFiles(items, (i, n) => setFinBusyBtn(btnSel, '上傳中 ' + i + '／' + n + '…'));
       setFinBusyBtn(btnSel, '通過中…');
-      const out = await financeSetStatus(key, 'closed', note, uploaded);
+      const out = await financeSetStatus(key, 'closed', note, uploaded, ans.date);
       state.finBusy[key] = false;
       delete state.finFiles[key];
       delete state.finApproveNote[key];
@@ -5867,9 +5893,12 @@
       /* 12/10 同仁回饋「金流退件可以顯示退件時間」：已退回案件在退件原因下方顯示退件時間（退件人） */
       const rejWhen = r.status === 'rejected' && r.rejectedAt ? fmtMineWhen(r.rejectedAt) : '';
       const rejBy = String(r.rejectedBy || '').trim();
-      const reasonMeta = rejWhen
+      const payDate = payDateDisplay(r);
+      const reasonMeta = (rejWhen
         ? '<div class="fin-detail-reason-meta">退件時間：' + esc(rejWhen) + (rejBy ? '（' + esc(rejBy) + '）' : '') + '</div>'
-        : '';
+        : '') +
+        /* T-279：已結案卡片顯示預計出帳日期（舊件沒有就不顯示） */
+        (payDate ? '<div class="fin-detail-reason-meta fin-paydate-meta">預計出帳日期：' + esc(payDate) + '</div>' : '');
       const finFilesBlock = financeFilesBlockHtml(r);
       const rejectNote = r.status === 'rejected'
         ? (canEditRejected(r)
@@ -6440,45 +6469,69 @@
     return { savedNote: !!trimmed, omittedNote: false };
   }
 
-  async function financeSetStatus(id, status, note, financeFiles) {
+  /**
+   * T-279 結案（通過）：一律帶 p_expected_pay_date（必填）與 p_note、財務檔案。
+   * 資料庫還沒有新參數 → 明確報錯「預計出帳日期功能尚未啟用，案件未結案」；絕不退回不帶日期／不帶備註的舊呼叫。
+   */
+  async function financeCloseWithPayDate(id, note, financeFiles, payDate) {
     assertNotCsReadonly(); /* T-256 唯讀 */
+    const api = window.FinPayDate;
+    if (!api || !api.isValid(payDate)) throw new Error('請填寫預計出帳日期才能結案（案件未結案）');
+    const trimmed = String(note || '').trim().slice(0, 1000);
+    const args = {
+      p_token: token(),
+      p_id: Number(id),
+      p_status: 'closed',
+      p_note: trimmed,
+      p_expected_pay_date: payDate
+    };
+    if (Array.isArray(financeFiles) && financeFiles.length) args.p_finance_files = financeFiles;
+    let res;
+    try {
+      res = await rpc('fin_report_finance_set_status', args);
+    } catch (err) {
+      if (isMissingRpcParamError(err)) throw new Error(api.NOT_READY_MSG);
+      throw err;
+    }
+    if (!res?.ok) {
+      if (isMissingRpcParamError(res && (res.error || res))) throw new Error(api.NOT_READY_MSG);
+      throw new Error(res?.error || '更新失敗');
+    }
+    if (res.row) {
+      if (trimmed && !res.row.reviewNote) res.row.reviewNote = trimmed;
+      patchMineRow(res.row);
+    }
+    renderDash();
+    return { savedNote: !!trimmed, omittedNote: false };
+  }
+
+  async function financeSetStatus(id, status, note, financeFiles, payDate) {
+    assertNotCsReadonly(); /* T-256 唯讀 */
+    /* T-279：結案一律走必填預計出帳日期的路徑（沒有任何退回舊呼叫） */
+    if (status === 'closed') return financeCloseWithPayDate(id, note, financeFiles, payDate);
     if (Array.isArray(financeFiles) && financeFiles.length) {
       return financeSetStatusWithFiles(id, status, note, financeFiles);
     }
+    /* 處理中：參數維持原樣（不帶 p_note、p_expected_pay_date），資料庫套用前後都能用 */
     const args = {
       p_token: token(),
       p_id: Number(id),
       p_status: status
     };
-    const trimmed = String(note || '').trim().slice(0, 1000);
-    let res = null;
-    let savedNote = false;
-    /* 後端尚未接收 p_note 時，不可把多出來的參數送出去，否則會通過失敗。 */
-    if (status === 'closed' && trimmed) {
-      try {
-        res = await rpc('fin_report_finance_set_status', Object.assign({}, args, { p_note: trimmed }));
-        if (res && res.ok) {
-          savedNote = true;
-        } else if (isMissingRpcParamError(res && (res.error || res))) {
-          res = null;
-        } else {
-          throw new Error((res && res.error) || '更新失敗');
-        }
-      } catch (err) {
-        if (!isMissingRpcParamError(err)) throw err;
-        res = null;
-      }
-    }
-    if (!res) {
-      res = await rpc('fin_report_finance_set_status', args);
-      if (!res?.ok) throw new Error(res?.error || '更新失敗');
-    }
-    if (res.row) {
-      if (savedNote && !res.row.reviewNote && trimmed) res.row.reviewNote = trimmed;
-      patchMineRow(res.row);
-    }
+    const res = await rpc('fin_report_finance_set_status', args);
+    if (!res?.ok) throw new Error(res?.error || '更新失敗');
+    if (res.row) patchMineRow(res.row);
     renderDash();
-    return { savedNote: savedNote, omittedNote: !!(trimmed && !savedNote) };
+    return { savedNote: false, omittedNote: false };
+  }
+
+  /** T-279：結案前跳出「預計出帳日期」對話框；取消或元件未載入 → null（不送出） */
+  async function askFinPayDate(id, note) {
+    if (!window.FinPayDate || typeof window.FinPayDate.ask !== 'function') {
+      setMsg('結案元件未載入，請重新整理頁面後再試（案件未結案）', 'err');
+      return null;
+    }
+    return window.FinPayDate.ask({ id: id, note: note, title: '通過（結案）#' + id, confirmText: '確認通過' });
   }
 
   async function financeReject(id, reason) {
@@ -6881,16 +6934,35 @@
           return;
         }
       }
+      if (actBtn.disabled || (act === 'closed' && state.finBusy[String(id)])) return; /* T-279 防重複送出 */
       actBtn.disabled = true;
       try {
         if (act === 'processing' || act === 'closed') {
           const noteEl = act === 'closed' ? document.getElementById('fin-approve-note-' + id) : null;
-          const note = noteEl ? String(noteEl.value || '').trim() : '';
-          const out = await financeSetStatus(id, act, note);
+          let note = noteEl ? String(noteEl.value || '').trim() : '';
+          let payDate;
+          if (act === 'closed') {
+            /* T-279：通過（結案）先跳預計出帳日期對話框（必填；帶入通過備註可修改）；取消不送出 */
+            state.finBusy[String(id)] = true;
+            const ans = await askFinPayDate(id, note);
+            if (!ans) {
+              state.finBusy[String(id)] = false;
+              actBtn.disabled = false;
+              return;
+            }
+            note = ans.note;
+            payDate = ans.date;
+          }
+          let out;
+          try {
+            out = await financeSetStatus(id, act, note, undefined, payDate);
+          } finally {
+            if (act === 'closed') state.finBusy[String(id)] = false;
+          }
           if (act === 'closed' && out && out.omittedNote) {
             setMsg('已通過（結案）#' + id + '。通過備註尚未寫入（後端函式尚不接收備註）', 'ok');
           } else {
-            setMsg(act === 'closed' ? '已通過（結案）#' + id : '已改為處理中 #' + id, 'ok');
+            setMsg(act === 'closed' ? '已通過（結案）#' + id + '（預計出帳日期 ' + window.FinPayDate.format(payDate) + '）' : '已改為處理中 #' + id, 'ok');
           }
         } else if (act === 'reject') {
           const ta = document.getElementById('fin-reject-reason-' + id);

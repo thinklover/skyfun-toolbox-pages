@@ -453,7 +453,7 @@ test('前台 DOM：fin-report.js 搭配新版 fin-addr-merge.js 可正常載入�
 
 test('index.html 版本號加 -t244', () => {
   assert.match(indexHtml, /fin-addr-merge\.js\?v=[^"]*-t244"/);
-  assert.match(indexHtml, /fin-report\.js\?v=[^"]*-t244(-t256)?(-t256bfin1)?(-t126h1)?"/); /* T-256 之後尾端多 -t256；T-256b 財會明細再加 -t256bfin1；T-126 歷程再加 -t126h1 */
+  assert.match(indexHtml, /fin-report\.js\?v=[^"]*-t244(-t256)?(-t256bfin1)?(-t126h1)?(-t279pd1)?"/); /* T-256 之後尾端多 -t256；T-256b 財會明細再加 -t256bfin1；T-126 歷程再加 -t126h1；T-279 預計出帳日期再加 -t279pd1 */
   assert.match(indexHtml, /fin-report\.css\?v=[^"]*-t244"/);
 });
 
