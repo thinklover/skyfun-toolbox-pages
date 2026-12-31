@@ -35,6 +35,10 @@
  * 2026-12-31 T-268 v6：專案秘書寬表新增畫面設定的「北五處」（PROJECT_OFFICE_EXTRA：處長、規劃名額；人數不足補合成待補列，不可編輯、不存回）；
  *   職稱「行政」（人工指定優先，否則自動判斷）不放處長底下，改列在該區區主管分隔列正下方「區主管直屬（行政）」，
  *   同區同一人一次、兼兩區兩區各一次（總人數仍只算一次）；處長底下的人都移走時仍保留處長分段。職稱存檔成功重畫即換位置。
+ * 2026-12-31 T-268 v8：專案秘書寬表每個處所（含區主管直屬）做成一塊：區內白／淺米交替、組首 2px 分隔線、處所｜處長欄左側色條；
+ *   工讀生改列在所屬營業處分組（秘書之後），不計入秘書／現有／待補／規劃；底部第三區只留駐府人員。
+ *   租管部秘書改成與專案秘書相同的一整張寬表：每個行政組一列深色分隔（含現有／待補／規劃），底下接人員列。
+ *   專案秘書「處所｜處長」「區主管直屬」改為 rowspan 合併儲存格，文字水平與垂直置中；編輯表單列計入 rowspan。
  */
 (function () {
     const P = (status, name, dept, joined, office, deputy) => ({ status, name, dept, joined, office, deputy: deputy || '' });
@@ -179,7 +183,7 @@
     const RENT_OFFICE = '租賃管理部';
     const T_RENT = '租管部秘書';
     const T_PROJECT = '專案秘書';
-    const T_EXTRA = '工讀生及駐府人員';
+    const T_EXTRA = '駐府人員'; /* v8：工讀生改列專案秘書所屬處，第三區只留駐府人員 */
     const PENDING = '待補';
     const normName = (s) => String(s == null ? '' : s).replace(/\s+/g, '');
     const isAdminProject = (project) => /清冊\s*[＋+]\s*公會對接/.test(String(project || ''));
@@ -304,18 +308,25 @@
             };
         };
         const rent = new Map(); /* seg index → rows */
-        const projects = new Map(); /* office → { members:[], vacancies:[] } */
+        const projects = new Map(); /* office → { members:[], interns:[], vacancies:[] } */
         const extra = [];
         const count = { rent: new Set(), project: new Set(), intern: new Set(), resident: new Set(), all: new Set(), open: new Set() };
         const addRent = (seg, r) => { if (!rent.has(seg)) rent.set(seg, []); rent.get(seg).push(r); };
         /* 同一顯示處內同一人（或同一待補職缺）只列一次（例：「北二處,北三處」合併後只出現在北二處一次） */
         const addProject = (office, r, vac) => {
-            if (!projects.has(office)) projects.set(office, { members: [], vacancies: [], seen: new Set() });
+            if (!projects.has(office)) projects.set(office, { members: [], interns: [], vacancies: [], seen: new Set() });
             const g = projects.get(office);
             const id = vac ? `v:${r.key}` : `p:${normName(r.name)}`;
             if (g.seen.has(id)) return;
             g.seen.add(id);
-            g[vac ? 'vacancies' : 'members'].push(r);
+            g[vac ? 'vacancies' : r.intern ? 'interns' : 'members'].push(r);
+        };
+        /** 工讀生的營業處：與秘書相同；明細營業處是「工讀生」或空白時改用組織圖營業處，都沒有就「未填營業處」 */
+        const internOffices = (office, orgOffice) => {
+            let parts = splitOffices(office).filter((o) => o !== '工讀生');
+            if (!parts.length) parts = splitOffices(orgOffice).filter((o) => o !== '工讀生');
+            if (!parts.length) parts.push('');
+            return parts;
         };
 
         entries.forEach((e) => {
@@ -326,35 +337,41 @@
             const manualTitle = titleManual ? manual.get(k) : '';
             const title = titleManual ? manualTitle : autoTitle(s.project);
             const t = { title, titleManual, titleEditable: true };
-            /* v7：人工指定「工讀生」→ 依現有工讀生規則另列、另計；kind=工讀生 但人工指定行政／秘書 → 不再算工讀生，依職稱放回所屬處 */
+            /* v8：工讀生（kind=工讀生 或人工指定工讀生）列在專案秘書所屬營業處分組，職稱顯示工讀生，不計入秘書人數；
+             * kind=工讀生 但人工指定行政／秘書 → 不再算工讀生，依職稱放回所屬處 */
             const kindIntern = isInternStaff(s, office);
             const intern = manualTitle === '工讀生' || (kindIntern && !titleManual);
-            if (intern || (!kindIntern && isResident(s, office))) {
-                extra.push({ ...base(e), kind: 'person', intern, ...(intern ? { title: '工讀生', titleManual: manualTitle === '工讀生', titleEditable: true, internKind: kindIntern } : t), office, leader: s.leader || groupLead(e.gi) || PENDING });
-                count[intern ? 'intern' : 'resident'].add(k);
-                if (!intern) count.all.add(k);
+            if (!intern && !kindIntern && isResident(s, office)) {
+                extra.push({ ...base(e), kind: 'person', intern: false, ...t, office, leader: s.leader || groupLead(e.gi) || PENDING });
+                count.resident.add(k);
+                count.all.add(k);
                 return;
             }
-            let parts = splitOffices(office);
-            if (kindIntern) {
+            let parts = intern ? internOffices(office, e.p && e.p.office) : splitOffices(office);
+            if (!intern && kindIntern) {
                 /* 原本的工讀生改成行政／秘書：營業處若仍是「工讀生」，改用組織圖上的營業處；都沒有就放專案秘書「未填營業處」 */
-                parts = parts.filter((o) => o !== '工讀生');
-                if (!parts.length) parts = splitOffices(e.p && e.p.office).filter((o) => o !== '工讀生');
+                parts = internOffices(office, e.p && e.p.office);
             }
             if (!parts.length) parts.push('');
             parts.forEach((o) => {
-                if (o === RENT_OFFICE) {
+                if (!intern && o === RENT_OFFICE) {
                     const leader = s.leader || groupLead(e.gi) || PENDING;
                     let seg = e.gi != null ? e.gi : groupByLeader(s.leader);
                     if (seg < 0) seg = groups.length;
                     addRent(seg, { ...base(e), kind: 'person', ...t, office: o, leader });
                     count.rent.add(k);
+                    count.all.add(k);
                 } else {
                     const go = projectGroupOffice(o);
-                    addProject(go, { ...base(e), kind: 'person', ...t, office: go, leader: directorOf(go) || PENDING });
-                    count.project.add(k);
+                    if (intern) {
+                        addProject(go, { ...base(e), kind: 'person', intern: true, internKind: kindIntern, title: '工讀生', titleManual: manualTitle === '工讀生', titleEditable: true, office: go, leader: directorOf(go) || PENDING });
+                        count.intern.add(k);
+                    } else {
+                        addProject(go, { ...base(e), kind: 'person', ...t, office: go, leader: directorOf(go) || PENDING });
+                        count.project.add(k);
+                        count.all.add(k);
+                    }
                 }
-                count.all.add(k);
             });
         });
 
@@ -369,7 +386,8 @@
             if (!parts.length) parts.push('');
             parts.forEach((o) => {
                 if (o === RENT_OFFICE) addRent(v.gi, { ...r, office: o, leader: groupLead(v.gi) || PENDING });
-                else if (o === '工讀生' || /駐府/.test(o)) extra.push({ ...r, office: o, leader: groupLead(v.gi) || PENDING });
+                else if (/駐府/.test(o)) extra.push({ ...r, office: o, leader: groupLead(v.gi) || PENDING });
+                else if (o === '工讀生') { const go = ''; addProject(go, { ...r, office: go, leader: PENDING }, true); }
                 else { const go = projectGroupOffice(o); addProject(go, { ...r, office: go, leader: directorOf(go) || PENDING }, true); }
             });
         });
@@ -387,7 +405,7 @@
                 }, true);
                 count.open.add(key);
             }
-            if (!projects.has(go)) projects.set(go, { members: [], vacancies: [], seen: new Set() }); /* plan 0 也顯示處長分段 */
+            if (!projects.has(go)) projects.set(go, { members: [], interns: [], vacancies: [], seen: new Set() }); /* plan 0 也顯示處長分段 */
         });
 
         const byPerson = (a, b) =>
@@ -401,9 +419,10 @@
 
         const offices = [...projects.keys()].sort((a, b) =>
             officeSortRank(a) - officeSortRank(b) || a.localeCompare(b, 'zh-Hant')).map((office) => {
-            const { members, vacancies: vac } = projects.get(office);
+            const { members, interns, vacancies: vac } = projects.get(office);
             members.sort((a, b) => joinedRank(a.joined) - joinedRank(b.joined) || byPerson(a, b));
-            return { office, director: office ? directorOf(office) : '', area: areaOf(office), rows: members.concat(vac) };
+            (interns || []).sort((a, b) => joinedRank(a.joined) - joinedRank(b.joined) || byPerson(a, b));
+            return { office, director: office ? directorOf(office) : '', area: areaOf(office), rows: members.concat(interns || []).concat(vac) };
         });
         /* 區主管（AREA_MANAGERS 每一筆，依設定順序）→ 處長 → 秘書；對不到區主管的營業處放最後「未分區」 */
         const areaMap = new Map();
@@ -420,7 +439,7 @@
             const rows = a.offices.flatMap((o) => o.rows);
             const direct = [];
             const seenDirect = new Set();
-            const isDirect = (r) => r.kind === 'person' && r.title === '行政';
+            const isDirect = (r) => r.kind === 'person' && r.title === '行政' && !r.intern;
             rows.filter(isDirect).forEach((r) => {
                 const k = normName(r.name);
                 if (seenDirect.has(k)) return;
@@ -431,7 +450,8 @@
             return {
                 key: a.key, area: a.area, manager: a.manager, direct,
                 offices: a.offices.map((o) => ({ office: o.office, director: o.director, rows: o.rows.filter((r) => !isDirect(r)) })),
-                now: new Set(rows.filter((r) => r.kind === 'person').map((r) => normName(r.name))).size,
+                now: new Set(rows.filter((r) => r.kind === 'person' && !r.intern).map((r) => normName(r.name))).size,
+                intern: new Set(rows.filter((r) => r.intern).map((r) => normName(r.name))).size,
                 open: new Set(rows.filter((r) => r.kind === 'vacancy').map((r) => r.key)).size
             };
         });
@@ -523,22 +543,46 @@
             (msg ? `<small class="ado2-tt-msg" role="alert" data-org-title-msg>${esc(msg)}</small>` : '');
     }
 
+    const rowOrig = (r) => (r.gi != null && r.i != null && view.data && view.data.groups && view.data.groups[r.gi]
+        ? (view.data.groups[r.gi].people || [])[r.i] : null);
+    /** 這一列這次重畫會不會跟著出現編輯表單（兼兩處只出一次） */
+    function willShowForm(r, seen) {
+        const orig = rowOrig(r);
+        const can = !!orig && !!editMode(curRoot);
+        const editing = can && view.edit && view.edit.root === curRoot && view.edit.g === r.gi && view.edit.i === r.i;
+        return !!(editing && seen && !seen.has(r.key));
+    }
+    /** 處所合併儲存格要跨的列數＝人員列＋即將插入的編輯表單列 */
+    function groupSpan(rows, seen) {
+        const snap = new Set(seen);
+        let n = 0;
+        (rows || []).forEach((r) => {
+            n += 1;
+            if (willShowForm(r, snap)) { snap.add(r.key); n += 1; }
+        });
+        return Math.max(1, n);
+    }
+
     /** 分表一列；seen＝這次重畫已出現過編輯表單的原始位置（兼兩處的人只出一個表單）；cols＝所在表格的欄位 */
     function splitRow(r, seen, cols) {
         const c = cols || EXTRA_COLS;
         const open = r.kind === 'vacancy';
-        const orig = r.gi != null && r.i != null && view.data && view.data.groups && view.data.groups[r.gi]
-            ? (view.data.groups[r.gi].people || [])[r.i] : null;
+        const orig = rowOrig(r);
         const can = !!orig && !!editMode(curRoot);
         const editing = can && view.edit && view.edit.root === curRoot && view.edit.g === r.gi && view.edit.i === r.i;
         const showForm = editing && !seen.has(r.key);
         if (showForm) seen.add(r.key);
         const cls = [open ? 'is-open' : r.intern ? 'is-intern' : '', can ? 'is-editable' : '', editing ? 'is-editing' : '', !orig && !open ? 'is-readonly' : '',
-            r.direct ? 'is-direct' : '', r.synthetic ? 'is-synthetic' : '', r.odFirst && !r.direct ? 'is-office-first' : '']
+            r.direct ? 'is-direct' : '', r.synthetic ? 'is-synthetic' : '', r.odFirst && !r.direct ? 'is-office-first' : '',
+            r.grp != null ? 'ado2-grp' : '', r.grpAlt ? 'is-alt' : '', r.grpFirst ? 'is-group-start' : '']
             .filter(Boolean).join(' ');
-        const mark = (r.direct ? ' data-org-direct' : '') + (r.synthetic ? ' data-org-synthetic title="畫面設定的規劃名額（尚未建立職缺資料）"' : '');
+        const mark = (r.direct ? ' data-org-direct' : '') + (r.intern && c.includes('od') ? ' data-org-intern' : '') + (r.synthetic ? ' data-org-synthetic title="畫面設定的規劃名額（尚未建立職缺資料）"' : '');
         const cell = {
-            od: () => `<td class="ado2-od${r.odFirst ? ' is-first' : ''}${r.direct ? ' is-direct' : ''}"${r.odFirst ? ` data-org-od="${esc(r.od)}"` : ''}>${r.odFirst ? esc(r.od) : ''}</td>`,
+            od: () => {
+                if (r.odSkip) return '';
+                const span = r.odSpan > 1 ? ` rowspan="${r.odSpan}"` : '';
+                return `<td class="ado2-od is-first${r.direct ? ' is-direct' : ''}"${span} data-org-od="${esc(r.od)}">${esc(r.od)}</td>`;
+            },
             st: () => `<td class="ado2-st">${esc(r.status)}</td>`,
             name: () => `<td class="ado2-name">${esc(r.name)}</td>`,
             title: () => `<td class="ado2-tt">${titleCell(r)}</td>`,
@@ -549,9 +593,10 @@
             deputy: () => `<td>${esc(r.deputy)}</td>`,
             loc: () => `<td class="ado2-loc">${r.officeLocation ? esc(r.officeLocation) : '<span class="ado2-dim">未填</span>'}</td>`
         };
+        const formCols = c.includes('od') ? c.length - 1 : c.length; /* rowspan 佔第一欄，表單只跨其餘欄 */
         return `<tr${cls ? ` class="${cls}"` : ''}${mark}${can ? ` data-org-row data-g="${r.gi}" data-i="${r.i}" title="點一下修改"` : ''}>
-            ${c.map((k) => cell[k]()).join('')}
-        </tr>${showForm ? editRow(view.edit.draft || orig, c.length) : ''}`;
+            ${c.map((k) => cell[k]()).filter(Boolean).join('')}
+        </tr>${showForm ? editRow(view.edit.draft || orig, formCols) : ''}`;
     }
 
     function joinedField(joined) {
@@ -629,7 +674,11 @@
     const emptyRow = () => `<tr><td colspan="${COLS}" class="ado2-empty">尚無人員</td></tr>`;
 
     /** v7：專案秘書寬表中沒有人員的處所：一列只顯示「處所｜處長」，不可編輯、不計人數 */
-    const emptyOfficeRow = (od, n) => `<tr class="ado2-office-empty" data-org-office-empty><td class="ado2-od is-first" data-org-od="${esc(od)}">${esc(od)}</td><td colspan="${n - 1}" class="ado2-office-empty-rest"></td></tr>`;
+    const emptyOfficeRow = (od, n, grp) => {
+        const g = grp || {};
+        const cls = ['ado2-office-empty', 'ado2-grp', 'is-group-start', g.alt ? 'is-alt' : ''].filter(Boolean).join(' ');
+        return `<tr class="${cls}" data-org-office-empty><td class="ado2-od is-first" data-org-od="${esc(od)}">${esc(od)}</td><td colspan="${n - 1}" class="ado2-office-empty-rest"></td></tr>`;
+    };
     const emptyRowN = (n) => `<tr><td colspan="${n}" class="ado2-empty">尚無人員</td></tr>`;
     /** 一張表（工讀生及駐府人員：全寬） */
     function splitTable(title, statsHtml, bodyHtml, mod, cols) {
@@ -670,22 +719,46 @@
         const c = m.counts;
         const seen = new Set();
         const stat = (now, open, unit) => `<span>${unit} <b>${now}</b> 人</span><i>｜</i><span>待補 <b>${open}</b> 人</span><i>｜</i><span>規劃 <b>${now + open}</b> 人</span>`;
-        const rentCards = m.rent.map((sg) => card(`${sg.name}｜${sg.lead || PENDING}`, stat(sg.now, sg.open, '現有人力'),
-            sg.rows.map((r) => splitRow(r, seen, RENT_COLS)).join(''), RENT_COLS, ' data-org-rent-card')).join('');
+        const NR = RENT_COLS.length;
+        const rentBodies = m.rent.map((sg, gi) => `<tbody class="ado2-area-body" data-org-rent-body>
+            <tr class="ado2-seg ado2-area" data-org-rent-seg="${esc(sg.name)}"><th colspan="${NR}" scope="rowgroup"><div class="ado2-area-bar">
+                <strong class="ado2-area-name">${esc(sg.name)}｜${esc(sg.lead || PENDING)}</strong>
+                <span class="ado2-area-stats" data-org-rent-stats>${stat(sg.now, sg.open, '現有人力')}</span>
+            </div></th></tr>` +
+            (sg.rows.length ? sg.rows.map((r, n) => splitRow({ ...r, grp: gi, grpAlt: gi % 2 === 1, grpFirst: n === 0 }, seen, RENT_COLS)).join('')
+                : `<tr class="ado2-grp${gi % 2 === 1 ? ' is-alt' : ''} is-group-start"><td colspan="${NR}" class="ado2-empty">尚無人員</td></tr>`) +
+            '</tbody>').join('');
         /* T-268 v4：專案秘書一整張寬表；每區一個 tbody：區主管深色分隔列（含該區人數）→ 處長子分隔列 → 秘書列 */
         const NP = PROJECT_COLS.length;
-        const projBodies = m.projectAreas.map((a) => `<tbody class="ado2-area-body" data-org-area-body>
+        const AREA_ACCENT = { 北區: '#2f5f8a', 中區: '#3f6b4e', 南區: '#8a5a32', 高雄: '#2f6a6a', 未分區: '#6b7280' };
+        const grpMark = (gi, first) => ({ grp: gi, grpAlt: gi % 2 === 1, grpFirst: !!first });
+        const projBodies = m.projectAreas.map((a) => {
+            let gi = 0;
+            const accent = AREA_ACCENT[a.area] || AREA_ACCENT['未分區'];
+            const internN = a.intern || 0;
+            let body = `<tbody class="ado2-area-body" data-org-area-body style="--ado2-area-accent:${accent}">
             <tr class="ado2-seg ado2-area" data-org-area="${esc(a.area)}"><th colspan="${NP}" scope="rowgroup"><div class="ado2-area-bar">
                 <strong class="ado2-area-name">${esc(a.area)}｜${esc(a.manager || PENDING)}</strong>
-                <span class="ado2-area-stats" data-org-area-stats>${stat(a.now, a.open, '秘書')}</span>
-            </div></th></tr>` +
+                <span class="ado2-area-stats" data-org-area-stats>${stat(a.now, a.open, '秘書')}<i>｜</i><span>工讀生 <b>${internN}</b> 人</span></span>
+            </div></th></tr>`;
             /* v7：不再有處長分隔列與「區主管直屬（行政）」標題列；改在第一欄「處所｜處長」顯示，同處所只在第一列顯示 */
-            a.direct.map((r, n) => splitRow({ ...r, od: DIRECT_CELL, odFirst: n === 0 }, seen, PROJECT_COLS)).join('') +
-            a.offices.map((o) => {
+            /* v8：每個處所（含區主管直屬）是一塊；區內白／淺米交替，每換一區從白重新開始 */
+            if (a.direct.length) {
+                const span = groupSpan(a.direct, seen);
+                body += a.direct.map((r, n) => splitRow({ ...r, od: DIRECT_CELL, odFirst: n === 0, odSkip: n !== 0, odSpan: n === 0 ? span : 0, ...grpMark(gi, n === 0) }, seen, PROJECT_COLS)).join('');
+                gi += 1;
+            }
+            a.offices.forEach((o) => {
                 const od = `${o.office || '未填營業處'}｜${o.director || PENDING}`;
-                if (!o.rows.length) return emptyOfficeRow(od, NP); /* 處長底下沒有人：仍保留一列顯示處所｜處長 */
-                return o.rows.map((r, n) => splitRow({ ...r, od, odFirst: n === 0 }, seen, PROJECT_COLS)).join('');
-            }).join('') + '</tbody>').join('');
+                if (!o.rows.length) body += emptyOfficeRow(od, NP, { alt: gi % 2 === 1 }); /* 處長底下沒有人：仍保留一列顯示處所｜處長 */
+                else {
+                    const span = groupSpan(o.rows, seen);
+                    body += o.rows.map((r, n) => splitRow({ ...r, od, odFirst: n === 0, odSkip: n !== 0, odSpan: n === 0 ? span : 0, ...grpMark(gi, n === 0) }, seen, PROJECT_COLS)).join('');
+                }
+                gi += 1;
+            });
+            return body + '</tbody>';
+        }).join('');
         const extraBody = m.extra.map((r) => splitRow(r, seen, EXTRA_COLS)).join('');
         const isNew = view.canEdit && view.edit && view.edit.root === curRoot && view.edit.i === -1 && groups[view.edit.g];
         const adds = view.canEdit && view.data && groups.length
@@ -701,9 +774,9 @@
                 <small>${T_RENT} ${c.rent} 人・${T_PROJECT} ${c.project} 人・駐府人員 ${c.resident} 人；工讀生 ${c.intern} 人（另計）；兼兩處者只算一次</small>
             </div>
             ${notes.map((t) => `<p class="ado2-staff-msg is-warn">${esc(t)}</p>`).join('')}
-            ${cardSheet(T_RENT, stat(c.rent, c.rentOpen, '現有人力') + '<small>營業處：租賃管理部；主管為各區行政小組長</small>', rentCards, 'rent')}
+            ${wideSheet(T_RENT, stat(c.rent, c.rentOpen, '現有人力') + '<small>營業處：租賃管理部；主管為各區行政小組長</small>', rentBodies, 'rent', RENT_COLS)}
             ${wideSheet(T_PROJECT, stat(c.project, c.projectOpen, '現有人力') + '<small>派駐營業處：區主管 → 處長 → 秘書（人數只算秘書，兼兩處只算一次）</small>', projBodies, 'project', PROJECT_COLS)}
-            ${splitTable(T_EXTRA, `<span>工讀生 <b>${c.intern}</b> 人</span><i>｜</i><span>駐府人員 <b>${c.resident}</b> 人</span>`, extraBody, 'extra', EXTRA_COLS)}
+            ${splitTable(T_EXTRA, `<span>駐府人員 <b>${c.resident}</b> 人</span>`, extraBody, 'extra', EXTRA_COLS)}
             ${adds}
         </div>`;
     }
@@ -800,13 +873,24 @@
             '.ado2-area-stats i { font-style: normal; color: var(--og-gold); margin: 0 0.3rem; }',
             '.ado2-wide tr.ado2-dir th { padding: 0.5rem 1rem; font-size: 14.5px; white-space: normal; }',
             /* T-268 v7：第一欄「處所｜處長」；同處所第一列畫上分隔線，區主管直屬用藍色 */
-            '.ado2-wide td.ado2-od, .ado2-wide thead th:first-child { white-space: nowrap; text-align: left; }',
-            '.ado2-wide td.ado2-od { font-weight: 700; color: #4a3b22; background: #faf6ec; border-right: 1px solid #e4d9c2; padding-left: 0.8rem; padding-right: 0.8rem; }',
-            '.ado2-wide td.ado2-od.is-direct { color: #1f4f8a; background: #eef3f9; border-right-color: #cfdbea; }',
-            '.ado2-wide tr.is-direct td { background-color: #f8fafd; }',
-            '.ado2-wide tr.is-office-first td, .ado2-wide tr.ado2-office-empty td { border-top: 1px solid #e4d9c2; }',
-            '.ado2-wide tr.ado2-area + tr td { border-top: 0; }',
-            '.ado2-wide tr.ado2-office-empty td.ado2-office-empty-rest { background: #fdfcf8; }',
+            /* T-268 v8：處所分組色塊（白／#faf6ee 交替）、組間 2px #d9c9a3、處所欄 4px 區色條、直屬維持淺藍 */
+            '.ado2-wide td.ado2-od, .ado2-sheet--project .ado2-wide thead th:first-child { white-space: nowrap; text-align: center; }',
+            '.ado2-wide td.ado2-od { font-weight: 800; color: #4a3b22; background: #faf6ec; border-right: 1px solid #e4d9c2; padding-left: 0.8rem; padding-right: 0.8rem; text-align: center; vertical-align: middle; box-shadow: inset 4px 0 0 var(--ado2-area-accent, var(--og-gold)); }',
+            '.ado2-wide td.ado2-od.is-direct { color: #1f4f8a; background: #eef3f9; border-right-color: #cfdbea; box-shadow: inset 4px 0 0 #4a7ab5; }',
+            '.ado2-wide tr.ado2-grp td { background-color: #fff; }',
+            '.ado2-wide tr.ado2-grp.is-alt td { background-color: #faf6ee; }',
+            '.ado2-wide tr.ado2-grp td.ado2-od { background-color: #fff; }',
+            '.ado2-wide tr.ado2-grp.is-alt td.ado2-od { background-color: #faf6ee; }',
+            '.ado2-wide tr.is-direct td, .ado2-wide tr.ado2-grp.is-direct td { background-color: #f4f8fc; }',
+            '.ado2-wide tr.is-direct td.ado2-od, .ado2-wide tr.ado2-grp.is-direct td.ado2-od { background-color: #eef3f9; }',
+            '.ado2-wide tr.is-group-start td { border-top: 2px solid #d9c9a3; }',
+            '.ado2-wide tr.ado2-area + tr.is-group-start td { border-top: 0; }',
+            '.ado2-wide tr.ado2-grp:not(.is-group-start) td { border-top: 1px solid #f1ede5; }',
+            '.ado2-wide tr.is-open td:not(.ado2-od) { background-color: #fbf6ea; color: #8a6a35; }',
+            '.ado2-wide tr.is-intern td:not(.ado2-od) { background-color: #f1f4f8; color: #3c5274; }',
+            '.ado2-wide tr.ado2-office-empty td.ado2-office-empty-rest { background: inherit; }',
+            '.ado2-wide tr.ado2-grp.ado2-office-empty td.ado2-office-empty-rest { background-color: #fff; }',
+            '.ado2-wide tr.ado2-grp.is-alt.ado2-office-empty td.ado2-office-empty-rest { background-color: #faf6ee; }',
             /* 浮動表頭副本（放在 body，避開 .app-shell 的 backdrop-filter 對 fixed 的影響） */
             '.ado2-float-head { position: fixed; z-index: 30; overflow: hidden; pointer-events: none; background: #f4efe4; box-shadow: 0 2px 6px rgba(20, 34, 56, 0.12); }',
             '.ado2-float-head[hidden] { display: none; }',

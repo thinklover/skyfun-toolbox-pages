@@ -122,11 +122,20 @@ const cellText = (td) => {
   const s = td.querySelector('select');
   return s ? (s.selectedOptions[0] ? s.selectedOptions[0].textContent.trim() : '') : td.textContent.trim();
 };
-/** 資料列（不含分段標題、編輯表單、空白列）→ { 欄名: 文字 }，另附 tr */
+/** 資料列（不含分段標題、編輯表單、空白列）→ { 欄名: 文字 }，另附 tr。
+ *  v8：專案秘書 rowspan 後，同組後續列少第一欄，對應到「處所｜處長」填空字串。 */
 const rowsIn = (el) => (el.tagName === 'TBODY' ? [el] : Array.from(el.querySelectorAll('table'))).flatMap((t) => {
   const h = headersOf(t.closest('table'));
-  return Array.from(t.tagName === 'TBODY' ? t.rows : t.querySelectorAll('tbody > tr')).filter((r) => !r.classList.contains('ado2-edit') && !r.classList.contains('ado2-seg') && r.cells.length === h.length)
-    .map((tr) => Object.assign(Object.fromEntries(h.map((k, i) => [k, cellText(tr.cells[i])])), { tr }));
+  return Array.from(t.tagName === 'TBODY' ? t.rows : t.querySelectorAll('tbody > tr')).filter((r) => {
+    if (r.classList.contains('ado2-edit') || r.classList.contains('ado2-seg') || r.hasAttribute('data-org-office-empty')) return false;
+    if (r.cells.length === h.length) return true;
+    return h[0] === '處所｜處長' && r.cells.length === h.length - 1 && !r.querySelector('td.ado2-od') && r.querySelector('td.ado2-name');
+  }).map((tr) => {
+    const vals = (h[0] === '處所｜處長' && tr.cells.length === h.length - 1)
+      ? [''].concat(Array.from(tr.cells).map(cellText))
+      : Array.from(tr.cells).map(cellText);
+    return Object.assign(Object.fromEntries(h.map((k, i) => [k, vals[i]])), { tr });
+  });
 });
 const nameOf = (r) => (r['姓名'] || r['姓名／職稱'] || '').replace('（唯讀）', '');
 const findRows = (el, name) => rowsIn(el).filter((r) => nameOf(r) === name);
@@ -139,7 +148,7 @@ const segBlocks = (cardEl) => {
     if (tr.classList.contains('ado2-edit') || tr.classList.contains('ado2-area') || tr.hasAttribute('data-org-direct')) continue;
     const od = tr.querySelector('td.ado2-od[data-org-od]');
     if (od) out.push({ seg: od.dataset.orgOd, rows: [] });
-    if (!tr.hasAttribute('data-org-office-empty') && out.length && tr.cells.length === H_PROJECT.length) out[out.length - 1].rows.push(tr);
+    if (!tr.hasAttribute('data-org-office-empty') && out.length && tr.querySelector('td.ado2-name')) out[out.length - 1].rows.push(tr);
   }
   return out;
 };
@@ -148,6 +157,9 @@ const nameCell = (tr) => { const td = tr.querySelector('td.ado2-name'); return t
 const areasIn = (proj) => Array.from(proj.querySelectorAll('tbody[data-org-area-body]'));
 const areaHead = (tb) => tb.querySelector('tr.ado2-area .ado2-area-name').textContent.trim();
 const areaStats = (tb) => tb.querySelector('tr.ado2-area [data-org-area-stats]').textContent;
+const rentBodies = (rent) => Array.from(rent.querySelectorAll('tbody[data-org-rent-body]'));
+const rentHead = (tb) => tb.querySelector('tr.ado2-area .ado2-area-name').textContent.trim();
+const odOf = (tr) => { const td = tr.querySelector('td.ado2-od'); return td ? td.textContent.trim() : ''; };
 
 test('合成資料：三區、租管部卡片＋專案秘書寬表、三層（區主管 → 處長 → 秘書）、待補、去重人數', async () => {
   const { w, calls, adm, biz } = makeDom({ canEdit: false });
@@ -159,22 +171,25 @@ test('合成資料：三區、租管部卡片＋專案秘書寬表、三層（�
     assert.deepEqual(Array.from(root.querySelectorAll('[data-org-sheet]')).map((s) => s.dataset.orgSheet), ['rent', 'project', 'extra'], '上下排列');
     assert.equal(headOf(sheet(root, 'rent')), '租管部秘書');
     assert.equal(headOf(sheet(root, 'project')), '專案秘書');
-    assert.equal(headOf(sheet(root, 'extra')), '工讀生及駐府人員');
-    /* 租管部維持卡片；專案秘書改一整張寬表（沒有卡片、表頭只一次）；工讀生及駐府人員維持一張全寬表 */
-    assert.ok(sheet(root, 'rent').querySelector('.ado2-cards'));
+    assert.equal(headOf(sheet(root, 'extra')), '駐府人員');
+    /* v8：租管部、專案秘書都是一整張寬表（沒有卡片、表頭只一次）；駐府人員維持一張全寬表 */
+    assert.equal(sheet(root, 'rent').querySelector('.ado2-cards, [data-org-card]'), null);
+    assert.ok(sheet(root, 'rent').querySelector('[data-org-wide-wrap] table.ado2-wide'));
+    assert.equal(sheet(root, 'rent').querySelectorAll('table').length, 1);
+    assert.equal(sheet(root, 'rent').querySelectorAll('thead').length, 1);
     assert.equal(sheet(root, 'project').querySelector('.ado2-cards, [data-org-card]'), null);
     assert.equal(sheet(root, 'project').querySelectorAll('table').length, 1);
     assert.equal(sheet(root, 'project').querySelectorAll('thead').length, 1);
     assert.equal(sheet(root, 'extra').querySelector('.ado2-cards'), null);
-    for (const c of cardsIn(sheet(root, 'rent'))) assert.deepEqual(headersOf(c.querySelector('table')), H_RENT);
+    assert.deepEqual(headersOf(sheet(root, 'rent').querySelector('table')), H_RENT);
     assert.deepEqual(headersOf(sheet(root, 'project').querySelector('table')), H_PROJECT);
     assert.deepEqual(headersOf(sheet(root, 'extra').querySelector('table')), H_EXTRA);
   }
-  /* 租管部卡片：標題＝行政組｜小組長；主管 leader 優先，缺少用組織圖 lead；同卡依到職日 */
+  /* 租管部寬表：深色分隔列＝行政組｜小組長；主管 leader 優先，缺少用組織圖 lead；同組依到職日 */
   const rent = sheet(adm, 'rent');
-  const rc = cardsIn(rent);
-  assert.deepEqual(rc.map(headOf), ['北區行政組｜北組長', '南區行政組｜南組長']);
-  assert.match(rc[0].querySelector('.ado2-stats').textContent, /現有人力 2 人.*待補 0 人/s);
+  const rc = rentBodies(rent);
+  assert.deepEqual(rc.map(rentHead), ['北區行政組｜北組長', '南區行政組｜南組長']);
+  assert.match(rc[0].querySelector('[data-org-rent-stats]').textContent, /現有人力 2 人.*待補 0 人/s);
   const r1 = findRows(rent, '租北一')[0];
   assert.deepEqual([r1['職稱'], r1['部別'], r1['到職日'], r1['主管']], ['行政', '新北', '115年01月', '北明細主管']);
   assert.deepEqual([findRows(rent, '租北二')[0]['職稱'], findRows(rent, '租北二')[0]['主管']], ['秘書', '北組長']);
@@ -206,7 +221,7 @@ test('合成資料：三區、租管部卡片＋專案秘書寬表、三層（�
   /* 第三層：秘書列；區主管、處長不再當一般列 */
   for (const root of [adm, biz]) {
     for (const r of rowsIn(sheet(root, 'project'))) {
-      assert.ok(['行政', '秘書', '—'].includes(r['職稱']), r['職稱']);
+      assert.ok(['行政', '秘書', '工讀生', '—'].includes(r['職稱']), r['職稱']);
     }
     for (const a of C.AREA_MANAGERS) assert.equal(findRows(sheet(root, 'project'), a.manager).length, 0, '區主管不當列');
     assert.equal(findRows(sheet(root, 'project'), D.head('北一處')).length, 0, '處長不當列');
@@ -226,8 +241,9 @@ test('合成資料：三區、租管部卡片＋專案秘書寬表、三層（�
   assert.deepEqual([vac[0]['狀態'], vac[0]['職稱']], ['待補', '—']);
   assert.match(areaStats(nan2), /秘書 0 人.*待補 1 人.*規劃 1 人/s);
   /* 未分區：不遺失人員 */
-  assert.deepEqual(dirSegs(pc[4]), [`外島一處｜${D.head('外島一處') || '待補'}`]);
-  assert.deepEqual(rowsIn(pc[4]).map(nameOf), ['無區者']);
+  assert.ok(dirSegs(pc[4]).includes(`外島一處｜${D.head('外島一處') || '待補'}`));
+  assert.ok(rowsIn(pc[4]).map(nameOf).includes('無區者'));
+  assert.ok(rowsIn(pc[4]).map(nameOf).includes('工讀甲'), '營業處空白的工讀生放未分區');
   /* 人力明細有、組織圖沒有 → 組織圖欄位唯讀；到職日用 hireDate */
   const only = findRows(proj, '明細才有')[0];
   assert.equal(only.tr.hasAttribute('data-org-row'), false);
@@ -238,11 +254,16 @@ test('合成資料：三區、租管部卡片＋專案秘書寬表、三層（�
     assert.equal(findRows(root, '不在明細').length, 0);
     assert.match(root.textContent, /1 人在人力明細查無資料，未列入分表：不在明細/);
   }
-  /* 另列：工讀生職稱＝工讀生、駐府依職稱規則 */
+  /* v8：工讀生列在專案秘書所屬處（明細／組織圖營業處都是「工讀生」→ 未填營業處）；底部只留駐府 */
   const extra = sheet(adm, 'extra');
-  const ex1 = findRows(extra, '工讀甲')[0];
-  assert.deepEqual([ex1['職稱'], ex1['營業處'], ex1['主管']], ['工讀生', '工讀生', '北組長']);
+  assert.equal(findRows(extra, '工讀甲').length, 0);
+  const intern = findRows(proj, '工讀甲')[0];
+  assert.equal(intern['職稱'], '工讀生');
+  assert.ok(intern.tr.classList.contains('is-intern'));
+  assert.deepEqual(dirSegs(pc[4]).includes('未填營業處｜待補') || rowsIn(pc[4]).some((r) => nameOf(r) === '工讀甲'), true);
   assert.deepEqual([findRows(extra, '駐府甲')[0]['職稱'], findRows(extra, '駐府甲')[0]['主管']], ['秘書', '南組長']);
+  assert.match(extra.querySelector('.ado2-stats').textContent, /駐府人員 1 人/);
+  assert.equal(extra.querySelector('.ado2-stats').textContent.includes('工讀生'), false);
   /* 人數：雙處人只算一次；區主管、處長不計 */
   assert.match(rent.querySelector('.ado2-stats').textContent, /現有人力 3 人.*待補 0 人/s);
   assert.match(proj.querySelector('.ado2-stats').textContent, /現有人力 5 人.*待補 2 人.*規劃 7 人/s, 'v6 北五處待補 +1');
@@ -282,7 +303,7 @@ test('buildSplit：沒有區主管設定（AdminPointsCore 缺少）全部放「
   const m = w.AdminOrg.buildSplit(synthOrg(), synthStaff());
   assert.deepEqual(clone(m.projectAreas.map((a) => [a.area, a.manager])), [['未分區', '']]);
   const names = new Set(m.projectAreas.flatMap((a) => a.direct.concat(a.offices.flatMap((o) => o.rows))).filter((r) => r.kind === 'person').map((r) => r.name));
-  assert.deepEqual([...names].sort(), ['南一秘', '專北一', '明細才有', '無區者', '雙處人'].sort());
+  assert.deepEqual([...names].sort(), ['南一秘', '專北一', '明細才有', '無區者', '雙處人', '工讀甲'].sort());
   assert.deepEqual(clone(m.projectAreas[0].direct.map((r) => r.name)), ['專北一'], '未分區的行政也放區主管直屬');
   assert.equal(m.counts.project, 5);
   assert.equal(m.projectAreas[0].open, 2, '南二處待補＋北五處合成待補');
@@ -464,7 +485,7 @@ test('編輯者：兼兩處只出一個表單、colspan 符合所在表格、保
   click(w, dual[1].tr);
   assert.equal(adm.querySelectorAll('[data-org-form]').length, 1, '只出現一個表單');
   assert.equal(biz.querySelectorAll('[data-org-form]').length, 0);
-  assert.equal(adm.querySelector('.ado2-edit td').getAttribute('colspan'), String(H_PROJECT.length));
+  assert.equal(adm.querySelector('.ado2-edit td').getAttribute('colspan'), String(H_PROJECT.length - 1), 'rowspan 佔第一欄，表單跨其餘 7 欄');
   const form = adm.querySelector('[data-org-form]');
   assert.equal(form.querySelector('[data-f="office"]').value, '北三處,北四處', '表單保留原始完整營業處');
   form.querySelector('[data-f="officeLocation"]').value = '板橋';
@@ -504,7 +525,7 @@ test('編輯者：新增待補、刪除待補、離職都用原始 groups 位置
   const vac = rowsIn(sheet(adm, 'project')).find((r) => r['狀態'] === '待補' && r.tr.hasAttribute('data-org-row'));
   assert.deepEqual([vac.tr.dataset.g, vac.tr.dataset.i], ['1', '1']);
   click(w, vac.tr);
-  assert.equal(adm.querySelector('.ado2-edit td').getAttribute('colspan'), String(H_PROJECT.length));
+  assert.equal(adm.querySelector('.ado2-edit td').getAttribute('colspan'), String(H_PROJECT.length - 1));
   click(w, adm.querySelector('[data-org-act="delete"]'));
   await wait(60);
   s = calls.filter((c) => c[0] === 'admin_org_user_save');
@@ -530,7 +551,7 @@ test('業務主管專區有限編輯：兼兩處只出一個表單，只改代�
   const dual = findRows(sheet(biz, 'project'), '雙處人');
   click(w, dual[0].tr);
   assert.equal(biz.querySelectorAll('[data-org-form]').length, 1);
-  assert.equal(biz.querySelector('.ado2-edit td').getAttribute('colspan'), String(H_PROJECT.length));
+  assert.equal(biz.querySelector('.ado2-edit td').getAttribute('colspan'), String(H_PROJECT.length - 1));
   const form = biz.querySelector('[data-org-form]');
   assert.deepEqual(Array.from(form.querySelectorAll('input,select')).map((e) => e.dataset.f), ['deputy', 'officeLocation']);
   assert.match(form.textContent, /北三處,北四處/);
@@ -581,7 +602,7 @@ test('未登入：不發請求、不顯示錯誤；AdminPointsCore／OfficeDirec
   const proj = sheet(b.adm, 'project');
   assert.deepEqual(areasIn(proj).map(areaHead), ['未分區｜待補']);
   assert.ok(dirSegs(areasIn(proj)[0]).every((t) => /｜待補$/.test(t) || t === '北五處｜陳玉原'), '查不到處長填待補（北五處用畫面設定的處長）');
-  assert.equal(rowsIn(proj).filter((r) => r['狀態'] === '在職').length, 6, '雙處人兩列＋其他 4 人');
+  assert.equal(rowsIn(proj).filter((r) => r['狀態'] === '在職').length, 7, '雙處人兩列＋其他 4 人＋工讀甲');
   assert.ok(sheet(b.adm, 'rent'));
 });
 
@@ -613,73 +634,33 @@ function fakeLayout(o) {
 const spanOf = (el) => el.style.gridRowEnd;
 const wantSpan = (el) => `span ${Math.ceil(el.getBoundingClientRect().height)}`;
 
-test('v3 瀑布流（v4 起只剩租管部）：卡片依高度跨列、往上補位；DOM 順序不變；專案秘書寬表不受瀑布流影響', async () => {
+test('v8 租管部改寬表：不再使用卡片瀑布流；專案秘書寬表也不受瀑布流影響', async () => {
   const L = fakeLayout();
   const { w, adm, biz } = makeDom({ setup: L.setup });
   await wait();
-  const css = w.document.getElementById('ado2-t268-style').textContent;
-  assert.match(css, /\.ado2-cards\.is-masonry \{ grid-auto-rows: 1px; grid-auto-flow: row dense; \}/);
-  assert.match(css, /\.ado2-cards\.is-masonry > \.ado2-card \{ align-self: start; \}/, '卡片維持自然高度（不被拉長、不切開）');
-  assert.doesNotMatch(css, /column-count|[^-]columns:/,'不用 CSS columns（會切卡片、順序變直排）');
   for (const root of [adm, biz]) {
-    const proj = sheet(root, 'project');
-    assert.equal(proj.querySelector('.ado2-cards, .is-masonry, [data-org-card]'), null, '專案秘書沒有卡片／瀑布流');
-    assert.equal(proj.querySelector('[style*="grid-row"]'), null, '寬表沒被寫入 grid-row');
-    for (const mod of ['rent']) {
-      const box = sheet(root, mod).querySelector('.ado2-cards');
-      assert.ok(box.classList.contains('is-masonry'), `${root.id} ${mod}`);
-      const cards = cardsIn(box);
-      assert.ok(cards.length >= 2);
-      for (const c of cards) {
-        assert.equal(spanOf(c), wantSpan(c), headOf(c));
-        assert.equal(c.style.gridColumn, '', '欄位由 grid 自動挑最短欄，不寫死');
-        assert.equal(c.parentElement, box, '卡片沒被搬到別的欄容器');
-      }
+    for (const mod of ['rent', 'project']) {
+      const sh = sheet(root, mod);
+      assert.equal(sh.querySelector('.ado2-cards, .is-masonry, [data-org-card]'), null, `${root.id} ${mod} 沒有卡片／瀑布流`);
+      assert.ok(sh.querySelector('table.ado2-wide'), `${root.id} ${mod} 是寬表`);
+      assert.equal(sh.querySelector('[style*="grid-row"]'), null, '寬表沒被寫入 grid-row');
     }
-    assert.equal(sheet(root, 'extra').querySelector('.is-masonry'), null, '工讀生表照舊');
+    assert.equal(sheet(root, 'extra').querySelector('.is-masonry'), null, '駐府表照舊');
   }
+  assert.deepEqual(rentBodies(sheet(adm, 'rent')).map(rentHead), rentBodies(sheet(biz, 'rent')).map(rentHead));
   assert.deepEqual(areasIn(sheet(adm, 'project')).map(areaHead), areasIn(sheet(biz, 'project')).map(areaHead));
-  /* ResizeObserver 只觀察目前的卡片；再觸發一次不重寫 style（不迴圈） */
-  const ro = L.st.ros[0];
-  assert.equal(L.st.ros.length, 1, '只建一個 ResizeObserver');
-  assert.equal(ro.els.size, [adm, biz].flatMap((r) => cardsIn(r).filter((c) => c.closest('.ado2-cards'))).length);
-  let writes = 0;
-  const mo = new w.MutationObserver((list) => { writes += list.length; });
-  mo.observe(w.document.body, { attributes: true, subtree: true, attributeFilter: ['style', 'class'] });
-  ro.fire(); ro.fire();
-  await wait(5);
-  assert.equal(writes, 0, '尺寸沒變就不動 DOM');
-  mo.disconnect();
 });
 
-test('v3 瀑布流：初始隱藏後顯示、開關編輯表單、輸入中不失焦不掉字、儲存提示、重新載入都重排', async () => {
-  const L = fakeLayout();
-  const { w, adm, biz } = makeDom({ canEdit: true, setup: (win) => { L.setup(win); win.document.getElementById('page-biz-supervisor').classList.add('hidden'); } });
+test('v8 租管部寬表：開啟編輯表單、輸入中不失焦不掉字、取消後關閉', async () => {
+  const { w, adm } = makeDom({ canEdit: true });
   await wait();
-  const ro = L.st.ros[0];
-  const bizBox = sheet(biz, 'rent').querySelector('.ado2-cards');
-  assert.equal(bizBox.classList.contains('is-masonry'), false, '隱藏中先不量（高度 0 會排錯）');
-  assert.ok(sheet(adm, 'rent').querySelector('.ado2-cards').classList.contains('is-masonry'));
-  w.document.getElementById('page-biz-supervisor').classList.remove('hidden');
-  ro.fire(); /* 顯示後卡片尺寸改變 → ResizeObserver */
-  assert.ok(bizBox.classList.contains('is-masonry'), '顯示後重排');
-  for (const c of cardsIn(bizBox)) assert.equal(spanOf(c), wantSpan(c));
-  /* 開啟編輯表單 → 該卡片變高 → 重排 */
   const row = findRows(sheet(adm, 'rent'), '租北二')[0];
   click(w, row.tr);
   const form = adm.querySelector('[data-org-form]');
-  const formCard = form.closest('[data-org-card]');
-  assert.equal(spanOf(formCard), wantSpan(formCard), '開表單後高度含表單');
-  assert.ok(Number(spanOf(formCard).split(' ')[1]) > 200);
-  /* 輸入中：卡片尺寸變化觸發重排，不重畫、不失焦、不掉字 */
+  assert.ok(form.closest('table.ado2-wide'));
   const input = form.querySelector('[data-f="officeLocation"]');
   input.focus();
   input.value = '輸入中';
-  ro.fire();
-  assert.equal(w.document.activeElement, input, '仍在同一個輸入框');
-  assert.equal(input.value, '輸入中');
-  assert.equal(adm.querySelector('[data-org-form]'), form, '表單沒被重建');
-  /* 儲存提示（驗證失敗訊息）讓高度改變：重畫後重排、輸入內容保留 */
   const name = form.querySelector('[data-f="name"]');
   if (name) {
     name.value = '';
@@ -687,47 +668,27 @@ test('v3 瀑布流：初始隱藏後顯示、開關編輯表單、輸入中不�
     const f2 = adm.querySelector('[data-org-form]');
     assert.ok(f2, '失敗仍留在表單');
     assert.equal(f2.querySelector('[data-f="officeLocation"]').value, '輸入中', '輸入內容保留');
-    const c2 = f2.closest('[data-org-card]');
-    assert.equal(spanOf(c2), wantSpan(c2));
   }
-  /* 關閉表單 → 恢復原高度 */
   click(w, adm.querySelector('[data-org-act="cancel"]'));
   assert.equal(adm.querySelector('[data-org-form]'), null);
-  for (const c of cardsIn(sheet(adm, 'rent'))) assert.equal(spanOf(c), wantSpan(c));
-  /* 重新載入 → 新卡片也排好、RO 改觀察新卡片 */
-  await w.AdminOrg.reload();
-  for (const root of [adm, biz]) for (const c of cardsIn(sheet(root, 'rent'))) assert.equal(spanOf(c), wantSpan(c));
-  assert.ok([...ro.els].every((el) => el.isConnected), '不再觀察已移除的舊卡片');
-  /* 職稱選單照常可用 */
   assert.ok(adm.querySelectorAll('[data-org-title]').length > 0);
 });
 
-test('v3 瀑布流：沒有 ResizeObserver 時改聽視窗縮放；排版出錯不影響資料顯示', async () => {
-  const L = fakeLayout({ noRO: true });
-  const { w, adm } = makeDom({ setup: L.setup });
-  await wait();
-  const box = sheet(adm, 'rent').querySelector('.ado2-cards');
-  assert.ok(box.classList.contains('is-masonry'));
-  const c = cardsIn(box)[0];
-  c.style.gridRowEnd = 'span 1';
-  w.dispatchEvent(new w.Event('resize'));
-  await wait(40);
-  assert.equal(spanOf(c), wantSpan(c), '視窗縮放後重排');
-  /* 量測丟錯：照舊一般 grid，資料照常 */
+test('v8 寬表：量測丟錯不影響資料顯示', async () => {
   const b = makeDom({ setup: (win) => { win.HTMLElement.prototype.getBoundingClientRect = () => { throw new Error('x'); }; } });
   await wait();
-  assert.ok(cardsIn(sheet(b.adm, 'rent')).length >= 2);
+  assert.ok(rentBodies(sheet(b.adm, 'rent')).length >= 2);
   assert.ok(rowsIn(sheet(b.adm, 'project')).length > 0);
 });
 
-test('reload 同時重抓組織圖、人力明細、人工職稱；index.html 快取參數改為 -t268-v7', async () => {
+test('reload 同時重抓組織圖、人力明細、人工職稱；index.html 快取參數改為 -t268-v8', async () => {
   const { w, calls } = makeDom({});
   await wait();
   await w.AdminOrg.reload();
   assert.equal(calls.filter((c) => c[0] === 'admin_org_get').length, 2);
   assert.equal(calls.filter((c) => c[0] === 'admin_points_view').length, 2);
   assert.equal(calls.filter((c) => c[0] === LIST_RPC).length, 2);
-  assert.match(HTML, /js\/admin-org\.js\?v=20261218-bizorg1-20261224-t230-t268-v7"/);
+  assert.match(HTML, /js\/admin-org\.js\?v=20261218-bizorg1-20261224-t230-t268-v8"/);
   assert.equal((HTML.match(/js\/admin-org\.js\?v=/g) || []).length, 1, '只載入一次');
 });
 
@@ -743,10 +704,17 @@ test('v4 專案秘書寬表：滿版單一表格、表頭一次、字回正常�
     assert.ok(table);
     assert.equal(table.tHead.rows.length, 1);
     assert.equal(table.querySelectorAll('tbody thead, tbody tr th[scope="col"]').length, 0, '各區不再重複表頭');
-    /* 每一列（含分隔列、待補、編輯表單）都對齊 7 欄 */
-    for (const tr of table.querySelectorAll('tbody > tr')) {
-      const span = Array.from(tr.cells).reduce((n, c) => n + Number(c.getAttribute('colspan') || 1), 0);
-      assert.equal(span, H_PROJECT.length, tr.textContent.trim().slice(0, 20));
+    /* 每一列（含分隔列、待補、編輯表單）都對齊 8 欄；rowspan 佔用的第一欄算進去 */
+    for (const tb of table.tBodies) {
+      let carry = 0;
+      for (const tr of tb.rows) {
+        let span = Array.from(tr.cells).reduce((n, c) => n + Number(c.getAttribute('colspan') || 1), 0);
+        if (carry > 0) { span += 1; carry -= 1; }
+        const od = tr.querySelector(':scope > td.ado2-od[rowspan]');
+        if (od) carry = Number(od.getAttribute('rowspan') || 1) - 1;
+        assert.equal(span, H_PROJECT.length, tr.textContent.trim().slice(0, 20));
+      }
+      assert.equal(carry, 0, 'rowspan 在 tbody 結束時用完');
     }
     assert.equal(wrap.classList.contains('is-boxed'), false, 'v4b 不再改成框內上下捲動');
     /* 區分隔列：人數統計緊接在區主管名稱後面（同一個左側 bar 內，名稱在前） */
@@ -755,10 +723,10 @@ test('v4 專案秘書寬表：滿版單一表格、表頭一次、字回正常�
     }
   }
   assert.equal(w.document.querySelectorAll('[data-org-float-head]').length, 0, 'jsdom 量不到尺寸 → 不出浮動表頭');
-  /* 編輯表單在寬表內 colspan＝8（全欄／新增後的待補） */
+  /* 編輯表單在寬表內 colspan＝7（rowspan 佔第一欄） */
   click(w, findRows(sheet(adm, 'project'), '專北一')[0].tr);
   const form = sheet(adm, 'project').querySelector('.ado2-edit td');
-  assert.equal(form.getAttribute('colspan'), '8');
+  assert.equal(form.getAttribute('colspan'), '7');
   assert.ok(form.closest('table.ado2-wide'));
   const css = w.document.getElementById('ado2-t268-style').textContent;
   assert.match(css, /\.ado2-wide \{ min-width: 52rem; font-size: 15px; \}/, '正常字體（px，不受較小的根字級影響）、手機最小寬度可左右捲動');
@@ -780,9 +748,9 @@ test('v4 專案秘書寬表：滿版單一表格、表頭一次、字回正常�
     /@container \(min-width: 60rem\) \{ \.ado2-cards \{ grid-template-columns: repeat\(3, minmax\(0, 1fr\)\); \} \}/
   ]) assert.match(css, re);
   const rent = sheet(adm, 'rent');
-  assert.equal(rent.querySelector('[data-org-wide-wrap], .ado2-wide'), null, '租管部不是寬表');
-  assert.deepEqual(cardsIn(rent).map(headOf), ['北區行政組｜北組長', '南區行政組｜南組長']);
-  assert.equal(sheet(adm, 'extra').querySelector('.ado2-wide'), null, '工讀生及駐府人員不變');
+  assert.ok(rent.querySelector('[data-org-wide-wrap] table.ado2-wide'), 'v8 租管部也是寬表');
+  assert.deepEqual(rentBodies(rent).map(rentHead), ['北區行政組｜北組長', '南區行政組｜南組長']);
+  assert.equal(sheet(adm, 'extra').querySelector('.ado2-wide'), null, '駐府人員維持原表');
 });
 
 test('v4b 浮動表頭：原表頭捲出導覽列上方才顯示副本（body 上、fixed、不可點），跟著左右捲動；不重畫原表格；重畫後清掉舊副本', async () => {
@@ -818,8 +786,9 @@ test('v4b 浮動表頭：原表頭捲出導覽列上方才顯示副本（body �
   wrap.scrollLeft = 0;
   w.dispatchEvent(new w.Event('scroll'));
   await wait(40);
-  assert.equal(floats().length, 1, '只有 #admin-org 顯示中的寬表有副本');
-  const f = floats()[0];
+  assert.equal(floats().length, 2, 'v8：#admin-org 的租管部與專案秘書寬表各一份副本');
+  const f = floats().find((el) => Array.from(el.querySelectorAll('thead th')).map((th) => th.textContent).join() === H_PROJECT.join());
+  assert.ok(f, '專案秘書浮動表頭');
   assert.equal(f.parentElement, w.document.body, '放在 body（避開 .app-shell 的 backdrop-filter）');
   assert.equal(f.hidden, false);
   assert.equal(f.getAttribute('aria-hidden'), 'true');
@@ -848,9 +817,9 @@ test('v4b 浮動表頭：原表頭捲出導覽列上方才顯示副本（body �
   assert.equal(f.hidden, false);
   click(w, findRows(sheet(adm, 'project'), '專北一')[0].tr);
   await wait(40);
-  assert.ok(sheet(adm, 'project').querySelector('.ado2-edit td[colspan="8"]'), '編輯表單照常打開');
+  assert.ok(sheet(adm, 'project').querySelector('.ado2-edit td[colspan="7"]'), '編輯表單照常打開');
   assert.equal(f.isConnected, false, '舊副本已移除');
-  assert.equal(floats().length, 1, '新表格重新產生一份副本');
+  assert.equal(floats().length, 2, '新表格重新產生副本');
   assert.equal(sheet(biz, 'project').querySelector('[data-org-wide-wrap]') !== null, true);
 });
 
@@ -888,28 +857,28 @@ test('v4c 浮動表頭 top 依導覽列實際可見位置：可見→下緣、�
   const shown = () => Array.from(w.document.querySelectorAll('[data-org-float-head]')).filter((f) => !f.hidden);
   const scroll = async () => { w.dispatchEvent(new w.Event('scroll')); await wait(40); };
   await scroll();
-  assert.equal(shown().length, 1);
+  assert.equal(shown().length, 2, 'v8 兩張寬表都有副本');
   assert.equal(shown()[0].style.top, '62px', '導覽列可見 → 放在下緣');
   /* 實測：導覽列跟著頁面捲走（bottom 為負） → 放到畫面最上方 */
   w.__navRect = [-500, 62];
   await scroll();
-  assert.equal(shown()[0].style.top, '0px', '導覽列已捲出畫面 → top=0');
+  assert.ok(shown().every((f) => f.style.top === '0px'), '導覽列已捲出畫面 → top=0');
   /* 捲走一半 → 放在可見下緣 */
   w.__navRect = [-40, 62];
   await scroll();
-  assert.equal(shown()[0].style.top, '22px');
+  assert.ok(shown().every((f) => f.style.top === '22px'));
   /* 導覽列隱藏 → 0 */
   w.__navRect = [0, 62];
   w.document.getElementById('app-chrome').classList.add('hidden');
   await scroll();
-  assert.equal(shown()[0].style.top, '0px', '導覽列隱藏 → top=0');
+  assert.ok(shown().every((f) => f.style.top === '0px'), '導覽列隱藏 → top=0');
   /* .gc-top 也列入 */
   const gc = w.document.createElement('header');
   gc.className = 'gc-top';
   gc.style.position = 'sticky';
   w.document.body.prepend(gc);
   await scroll();
-  assert.equal(shown()[0].style.top, '71px', '.gc-top 可見 → 放在其下緣');
+  assert.ok(shown().every((f) => f.style.top === '71px'), '.gc-top 可見 → 放在其下緣');
   assert.ok(adm);
 });
 
@@ -1022,7 +991,9 @@ test('資料快照：人數、職稱、三層結構、北四處處長待補、�
   assert.equal([...titled.values()].filter((t) => t === '行政').length, 10);
   assert.equal([...titled.values()].filter((t) => t === '秘書').length, 22);
   /* 三層：每位專案秘書都在 projectAreas，數量與分處版相同 */
-  const areaPeople = new Set(m.projectAreas.flatMap((a) => a.direct.concat(a.offices.flatMap((o) => o.rows))).filter((r) => r.kind === 'person').map((r) => r.name));
+  const areaPeopleRows = m.projectAreas.flatMap((a) => a.direct.concat(a.offices.flatMap((o) => o.rows))).filter((r) => r.kind === 'person');
+  const areaPeople = new Set(areaPeopleRows.filter((r) => !r.intern).map((r) => r.name));
+  assert.equal(new Set(areaPeopleRows.filter((r) => r.intern).map((r) => r.name)).size, 4, 'v8：4 位工讀生列在各區營業處，另計');
   assert.equal(areaPeople.size, 21);
   assert.equal(m.projectAreas.reduce((n, a) => n + a.offices.length, 0), m.project.length);
   const C = w.AdminPointsCore;
@@ -1058,16 +1029,18 @@ test('資料快照：人數、職稱、三層結構、北四處處長待補、�
     const n4 = m.project.find((o) => o.office === '北四處');
     for (const n of ['高慈惠', '劉婷昱']) assert.equal(n2.rows.filter((r) => r.name === n).length, 1, n);
     assert.equal(n4.rows.filter((r) => r.name === '劉婷昱').length, 1);
-    assert.equal(rowsIn(proj).filter((r) => r['狀態'] === '在職').length, 23, '21 人＋兩位兼兩處');
+    assert.equal(rowsIn(proj).filter((r) => r['狀態'] === '在職' && r['職稱'] !== '工讀生').length, 23, '21 人＋兩位兼兩處');
+    assert.equal(rowsIn(proj).filter((r) => r['狀態'] === '在職' && r['職稱'] === '工讀生').length, 4, 'v8：4 位工讀生列在所屬營業處');
     const rent = sheet(root, 'rent');
     const rentRows = rowsIn(rent);
     assert.equal(rentRows.length, 11);
     const leads = new Set(FIXTURE.org.data.groups.map((g) => g.lead));
     assert.ok(rentRows.every((r) => leads.has(r['主管'])), '租管部主管＝各區小組長');
-    assert.deepEqual(cardsIn(rent).map(headOf), FIXTURE.org.data.groups.filter((g) => rentRows.length).map((g) => `${g.name}｜${g.lead}`));
+    assert.deepEqual(rentBodies(rent).map(rentHead), FIXTURE.org.data.groups.filter((g) => rentRows.length).map((g) => `${g.name}｜${g.lead}`));
     const extra = rowsIn(sheet(root, 'extra'));
-    assert.equal(extra.length, 5);
-    assert.equal(extra.filter((r) => r['職稱'] === '工讀生').length, 4);
+    assert.equal(extra.length, 1, 'v8 底部只留駐府');
+    assert.equal(extra.filter((r) => r['職稱'] === '工讀生').length, 0);
+    assert.equal(rowsIn(proj).filter((r) => r['職稱'] === '工讀生').length, 4);
     assert.equal(findRows(root, '王思涵').length, 0);
     assert.match(root.querySelector('.ado2-total').textContent, /現有人力 33 人.*待補 3 人.*規劃 36 人/s, 'v6：北五處待補 +1');
     /* v6：北五處在北四處之後、宜一處之前，一個合成待補；行政（實際顯示職稱）列在區主管分隔列正下方 */
@@ -1146,9 +1119,10 @@ test('v6 版面：行政在區主管分隔列正下方（處長分段之前）�
     assert.match(areaStats(areas[1]), /秘書 2 人.*待補 1 人.*規劃 3 人/s);
     assert.match(sheet(root, 'project').querySelector('.ado2-stats').textContent, /現有人力 5 人.*待補 2 人.*規劃 7 人/s);
     assert.match(root.querySelector('.ado2-total').textContent, /現有人力 6 人.*待補 2 人.*規劃 8 人/s);
-    /* 租管部、工讀生不變 */
+    /* 租管部不變；v8 工讀乙改列專案秘書未填營業處 */
     assert.deepEqual(rowsIn(sheet(root, 'rent')).map(nameOf), ['租北']);
-    assert.deepEqual(rowsIn(sheet(root, 'extra')).map(nameOf), ['工讀乙']);
+    assert.equal(rowsIn(sheet(root, 'extra')).length, 0);
+    assert.equal(findRows(sheet(root, 'project'), '工讀乙')[0]['職稱'], '工讀生');
     assert.equal(sheet(root, 'rent').querySelector('[data-org-direct], [data-org-synthetic]'), null);
   }
   /* 和「全部當秘書」比：人數完全相同（只換位置） */
@@ -1302,17 +1276,16 @@ test('v6 業務主管專區有限編輯：直屬列可改代理人／辦公室�
   assert.deepEqual(saves[0][1].p_data, want);
 });
 
-test('admin-org.js v6：北五處是畫面設定常數；行政判斷用實際顯示職稱、不寫死行政人名；快取 -t268-v7', () => {
+test('admin-org.js v6：北五處是畫面設定常數；行政判斷用實際顯示職稱、不寫死行政人名；快取 -t268-v8', () => {
   assert.match(ORG_JS, /PROJECT_OFFICE_EXTRA = \[\{ office: '北五處', director: '陳玉原', plan: 1 \}\]/);
   const t268 = ORG_JS.slice(ORG_JS.indexOf('/* ===== T-268'));
   for (const n of ['吳羽涵', '張庭筠', '郭沛琳', '温馨']) assert.equal(t268.includes(n), false, n);
   assert.match(ORG_JS, /r\.title === '行政'/);
-  assert.match(HTML, /js\/admin-org\.js\?v=20261218-bizorg1-20261224-t230-t268-v7"/);
+  assert.match(HTML, /js\/admin-org\.js\?v=20261218-bizorg1-20261224-t230-t268-v8"/);
   assert.doesNotMatch(HTML, /admin-org\.js\?v=[^"]*t268-v5"/);
 });
 
 /* ===== v7（2026-12-31）：職稱下拉加「工讀生」；專案秘書寬表拿掉處長分隔列，改第一欄「處所｜處長」 ===== */
-const odOf = (tr) => tr.querySelector('td.ado2-od').textContent.trim();
 const optsOf = (sel) => Array.from(sel.options).filter((o) => !o.hidden).map((o) => o.value);
 
 test('v7 版面：專案秘書寬表沒有處長分隔列與直屬標題列；第一欄「處所｜處長」同處所只在第一列顯示；區主管直屬在區主管分隔列正下方；租管部不變', async () => {
@@ -1330,7 +1303,7 @@ test('v7 版面：專案秘書寬表沒有處長分隔列與直屬標題列；�
       let prev = null;
       let seenOffice = false;
       for (const tr of rows.slice(1)) {
-        assert.equal(tr.cells.length, H_PROJECT.length === tr.cells.length ? H_PROJECT.length : 2, '資料列 8 欄或空處所列');
+        assert.ok(tr.cells.length === H_PROJECT.length || tr.cells.length === H_PROJECT.length - 1 || tr.cells.length === 2, '資料列 8 欄、rowspan 後續 7 欄、或空處所列');
         const od = odOf(tr);
         if (tr.hasAttribute('data-org-direct')) {
           assert.equal(seenOffice, false, '區主管直屬排在各處之前');
@@ -1351,13 +1324,14 @@ test('v7 版面：專案秘書寬表沒有處長分隔列與直屬標題列；�
         for (const tr of direct.slice(1)) assert.equal(odOf(tr), '');
       }
     }
-    /* 待補列也顯示處所｜處長（該處第一列時） */
-    for (const tr of proj.querySelectorAll('tr.is-open')) assert.ok(tr.querySelector('td.ado2-od'));
-    /* 租管部卡片不變：沒有處所｜處長欄 */
-    for (const c of cardsIn(sheet(root, 'rent'))) {
-      assert.deepEqual(headersOf(c.querySelector('table')), H_RENT);
-      assert.equal(c.querySelector('td.ado2-od'), null);
+    /* 待補列屬於某個 rowspan 組合併儲存格 */
+    for (const tr of proj.querySelectorAll('tr.is-open')) {
+      const od = tr.querySelector('td.ado2-od') || tr.closest('tbody').querySelector('td.ado2-od[data-org-od]');
+      assert.ok(od, '待補列所在組有處所合併格');
     }
+    /* 租管部寬表：沒有處所｜處長欄 */
+    assert.deepEqual(headersOf(sheet(root, 'rent').querySelector('table')), H_RENT);
+    assert.equal(sheet(root, 'rent').querySelector('td.ado2-od'), null);
   }
 });
 
@@ -1370,31 +1344,23 @@ test('v7 北五處處長顯示「陳玉原」', async () => {
   assert.doesNotMatch(ORG_JS, /陳玉圓/);
 });
 
-test('v7 工讀生：下拉有「工讀生」；kind=工讀生 也有下拉；選工讀生移到工讀生及駐府人員、不算秘書；改回秘書回到原處', async () => {
+test('v8 工讀生：留在專案秘書所屬處、排在秘書之後、不算秘書人數；改回秘書仍在原處', async () => {
   const store = new Map();
   const { w, calls, adm, biz } = makeDom({ canEdit: true, titleStore: store });
   await wait();
-  const extra = () => sheet(adm, 'extra');
-  /* kind=工讀生 的列有下拉，顯示工讀生 */
-  const internSel = findRows(extra(), '工讀甲')[0].tr.querySelector('select[data-org-title]');
+  const internSel = findRows(sheet(adm, 'project'), '工讀甲')[0].tr.querySelector('select[data-org-title]');
   assert.ok(internSel, '工讀生列有下拉');
   assert.deepEqual(optsOf(internSel), ['行政', '秘書', '工讀生']);
   assert.equal(internSel.selectedOptions[0].textContent, '工讀生');
-  const before = {
-    proj: sheet(adm, 'project').querySelector('.ado2-stats').textContent,
-    total: adm.querySelector('.ado2-total').textContent
-  };
-  assert.match(before.total, /工讀生 1 人（另計）/);
-  /* 專案秘書 → 工讀生 */
+  assert.match(adm.querySelector('.ado2-total').textContent, /工讀生 1 人（另計）/);
   change(w, findRows(sheet(adm, 'project'), '雙處人')[0].tr.querySelector('[data-org-title]'), '工讀生');
   await wait(40);
   assert.deepEqual(calls.filter((c) => c[0] === SET_RPC).map((c) => c[1]), [{ p_token: 'tok-test', p_name: '雙處人', p_title: '工讀生' }]);
   for (const root of [adm, biz]) {
-    assert.equal(findRows(sheet(root, 'project'), '雙處人').length, 0, root.id + ' 不再列在專案秘書');
-    const ex = findRows(sheet(root, 'extra'), '雙處人');
-    assert.equal(ex.length, 1);
-    assert.equal(ex[0]['職稱'], '工讀生');
-    assert.ok(ex[0].tr.classList.contains('is-intern'));
+    const dual = findRows(sheet(root, 'project'), '雙處人');
+    assert.equal(dual.length, 2, root.id + ' 仍列在原本兩處');
+    assert.ok(dual.every((r) => r['職稱'] === '工讀生' && r.tr.classList.contains('is-intern')));
+    assert.equal(findRows(sheet(root, 'extra'), '雙處人').length, 0);
     assert.match(root.querySelector('.ado2-total').textContent, /工讀生 2 人（另計）/);
   }
   const m = w.AdminOrg.buildSplit(synthOrg(), synthStaff(), Object.fromEntries(store));
@@ -1402,31 +1368,74 @@ test('v7 工讀生：下拉有「工讀生」；kind=工讀生 也有下拉；�
   assert.equal(m.counts.intern, m0.counts.intern + 1);
   assert.equal(m.counts.project, m0.counts.project - 1, '工讀生不算入專案秘書人數');
   assert.equal(m.counts.now, m0.counts.now - 1, '工讀生另計，不算現有人力');
-  /* 工讀生（kind=工讀生）→ 秘書：依組織圖／明細營業處放回；營業處為「工讀生」時改用組織圖 */
-  change(w, findRows(extra(), '工讀甲')[0].tr.querySelector('[data-org-title]'), '秘書');
+  const n2 = m.project.find((o) => o.office === '北二處');
+  const names = n2.rows.map((r) => r.name || r.kind);
+  assert.ok(names.indexOf('雙處人') > names.findIndex((n) => n && n !== '雙處人' && n !== 'vacancy') || n2.rows.filter((r) => r.intern).every((r, i, a) => n2.rows.indexOf(r) >= n2.rows.filter((x) => x.kind === 'person' && !x.intern).length), '工讀生排在秘書之後');
+  change(w, findRows(sheet(adm, 'project'), '工讀甲')[0].tr.querySelector('[data-org-title]'), '秘書');
   await wait(40);
-  assert.equal(findRows(extra(), '工讀甲').length, 0);
+  assert.equal(findRows(sheet(adm, 'project'), '工讀甲')[0]['職稱'], '秘書');
   assert.match(adm.querySelector('.ado2-total').textContent, /工讀生 1 人（另計）/, '雙處人仍是工讀生');
-  /* 雙處人 → 秘書：回到專案秘書兩處 */
-  change(w, findRows(extra(), '雙處人')[0].tr.querySelector('[data-org-title]'), '秘書');
+  change(w, findRows(sheet(adm, 'project'), '雙處人')[0].tr.querySelector('[data-org-title]'), '秘書');
   await wait(40);
   assert.equal(findRows(sheet(adm, 'project'), '雙處人').length, 2);
-  assert.equal(findRows(extra(), '雙處人').length, 0);
-  assert.match(adm.querySelector('.ado2-total').textContent, /工讀生 0 人（另計）/, '工讀甲改秘書、雙處人改秘書');
+  assert.equal(findRows(sheet(adm, 'project'), '雙處人')[0]['職稱'], '秘書');
+  assert.match(adm.querySelector('.ado2-total').textContent, /工讀生 0 人（另計）/);
 });
 
-test('v7 工讀生：非編輯者不顯示下拉；存檔失敗恢復原值；資料庫回傳 display_title=工讀生 可讀取', async () => {
+test('v8 工讀生：非編輯者不顯示下拉；存檔失敗維持原職稱；資料庫回傳 display_title=工讀生 可讀取', async () => {
   const ro = makeDom({ canEdit: false, titleStore: new Map([['雙處人', '工讀生']]) });
   await wait();
-  assert.equal(findRows(sheet(ro.adm, 'project'), '雙處人').length, 0);
-  const ex = findRows(sheet(ro.adm, 'extra'), '雙處人');
-  assert.equal(ex.length, 1);
-  assert.equal(ex[0]['職稱'], '工讀生');
+  const dual = findRows(sheet(ro.adm, 'project'), '雙處人');
+  assert.equal(dual.length, 2);
+  assert.equal(dual[0]['職稱'], '工讀生');
+  assert.equal(findRows(sheet(ro.adm, 'extra'), '雙處人').length, 0);
   assert.equal(ro.adm.querySelectorAll('[data-org-title]').length, 0);
   const bad = makeDom({ canEdit: true, titleSet: () => ({ ok: false, code: 'invalid_title', error: '職稱只能選「行政」或「秘書」' }) });
   await wait();
   change(bad.w, findRows(sheet(bad.adm, 'project'), '雙處人')[0].tr.querySelector('[data-org-title]'), '工讀生');
   await wait(40);
   assert.equal(findRows(sheet(bad.adm, 'project'), '雙處人').length, 2, '失敗維持原位置');
+  assert.equal(findRows(sheet(bad.adm, 'project'), '雙處人')[0]['職稱'], '秘書');
   assert.match(findRows(sheet(bad.adm, 'project'), '雙處人')[0].tr.textContent, /職稱未儲存/);
+});
+
+test('v8 專案秘書分組：白／淺米交替、組首分隔 class、rowspan 合併處所格、區主管直屬淺藍；空處所也是一塊', async () => {
+  const { w, adm } = makeDom({ canEdit: true });
+  await wait();
+  const css = w.document.getElementById('ado2-t268-style').textContent;
+  assert.match(css, /#faf6ee/);
+  assert.match(css, /2px solid #d9c9a3/);
+  assert.match(css, /text-align: center; vertical-align: middle/);
+  const proj = sheet(adm, 'project');
+  for (const tb of areasIn(proj)) {
+    const groups = [];
+    let cur = null;
+    for (const tr of Array.from(tb.rows).slice(1)) {
+      if (tr.classList.contains('is-group-start') || tr.hasAttribute('data-org-office-empty')) {
+        cur = { start: tr, rows: [tr] };
+        groups.push(cur);
+      } else if (cur && !tr.classList.contains('ado2-edit')) cur.rows.push(tr);
+    }
+    groups.forEach((g, i) => {
+      assert.ok(g.start.classList.contains('ado2-grp') && g.start.classList.contains('is-group-start'));
+      assert.equal(g.start.classList.contains('is-alt'), i % 2 === 1, '區內交替，從白開始');
+      const od = g.start.querySelector('td.ado2-od[data-org-od]');
+      assert.ok(od, '組首有合併處所格');
+      const span = Number(od.getAttribute('rowspan') || 1);
+      assert.equal(span, g.rows.length, od.dataset.orgOd + ' rowspan＝組內列數');
+      for (const tr of g.rows.slice(1)) assert.equal(tr.querySelector('td.ado2-od'), null, '後續列不再重複處所格');
+      if (g.start.hasAttribute('data-org-direct') || od.classList.contains('is-direct')) assert.ok(od.classList.contains('is-direct'));
+    });
+  }
+  /* 打開編輯表單後 rowspan 加 1 */
+  const dual = findRows(proj, '雙處人')[0];
+  const od = dual.tr.querySelector('td.ado2-od') || (() => {
+    let p = dual.tr.previousElementSibling;
+    while (p && !p.querySelector('td.ado2-od[rowspan]')) p = p.previousElementSibling;
+    return p && p.querySelector('td.ado2-od[rowspan]');
+  })();
+  const before = Number(od.getAttribute('rowspan') || 1);
+  click(w, dual.tr);
+  const od2 = sheet(adm, 'project').querySelector(`td.ado2-od[data-org-od="${od.dataset.orgOd}"]`);
+  assert.equal(Number(od2.getAttribute('rowspan') || 1), before + 1, '編輯表單列計入 rowspan');
 });
