@@ -217,7 +217,7 @@
         return 1e6 + projectOfficeRank(office);
     }
     /** 職稱：人工指定（admin_points_staff.display_title，經 admin_org_staff_title_list）優先，否則依專案任務自動判斷 */
-    const TITLE_OPTIONS = ['行政', '秘書'];
+    const TITLE_OPTIONS = ['行政', '秘書', '工讀生']; /* v7：加「工讀生」 */
     const autoTitle = (project) => (isAdminProject(project) ? '行政' : '秘書');
     /** T-268 v5：專案秘書寬表的「顯示分組」營業處（北二處、北三處已合併，北三處併入北二處）。只影響畫面分組，不改原始資料 */
     const PROJECT_OFFICE_MERGE = { '北三處': '北二處' };
@@ -225,9 +225,10 @@
     /** T-268 v6：專案秘書寬表「畫面設定」新增的營業處（資料尚未有人員）。director＝畫面顯示的處長（優先於 OfficeDirectory.head）；
      *  plan＝規劃名額：該處現有秘書＋待補（含資料原有的）不足 plan 時，補上合成的「待補」列（只顯示，不可編輯、不存回組織圖）。
      *  排序沿用 AdminPointsCore.officeRank（北五處落在北四處之後、宜一處之前）。 */
-    const PROJECT_OFFICE_EXTRA = [{ office: '北五處', director: '陳玉圓', plan: 1 }];
+    const PROJECT_OFFICE_EXTRA = [{ office: '北五處', director: '陳玉原', plan: 1 }];
     const extraOfficeOf = (o) => PROJECT_OFFICE_EXTRA.find((x) => x.office === o) || null;
     const DIRECT_LABEL = '區主管直屬（行政）';
+    const DIRECT_CELL = '區主管直屬'; /* v7：處所｜處長欄中，區主管直屬的行政顯示這個 */
     /** 處長：沿用 OfficeDirectory.head（畫面設定的營業處以設定為準）；查不到回傳空字串 */
     function directorOf(office) {
         const x = extraOfficeOf(office);
@@ -322,16 +323,24 @@
             const office = s.office || (e.p && e.p.office) || '';
             const k = normName(s.name);
             const titleManual = manual.has(k);
-            const title = titleManual ? manual.get(k) : autoTitle(s.project);
+            const manualTitle = titleManual ? manual.get(k) : '';
+            const title = titleManual ? manualTitle : autoTitle(s.project);
             const t = { title, titleManual, titleEditable: true };
-            if (isInternStaff(s, office) || isResident(s, office)) {
-                const intern = isInternStaff(s, office);
-                extra.push({ ...base(e), kind: 'person', intern, ...(intern ? { title: '工讀生', titleManual: false, titleEditable: false } : t), office, leader: s.leader || groupLead(e.gi) || PENDING });
+            /* v7：人工指定「工讀生」→ 依現有工讀生規則另列、另計；kind=工讀生 但人工指定行政／秘書 → 不再算工讀生，依職稱放回所屬處 */
+            const kindIntern = isInternStaff(s, office);
+            const intern = manualTitle === '工讀生' || (kindIntern && !titleManual);
+            if (intern || (!kindIntern && isResident(s, office))) {
+                extra.push({ ...base(e), kind: 'person', intern, ...(intern ? { title: '工讀生', titleManual: manualTitle === '工讀生', titleEditable: true, internKind: kindIntern } : t), office, leader: s.leader || groupLead(e.gi) || PENDING });
                 count[intern ? 'intern' : 'resident'].add(k);
                 if (!intern) count.all.add(k);
                 return;
             }
-            const parts = splitOffices(office);
+            let parts = splitOffices(office);
+            if (kindIntern) {
+                /* 原本的工讀生改成行政／秘書：營業處若仍是「工讀生」，改用組織圖上的營業處；都沒有就放專案秘書「未填營業處」 */
+                parts = parts.filter((o) => o !== '工讀生');
+                if (!parts.length) parts = splitOffices(e.p && e.p.office).filter((o) => o !== '工讀生');
+            }
             if (!parts.length) parts.push('');
             parts.forEach((o) => {
                 if (o === RENT_OFFICE) {
@@ -492,13 +501,13 @@
     }
 
     /** 各表欄位（編輯表單 colspan＝欄數）。專案秘書的營業處／處長在分段標題，租管部營業處固定為租賃管理部 */
-    const COL_LABEL = { st: '狀態', name: '姓名', title: '職稱', dept: '部別', joined: '到職日', office: '營業處', leader: '主管', deputy: '代理人', loc: '辦公室地點' };
+    const COL_LABEL = { od: '處所｜處長', st: '狀態', name: '姓名', title: '職稱', dept: '部別', joined: '到職日', office: '營業處', leader: '主管', deputy: '代理人', loc: '辦公室地點' };
     const RENT_COLS = ['st', 'name', 'title', 'dept', 'joined', 'leader', 'deputy', 'loc'];
-    const PROJECT_COLS = ['st', 'name', 'title', 'dept', 'joined', 'deputy', 'loc'];
+    const PROJECT_COLS = ['od', 'st', 'name', 'title', 'dept', 'joined', 'deputy', 'loc']; /* v7：第一欄「處所｜處長」取代處長分隔列 */
     const EXTRA_COLS = ['st', 'name', 'title', 'dept', 'joined', 'office', 'leader', 'deputy', 'loc'];
     const theadOf = (cols) => `<thead><tr>${cols.map((c) => `<th>${COL_LABEL[c]}</th>`).join('')}</tr></thead>`;
 
-    /** 職稱欄：組織圖編輯者（full）對在職非工讀生顯示下拉選單；其他人只看文字 */
+    /** 職稱欄：組織圖編輯者（full）對在職人員（v7 起含工讀生）顯示下拉選單（行政／秘書／工讀生）；其他人只看文字 */
     function titleCell(r) {
         const text = r.title === '行政' ? '<b class="ado2-tt-admin">行政</b>' : esc(r.title);
         if (!r.titleEditable || r.kind !== 'person' || editMode(curRoot) !== 'full') return text;
@@ -525,10 +534,11 @@
         const showForm = editing && !seen.has(r.key);
         if (showForm) seen.add(r.key);
         const cls = [open ? 'is-open' : r.intern ? 'is-intern' : '', can ? 'is-editable' : '', editing ? 'is-editing' : '', !orig && !open ? 'is-readonly' : '',
-            r.direct ? 'is-direct' : '', r.synthetic ? 'is-synthetic' : '']
+            r.direct ? 'is-direct' : '', r.synthetic ? 'is-synthetic' : '', r.odFirst && !r.direct ? 'is-office-first' : '']
             .filter(Boolean).join(' ');
         const mark = (r.direct ? ' data-org-direct' : '') + (r.synthetic ? ' data-org-synthetic title="畫面設定的規劃名額（尚未建立職缺資料）"' : '');
         const cell = {
+            od: () => `<td class="ado2-od${r.odFirst ? ' is-first' : ''}${r.direct ? ' is-direct' : ''}"${r.odFirst ? ` data-org-od="${esc(r.od)}"` : ''}>${r.odFirst ? esc(r.od) : ''}</td>`,
             st: () => `<td class="ado2-st">${esc(r.status)}</td>`,
             name: () => `<td class="ado2-name">${esc(r.name)}</td>`,
             title: () => `<td class="ado2-tt">${titleCell(r)}</td>`,
@@ -618,6 +628,8 @@
     const THEAD = '<thead><tr><th>狀態</th><th>姓名／職稱</th><th>職稱</th><th>部別</th><th>到職日</th><th>營業處</th><th>主管</th><th>代理人</th><th>辦公室地點</th></tr></thead>';
     const emptyRow = () => `<tr><td colspan="${COLS}" class="ado2-empty">尚無人員</td></tr>`;
 
+    /** v7：專案秘書寬表中沒有人員的處所：一列只顯示「處所｜處長」，不可編輯、不計人數 */
+    const emptyOfficeRow = (od, n) => `<tr class="ado2-office-empty" data-org-office-empty><td class="ado2-od is-first" data-org-od="${esc(od)}">${esc(od)}</td><td colspan="${n - 1}" class="ado2-office-empty-rest"></td></tr>`;
     const emptyRowN = (n) => `<tr><td colspan="${n}" class="ado2-empty">尚無人員</td></tr>`;
     /** 一張表（工讀生及駐府人員：全寬） */
     function splitTable(title, statsHtml, bodyHtml, mod, cols) {
@@ -667,10 +679,13 @@
                 <strong class="ado2-area-name">${esc(a.area)}｜${esc(a.manager || PENDING)}</strong>
                 <span class="ado2-area-stats" data-org-area-stats>${stat(a.now, a.open, '秘書')}</span>
             </div></th></tr>` +
-            (a.direct.length ? `<tr class="ado2-seg ado2-direct" data-org-direct-head><th colspan="${NP}">${esc(DIRECT_LABEL)}</th></tr>` +
-                a.direct.map((r) => splitRow(r, seen, PROJECT_COLS)).join('') : '') +
-            a.offices.map((o) => `<tr class="ado2-seg ado2-dir" data-org-director><th colspan="${NP}">${esc(o.office || '未填營業處')}｜${esc(o.director || PENDING)}</th></tr>` +
-                o.rows.map((r) => splitRow(r, seen, PROJECT_COLS)).join('')).join('') + '</tbody>').join('');
+            /* v7：不再有處長分隔列與「區主管直屬（行政）」標題列；改在第一欄「處所｜處長」顯示，同處所只在第一列顯示 */
+            a.direct.map((r, n) => splitRow({ ...r, od: DIRECT_CELL, odFirst: n === 0 }, seen, PROJECT_COLS)).join('') +
+            a.offices.map((o) => {
+                const od = `${o.office || '未填營業處'}｜${o.director || PENDING}`;
+                if (!o.rows.length) return emptyOfficeRow(od, NP); /* 處長底下沒有人：仍保留一列顯示處所｜處長 */
+                return o.rows.map((r, n) => splitRow({ ...r, od, odFirst: n === 0 }, seen, PROJECT_COLS)).join('');
+            }).join('') + '</tbody>').join('');
         const extraBody = m.extra.map((r) => splitRow(r, seen, EXTRA_COLS)).join('');
         const isNew = view.canEdit && view.edit && view.edit.root === curRoot && view.edit.i === -1 && groups[view.edit.g];
         const adds = view.canEdit && view.data && groups.length
@@ -767,9 +782,9 @@
                （只複製表頭文字、不可點、aria-hidden），不動原表格 DOM。 */
             '@supports (overflow: clip) { .adz-org.ado2 { overflow: clip; } }',
             '.ado2-wide-wrap { max-width: 100%; overflow-x: auto; overflow-y: hidden; max-height: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }',
-            '.ado2-wide { min-width: 46rem; font-size: 15px; }',
-            '.ado2-wide thead th { font-size: 14px; padding: 0.62rem 0.5rem; box-shadow: 0 1px 0 #ddcfb2; }',
-            '.ado2-wide td { padding: 0.58rem 0.5rem; font-size: 15px; }',
+            '.ado2-wide { min-width: 52rem; font-size: 15px; }',
+            '.ado2-wide thead th { font-size: 14px; padding: 0.5rem 0.5rem; box-shadow: 0 1px 0 #ddcfb2; }',
+            '.ado2-wide td { padding: 0.4rem 0.5rem; font-size: 15px; vertical-align: middle; }',
             '.ado2-wide td.ado2-st { font-size: 13.5px; }',
             '.ado2-wide td.ado2-loc { min-width: 7rem; max-width: 16rem; }',
             '.ado2-wide .ado2-tt-select { font-size: 14px; max-width: 6.5rem; padding: 0.15rem 0.25rem; }',
@@ -784,8 +799,14 @@
             '.ado2-area-stats b { font-weight: 800; color: #fff; }',
             '.ado2-area-stats i { font-style: normal; color: var(--og-gold); margin: 0 0.3rem; }',
             '.ado2-wide tr.ado2-dir th { padding: 0.5rem 1rem; font-size: 14.5px; white-space: normal; }',
-            /* T-268 v6：區主管直屬（行政）小標示列 */
-            '.ado2-wide tr.ado2-direct th { background: #e8eef6; color: #1f4f8a; border-top: 1px solid #cfdbea; padding: 0.4rem 1rem; font-size: 13.5px; letter-spacing: 0.06em; white-space: normal; }',
+            /* T-268 v7：第一欄「處所｜處長」；同處所第一列畫上分隔線，區主管直屬用藍色 */
+            '.ado2-wide td.ado2-od, .ado2-wide thead th:first-child { white-space: nowrap; text-align: left; }',
+            '.ado2-wide td.ado2-od { font-weight: 700; color: #4a3b22; background: #faf6ec; border-right: 1px solid #e4d9c2; padding-left: 0.8rem; padding-right: 0.8rem; }',
+            '.ado2-wide td.ado2-od.is-direct { color: #1f4f8a; background: #eef3f9; border-right-color: #cfdbea; }',
+            '.ado2-wide tr.is-direct td { background-color: #f8fafd; }',
+            '.ado2-wide tr.is-office-first td, .ado2-wide tr.ado2-office-empty td { border-top: 1px solid #e4d9c2; }',
+            '.ado2-wide tr.ado2-area + tr td { border-top: 0; }',
+            '.ado2-wide tr.ado2-office-empty td.ado2-office-empty-rest { background: #fdfcf8; }',
             /* 浮動表頭副本（放在 body，避開 .app-shell 的 backdrop-filter 對 fixed 的影響） */
             '.ado2-float-head { position: fixed; z-index: 30; overflow: hidden; pointer-events: none; background: #f4efe4; box-shadow: 0 2px 6px rgba(20, 34, 56, 0.12); }',
             '.ado2-float-head[hidden] { display: none; }',
