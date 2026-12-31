@@ -425,7 +425,7 @@ test('後台：歷程 RPC 不存在時顯示說明與最後一次退件，列表
 test('index.html／後台：載入 fin-history.js，快取版本號加 -t126h1', () => {
   assert.ok(INDEX.includes('<script src="./js/fin-history.js?v=20261230-t126h1"></script>'));
   assert.ok(INDEX.indexOf('./js/fin-history.js') < INDEX.indexOf('./js/fin-report.js?'), '在 fin-report.js 之前');
-  assert.match(INDEX, /js\/fin-report\.js\?v=[^"]*-t126h1(-t279pd[12])?(-payrename)?"/); /* T-279 預計出帳日期再加 -t279pd1（豁免類別改版 -t279pd2；改名「出帳完成日」再加 -payrename） */
+  assert.match(INDEX, /js\/fin-report\.js\?v=[^"]*-t126h1(-t279pd[12])?(-payrename)?(-t281)?"/); /* T-279 預計出帳日期再加 -t279pd1（豁免類別改版 -t279pd2；改名「出帳完成日」再加 -payrename）；T-281 再加 -t281 */
   assert.equal((INDEX.match(/admin\/fin-report-dashboard\.html\?v=[^"]*-t126h1"/g) || []).length, 2);
   assert.ok(DASH.includes('<script src="../js/fin-history.js?v=20261230-t126h1"></script>'));
   assert.ok(!/innerHTML/.test(HIST_JS), 'fin-history.js 不用 innerHTML');
@@ -435,7 +435,10 @@ test('index.html／後台：載入 fin-history.js，快取版本號加 -t126h1',
 const SQL_DIR = path.join(WT, '..', 'sql');
 const PENDING = path.join(WT, 'supabase', 'pending-t126-fin-history');
 test('SQL 草稿：每檔開頭註明未執行；apply 只新增 4 個函式＋表＋trigger；rollback 只刪本次物件；回填獨立', () => {
-  const dir = fs.existsSync(path.join(SQL_DIR, 'apply.sql')) ? SQL_DIR : PENDING;
+  /* T-281 的 sql/apply.sql 也放在 ../sql/；只有內容是 T-126 歷程草稿時才讀那邊，否則改讀 repo 內 pending 副本 */
+  const outerApply = path.join(SQL_DIR, 'apply.sql');
+  const dir = fs.existsSync(outerApply) && /fin_report_history_capture/.test(fs.readFileSync(outerApply, 'utf8')) && /草稿，未執行/.test(fs.readFileSync(outerApply, 'utf8').split('\n')[0])
+    ? SQL_DIR : PENDING;
   const f = (n) => fs.readFileSync(path.join(dir, n), 'utf8');
   for (const n of ['apply.sql', 'rollback.sql', 'backfill.sql', 'backfill-rollback.sql']) {
     assert.match(f(n).split('\n')[0], /草稿，未執行/, n);

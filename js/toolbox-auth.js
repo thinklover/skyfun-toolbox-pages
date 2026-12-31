@@ -184,12 +184,29 @@
   /* T-256b（為倢 2026-12-29 16:21「財會專區，客服要可以看到案件明細」）：唯讀明細 RPC，只精確放行這一個名稱；
    * 伺服器每次仍驗證登入、唯讀身分、排除名單與案件是否在負責區域（sql/t256b-fin-cs-detail-apply.sql） */
   const FIN_CS_READONLY_DETAIL_RPC = 'fin_report_cs_readonly_detail';
+  /* T-281：輕量查詢「客服送件是否已啟用」；SQL 尚未套用時函式不存在，前端維持原唯讀畫面 */
+  const FIN_CS_SUBMIT_STATUS_RPC = 'fin_report_cs_submit_status';
+  /* T-281：啟用後只放行送件／本人案件／本人修改補件／本人歷程；不放行 mine、後台、刪除、止付、退件、改狀態 */
+  const FIN_CS_SUBMIT_RPCS = new Set([
+    'fin_report_cs_submit_status',
+    'fin_report_cs_mine',
+    'fin_report_submit',
+    'fin_report_prepare_upload',
+    'fin_report_get_for_edit',
+    'fin_report_resubmit_edit',
+    'fin_report_history_list'
+  ]);
   const FIN_CS_READONLY_MSG = '唯讀模式：此帳號在財會專區只能查看負責區域的案件，不能送件、補件、編輯、刪除或上傳附件。';
   const FIN_ZONE_DENIED_MSG = '此帳號沒有財會專區權限。';
   function assertFinCsReadonlyRpc(name) {
     const n = String(name || '');
     if (n.indexOf('fin_report_') !== 0) return;
-    /* 2026-12-29 12:23 為倢：財會專區排除名單（陳思蓓、陳品蓁）任何 fin_report_*（含唯讀 RPC）都不送出 */
+    /* T-281：名單內可先查是否已啟用；陳思蓓、陳品蓁不在名單，仍完全排除 */
+    let candidate = false;
+    try { candidate = isFinanceCsSubmitCandidate(); } catch (e) { candidate = false; }
+    if (n === FIN_CS_SUBMIT_STATUS_RPC && candidate) return;
+    /* 2026-12-29 12:23 為倢：財會專區排除名單（陳思蓓、陳品蓁）任何 fin_report_*（含唯讀 RPC）都不送出
+     * T-281 2026-12-31 14:08：陳思蓓維持排除，不開送件權限；陳品蓁不變 */
     let denied = false;
     try { denied = isFinanceZoneDenied(); } catch (e) { denied = false; }
     if (denied) {
@@ -197,7 +214,22 @@
       err.code = 'FIN_ZONE_DENIED';
       throw err;
     }
-    if (n === FIN_CS_READONLY_RPC || n === FIN_CS_READONLY_DETAIL_RPC) return;
+    let submitOn = false;
+    try { submitOn = isFinanceCsSubmitEnabled(); } catch (e) { submitOn = false; }
+    if (n === FIN_CS_READONLY_RPC || n === FIN_CS_READONLY_DETAIL_RPC) {
+      /* T-281：送件帳號若沒有負責區域畫面，不走區域唯讀查詢 */
+      if (submitOn) {
+        let zv = true;
+        try { zv = finCsZoneView(); } catch (e) { zv = false; }
+        if (!zv) {
+          const err = new Error(FIN_CS_READONLY_MSG);
+          err.code = 'FIN_CS_READONLY';
+          throw err;
+        }
+      }
+      return;
+    }
+    if (submitOn && FIN_CS_SUBMIT_RPCS.has(n)) return;
     let ro = false;
     try { ro = isFinanceCsReadonly(); } catch (e) { ro = false; }
     if (!ro) return;
@@ -1378,6 +1410,97 @@
     return true;
   }
 
+  /**
+   * T-281（為倢 2026-12-31 13:28；14:08 更正）：客服部個人名單可新增、送出，並查看／修改自己的案件。
+   * 賴言甫原本就是一般填單畫面，不在這份名單。陳思蓓、陳品蓁維持排除。不自動開放給之後加入客服部的人。
+   * 名單改動時 sql 的 fin_report_cs_submitter 要一起改。
+   */
+  const FIN_CS_SUBMIT_NAMES = new Set(['呂佩臻', '唐郁琳', '游舒涵', '蔡佳穎', '陳怡均', '李曉晶']);
+  let finCsSubmitRt = { key: '', checked: false, enabled: false, submitter: false, zoneView: false, missing: false, tab: 'zone' };
+
+  function finCsNormName(u) {
+    return String((u && u.name) || '').replace(/\s/g, '');
+  }
+  function finCsSessionKey() {
+    if (!session?.user) return '';
+    return String(session.user.id || session.user.username || '') + '|' + String(session.supabaseToken || '');
+  }
+  function resetFinCsSubmitRt() {
+    finCsSubmitRt = { key: '', checked: false, enabled: false, submitter: false, zoneView: false, missing: false, tab: 'zone' };
+  }
+  function syncFinCsSubmitKey() {
+    const key = finCsSessionKey();
+    if (finCsSubmitRt.key !== key) {
+      resetFinCsSubmitRt();
+      finCsSubmitRt.key = key;
+    }
+  }
+  function isFinanceCsSubmitCandidate() {
+    if (!session?.user) return false;
+    const u = session.supabaseUser || session.user || {};
+    if (String(u.team || '').trim() !== '客服部') return false;
+    return FIN_CS_SUBMIT_NAMES.has(finCsNormName(u));
+  }
+  function isFinanceCsSubmitEnabled() {
+    syncFinCsSubmitKey();
+    return isFinanceCsSubmitCandidate() && finCsSubmitRt.checked && finCsSubmitRt.enabled && finCsSubmitRt.submitter;
+  }
+  function finCsZoneView() {
+    if (!isFinanceCsSubmitEnabled()) return isFinanceCsReadonly();
+    return !!finCsSubmitRt.zoneView;
+  }
+  function finCsSubmitTab() {
+    syncFinCsSubmitKey();
+    if (!isFinanceCsSubmitEnabled()) return 'zone';
+    if (!finCsZoneView()) return 'mine';
+    return finCsSubmitRt.tab === 'mine' ? 'mine' : 'zone';
+  }
+  function setFinCsSubmitTab(tab) {
+    syncFinCsSubmitKey();
+    if (!isFinanceCsSubmitEnabled()) return;
+    if (!finCsZoneView()) {
+      finCsSubmitRt.tab = 'mine';
+      return;
+    }
+    finCsSubmitRt.tab = tab === 'mine' ? 'mine' : 'zone';
+  }
+  function isFinCsSubmitMissing() {
+    syncFinCsSubmitKey();
+    return isFinanceCsSubmitCandidate() && finCsSubmitRt.checked && (finCsSubmitRt.missing || !finCsSubmitRt.enabled || !finCsSubmitRt.submitter);
+  }
+  function applyFinCsSubmitStatus(res, err) {
+    syncFinCsSubmitKey();
+    finCsSubmitRt.checked = true;
+    finCsSubmitRt.missing = false;
+    finCsSubmitRt.enabled = false;
+    finCsSubmitRt.submitter = false;
+    finCsSubmitRt.zoneView = false;
+    if (err) {
+      const code = String(err.code || '');
+      const msg = String(err.message || err || '');
+      if (code === 'PGRST202' || code === '42883' || /could not find the function/i.test(msg) ||
+          ((msg.indexOf('fin_report_cs_submit_status') >= 0) && /schema cache|does not exist/i.test(msg))) {
+        finCsSubmitRt.missing = true;
+      } else {
+        finCsSubmitRt.missing = true;
+      }
+      return { checked: true, enabled: false, submitter: false, zoneView: false, missing: true };
+    }
+    if (res && res.ok === true && res.enabled === true) {
+      finCsSubmitRt.enabled = true;
+      finCsSubmitRt.submitter = res.submitter === true;
+      finCsSubmitRt.zoneView = res.zoneView === true;
+      if (!finCsSubmitRt.zoneView) finCsSubmitRt.tab = 'mine';
+    }
+    return {
+      checked: true,
+      enabled: !!finCsSubmitRt.enabled,
+      submitter: !!finCsSubmitRt.submitter,
+      zoneView: !!finCsSubmitRt.zoneView,
+      missing: !!finCsSubmitRt.missing
+    };
+  }
+
   function canEnterFinanceZone() {
     if (isFinanceZoneDenied()) return false;
     if (hasLegacyFinanceZoneAccess()) return true;
@@ -1442,9 +1565,17 @@
       el.toggleAttribute('aria-hidden', !finOk);
     });
     /* T-256：財會唯讀使用者 → 標記並切換財會專區為獨立唯讀畫面；登出／換人時一併還原（不殘留權限或資料） */
+    syncFinCsSubmitKey();
+    if (!loggedIn) resetFinCsSubmitRt();
     const finRo = loggedIn && isFinanceCsReadonly();
     document.documentElement.classList.toggle('fin-cs-readonly', finRo);
+    const finSubmit = loggedIn && isFinanceCsSubmitEnabled();
+    document.documentElement.classList.toggle('fin-cs-submit', finSubmit);
+    const finTab = finSubmit ? finCsSubmitTab() : '';
+    document.documentElement.classList.toggle('fin-cs-tab-mine', finTab === 'mine');
+    document.documentElement.classList.toggle('fin-cs-tab-zone', finTab === 'zone');
     try { window.FinCsReadonly?.sync?.(); } catch (e) { /* ignore */ }
+    try { window.FinCsSubmit?.sync?.(); } catch (e) { /* ignore */ }
     const hrOk = loggedIn && canEnterFinanceHr();
     document.querySelectorAll('.home-card-hr').forEach((el) => {
       el.classList.toggle('hidden', !hrOk);
@@ -1897,6 +2028,15 @@
     isCustomerServiceToolUser,
     isFinanceCsReadonly,
     isFinanceZoneDenied,
+    isFinanceCsSubmitCandidate,
+    isFinanceCsSubmitEnabled,
+    finCsZoneView,
+    finCsSubmitTab,
+    setFinCsSubmitTab,
+    isFinCsSubmitMissing,
+    applyFinCsSubmitStatus,
+    resetFinCsSubmitRt,
+    syncAdminZoneEntry,
     canEnterLegalZone,
     canEnterFinanceZone,
     canEnterRentmanagerZone,

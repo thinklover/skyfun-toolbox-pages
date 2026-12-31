@@ -395,5 +395,5 @@ test('loader main：T-263 補充後再套用 T-267 補充檔；T-263 邏輯保�
 test('快取版本加上 t267；toolbox-auth.js 版本不動', () => {
   assert.match(LOADER, /s\.src = 'app\.js\?v=\d{12}-t263-t264-t267'/);
   assert.match(HTML, /loader\.js\?v=\d{12}-t263-t264-t267"/);
-  assert.match(HTML, /toolbox-auth\.js\?v=20261218-finmgr1-csb1-stab1-20261224-t230-t256-t256b-fin1"/);
+  assert.match(HTML, /toolbox-auth\.js\?v=20261218-finmgr1-csb1-stab1-20261224-t230-t256-t256b-fin1-t281"/);
 });

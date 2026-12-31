@@ -345,6 +345,7 @@
     mineAll: false,
     mineLoaded: false,
     mineLoading: false,
+    mineLoadError: '',
     detailKey: '',
     detailIssue: '',
     detailArea: '', /* '' | 北區 | 中區 | 南區 | 其他 */
@@ -723,11 +724,50 @@
    * 唯讀使用者改走 js/fin-cs-readonly.js 的獨立畫面（只呼叫 fin_report_cs_readonly）；
    * 本檔所有讀寫入口（RPC、Storage 上傳、修改 Worker、公司系統查詢、送件／補件／止付／刪除／狀態／檔案）都在這裡擋下。 */
   const FIN_CS_READONLY_MSG = '唯讀模式：此帳號在財會專區只能查看負責區域的案件，不能送件、補件、編輯、刪除或上傳附件。';
+  function isCsSubmitEnabled() {
+    try {
+      const a = window.skyfunAuth;
+      return !!(a && typeof a.isFinanceCsSubmitEnabled === 'function' && a.isFinanceCsSubmitEnabled());
+    } catch (_) { return false; }
+  }
+  function isCsSubmitMode() {
+    if (!isCsSubmitEnabled()) return false;
+    try {
+      const a = window.skyfunAuth;
+      if (a && typeof a.finCsSubmitTab === 'function') return a.finCsSubmitTab() === 'mine';
+    } catch (_) { /* ignore */ }
+    return true;
+  }
   function isCsReadonly() {
+    /* T-281：送件功能啟用且切到「新增案件／我的案件」時，走既有填單畫面 */
+    if (isCsSubmitMode()) return false;
     try {
       const a = window.skyfunAuth;
       return !!(a && typeof a.isFinanceCsReadonly === 'function' && a.isFinanceCsReadonly());
     } catch (_) { return false; }
+  }
+  let csMineSeq = 0;
+  function csMineUserKey() {
+    const u = sessionUser();
+    return String((u && (u.id || u.username || u.name)) || '') + '|' + token();
+  }
+  function csMineLoadStale(seq, key) {
+    if (seq !== csMineSeq) return true;
+    if (csMineUserKey() !== key) return true;
+    if (!token()) return true;
+    if (!isCsSubmitMode()) return true;
+    return false;
+  }
+  function peekFinOpenIssue() {
+    try { return sessionStorage.getItem('fin-open-issue') || ''; } catch (_) { return ''; }
+  }
+  function switchCsMineForOpenIssue() {
+    if (!isCsSubmitEnabled() || !peekFinOpenIssue()) return;
+    try {
+      const a = window.skyfunAuth;
+      if (a && typeof a.setFinCsSubmitTab === 'function') a.setFinCsSubmitTab('mine');
+    } catch (_) { /* ignore */ }
+    try { window.FinCsSubmit?.applyTabUi?.(); } catch (err) { console.error('[fin-cs-submit] applyTabUi', err); }
   }
   function assertNotCsReadonly() {
     if (!isCsReadonly()) return;
@@ -1024,6 +1064,12 @@
     if (state.suppLooking) return;
     if (!token()) {
       setOriginLookupStatus('請先登入工具箱', true);
+      return;
+    }
+    /* T-281：舊補件地址查詢仍不開放給客服；請改由「我的案件」對已退回案件按修改並重送 */
+    if (isCsSubmitEnabled()) {
+      clearSuppOrigin();
+      setOriginLookupStatus('請至「我的案件」開啟已退回案件，使用修改並重送', true);
       return;
     }
     const addr = val('fin-origin-address');
@@ -3507,7 +3553,10 @@
     let team = String(u.team || '').trim();
     if (team === '新北二處') team = '北二處';
     if (name && $('fin-full-name') && !$('fin-full-name').value) $('fin-full-name').value = name;
-    if (team && !el.value) {
+    /* T-281：客服送件預設「客服部」，仍可改選案件實際所屬的既有營業處 */
+    if (isCsSubmitEnabled() && !el.value && OFFICES.includes('客服部')) {
+      el.value = '客服部';
+    } else if (team && !el.value) {
       if (OFFICES.includes(team)) el.value = team;
       else {
         el.value = '其他';
@@ -4737,6 +4786,10 @@
    */
   function canEditRejected(r) {
     if (!r || String(r.status || '') !== 'rejected') return false;
+    /* T-281：客服只能改自己的案件；清單本身已是 fin_report_cs_mine（user_id＝本人） */
+    if (typeof isCsSubmitEnabled === 'function' && isCsSubmitEnabled()) {
+      return (state.mine || []).some((x) => String(x.id) === String(r.id));
+    }
     if (r.viaArea) return false;
     if (r.viaOffice) return false;
     if (r.viaProxy || r.viaMember) return true;
@@ -4757,6 +4810,10 @@
     if (!r) return false;
     const st = caseStatusOf(r);
     if (st !== 'submitted' && st !== 'resubmitted') return false;
+    /* T-281：客服只能改自己的待處理案件；處理中／已結案不能改 */
+    if (typeof isCsSubmitEnabled === 'function' && isCsSubmitEnabled()) {
+      return (state.mine || []).some((x) => String(x.id) === String(r.id));
+    }
     if (r.viaArea) return false;
     if (r.viaOffice) return false;
     if (r.viaProxy || r.viaMember) return true;
@@ -5233,6 +5290,8 @@
    */
   function canPauseStop(r) {
     if (!r) return false;
+    /* T-281：客服不開放暫停止付 */
+    if (typeof isCsSubmitEnabled === 'function' && isCsSubmitEnabled()) return false;
     if (r.viaOffice) return false;
     if (String(r.issueType || '').trim() !== ISSUE_STOP) return false;
     const st = String(r.status || 'submitted');
@@ -6374,6 +6433,15 @@
     renderErrAnalysis();
     renderDetail();
     renderCardDashboards();
+    if (isCsSubmitMode() && state.mineLoadError) {
+      const list = $('fin-detail-list');
+      const wrap = $('fin-detail');
+      if (wrap) { wrap.hidden = false; wrap.classList.remove('hidden'); }
+      if (list) {
+        list.innerHTML = '<p class="fin-detail-empty" data-fin-cs-mine-err="1">' + esc(state.mineLoadError) + '</p>';
+      }
+      try { setMsg(state.mineLoadError, 'err'); } catch (_) { /* ignore */ }
+    }
   }
 
   /** 篩選重繪時以篩選列錨定視窗位置；案件變少高度縮短也不跳 */
@@ -6567,7 +6635,54 @@
 
   async function loadMine() {
     clearFinHistCache(); /* T-126：每次從伺服器重新載入清單都重讀歷程 */
-    if (isCsReadonly()) { clearFinStateForReadonly(); return; } /* T-256 唯讀：不呼叫 fin_report_mine／list_for_finance */
+    if (isCsReadonly()) {
+      /* T-256 唯讀：不呼叫 fin_report_mine／list_for_finance。
+       * T-281 送件啟用後切回區域分頁：不清表單，只丟棄進行中的「我的案件」請求。 */
+      if (isCsSubmitEnabled()) {
+        csMineSeq += 1;
+        return;
+      }
+      clearFinStateForReadonly();
+      return;
+    }
+    /* T-281：客服「我的案件」只走 fin_report_cs_mine，不呼叫 fin_report_mine／list_for_finance */
+    if (isCsSubmitEnabled()) {
+      const mySeq = ++csMineSeq;
+      const myKey = csMineUserKey();
+      state.mine = [];
+      state.mineFull = null;
+      state.leaderAreas = [];
+      state.mineAll = false;
+      state.leaderHandle = false;
+      state.errPool = null;
+      state.mineLoadError = '';
+      if (!token()) {
+        if (csMineLoadStale(mySeq, myKey)) return;
+        state.mineLoaded = true;
+        renderDash();
+        return;
+      }
+      try {
+        const res = await rpc('fin_report_cs_mine', { p_token: token() });
+        if (csMineLoadStale(mySeq, myKey)) return;
+        if (res?.ok && Array.isArray(res.rows)) {
+          state.mine = res.rows;
+          state.mineLoadError = '';
+        } else {
+          state.mine = [];
+          state.mineLoadError = (res && res.error) ? String(res.error) : '我的案件載入失敗，請稍後再試。';
+        }
+      } catch (err) {
+        if (csMineLoadStale(mySeq, myKey)) return;
+        state.mine = [];
+        state.mineLoadError = '我的案件載入失敗，請稍後再試。';
+        try { console.error('[fin-cs-submit] loadMine', err); } catch (_) { /* ignore */ }
+      }
+      if (csMineLoadStale(mySeq, myKey)) return;
+      state.mineLoaded = true;
+      renderDash();
+      return;
+    }
     state.mine = [];
     state.mineFull = null;
     state.leaderAreas = [];
@@ -9418,6 +9533,10 @@
         if (res?.code === 'ADDR_OPEN') {
           throw stageError(3, new Error('此地址已有未結案申請（資料庫待套用同地址多類別更新後即可同地址補送不同類別）'));
         }
+        /* T-281：重複地址錯誤只顯示伺服器給的文字，不把 res.open 裡別人案件的明細畫出來 */
+        if (isCsSubmitEnabled() && (res?.code === 'ADDR_DUP_TYPE' || res?.code === 'ADDR_OPEN')) {
+          throw stageError(3, new Error(res?.error || '此地址已有相同類別的未結案申請，請先洽財務部確認，避免重複送件'));
+        }
         throw stageError(3, new Error(res?.error || '送出失敗'));
       }
       const line = res.line || {};
@@ -10488,26 +10607,47 @@
     const page = $('page-finance');
     if (!page || page.classList.contains('hidden')) return;
     /* T-256：唯讀使用者不載入 fin_report_mine 等任何既有財會查詢，改顯示獨立唯讀畫面 */
-    if (isCsReadonly()) {
-      clearFinStateForReadonly();
-      try { window.FinCsReadonly?.show?.(); } catch (_) { /* ignore */ }
-      return;
-    }
-    state.mineLoaded = false;
-    /* T-256：前一位是唯讀使用者（本頁從未綁定填單／儀表板）→ 換成一般使用者時完整跑一次 onShow，避免畫面未綁定 */
-    if (!state.dashBound && window.FinReport && typeof window.FinReport.onShow === 'function') {
-      window.FinReport.onShow();
-      return;
-    }
-    const run = function () {
-      if (state.mineLoading) {
-        setTimeout(run, 80);
+    const afterCs = function () {
+      switchCsMineForOpenIssue();
+      if (isCsSubmitMode()) {
+        if (!state.dashBound && window.FinReport && typeof window.FinReport.onShow === 'function') {
+          window.FinReport.onShow();
+          return;
+        }
+        state.mineLoaded = false;
+        loadMine().finally(function () { state.mineLoading = false; });
         return;
       }
-      state.mineLoading = true;
-      loadMine().finally(function () { state.mineLoading = false; });
+      if (isCsReadonly()) {
+        /* 送件啟用後同一人在區域分頁：保留表單；未啟用或其他唯讀仍清掉前一位資料 */
+        if (!isCsSubmitEnabled()) clearFinStateForReadonly();
+        try { window.FinCsReadonly?.show?.(); } catch (_) { /* ignore */ }
+        return;
+      }
+      state.mineLoaded = false;
+      if (!state.dashBound && window.FinReport && typeof window.FinReport.onShow === 'function') {
+        window.FinReport.onShow();
+        return;
+      }
+      const run = function () {
+        if (state.mineLoading) {
+          setTimeout(run, 80);
+          return;
+        }
+        state.mineLoading = true;
+        loadMine().finally(function () { state.mineLoading = false; });
+      };
+      run();
     };
-    run();
+    try {
+      if (window.FinCsSubmit && typeof window.FinCsSubmit.ensureStatus === 'function' &&
+          window.skyfunAuth && typeof window.skyfunAuth.isFinanceCsSubmitCandidate === 'function' &&
+          window.skyfunAuth.isFinanceCsSubmitCandidate()) {
+        window.FinCsSubmit.ensureStatus().then(afterCs, afterCs);
+        return;
+      }
+    } catch (_) { /* ignore */ }
+    afterCs();
   });
 
   const FIN_BACK_KEY = 'fin-back';
@@ -10568,6 +10708,17 @@
     if (det) { det.hidden = true; det.classList.add('hidden'); }
   }
 
+  /** T-281：登出／換人時清掉客服送件畫面與表單；同一人切分頁不走這裡 */
+  function clearFinStateForCsSubmitSwitch() {
+    csMineSeq += 1;
+    clearFinStateForReadonly();
+    state.mineLoading = false;
+    state.mineLoadError = '';
+    state.drafts = [];
+    state.currentDraftId = '';
+    try { resetFinanceForm(); } catch (_) { /* 表單尚未綁定時略過 */ }
+  }
+
   window.FinReport = {
     assertInlineCheck() { return inlineCheckMissing(); },
     assertInlineCheckNext() { return inlineCheckNextMessage(); },
@@ -10596,6 +10747,7 @@
       bind, bindDash, renderDash, syncFinModeUi, openIssueCard, exitFinListMode
     },
     isCsReadonly() { return isCsReadonly(); },
+    isCsSubmitMode() { return isCsSubmitMode(); },
     /**
      * T-256b：唯讀明細（js/fin-cs-readonly.js）共用的「純顯示」工具，與原明細同一套中文標籤／欄位順序／公司系統比對。
      * 只產生字串，不讀寫 state、不呼叫任何 RPC、不含任何操作按鈕。
@@ -10606,32 +10758,59 @@
       companyCompareHtml(cmp) { return renderCompanyCompareHtml(cmp); }
     }),
     /** T-256：唯讀畫面顯示時呼叫，清掉前一位使用者留在填單／儀表板的資料 */
-    resetForCsReadonly() { if (isCsReadonly()) clearFinStateForReadonly(); },
+    resetForCsReadonly() {
+      /* T-281：送件啟用後同一人切分頁不清表單；未啟用的唯讀仍清儀表板殘留 */
+      if (isCsSubmitEnabled()) return;
+      if (isCsReadonly()) clearFinStateForReadonly();
+    },
+    resetForCsSubmitSwitch() { clearFinStateForCsSubmitSwitch(); },
+    invalidateCsMineLoad() { csMineSeq += 1; },
     onShow() {
-      /* T-256：唯讀使用者（客服部／陳品蓁）不綁定填單、不載入既有財會資料；改顯示獨立唯讀畫面 */
-      if (isCsReadonly()) {
-        clearFinStateForReadonly();
+      const runForm = function () {
+        bind();
+        bindDash();
+        fillOffice();
+        syncPanels();
+        ensureDraftModal();
         syncFinBackBtn();
-        try { window.FinCsReadonly?.show?.(); } catch (err) { console.error('[fin-cs-readonly]', err); }
-        return;
-      }
-      bind();
-      bindDash();
-      fillOffice();
-      syncPanels();
-      ensureDraftModal();
-      syncFinBackBtn();
-      syncFinanceLayout();
-      if (!state.mineLoaded && !state.mineLoading) {
-        state.mineLoading = true;
-        loadMine().finally(() => { state.mineLoading = false; });
-      } else {
-        renderDash();
-      }
-      setTimeout(() => {
-        consumeOpenIssue();
-        void offerFinDraft();
-      }, 50);
+        syncFinanceLayout();
+        if (!state.mineLoaded && !state.mineLoading) {
+          state.mineLoading = true;
+          loadMine().finally(() => { state.mineLoading = false; });
+        } else {
+          renderDash();
+        }
+        setTimeout(() => {
+          consumeOpenIssue();
+          void offerFinDraft();
+        }, 50);
+      };
+      const afterStatus = function () {
+        switchCsMineForOpenIssue();
+        /* T-281：送件啟用且在「新增案件／我的案件」→ 重用既有填單與本人案件清單 */
+        if (isCsSubmitMode()) {
+          try { window.FinCsReadonly?.sync?.(); } catch (_) { /* ignore */ }
+          runForm();
+          return;
+        }
+        /* T-256：唯讀使用者（客服部／陳品蓁）不綁定填單、不載入既有財會資料；改顯示獨立唯讀畫面 */
+        if (isCsReadonly()) {
+          if (!isCsSubmitEnabled()) clearFinStateForReadonly();
+          syncFinBackBtn();
+          try { window.FinCsReadonly?.show?.(); } catch (err) { console.error('[fin-cs-readonly]', err); }
+          return;
+        }
+        runForm();
+      };
+      try {
+        if (window.FinCsSubmit && typeof window.FinCsSubmit.ensureStatus === 'function' &&
+            window.skyfunAuth && typeof window.skyfunAuth.isFinanceCsSubmitCandidate === 'function' &&
+            window.skyfunAuth.isFinanceCsSubmitCandidate()) {
+          window.FinCsSubmit.ensureStatus().then(afterStatus, afterStatus);
+          return;
+        }
+      } catch (_) { /* ignore */ }
+      afterStatus();
     }
   };
 })();

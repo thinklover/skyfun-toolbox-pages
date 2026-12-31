@@ -79,7 +79,15 @@
   function isActive() {
     try {
       var a = auth();
-      return !!(a && typeof a.isFinanceCsReadonly === 'function' && a.isFinanceCsReadonly());
+      if (!(a && typeof a.isFinanceCsReadonly === 'function' && a.isFinanceCsReadonly())) return false;
+      /* T-281：送件啟用後，沒有負責區域或目前在「我的案件」分頁時不顯示唯讀畫面 */
+      try {
+        if (typeof a.isFinanceCsSubmitEnabled === 'function' && a.isFinanceCsSubmitEnabled()) {
+          if (typeof a.finCsZoneView === 'function' && !a.finCsZoneView()) return false;
+          if (typeof a.finCsSubmitTab === 'function' && a.finCsSubmitTab() === 'mine') return false;
+        }
+      } catch (e2) { /* ignore */ }
+      return true;
     } catch (e) { return false; }
   }
 
@@ -637,7 +645,21 @@
       '</li>';
   }
 
+  function submitEnabled() {
+    try {
+      var a = auth();
+      return !!(a && typeof a.isFinanceCsSubmitEnabled === 'function' && a.isFinanceCsSubmitEnabled());
+    } catch (e) { return false; }
+  }
+
   function headHtml() {
+    if (submitEnabled()) {
+      return '<header class="adz-head"><div>' +
+        '<p class="adz-kicker">星鴻社宅工具箱</p>' +
+        '<h2 class="adz-title">📒 負責區域案件</h2>' +
+        '<p class="adz-sub">此清單只能查看負責區域的案件，不能在這裡送件、補件、編輯、刪除或上傳附件。要新增或修改自己的案件，請切換到「新增案件／我的案件」。點案件可查看明細與附件。</p>' +
+        '</div></header>';
+    }
     return '<header class="adz-head"><div>' +
       '<p class="adz-kicker">星鴻社宅工具箱</p>' +
       '<h2 class="adz-title">📒 財會專區（唯讀）</h2>' +
@@ -725,7 +747,8 @@
   function show() {
     bindRoot();
     if (!isActive()) { sync(); return Promise.resolve(); }
-    /* 前一位一般使用者留在原財會畫面（已被 CSS 隱藏）的資料一併清掉 */
+    /* 前一位一般使用者留在原財會畫面（已被 CSS 隱藏）的資料一併清掉。
+     * T-281 送件啟用後同一人切回區域分頁時，resetForCsReadonly 不會清表單。 */
     try { if (global.FinReport && typeof global.FinReport.resetForCsReadonly === 'function') global.FinReport.resetForCsReadonly(); } catch (e) { /* ignore */ }
     var key = sessionKey();
     if (state.key !== key || !state.loaded) {

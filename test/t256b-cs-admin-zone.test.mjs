@@ -450,25 +450,26 @@ test('index.html：行政專區頁守門仍用 canEnterAdminZone；有瀏覽提�
   assert.match(INDEX, /<p id="adz-view-only-note" class="hidden" role="note"/);
   assert.match(INDEX, /html\.admin-zone-view-only #page-petition \[data-new\],\n\s*html\.admin-zone-view-only #admin-calendar \.adc-add \{ display: none !important; \}/);
   /* 同一測試版另加財會明細（T-256b fin）：toolbox-auth 再加 -fin1 */
-  for (const [f, v] of [['toolbox-auth', '20261218-finmgr1-csb1-stab1-20261224-t230-t256-t256b-fin1'], ['petition', '20261018-35-r2all1-t256b'],
+  for (const [f, v] of [['toolbox-auth', '20261218-finmgr1-csb1-stab1-20261224-t230-t256-t256b-fin1-t281'], ['petition', '20261018-35-r2all1-t256b'],
     ['guild-visit', '20261219-gv2-t256b'], ['subsidy-fix-status', '20261228-prod1-t245-t256b'], ['subsidy-notices', '20261228-t247-t256b'],
     ['admin-handover', '20261123-sop-fix2-t256b'], ['admin-meeting', '20261228-t238-v2-t256b']]) {
     assert.ok(INDEX.includes('./js/' + f + '.js?v=' + v + '"'), f);
   }
   /* 7 支行政專區有動到的 js；同一測試版另加財會明細：fin-cs-readonly.js（-t256b-fin1）、fin-report.js（-t256bfin1，不在此計數） */
-  assert.equal((INDEX.match(/-t256b(-fin1)?"/g) || []).length, 8, '只改有動到的 js 的版本號（行政專區 7 支＋財會明細 fin-cs-readonly）');
-  assert.ok(INDEX.includes('./js/fin-cs-readonly.js?v=20261229-t256b-fin1"'));
+  /* T-279／改名「出帳完成日」／T-281 之後，toolbox-auth 與 fin-cs-readonly 尾端可再加後綴 */
+  assert.equal((INDEX.match(/-t256b(-fin1)?(?:-t279pd1)?(?:-payrename)?(?:-t281)?"/g) || []).length, 8, '只改有動到的 js 的版本號（行政專區 7 支＋財會明細 fin-cs-readonly）');
+  assert.match(INDEX, /js\/fin-cs-readonly\.js\?v=20261229-t256b-fin1(?:-t279pd1)?(?:-payrename)?(?:-t281)?"/);
   /* 其他頁面載入本次修改的 js 時版本號一致（目前只有 mgr-report 載入 toolbox-auth.js） */
   const MGR = read('mgr-report/index.html');
-  assert.ok(MGR.includes('../js/toolbox-auth.js?v=20261218-finmgr1-csb1-stab1-20261224-t230-t256-t256b-fin1"'), 'mgr-report toolbox-auth 版本一致');
-  assert.equal((MGR.match(/-t256b(-fin1)?"/g) || []).length, 1, 'mgr-report 只改 toolbox-auth');
+  assert.ok(MGR.includes('../js/toolbox-auth.js?v=20261218-finmgr1-csb1-stab1-20261224-t230-t256-t256b-fin1-t281"'), 'mgr-report toolbox-auth 版本一致');
+  assert.equal((MGR.match(/-t256b(-fin1)?(-t281)?"/g) || []).length, 1, 'mgr-report 只改 toolbox-auth');
   for (const dir of ['admin', 'mgr-report', 'docs']) {
     const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
     for (const f of walk(path.join(WT, dir)).filter((x) => x.endsWith('.html'))) {
       const s = fs.readFileSync(f, 'utf8');
       for (const m of s.matchAll(/\/js\/(toolbox-auth|petition|guild-visit|subsidy-fix-status|subsidy-notices|admin-handover|admin-meeting)\.js\?v=([^"']*)/g)) {
         /* toolbox-auth.js 同一測試版另含財會明細（-t256b-fin1） */
-        assert.match(m[2], m[1] === 'toolbox-auth' ? /-t256b-fin1$/ : /-t256b$/, path.relative(WT, f) + ' ' + m[1]);
+        assert.match(m[2], m[1] === 'toolbox-auth' ? /-t256b-fin1(?:-t281)?$/ : /-t256b$/, path.relative(WT, f) + ' ' + m[1]);
       }
     }
   }

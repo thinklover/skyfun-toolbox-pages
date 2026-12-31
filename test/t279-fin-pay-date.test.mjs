@@ -578,6 +578,6 @@ test('index.html：載入 fin-pay-date.js（在 fin-report.js 之前），fin-re
   /* 為倢 12/31 12:43 改名「出帳完成日」：三支 JS 再加 -payrename */
   assert.ok(INDEX.includes('<script src="./js/fin-pay-date.js?v=20261231-t279pd2-payrename"></script>'));
   assert.ok(INDEX.indexOf('./js/fin-pay-date.js') < INDEX.indexOf('./js/fin-report.js?'));
-  assert.match(INDEX, /js\/fin-report\.js\?v=[^"]*-t126h1-t279pd2-payrename"/);
-  assert.match(INDEX, /js\/fin-cs-readonly\.js\?v=[^"]*-t279pd1-payrename"/);
+  assert.match(INDEX, /js\/fin-report\.js\?v=[^"]*-t126h1-t279pd2-payrename(?:-t281)?"/);
+  assert.match(INDEX, /js\/fin-cs-readonly\.js\?v=[^"]*-t279pd1-payrename(?:-t281)?"/);
 });

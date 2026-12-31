@@ -74,7 +74,7 @@ test('RPC 攔截：唯讀客服只多放行 fin_report_cs_readonly_detail（精�
     }
   }
   assert.match(AUTH, /const FIN_CS_READONLY_DETAIL_RPC = 'fin_report_cs_readonly_detail';/);
-  assert.match(AUTH, /if \(n === FIN_CS_READONLY_RPC \|\| n === FIN_CS_READONLY_DETAIL_RPC\) return;/);
+  assert.match(AUTH, /if \(n === FIN_CS_READONLY_RPC \|\| n === FIN_CS_READONLY_DETAIL_RPC\)/);
   const rpcSrc = AUTH.slice(GUARD_END, GUARD_END + 200);
   assert.match(rpcSrc, /async function rpc\(name, args\) \{\n    assertFinCsReadonlyRpc\(name\);/, 'skyfunAuth.rpc 第一行就攔截');
 });
@@ -361,11 +361,11 @@ test('fin-cs-readonly.js：只呼叫列表與明細兩個唯讀 RPC；沒有任�
 test('index.html：快取版本號更新（toolbox-auth／fin-report／fin-cs-readonly）與明細樣式', () => {
   /* T-279：fin-cs-readonly.js、fin-report.js 再加 -t279pd1（預計出帳日期） */
   /* 為倢 12/31 12:43 改名「出帳完成日」：再加 -payrename */
-  assert.ok(INDEX.includes('./js/fin-cs-readonly.js?v=20261229-t256b-fin1-t279pd1-payrename"'));
+  assert.ok(INDEX.includes('./js/fin-cs-readonly.js?v=20261229-t256b-fin1-t279pd1-payrename-t281"'));
   /* T-126：fin-report.js 再加 -t126h1（案件歷程） */
-  assert.ok(INDEX.includes('./js/fin-report.js?v=20261223-rel1223b-t216-t244-t256-t256bfin1-t126h1-t279pd2-payrename"'));
-  assert.ok(INDEX.includes('./js/toolbox-auth.js?v=20261218-finmgr1-csb1-stab1-20261224-t230-t256-t256b-fin1"'));
-  assert.ok(read('mgr-report/index.html').includes('../js/toolbox-auth.js?v=20261218-finmgr1-csb1-stab1-20261224-t230-t256-t256b-fin1"'));
+  assert.ok(INDEX.includes('./js/fin-report.js?v=20261223-rel1223b-t216-t244-t256-t256bfin1-t126h1-t279pd2-payrename-t281"'));
+  assert.ok(INDEX.includes('./js/toolbox-auth.js?v=20261218-finmgr1-csb1-stab1-20261224-t230-t256-t256b-fin1-t281"'));
+  assert.ok(read('mgr-report/index.html').includes('../js/toolbox-auth.js?v=20261218-finmgr1-csb1-stab1-20261224-t230-t256-t256b-fin1-t281"'));
   assert.match(INDEX, /\.fin-cs-ro \.fin-cs-ro-detail \{/);
   assert.match(FIN, /csReadonlyView: Object\.freeze\(\{/, 'fin-report.js 匯出純顯示工具');
 });
