@@ -197,6 +197,13 @@
         const h = OFFICE_HEADS.indexOf(m[1]);
         return (h < 0 ? 800 : h) * 100 + (CN_NUM[m[2][0]] || 0);
     }
+    /** T-268 v9：行政人力明細「只限畫面顯示」的區主管名稱覆寫（不改 AdminPointsCore.AREA_MANAGERS，行政點數、區主管範圍篩選不受影響）。
+     *  只在區與原名都相符時替換；共用資料之後改成別的名字就不覆寫。 */
+    const AREA_MANAGER_DISPLAY = [{ area: '北區', from: '郭涵菲', to: '王凱靖' }];
+    const displayManager = (area, manager) => {
+        const o = AREA_MANAGER_DISPLAY.find((x) => x.area === area && x.from === manager);
+        return o ? o.to : manager;
+    };
     /** 營業處所屬區主管設定：AdminPointsCore.officeArea → AREA_MANAGERS 的哪一筆（idx＝設定順序）；模組不存在、對不到或出錯回傳 null */
     function areaOf(office) {
         try {
@@ -206,7 +213,8 @@
             const list = Array.isArray(core.AREA_MANAGERS) ? core.AREA_MANAGERS : [];
             let idx = list.indexOf(m);
             if (idx < 0) idx = list.findIndex((x) => x && x.area === m.area && x.manager === m.manager);
-            return { idx: idx < 0 ? list.length : idx, area: String(m.area || '').trim(), manager: String(m.manager || '').trim() };
+            const area = String(m.area || '').trim();
+            return { idx: idx < 0 ? list.length : idx, area, manager: displayManager(area, String(m.manager || '').trim()) };
         } catch {
             return null;
         }

@@ -28,6 +28,8 @@ const H_PROJECT = ['處所｜處長', '狀態', '姓名', '職稱', '部別', '�
 const H_EXTRA = ['狀態', '姓名', '職稱', '部別', '到職日', '營業處', '主管', '代理人', '辦公室地點'];
 const H_FALLBACK = ['狀態', '姓名／職稱', '職稱', '部別', '到職日', '營業處', '主管', '代理人', '辦公室地點'];
 const clone = (x) => JSON.parse(JSON.stringify(x));
+/* v9：行政人力明細畫面上的區主管名稱（只限顯示；北區 郭涵菲 → 王凱靖，共用 AREA_MANAGERS 不改） */
+const shownMgr = (area, manager) => (area === '北區' && manager === '郭涵菲' ? '王凱靖' : manager);
 
 /* 合成資料：人名皆為測試用 */
 const synthOrg = () => ({
@@ -200,7 +202,7 @@ test('合成資料：三區、租管部卡片＋專案秘書寬表、三層（�
   /* 專案秘書：依 AREA_MANAGERS 每一筆（順序沿用設定），分隔列＝區｜區主管；對不到的營業處放最後「未分區｜待補」 */
   const proj = sheet(adm, 'project');
   const pc = areasIn(proj);
-  const areaOfOffice = (office) => { const a = C.officeArea(office); return `${a.area}｜${a.manager}`; };
+  const areaOfOffice = (office) => { const a = C.officeArea(office); return `${a.area}｜${shownMgr(a.area, a.manager)}`; };
   const want = ['北一處', '南一處', '南二處', '高一處'].map(areaOfOffice).concat('未分區｜待補');
   assert.deepEqual(pc.map(areaHead), want);
   for (const tb of pc) {
@@ -681,14 +683,14 @@ test('v8 寬表：量測丟錯不影響資料顯示', async () => {
   assert.ok(rowsIn(sheet(b.adm, 'project')).length > 0);
 });
 
-test('reload 同時重抓組織圖、人力明細、人工職稱；index.html 快取參數改為 -t268-v8', async () => {
+test('reload 同時重抓組織圖、人力明細、人工職稱；index.html 快取參數改為 -t268-v9', async () => {
   const { w, calls } = makeDom({});
   await wait();
   await w.AdminOrg.reload();
   assert.equal(calls.filter((c) => c[0] === 'admin_org_get').length, 2);
   assert.equal(calls.filter((c) => c[0] === 'admin_points_view').length, 2);
   assert.equal(calls.filter((c) => c[0] === LIST_RPC).length, 2);
-  assert.match(HTML, /js\/admin-org\.js\?v=20261218-bizorg1-20261224-t230-t268-v8"/);
+  assert.match(HTML, /js\/admin-org\.js\?v=20261218-bizorg1-20261224-t230-t268-v9"/);
   assert.equal((HTML.match(/js\/admin-org\.js\?v=/g) || []).length, 1, '只載入一次');
 });
 
@@ -883,7 +885,8 @@ test('v4c 浮動表頭 top 依導覽列實際可見位置：可見→下緣、�
 });
 
 test('admin-org.js：新加的程式不寫死人名、不用 localStorage、不改 CSS 檔', () => {
-  const t268 = ORG_JS.slice(ORG_JS.indexOf('/* ===== T-268'));
+  /* v9：區主管顯示覆寫常數是唯一允許出現人名的地方 */
+  const t268 = ORG_JS.slice(ORG_JS.indexOf('/* ===== T-268')).replace(/const AREA_MANAGER_DISPLAY = \[[^\]]*\];/, '');
   for (const n of ['侯思廷', '童翊桓', '李芷琳', '郭涵菲', '林敬國', '葉建志', '葉芮恩', '林昕伶', '涂雅雯', '吳震', '曾胥焱']) {
     assert.equal(t268.includes(n), false, n);
   }
@@ -998,12 +1001,12 @@ test('資料快照：人數、職稱、三層結構、北四處處長待補、�
   assert.equal(m.projectAreas.reduce((n, a) => n + a.offices.length, 0), m.project.length);
   const C = w.AdminPointsCore;
   const D = w.OfficeDirectory;
-  const order = m.projectAreas.filter((a) => a.area !== '未分區').map((a) => C.AREA_MANAGERS.findIndex((x) => x.area === a.area && x.manager === a.manager));
+  const order = m.projectAreas.filter((a) => a.area !== '未分區').map((a) => C.AREA_MANAGERS.findIndex((x) => x.area === a.area && shownMgr(x.area, x.manager) === a.manager));
   assert.deepEqual(clone(order), clone(order).sort((a, b) => a - b), '依 AREA_MANAGERS 順序');
   for (const a of m.projectAreas) for (const o of a.offices) {
     const want = C.officeArea(o.office);
     if (a.area === '未分區') assert.equal(want, null, o.office);
-    else assert.deepEqual([want.area, want.manager], [a.area, a.manager], o.office);
+    else assert.deepEqual([want.area, shownMgr(want.area, want.manager)], [a.area, a.manager], o.office);
   }
   for (const root of [adm, biz]) {
     const proj = sheet(root, 'project');
@@ -1276,13 +1279,14 @@ test('v6 業務主管專區有限編輯：直屬列可改代理人／辦公室�
   assert.deepEqual(saves[0][1].p_data, want);
 });
 
-test('admin-org.js v6：北五處是畫面設定常數；行政判斷用實際顯示職稱、不寫死行政人名；快取 -t268-v8', () => {
+test('admin-org.js v6：北五處是畫面設定常數；行政判斷用實際顯示職稱、不寫死行政人名；快取 -t268-v9', () => {
   assert.match(ORG_JS, /PROJECT_OFFICE_EXTRA = \[\{ office: '北五處', director: '陳玉原', plan: 1 \}\]/);
   const t268 = ORG_JS.slice(ORG_JS.indexOf('/* ===== T-268'));
   for (const n of ['吳羽涵', '張庭筠', '郭沛琳', '温馨']) assert.equal(t268.includes(n), false, n);
   assert.match(ORG_JS, /r\.title === '行政'/);
-  assert.match(HTML, /js\/admin-org\.js\?v=20261218-bizorg1-20261224-t230-t268-v8"/);
+  assert.match(HTML, /js\/admin-org\.js\?v=20261218-bizorg1-20261224-t230-t268-v9"/);
   assert.doesNotMatch(HTML, /admin-org\.js\?v=[^"]*t268-v5"/);
+  assert.doesNotMatch(HTML, /admin-org\.js\?v=[^"]*t268-v8"/);
 });
 
 /* ===== v7（2026-12-31）：職稱下拉加「工讀生」；專案秘書寬表拿掉處長分隔列，改第一欄「處所｜處長」 ===== */
@@ -1438,4 +1442,33 @@ test('v8 專案秘書分組：白／淺米交替、組首分隔 class、rowspan 
   click(w, dual.tr);
   const od2 = sheet(adm, 'project').querySelector(`td.ado2-od[data-org-od="${od.dataset.orgOd}"]`);
   assert.equal(Number(od2.getAttribute('rowspan') || 1), before + 1, '編輯表單列計入 rowspan');
+});
+
+/* ===== v9（2026-12-31）：北區區主管只在行政人力明細顯示為「王凱靖」，共用 AREA_MANAGERS 不改 ===== */
+test('v9 北區區主管顯示「王凱靖」：只改行政人力明細畫面；共用常數仍是郭涵菲；資料改成別的名字不覆寫', async () => {
+  const { w, adm, biz } = makeDom({ canEdit: false });
+  await wait();
+  const C = w.AdminPointsCore;
+  for (const root of [adm, biz]) {
+    const heads = areasIn(sheet(root, 'project')).map(areaHead);
+    assert.ok(heads.includes('北區｜王凱靖'), root.id + ' ' + heads.join(','));
+    assert.equal(heads.includes('北區｜郭涵菲'), false, root.id);
+  }
+  /* 共用常數未改：行政點數、區主管範圍篩選仍讀到原本設定 */
+  assert.equal(C.AREA_MANAGERS.find((m) => m.area === '北區').manager, '郭涵菲');
+  assert.equal(C.officeArea('北一處').manager, '郭涵菲');
+  assert.match(CORE_JS, /\{ manager: '郭涵菲', area: '北區'/);
+  assert.doesNotMatch(CORE_JS, /王凱靖/);
+  /* buildSplit 的分區結果才是顯示名；其他區照共用設定 */
+  const m = w.AdminOrg.buildSplit(synthOrg(), synthStaff());
+  assert.equal(m.projectAreas.find((a) => a.area === '北區').manager, '王凱靖');
+  for (const a of m.projectAreas.filter((x) => x.area !== '北區' && x.area !== '未分區')) {
+    assert.ok(C.AREA_MANAGERS.some((x) => x.area === a.area && x.manager === a.manager), a.area + a.manager);
+  }
+  /* 共用資料之後改成別人：照新名字顯示，不被覆寫 */
+  const renamed = makeDom({ canEdit: false, setup: (win) => { win.AdminPointsCore.AREA_MANAGERS.find((x) => x.area === '北區').manager = '新主管'; } });
+  await wait();
+  const heads2 = areasIn(sheet(renamed.adm, 'project')).map(areaHead);
+  assert.ok(heads2.includes('北區｜新主管'), heads2.join(','));
+  assert.equal(heads2.some((h) => h.includes('王凱靖')), false);
 });
