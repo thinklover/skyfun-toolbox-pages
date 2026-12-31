@@ -425,7 +425,7 @@ test('後台：歷程 RPC 不存在時顯示說明與最後一次退件，列表
 test('index.html／後台：載入 fin-history.js，快取版本號加 -t126h1', () => {
   assert.ok(INDEX.includes('<script src="./js/fin-history.js?v=20261230-t126h1"></script>'));
   assert.ok(INDEX.indexOf('./js/fin-history.js') < INDEX.indexOf('./js/fin-report.js?'), '在 fin-report.js 之前');
-  assert.match(INDEX, /js\/fin-report\.js\?v=[^"]*-t126h1(-t279pd[12])?"/); /* T-279 預計出帳日期再加 -t279pd1（豁免類別改版 -t279pd2） */
+  assert.match(INDEX, /js\/fin-report\.js\?v=[^"]*-t126h1(-t279pd[12])?(-payrename)?"/); /* T-279 預計出帳日期再加 -t279pd1（豁免類別改版 -t279pd2；改名「出帳完成日」再加 -payrename） */
   assert.equal((INDEX.match(/admin\/fin-report-dashboard\.html\?v=[^"]*-t126h1"/g) || []).length, 2);
   assert.ok(DASH.includes('<script src="../js/fin-history.js?v=20261230-t126h1"></script>'));
   assert.ok(!/innerHTML/.test(HIST_JS), 'fin-history.js 不用 innerHTML');

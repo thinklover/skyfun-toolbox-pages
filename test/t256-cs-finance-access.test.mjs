@@ -511,12 +511,12 @@ test('index.html：唯讀畫面容器、CSS 隱藏填單區、載入 fin-cs-read
   assert.match(INDEX, /<div id="fin-cs-readonly-root" class="bz-shell fin-cs-ro" hidden/);
   assert.match(INDEX, /html\.fin-cs-readonly #page-finance > \.fin-home-shell \{ display: none !important; \}/);
   /* T-256b 財會明細：fin-cs-readonly.js 改 -t256b-fin1 */
-  assert.match(INDEX, /js\/fin-cs-readonly\.js\?v=20261229-t256b-fin1(-t279pd1)?"/); /* T-279 預計出帳日期再加 -t279pd1 */
+  assert.match(INDEX, /js\/fin-cs-readonly\.js\?v=20261229-t256b-fin1(-t279pd1)?(-payrename)?"/); /* T-279 預計出帳日期再加 -t279pd1；改名「出帳完成日」再加 -payrename */
   assert.ok(INDEX.indexOf('src="./js/fin-cs-readonly.js') > INDEX.indexOf('src="./js/fin-wizard.js'), '在 fin-wizard.js 之後載入');
   /* T-256b：toolbox-auth.js 後面加 -t256b（行政專區）再加 -fin1（財會明細）；fin-report.js 加 -t256bfin1 */
   /* T-126：fin-report.js 再加 -t126h1（案件歷程） */
   /* T-279：fin-report.js 再加 -t279pd1（預計出帳日期） */
-  const SUFFIX = { 'toolbox-auth': '-t256b-fin1', 'fin-report': '-t256bfin1-t126h1(?:-t279pd[12])?' };
+  const SUFFIX = { 'toolbox-auth': '-t256b-fin1', 'fin-report': '-t256bfin1-t126h1(?:-t279pd[12])?(?:-payrename)?' };
   for (const f of ['toolbox-auth', 'fin-report', 'fin-wizard', 'complaint-desk', 'home-search']) {
     assert.match(INDEX, new RegExp('js/' + f + '\\.js\\?v=[^"]*-t256' + (SUFFIX[f] || '') + '"'), f);
   }

@@ -1,26 +1,30 @@
 /**
  * T-279（為倢 2026-12-31 10:43）「財務按結案要跳出預計出帳日期才可以結案送出 然後前台的案件也要有出現預計出帳時間」
  *
+ * 為倢 2026-12-31 12:43：「預計出帳日期」改名為「出帳完成日」（只改顯示文字；DB 欄位 expected_pay_date／RPC 參數不變）。
+ *
  * 財會專區共用：
- * 為倢 2026-12-31 11:14：以下類別結案「不用填」預計出帳日期（必填檢查只在前端，資料庫只負責儲存）：
+ * 為倢 2026-12-31 11:14：以下類別結案「不用填」出帳完成日（必填檢查只在前端，資料庫只負責儲存）：
  *   領據照會完成／金流明細表調閱申請（含舊名「補件與資料查詢」）／止付通知／社宅催收管理相關問題／商辦部
  *
  *   FinPayDate.ask({ id, note, title, optional }) → Promise<{ date: 'YYYY-MM-DD' | '', note } | null>
- *     結案前跳出對話框：預計出帳日期（input type=date）＋通過備註（帶入原本內容，可修改）。
+ *     結案前跳出對話框：出帳完成日（input type=date）＋通過備註（帶入原本內容，可修改）。
  *     optional=false（預設）：必填（紅色 *）；optional=true：標示「（選填）」，可留空（date 回 ''），填了無效日期仍擋。
  *     取消／Esc／點背景 → null（不送出）。同一時間只會有一個對話框；確認後按鈕立即停用（防重複送出）。
  *   FinPayDate.format(v) → 'YYYY/MM/DD'（字串直接切，不經 Date／時區，不會差一天）；沒有或格式不對 → ''
  *   FinPayDate.isValid(v) → 是否為 2000-01-01～2099-12-31 的有效日期（同伺服器規則）
  *   FinPayDate.isOptional(issueType) → 此類別結案時日期是否選填（前後台共用同一份名單 OPTIONAL_TYPES）
+ *   FinPayDate.serverMsg(msg) → 資料庫函式仍回傳舊名稱的已知錯誤（pay_date_invalid／pay_date_not_close）轉成「出帳完成日」；
+ *     只做整句完全比對，其他訊息原樣回傳。
  *   FinPayDate.NOT_READY_MSG：資料庫還沒有新參數時的錯誤文字（絕不可改呼叫舊方式結案）
  */
 (function (global) {
   'use strict';
 
-  var NOT_READY_MSG = '預計出帳日期功能尚未啟用，案件未結案，請稍後再試';
+  var NOT_READY_MSG = '出帳完成日功能尚未啟用，案件未結案，請稍後再試';
   var STYLE_ID = 'fin-paydate-style';
   var current = null;
-  /* 結案時預計出帳日期「選填」的 issue_type（為倢 12/31 11:14）；其他類別一律必填 */
+  /* 結案時出帳完成日「選填」的 issue_type（為倢 12/31 11:14）；其他類別一律必填 */
   var OPTIONAL_TYPES = [
     '領據照會完成',
     '金流明細表調閱申請',
@@ -29,6 +33,19 @@
     '社宅催收管理相關問題',
     '商辦部' /* 含商辦部開發票等所有商辦部案件（issue_type 都是「商辦部」） */
   ];
+
+  /* 資料庫函式（supabase/pending-t279-pay-date/apply.sql）仍回傳舊名稱的錯誤訊息；顯示前整句對照轉換 */
+  var SERVER_MSG_MAP = {
+    '預計出帳日期格式不正確，請用 YYYY-MM-DD（案件未結案）': '出帳完成日格式不正確，請用 YYYY-MM-DD（案件未結案）',
+    '預計出帳日期需介於 2000-01-01 與 2099-12-31（案件未結案）': '出帳完成日需介於 2000-01-01 與 2099-12-31（案件未結案）',
+    '預計出帳日期只能在結案時填寫': '出帳完成日只能在結案時填寫'
+  };
+
+  function serverMsg(msg) {
+    if (typeof msg !== 'string') return msg;
+    var k = msg.trim();
+    return Object.prototype.hasOwnProperty.call(SERVER_MSG_MAP, k) ? SERVER_MSG_MAP[k] : msg;
+  }
 
   function isOptional(issueType) {
     var t = String(issueType == null ? '' : issueType).trim();
@@ -96,9 +113,9 @@
         '<div class="fin-paydate-dlg" role="dialog" aria-modal="true" aria-labelledby="fin-paydate-title">' +
           '<h3 id="fin-paydate-title">' + esc(title) + '</h3>' +
           (optional
-            ? '<label for="fin-paydate-input">預計出帳日期（選填）</label>' +
+            ? '<label for="fin-paydate-input">出帳完成日（選填）</label>' +
               '<input type="date" id="fin-paydate-input" data-fin-paydate-input data-fin-paydate-optional min="2000-01-01" max="2099-12-31">'
-            : '<label for="fin-paydate-input">預計出帳日期<span class="req">*</span></label>' +
+            : '<label for="fin-paydate-input">出帳完成日<span class="req">*</span></label>' +
               '<input type="date" id="fin-paydate-input" data-fin-paydate-input required min="2000-01-01" max="2099-12-31">') +
           '<p class="fin-paydate-err" data-fin-paydate-err aria-live="polite"></p>' +
           '<label for="fin-paydate-note">通過備註（選填）</label>' +
@@ -136,17 +153,17 @@
           return;
         }
         if (!v && optional) {
-          errEl.textContent = '預計出帳日期不正確，請重新選擇或清空';
+          errEl.textContent = '出帳完成日不正確，請重新選擇或清空';
           try { input.focus(); } catch (_) { /* ignore */ }
           return;
         }
         if (!v) {
-          errEl.textContent = '請選擇預計出帳日期，才能結案';
+          errEl.textContent = '請選擇出帳完成日，才能結案';
           try { input.focus(); } catch (_) { /* ignore */ }
           return;
         }
         if (!isValid(v)) {
-          errEl.textContent = '預計出帳日期不正確，請重新選擇';
+          errEl.textContent = '出帳完成日不正確，請重新選擇';
           try { input.focus(); } catch (_) { /* ignore */ }
           return;
         }
@@ -172,6 +189,7 @@
     format: format,
     isValid: isValid,
     isOptional: isOptional,
+    serverMsg: serverMsg,
     OPTIONAL_TYPES: OPTIONAL_TYPES.slice(),
     NOT_READY_MSG: NOT_READY_MSG,
     /** 測試／換頁用：關掉開著的對話框（視同取消） */

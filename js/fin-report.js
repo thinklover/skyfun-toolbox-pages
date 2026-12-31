@@ -3588,7 +3588,7 @@
       rejectReason: r.rejectReason || '',
       reviewNote: String(r.reviewNote || r.approveNote || '').trim(),
       handledAt: r.handledAt || null,
-      /* T-279 預計出帳日期：伺服器回 'YYYY-MM-DD' 字串；舊件／資料庫未更新時沒有這個欄位 → '' */
+      /* T-279 出帳完成日：伺服器回 'YYYY-MM-DD' 字串；舊件／資料庫未更新時沒有這個欄位 → '' */
       expectedPayDate: typeof r.expectedPayDate === 'string' ? r.expectedPayDate.trim() : '',
       rejectedAt: r.rejectedAt || null,
       rejectedBy: String(r.rejectedBy || '').trim(),
@@ -3795,7 +3795,7 @@
 
   function renderCasePayloadHtml(r) {
     const payDate = payDateDisplay(r);
-    const rows = (payDate ? [{ key: 'expectedPayDate', label: '預計出帳日期', value: payDate }] : [])
+    const rows = (payDate ? [{ key: 'expectedPayDate', label: '出帳完成日', value: payDate }] : [])
       .concat(finPayloadEntries(r.payload, r.issueType));
     const fields = rows.length
       ? '<div class="fin-case-dl">' + rows.map((row) =>
@@ -5680,7 +5680,7 @@
     let note = String((noteEl ? noteEl.value : state.finApproveNote[key]) || '').trim();
     if (!items.length && !window.confirm('尚未上傳金流明細檔案，確定直接通過嗎？')) return;
     const btnSel = '#page-finance [data-fin-approve-box="' + key + '"] [data-fin-act="closed"]';
-    /* T-279：上傳前先問預計出帳日期（金流明細表調閱申請為豁免類別 → 選填）；取消就不上傳、不通過 */
+    /* T-279：上傳前先問出帳完成日（金流明細表調閱申請為豁免類別 → 選填）；取消就不上傳、不通過 */
     state.finBusy[key] = true;
     setFinBusyBtn(btnSel, '');
     const ans = await askFinPayDate(key, note);
@@ -5897,8 +5897,8 @@
       const reasonMeta = (rejWhen
         ? '<div class="fin-detail-reason-meta">退件時間：' + esc(rejWhen) + (rejBy ? '（' + esc(rejBy) + '）' : '') + '</div>'
         : '') +
-        /* T-279：已結案卡片顯示預計出帳日期（舊件沒有就不顯示） */
-        (payDate ? '<div class="fin-detail-reason-meta fin-paydate-meta">預計出帳日期：' + esc(payDate) + '</div>' : '');
+        /* T-279：已結案卡片顯示出帳完成日（舊件沒有就不顯示） */
+        (payDate ? '<div class="fin-detail-reason-meta fin-paydate-meta">出帳完成日：' + esc(payDate) + '</div>' : '');
       const finFilesBlock = financeFilesBlockHtml(r);
       const rejectNote = r.status === 'rejected'
         ? (canEditRejected(r)
@@ -6469,7 +6469,13 @@
     return { savedNote: !!trimmed, omittedNote: false };
   }
 
-  /** T-279（為倢 12/31 11:14）：此案件類別結案時預計出帳日期是否選填（名單在 FinPayDate.isOptional，前後台共用） */
+  /** T-279 改名（為倢 12/31 12:43）：資料庫函式回的已知舊名稱錯誤（pay_date_invalid／pay_date_not_close）改顯示「出帳完成日」；其他訊息原樣 */
+  function finPayDateServerMsg(msg) {
+    const api = window.FinPayDate;
+    return api && typeof api.serverMsg === 'function' ? api.serverMsg(msg) : msg;
+  }
+
+  /** T-279（為倢 12/31 11:14）：此案件類別結案時出帳完成日是否選填（名單在 FinPayDate.isOptional，前後台共用） */
   function finPayDateOptional(id) {
     const api = window.FinPayDate;
     if (!api || typeof api.isOptional !== 'function') return false;
@@ -6480,15 +6486,15 @@
   /**
    * T-279 結案（通過）：一律帶 p_expected_pay_date 與 p_note、財務檔案。
    *   必填類別沒填 → 不送出；豁免類別（finPayDateOptional）可不填 → p_expected_pay_date 送 null；有填就必須是有效日期。
-   * 資料庫還沒有新參數 → 明確報錯「預計出帳日期功能尚未啟用，案件未結案」；絕不退回不帶日期／不帶備註的舊呼叫。
+   * 資料庫還沒有新參數 → 明確報錯「出帳完成日功能尚未啟用，案件未結案」；絕不退回不帶日期／不帶備註的舊呼叫。
    */
   async function financeCloseWithPayDate(id, note, financeFiles, payDate) {
     assertNotCsReadonly(); /* T-256 唯讀 */
     const api = window.FinPayDate;
     if (!api) throw new Error('結案元件未載入，請重新整理頁面後再試（案件未結案）');
     const payTxt = String(payDate == null ? '' : payDate).trim();
-    if (payTxt === '' && !finPayDateOptional(id)) throw new Error('請填寫預計出帳日期才能結案（案件未結案）');
-    if (payTxt !== '' && !api.isValid(payTxt)) throw new Error('預計出帳日期不正確，請重新選擇（案件未結案）');
+    if (payTxt === '' && !finPayDateOptional(id)) throw new Error('請填寫出帳完成日才能結案（案件未結案）');
+    if (payTxt !== '' && !api.isValid(payTxt)) throw new Error('出帳完成日不正確，請重新選擇（案件未結案）');
     const trimmed = String(note || '').trim().slice(0, 1000);
     const args = {
       p_token: token(),
@@ -6507,7 +6513,7 @@
     }
     if (!res?.ok) {
       if (isMissingRpcParamError(res && (res.error || res))) throw new Error(api.NOT_READY_MSG);
-      throw new Error(res?.error || '更新失敗');
+      throw new Error(finPayDateServerMsg(res?.error) || '更新失敗');
     }
     if (res.row) {
       if (trimmed && !res.row.reviewNote) res.row.reviewNote = trimmed;
@@ -6519,7 +6525,7 @@
 
   async function financeSetStatus(id, status, note, financeFiles, payDate) {
     assertNotCsReadonly(); /* T-256 唯讀 */
-    /* T-279：結案一律走帶預計出帳日期參數的路徑（沒有任何退回舊呼叫） */
+    /* T-279：結案一律走帶出帳完成日參數的路徑（沒有任何退回舊呼叫） */
     if (status === 'closed') return financeCloseWithPayDate(id, note, financeFiles, payDate);
     if (Array.isArray(financeFiles) && financeFiles.length) {
       return financeSetStatusWithFiles(id, status, note, financeFiles);
@@ -6531,13 +6537,13 @@
       p_status: status
     };
     const res = await rpc('fin_report_finance_set_status', args);
-    if (!res?.ok) throw new Error(res?.error || '更新失敗');
+    if (!res?.ok) throw new Error(finPayDateServerMsg(res?.error) || '更新失敗');
     if (res.row) patchMineRow(res.row);
     renderDash();
     return { savedNote: false, omittedNote: false };
   }
 
-  /** T-279：結案前跳出「預計出帳日期」對話框；取消或元件未載入 → null（不送出） */
+  /** T-279：結案前跳出「出帳完成日」對話框；取消或元件未載入 → null（不送出） */
   async function askFinPayDate(id, note) {
     if (!window.FinPayDate || typeof window.FinPayDate.ask !== 'function') {
       setMsg('結案元件未載入，請重新整理頁面後再試（案件未結案）', 'err');
@@ -6954,7 +6960,7 @@
           let note = noteEl ? String(noteEl.value || '').trim() : '';
           let payDate;
           if (act === 'closed') {
-            /* T-279：通過（結案）先跳預計出帳日期對話框（必填類別必填、豁免類別選填；帶入通過備註可修改）；取消不送出 */
+            /* T-279：通過（結案）先跳出帳完成日對話框（必填類別必填、豁免類別選填；帶入通過備註可修改）；取消不送出 */
             state.finBusy[String(id)] = true;
             const ans = await askFinPayDate(id, note);
             if (!ans) {
@@ -6974,7 +6980,7 @@
           if (act === 'closed' && out && out.omittedNote) {
             setMsg('已通過（結案）#' + id + '。通過備註尚未寫入（後端函式尚不接收備註）', 'ok');
           } else {
-            setMsg(act === 'closed' ? '已通過（結案）#' + id + (payDate ? '（預計出帳日期 ' + window.FinPayDate.format(payDate) + '）' : '') : '已改為處理中 #' + id, 'ok');
+            setMsg(act === 'closed' ? '已通過（結案）#' + id + (payDate ? '（出帳完成日 ' + window.FinPayDate.format(payDate) + '）' : '') : '已改為處理中 #' + id, 'ok');
           }
         } else if (act === 'reject') {
           const ta = document.getElementById('fin-reject-reason-' + id);

@@ -342,7 +342,7 @@
       reviewNote: String(r.reviewNote || ''),
       handledAt: r.handledAt || '',
       handledBy: String(r.handledBy || ''),
-      /* T-279 預計出帳日期：伺服器回 'YYYY-MM-DD'；舊件／資料庫未更新 → '' */
+      /* T-279 出帳完成日：伺服器回 'YYYY-MM-DD'；舊件／資料庫未更新 → '' */
       expectedPayDate: typeof r.expectedPayDate === 'string' ? r.expectedPayDate.trim() : '',
       files: cleanFiles(r.files, '附件'),
       /* 財會附件：伺服器只在已結案時提供（與原畫面相同）；前端再保險只在 closed 顯示 */
@@ -480,7 +480,7 @@
     if (r.handledBy) proc.push({ label: '處理人', value: r.handledBy });
     /* T-279：已結案且有日期才顯示（字串直接轉 YYYY/MM/DD，不經時區） */
     var payM = r.status === 'closed' ? /^(\d{4})-(\d{2})-(\d{2})/.exec(r.expectedPayDate || '') : null;
-    if (payM) proc.push({ label: '預計出帳日期', value: payM[1] + '/' + payM[2] + '/' + payM[3] });
+    if (payM) proc.push({ label: '出帳完成日', value: payM[1] + '/' + payM[2] + '/' + payM[3] });
     if (r.reviewNote) proc.push({ label: r.status === 'closed' ? '通過備註' : '財務備註', value: r.reviewNote });
     if (r.rejectReason) proc.push({ label: r.status === 'rejected' ? '退件原因' : '前次退件原因', value: r.rejectReason });
     if (r.rejectedAt) proc.push({ label: r.status === 'rejected' ? '退件時間' : '前次退件時間', value: fmtWhen(r.rejectedAt) });
