@@ -125,7 +125,7 @@ test('index.html：subsidy-notices.css／js 版本號為 20261228-t247（T-247�
   assert.equal((INDEX.match(/-t245-t256b"/g) || []).length, 1);
   assert.equal((INDEX.match(/-t247"/g) || []).length, 1);
   assert.equal((INDEX.match(/-t247-t256b"/g) || []).length, 1);
-  assert.match(INDEX, /<script src="\.\/js\/trust-rent\.js\?v=20261228-prod1"><\/script>/);
+  assert.match(INDEX, /<script src="\.\/js\/trust-rent\.js\?v=20261231-t283"><\/script>/);
 });
 
 test('列表：沒有 tr.sn-fix-row、沒有常駐「行政補件狀態」列；沒有「原文」欄與開啟原文連結', async () => {

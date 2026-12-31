@@ -1,7 +1,7 @@
 /**
  * T-214 信任租調閱申請（業務專區／租管師專區共用，測試版）
  * - Worker：skyfun-trust-rent（window.SKYFUN_TRUST_RENT_API_BASE 可覆寫）
- *   POST /api/requests（multipart：只送 source_zone 與 files（重複欄位，一次上傳所有檔案）；承租人資料全由系統辨識）
+ *   POST /api/requests（multipart：source_zone、files（重複欄位，一次上傳所有檔案）、選填 property_address；姓名／證號由系統辨識，地址留空時也由系統辨識）
  *   GET  /api/requests[?status=pending|processing|done|failed]（含 upload_mode／files／recognition／mismatches）
  *   GET  /api/files/:id/result（違例紀錄截圖，需 Bearer token，轉 Blob URL 顯示）
  * - 一律帶 Authorization: Bearer <工具箱登入 token>
@@ -58,6 +58,19 @@
     unreadable: '無法辨識'
   };
   const FIELD_LABELS = { tenant_name: '姓名', tenant_id_no: '身分證字號', property_address: '物件地址' };
+
+  /**
+   * T-283：同意書沒有具體地址時，辨識常回傳「星鴻物業之房屋」之類泛稱；申請人自填地址優先，
+   * 這種情況不顯示「不一致」警示。只限物件地址，且辨識內容不可含任何數字
+   * （阿拉伯／全形數字，以及中文數字字元——保守處理，含中文數字一律照常警示）。
+   */
+  const ADDR_NUMERAL_RE = /[0-9０-９〇零一二三四五六七八九十百千壹貳參叁肆伍陸柒捌玖拾佰仟廿卅]/;
+  function isGenericAddressMismatch(m) {
+    if (str(m.field) !== 'property_address') return false;
+    const rec = str(m.recognized).trim();
+    if (!rec || !str(m.submitted).trim()) return false;
+    return !ADDR_NUMERAL_RE.test(rec);
+  }
 
   const state = {
     mounted: false,
@@ -235,6 +248,14 @@
       '#page-trust-rent .tr-label{font-weight:700;font-size:.95rem;color:var(--tr-ink);}',
       '#page-trust-rent .tr-req{color:#dc2626;margin-left:.2rem;}',
       '#page-trust-rent .tr-upload{margin-top:1.1rem;display:flex;flex-direction:column;gap:.55rem;min-width:0;}',
+      '#page-trust-rent .tr-addr{margin-top:1.1rem;display:flex;flex-direction:column;gap:.4rem;min-width:0;}',
+      '#page-trust-rent .tr-opt{font-weight:600;font-size:.82rem;color:var(--tr-sub);margin-left:.3rem;}',
+      '#page-trust-rent .tr-input{box-sizing:border-box;width:100%;max-width:100%;min-width:0;border:1px solid #cbd5e1;border-radius:10px;padding:.6rem .75rem;font-size:16px;line-height:1.4;color:var(--tr-ink);background:#fff;}',
+      '#page-trust-rent .tr-input:focus{outline:2px solid var(--tr-brand-2);outline-offset:1px;border-color:var(--tr-brand-2);}',
+      '#page-trust-rent .tr-input.is-error{border-color:#f87171;background:#fef2f2;}',
+      '#page-trust-rent .tr-input[disabled]{opacity:.6;cursor:not-allowed;}',
+      '#page-trust-rent .tr-addr-hint{margin:0;font-size:.82rem;color:var(--tr-sub);line-height:1.5;}',
+      '#page-trust-rent .tr-addr-src{margin:0;font-size:.78rem;color:#475569;}',
       '#page-trust-rent .tr-drop{border:2px dashed #94a3b8;border-radius:14px;padding:1rem;background:var(--tr-bg);display:flex;flex-direction:column;gap:.6rem;min-width:0;transition:background .15s,border-color .15s;}',
       '#page-trust-rent .tr-drop.has-files{border-style:solid;border-color:var(--tr-brand-2);background:#f0fdfa;}',
       '#page-trust-rent .tr-drop.is-drag{border-style:dashed;border-color:var(--tr-brand);background:#ccfbf1;box-shadow:0 0 0 4px rgba(20,184,166,.25);}',
@@ -372,7 +393,7 @@
     const head = el('header', 'tr-head');
     head.appendChild(el('p', 'tr-kicker', '星鴻社宅工具箱'));
     head.appendChild(el('h2', 'tr-title', '🔍 信任租調閱申請'));
-    head.appendChild(el('p', 'tr-sub', '一次上傳承租同意書與身分證正反面，系統自動辨識每個檔案並排入調閱；完成後可在下方清單查看辨識結果與違例紀錄截圖。'));
+    head.appendChild(el('p', 'tr-sub', '一次上傳承租同意書與身分證正反面，系統自動辨識每個檔案並排入調閱；物件地址可選填，留空時由系統從檔案辨識。完成後可在下方清單查看辨識結果與違例紀錄截圖。'));
     return head;
   }
 
@@ -484,6 +505,30 @@
     return wrap;
   }
 
+  /** T-283：物件地址（選填；留空由系統從檔案辨識） */
+  const ADDR_MAX = 200;
+  function buildAddressField() {
+    const wrap = el('div', 'tr-addr');
+    const lab = el('label', 'tr-label', '物件地址');
+    lab.htmlFor = 'tr-address';
+    lab.appendChild(el('span', 'tr-opt', '（選填）'));
+    wrap.appendChild(lab);
+    const input = el('input', 'tr-input');
+    input.type = 'text';
+    input.id = 'tr-address';
+    input.name = 'property_address';
+    input.maxLength = ADDR_MAX;
+    input.placeholder = '例：桃園市○○區○○路○號○樓';
+    input.autocomplete = 'off';
+    input.setAttribute('aria-describedby', 'tr-address-hint');
+    input.addEventListener('input', function () { input.classList.remove('is-error'); });
+    wrap.appendChild(input);
+    const hint = el('p', 'tr-addr-hint', '最多 ' + ADDR_MAX + ' 字；留空時由系統從上傳檔案辨識地址。');
+    hint.id = 'tr-address-hint';
+    wrap.appendChild(hint);
+    return wrap;
+  }
+
   function buildForm() {
     const card = el('section', 'tr-card');
     card.setAttribute('aria-labelledby', 'tr-form-title');
@@ -498,8 +543,9 @@
     form.noValidate = true;
     form.autocomplete = 'off';
 
-    /* 表單只有檔案上傳區（承租人資料全由系統從檔案辨識） */
+    /* 檔案上傳區＋選填物件地址（姓名／證號由系統辨識；地址留空時也由系統辨識） */
     form.appendChild(buildUploadArea());
+    form.appendChild(buildAddressField());
 
     const actions = el('div', 'tr-actions');
     const submit = el('button', 'tr-btn tr-btn--primary', '送出調閱申請');
@@ -774,6 +820,11 @@
   function resetForm() {
     const form = $('tr-form');
     if (form) form.reset();
+    const addr = $('tr-address');
+    if (addr) {
+      addr.value = '';
+      addr.classList.remove('is-error');
+    }
     clearFiles();
     const drop = $('tr-drop');
     if (drop) drop.classList.remove('is-error', 'is-drag');
@@ -788,7 +839,7 @@
     }
     const reset = $('tr-reset');
     if (reset) reset.disabled = on;
-    ['tr-files-input', 'tr-camera-input'].forEach(function (id) {
+    ['tr-files-input', 'tr-camera-input', 'tr-address'].forEach(function (id) {
       const inp = $(id);
       if (inp) inp.disabled = on;
     });
@@ -815,9 +866,21 @@
       setFormMsg('檔案超過上限：最多 ' + MAX_FILES + ' 個、合計 60MB 以內，請移除部分檔案', 'err');
       return;
     }
-    /* 只送 source_zone 與 files；承租人姓名／身分證字號／地址由系統辨識（Worker 空白寫入空字串） */
+    /* T-283：物件地址選填（去除前後空白、最多 200 字）；留空不送，由系統從檔案辨識 */
+    const addrInput = $('tr-address');
+    const address = addrInput ? String(addrInput.value || '').trim() : '';
+    if (address.length > ADDR_MAX) {
+      setFormMsg('物件地址不可超過 ' + ADDR_MAX + ' 字', 'err');
+      if (addrInput) {
+        addrInput.classList.add('is-error');
+        if (addrInput.focus) addrInput.focus();
+      }
+      return;
+    }
+    /* 送 source_zone、files 與選填 property_address；承租人姓名／身分證字號由系統辨識 */
     const fd = new FormData();
     fd.append('source_zone', sourceZone());
+    if (address) fd.append('property_address', address);
     const sending = state.files.slice();
     sending.forEach(function (f, i) {
       const fallback = '檔案' + (i + 1) + (f.kind === 'pdf' ? '.pdf' : '.jpg');
@@ -1131,7 +1194,11 @@
     const card = el('article', 'tr-item');
     const recog = asObj(it.recognition);
     const isMulti = str(it.upload_mode).toLowerCase() === 'multi';
-    const filled = asArr(it.recognized_filled).map(function (x) { return str(x); });
+    /* T-283：申請人自填的地址（submitted.property_address；舊資料可能沒有 submitted）不可標成系統辨識 */
+    const submitted = asObj(it.submitted);
+    const userAddr = submitted ? pick(submitted, ['property_address']) : '';
+    const filled = asArr(it.recognized_filled).map(function (x) { return str(x); })
+      .filter(function (f) { return !(userAddr && f === 'property_address'); });
 
     const top = el('div', 'tr-item-top');
     const typedName = pick(it, ['tenant_name']);
@@ -1153,11 +1220,12 @@
     const dept = pick(it, ['applicant_dept', 'applicant_department', 'requester_dept', 'dept']);
     metaRow(dl, '申請人', [applicant, dept].filter(Boolean).join('（') + (applicant && dept ? '）' : ''));
     metaRow(dl, '送單時間', formatTaipei(it.created_at || it.submitted_at));
-    metaRow(dl, '物件地址', pick(it, ['property_address', 'address']), true);
+    metaRow(dl, '物件地址', userAddr || pick(it, ['property_address', 'address']), true);
     metaRow(dl, '備註', guardId(pick(it, ['note', 'remark'])), true);
     metaRow(dl, 'LoanCRM 案件編號', pick(it, ['loancrm_case_no', 'loancrm_case_id', 'loancrm_case_number']));
     summaryRow(dl, guardId(pick(it, ['violation_summary', 'result_summary'])));
     if (dl.childNodes.length) card.appendChild(dl);
+    if (userAddr) card.appendChild(el('p', 'tr-addr-src', '✍️ 物件地址由申請人填寫'));
 
     if (filled.length) {
       const names = filled.map(function (f) { return FIELD_LABELS[f] || ''; }).filter(Boolean);
@@ -1166,6 +1234,7 @@
 
     asArr(it.mismatches).forEach(function (m) {
       if (!m || typeof m !== 'object') return;
+      if (isGenericAddressMismatch(m)) return;
       const label = FIELD_LABELS[str(m.field)] || str(m.field) || '資料';
       const warn = el('p', 'tr-warn', '⚠️ 您填寫的' + label + '「' + guardId(str(m.submitted)) + '」與辨識結果「' + guardId(str(m.recognized)) + '」不一致，請確認');
       warn.setAttribute('role', 'alert');
