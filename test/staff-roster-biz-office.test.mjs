@@ -665,7 +665,9 @@ test('閱畢知悉 SQL（未套用）：只新增唯讀函式、沿用既有表�
 
 test('資料來源不變：只呼叫 admin_org_get／admin_org_user_save／admin_org_biz_save_proxy_office，沒有混入顧關表', () => {
   const rpcs = Array.from(ORG_JS.matchAll(/rpc\('([a-z_]+)'/g)).map((m) => m[1]);
-  assert.deepEqual([...new Set(rpcs)].sort(), ['admin_org_biz_save_proxy_office', 'admin_org_get', 'admin_org_user_save']);
+  /* T-268：人力明細改讀唯讀 admin_points_view（只取 staff） */
+  /* T-268 v2：職稱人工指定（讀 admin_org_staff_title_list、寫 admin_org_staff_title_set） */
+  assert.deepEqual([...new Set(rpcs)].sort(), ['admin_org_biz_save_proxy_office', 'admin_org_get', 'admin_org_staff_title_list', 'admin_org_staff_title_set', 'admin_org_user_save', 'admin_points_view']);
   assert.equal(/1bWcgE1Fm_W2BKLqbwvhmEmQId5vJ1FWvMwZMb1QrqD4|顧關表|crm-complaints/.test(ORG_JS), false);
   assert.equal(fs.existsSync(path.join(WT, 'supabase/pending-staff-office-location-20261217')), false, '不需改資料庫 SQL');
 });

@@ -57,8 +57,9 @@ const rowsOf = (root) => Array.from(root.querySelectorAll('tr[data-org-row]'));
 const click = (w, el) => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
 /* 以「姓名」欄找列（代理人欄也可能出現同名）；待補列沒有姓名，改用營業處欄 */
 const rowBy = (root, text) => Array.from(root.querySelectorAll('tbody > tr')).find((r) => {
-  if (r.classList.contains('ado2-edit') || !r.cells || r.cells.length < 7) return false;
-  return r.cells[1].textContent.trim() === text || (!r.cells[1].textContent.trim() && r.cells[4].textContent.trim() === text);
+  /* T-268：欄位為 狀態、姓名／職稱、職稱、部別、到職日、營業處、主管、代理人、辦公室地點（9 欄） */
+  if (r.classList.contains('ado2-edit') || !r.cells || r.cells.length < 9) return false;
+  return r.cells[1].textContent.trim() === text || (!r.cells[1].textContent.trim() && r.cells[5].textContent.trim() === text);
 });
 const inputsOf = (form) => Array.from(form.querySelectorAll('input, select, textarea')).map((el) => el.dataset.f);
 
@@ -164,7 +165,10 @@ test('無業務主管專區權限且非編輯者：#biz-admin-org 列不可點�
     click(w, rowBy(biz, '陳大華'));
     assert.equal(biz.querySelector('[data-org-form]'), null);
     assert.match(biz.textContent, /桃園辦公室/, '仍可看資料');
-    assert.equal(calls.filter((c) => c[0] !== 'admin_org_get').length, 0);
+    /* T-268：另以唯讀 admin_points_view 讀人力明細；除此之外不呼叫任何寫入 RPC */
+    /* T-268 v2：另以唯讀 admin_org_staff_title_list 讀人工職稱 */
+    assert.equal(calls.filter((c) => !['admin_org_get', 'admin_points_view', 'admin_org_staff_title_list'].includes(c[0])).length, 0);
+    assert.equal(biz.querySelector('[data-org-title]'), null, '職稱只顯示文字');
   }
 });
 
