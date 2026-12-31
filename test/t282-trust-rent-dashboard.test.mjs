@@ -103,7 +103,7 @@ const itemDepts = (d) => [...d.querySelectorAll('#tr-list .tr-item')].map((card)
 });
 
 test('0. 快取版本與純函式匯出', () => {
-  assert.match(INDEX, /<script src="\.\/js\/trust-rent\.js\?v=20261231-t282"><\/script>/);
+  assert.match(INDEX, /<script src="\.\/js\/trust-rent\.js\?v=20261231-t282-v2"><\/script>/);
   assert.ok(SCRIPT.includes('_t282'));
 });
 
@@ -239,4 +239,52 @@ test('9. 南區主管：Worker 回傳「南區（南一處）」等標籤時只�
     const access = t.dashAccess({ name }, 'area', label);
     assert.deepEqual(Array.from(t.aggregateByOffice(items, access).rows.map((r) => r.office)), expected);
   }
+});
+
+test('10. 超過 Worker 預設 100 筆：儀表板與點選清單統計完整筆數', async () => {
+  for (const total of [118, 235]) {
+    const e = makeDom({ scope: 'all', user: { name: '簡為倢' } });
+    const items = Array.from({ length: total }, (_, i) => ({
+      id: 'limit-' + i,
+      status: i % 2 ? 'done' : 'failed',
+      created_at: '2026-12-05T02:00:00Z',
+      requester_dept: i < 110 ? '北一處' : '南一處',
+    }));
+    e.w.fetch = async (url) => {
+      const u = new URL(url);
+      e.calls.push({ url: String(url) });
+      const status = u.searchParams.get('status');
+      const limit = Math.min(Number(u.searchParams.get('limit') || 100), 200);
+      const requests = items.filter((it) => !status || it.status === status).slice(0, limit);
+      return new Response(JSON.stringify({ ok: true, requests, view_scope: 'all', months: ['2026-12'] }));
+    };
+    e.w.TrustRent.onShow();
+    await settle();
+    assert.equal(e.d.querySelector('#tr-dash tfoot td:nth-child(2)').textContent, String(total));
+    assert.equal(e.d.querySelectorAll('#tr-list .tr-item').length, total);
+    e.d.querySelector('#tr-dash tbody tr[data-office="北一處"]').click();
+    assert.equal(e.d.querySelectorAll('#tr-list .tr-item').length, 110);
+  }
+});
+
+test('11. 單一狀態達 200 筆時提示件數可能不完整；一般同事維持原本查詢', async () => {
+  const e = makeDom({ scope: 'all', user: { name: '簡為倢' } });
+  e.w.fetch = async (url) => {
+    const u = new URL(url);
+    const status = u.searchParams.get('status');
+    const requests = status && status !== 'done' ? [] : Array.from({ length: 200 }, (_, i) => ({
+      id: 'cap-' + i, status: 'done', requester_dept: '北一處',
+    }));
+    return new Response(JSON.stringify({ ok: true, requests, view_scope: 'all', months: ['2026-12'] }));
+  };
+  e.w.TrustRent.onShow();
+  await settle();
+  assert.match(e.d.getElementById('tr-dash').textContent, /目前件數可能少於實際件數/);
+
+  const self = makeDom({ scope: 'self', user: { name: '假業務', team: '竹一處', jobTitle: '業務' } });
+  self.w.TrustRent.onShow();
+  await settle();
+  assert.equal(dashHidden(self.d), true);
+  assert.ok(self.calls.length > 0);
+  for (const c of self.calls) assert.equal(new URL(c.url).searchParams.has('limit'), false);
 });

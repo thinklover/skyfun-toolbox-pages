@@ -91,6 +91,8 @@
     /** T-282：儀表板用的同月份、不含狀態篩選的清單 */
     dashItems: [],
     dashMonth: '',
+    /** T-282：達 Worker 筆數上限時提示 */
+    dashLimited: false,
     /** T-282：點選的處所；空字串＝不篩 */
     officeFilter: ''
   };
@@ -1588,6 +1590,9 @@
     box.appendChild(el('p', 'tr-dash-title', '各處所調閱件數'));
     const monthText = state.month === 'all' ? '全部月份' : (state.month || '');
     box.appendChild(el('p', 'tr-dash-hint', (monthText ? monthText + '　' : '') + '點選處所列可篩選下方清單，再點一次取消。'));
+    if (state.dashLimited) {
+      box.appendChild(el('p', 'tr-dash-hint', state.dashFallback ? '較完整的統計暫時無法載入，目前僅統計下方清單已載入的紀錄。' : '紀錄已達載入上限，目前件數可能少於實際件數。'));
+    }
 
     const scroll = el('div', 'tr-dash-scroll');
     const table = el('table', 'tr-dash-table');
@@ -1680,6 +1685,50 @@
     }
   }
 
+  function responseItems(data) {
+    return Array.isArray(data.items) ? data.items
+      : Array.isArray(data.requests) ? data.requests
+        : Array.isArray(data.data) ? data.data
+          : Array.isArray(data) ? data : [];
+  }
+
+  async function fetchDash(token, status) {
+    const query = dashQuery() + '&limit=200' + (status ? '&status=' + encodeURIComponent(status) : '');
+    const res = await fetch(API_BASE + '/api/requests' + query, {
+      method: 'GET',
+      headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
+      cache: 'no-store'
+    });
+    const data = await res.json().catch(function () { return null; });
+    if (!res.ok || !data || data.ok === false) throw new Error('dashboard load failed');
+    return responseItems(data);
+  }
+
+  /** Worker 預設 100 筆、單次最多 200 筆；達上限時分狀態取得同一使用者可見的紀錄。 */
+  async function completeDashItems(token, items) {
+    if (items.length < 200) return { items: items, limited: false };
+    const parts = await Promise.all(STATUS_ORDER.map(function (status) { return fetchDash(token, status); }));
+    const all = [];
+    const ids = new Set();
+    let limited = false;
+    parts.forEach(function (part) {
+      if (part.length >= 200) limited = true;
+      part.forEach(function (it) {
+        if (!it) return;
+        if (it.id != null) {
+          const id = String(it.id);
+          if (ids.has(id)) return;
+          ids.add(id);
+        }
+        all.push(it);
+      });
+    });
+    all.sort(function (a, b) {
+      return String(b.created_at || '').localeCompare(String(a.created_at || ''));
+    });
+    return { items: all, limited: limited };
+  }
+
   async function loadDashItems(token, seq) {
     const access = dashAccess(getUser(), state.viewScope, state.scopeLabel);
     if (!access.show) {
@@ -1687,36 +1736,45 @@
       hideDash();
       return;
     }
-    if (!state.status) {
-      state.dashItems = state.lastItems.slice();
+    try {
+      let items;
+      if (!state.status && state.lastItems.length < 100) {
+        items = state.lastItems.slice();
+      } else if (!state.status && state.listExpanded) {
+        items = state.lastItems.slice();
+      } else {
+        items = await fetchDash(token, '');
+      }
+      if (seq !== state.seq) return;
+      const complete = await completeDashItems(token, items);
+      if (seq !== state.seq) return;
+      state.dashItems = complete.items;
+      state.dashLimited = complete.limited;
+      state.dashFallback = false;
       state.dashMonth = state.month;
       renderDashboard();
-      return;
-    }
-    try {
-      const res = await fetch(API_BASE + '/api/requests' + dashQuery(), {
-        method: 'GET',
-        headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
-        cache: 'no-store'
-      });
-      const data = await res.json().catch(function () { return null; });
+
+      // 讓點選處所後的清單與儀表板使用相同範圍的資料。
+      if (complete.items.length > state.lastItems.length) {
+        const desired = !state.status ? complete.items
+          : complete.items.filter(function (it) { return it && str(it.status) === state.status; });
+        if (desired.length > state.lastItems.length) {
+          state.lastItems = desired;
+          state.hasWaiting = itemsHaveWaiting(desired);
+          renderListItems(desired);
+        }
+      }    } catch (e) {
       if (seq !== state.seq) return;
-      if (!res.ok || !data || data.ok === false) {
+      if (!state.status) {
+        state.dashItems = state.lastItems.slice();
+        state.dashLimited = true;
+        state.dashFallback = true;
+        state.dashMonth = state.month;
+        renderDashboard();
+      } else {
         state.dashItems = [];
         hideDash();
-        return;
       }
-      const items = Array.isArray(data.items) ? data.items
-        : Array.isArray(data.requests) ? data.requests
-          : Array.isArray(data.data) ? data.data
-            : Array.isArray(data) ? data : [];
-      state.dashItems = items;
-      state.dashMonth = state.month;
-      renderDashboard();
-    } catch (e) {
-      if (seq !== state.seq) return;
-      state.dashItems = [];
-      hideDash();
     }
   }
 
@@ -1726,6 +1784,7 @@
     if (state.isSupervisor && state.status) p.push('status=' + encodeURIComponent(state.status));
     const month = state.month === 'all' || MONTH_RE.test(state.month) ? state.month : taipeiMonth();
     p.push('month=' + encodeURIComponent(month));
+    if (dashAccess(getUser(), state.viewScope, state.scopeLabel).show) p.push('limit=200');
     return '?' + p.join('&');
   }
 
@@ -1765,7 +1824,8 @@
       setListMsg('載入中…', 'info');
     }
     try {
-      const res = await fetch(API_BASE + '/api/requests' + listQuery(), {
+      const requestedQuery = listQuery();
+      const res = await fetch(API_BASE + '/api/requests' + requestedQuery, {
         method: 'GET',
         headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
         cache: 'no-store'
@@ -1802,6 +1862,7 @@
           : Array.isArray(data.data) ? data.data
             : Array.isArray(data) ? data : [];
       state.lastItems = items;
+      state.listExpanded = requestedQuery.indexOf('limit=200') >= 0;
       state.hasWaiting = itemsHaveWaiting(items);
       let key = '';
       try { key = JSON.stringify([state.viewScope, state.scopeLabel, state.status, state.month, state.officeFilter, items]); } catch (e) { key = ''; }
