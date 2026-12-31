@@ -516,7 +516,7 @@ test('index.html：唯讀畫面容器、CSS 隱藏填單區、載入 fin-cs-read
   /* T-256b：toolbox-auth.js 後面加 -t256b（行政專區）再加 -fin1（財會明細）；fin-report.js 加 -t256bfin1 */
   /* T-126：fin-report.js 再加 -t126h1（案件歷程） */
   /* T-279：fin-report.js 再加 -t279pd1（預計出帳日期） */
-  const SUFFIX = { 'toolbox-auth': '-t256b-fin1', 'fin-report': '-t256bfin1-t126h1(?:-t279pd1)?' };
+  const SUFFIX = { 'toolbox-auth': '-t256b-fin1', 'fin-report': '-t256bfin1-t126h1(?:-t279pd[12])?' };
   for (const f of ['toolbox-auth', 'fin-report', 'fin-wizard', 'complaint-desk', 'home-search']) {
     assert.match(INDEX, new RegExp('js/' + f + '\\.js\\?v=[^"]*-t256' + (SUFFIX[f] || '') + '"'), f);
   }

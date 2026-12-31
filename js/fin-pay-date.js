@@ -2,11 +2,16 @@
  * T-279（為倢 2026-12-31 10:43）「財務按結案要跳出預計出帳日期才可以結案送出 然後前台的案件也要有出現預計出帳時間」
  *
  * 財會專區共用：
- *   FinPayDate.ask({ id, note, title }) → Promise<{ date: 'YYYY-MM-DD', note } | null>
- *     結案前跳出對話框：預計出帳日期（必填，input type=date）＋通過備註（帶入原本內容，可修改）。
+ * 為倢 2026-12-31 11:14：以下類別結案「不用填」預計出帳日期（必填檢查只在前端，資料庫只負責儲存）：
+ *   領據照會完成／金流明細表調閱申請（含舊名「補件與資料查詢」）／止付通知／社宅催收管理相關問題／商辦部
+ *
+ *   FinPayDate.ask({ id, note, title, optional }) → Promise<{ date: 'YYYY-MM-DD' | '', note } | null>
+ *     結案前跳出對話框：預計出帳日期（input type=date）＋通過備註（帶入原本內容，可修改）。
+ *     optional=false（預設）：必填（紅色 *）；optional=true：標示「（選填）」，可留空（date 回 ''），填了無效日期仍擋。
  *     取消／Esc／點背景 → null（不送出）。同一時間只會有一個對話框；確認後按鈕立即停用（防重複送出）。
  *   FinPayDate.format(v) → 'YYYY/MM/DD'（字串直接切，不經 Date／時區，不會差一天）；沒有或格式不對 → ''
  *   FinPayDate.isValid(v) → 是否為 2000-01-01～2099-12-31 的有效日期（同伺服器規則）
+ *   FinPayDate.isOptional(issueType) → 此類別結案時日期是否選填（前後台共用同一份名單 OPTIONAL_TYPES）
  *   FinPayDate.NOT_READY_MSG：資料庫還沒有新參數時的錯誤文字（絕不可改呼叫舊方式結案）
  */
 (function (global) {
@@ -15,6 +20,20 @@
   var NOT_READY_MSG = '預計出帳日期功能尚未啟用，案件未結案，請稍後再試';
   var STYLE_ID = 'fin-paydate-style';
   var current = null;
+  /* 結案時預計出帳日期「選填」的 issue_type（為倢 12/31 11:14）；其他類別一律必填 */
+  var OPTIONAL_TYPES = [
+    '領據照會完成',
+    '金流明細表調閱申請',
+    '補件與資料查詢', /* 金流明細表調閱申請的舊名稱（後台篩選歸在同一類） */
+    '止付通知',
+    '社宅催收管理相關問題',
+    '商辦部' /* 含商辦部開發票等所有商辦部案件（issue_type 都是「商辦部」） */
+  ];
+
+  function isOptional(issueType) {
+    var t = String(issueType == null ? '' : issueType).trim();
+    return t !== '' && OPTIONAL_TYPES.indexOf(t) >= 0;
+  }
 
   function isValid(v) {
     var s = String(v == null ? '' : v).trim();
@@ -59,14 +78,15 @@
   }
 
   /**
-   * opts: { id, note, title, confirmText }
-   * 回傳 Promise；確認 → { date, note }，取消 → null
+   * opts: { id, note, title, confirmText, optional }
+   * 回傳 Promise；確認 → { date, note }（optional 且未填時 date 為 ''），取消 → null
    */
   function ask(opts) {
     opts = opts || {};
     var doc = global.document;
     if (current) return Promise.resolve(null); /* 已有對話框開著：不重複開、不送出 */
     ensureStyle(doc);
+    var optional = opts.optional === true;
     return new Promise(function (resolve) {
       var mask = doc.createElement('div');
       mask.className = 'fin-paydate-mask';
@@ -75,8 +95,11 @@
       mask.innerHTML =
         '<div class="fin-paydate-dlg" role="dialog" aria-modal="true" aria-labelledby="fin-paydate-title">' +
           '<h3 id="fin-paydate-title">' + esc(title) + '</h3>' +
-          '<label for="fin-paydate-input">預計出帳日期<span class="req">*</span></label>' +
-          '<input type="date" id="fin-paydate-input" data-fin-paydate-input required min="2000-01-01" max="2099-12-31">' +
+          (optional
+            ? '<label for="fin-paydate-input">預計出帳日期（選填）</label>' +
+              '<input type="date" id="fin-paydate-input" data-fin-paydate-input data-fin-paydate-optional min="2000-01-01" max="2099-12-31">'
+            : '<label for="fin-paydate-input">預計出帳日期<span class="req">*</span></label>' +
+              '<input type="date" id="fin-paydate-input" data-fin-paydate-input required min="2000-01-01" max="2099-12-31">') +
           '<p class="fin-paydate-err" data-fin-paydate-err aria-live="polite"></p>' +
           '<label for="fin-paydate-note">通過備註（選填）</label>' +
           '<textarea id="fin-paydate-note" data-fin-paydate-note maxlength="1000" placeholder="可空白"></textarea>' +
@@ -106,6 +129,17 @@
       function submit() {
         if (done || okBtn.disabled) return;
         var v = String(input.value || '').trim();
+        /* 選填：瀏覽器判定輸入不完整（validity.badInput）時 value 會是空字串 → 仍視為無效，不可當成沒填 */
+        var bad = !!(input.validity && input.validity.badInput);
+        if (!v && optional && !bad) {
+          finish({ date: '', note: String(noteEl.value || '').trim().slice(0, 1000) });
+          return;
+        }
+        if (!v && optional) {
+          errEl.textContent = '預計出帳日期不正確，請重新選擇或清空';
+          try { input.focus(); } catch (_) { /* ignore */ }
+          return;
+        }
         if (!v) {
           errEl.textContent = '請選擇預計出帳日期，才能結案';
           try { input.focus(); } catch (_) { /* ignore */ }
@@ -137,6 +171,8 @@
     ask: ask,
     format: format,
     isValid: isValid,
+    isOptional: isOptional,
+    OPTIONAL_TYPES: OPTIONAL_TYPES.slice(),
     NOT_READY_MSG: NOT_READY_MSG,
     /** 測試／換頁用：關掉開著的對話框（視同取消） */
     cancelOpen: function () { if (current) current.cancel(); }

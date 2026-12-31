@@ -16,7 +16,7 @@
   <script src="../js/r2-files.js?v=20261223-r2prod1"></script>
   <script src="../js/fin-addr-merge.js?v=20261219-am2-t244"></script>
   <script src="../js/fin-history.js?v=20261230-t126h1"></script>
-  <script src="../js/fin-pay-date.js?v=20261231-t279pd1"></script>
+  <script src="../js/fin-pay-date.js?v=20261231-t279pd2"></script>
   <link rel="stylesheet" href="../css/admin-shell.css?v=20261013-1" />
   <style>
     table { font-size: 0.85rem; }
@@ -1399,6 +1399,7 @@
       /** T-279：後台案件明細也顯示預計出帳日期（只限已結案；payload 空白也顯示；舊結案件沒有 → 「—」） */
       function payDateBodyHtml(r) {
         if (String((r && r.status) || '') !== 'closed') return '';
+        if (payDateHidden(r)) return '';
         return '<div class="pay-date-body" style="margin:0 0 0.35rem;font-size:0.8rem;font-weight:700;color:#0f172a">預計出帳日期：' + esc(payDateText(r) || '—') + '</div>';
       }
       function payloadHtmlBody(r) {
@@ -1493,7 +1494,7 @@
         rows.push(['狀態', statusText(r.status)]);
         if (r.rejectReason) rows.push(['退件原因', r.rejectReason]);
         if (r.reviewNote) rows.push(['通過備註', r.reviewNote]);
-        if (String(r.status || '') === 'closed') rows.push(['預計出帳日期', payDateText(r) || '—']);
+        if (String(r.status || '') === 'closed' && !payDateHidden(r)) rows.push(['預計出帳日期', payDateText(r) || '—']);
         stopPauseEntries(r.payload).forEach((e) => rows.push([e.label, e.value]));
         stopCancelEntries(r.payload).forEach((e) => rows.push([e.label, e.value]));
         statusResetEntries(r.payload).forEach((e) => rows.push([e.label, e.value]));
@@ -2038,14 +2039,23 @@
       /**
        * 改狀態：fin_report_bo_set_status（處理中／結案／回到待處理）。
        * 舊的 fin_report_admin_set_status 是密碼版，已不再退回呼叫；函式不存在就提示尚未啟用、不送出。
-       * T-279：只有結案多帶 p_expected_pay_date（必填）；開始處理／退回待處理參數維持原樣。
+       * T-279：只有結案多帶 p_expected_pay_date；開始處理／退回待處理參數維持原樣。
+       *   必填類別（payOptional=false）沒填 → 不送出；豁免類別（FinPayDate.isOptional，為倢 12/31 11:14）可不填 → 送 null。
+       *   有填就必須是有效日期（豁免類別也一樣）。
        *   資料庫還沒有新參數（PGRST202）→ 明確報錯「預計出帳日期功能尚未啟用，案件未結案」，絕不改用不帶日期的舊呼叫。
        */
-      async function setStatus(id, status, note, files, payDate) {
+      async function setStatus(id, status, note, files, payDate, payOptional) {
         const hasFiles = Array.isArray(files) && files.length > 0;
         const closing = status === 'closed';
-        if (closing && !(window.FinPayDate && window.FinPayDate.isValid(payDate))) {
+        const payTxt = String(payDate == null ? '' : payDate).trim();
+        if (closing && !window.FinPayDate) {
+          throw new Error('結案元件未載入，請重新整理頁面後再試（案件未結案）');
+        }
+        if (closing && payTxt === '' && payOptional !== true) {
           throw new Error('請填寫預計出帳日期才能結案（案件未結案）');
+        }
+        if (closing && payTxt !== '' && !window.FinPayDate.isValid(payTxt)) {
+          throw new Error('預計出帳日期不正確，請重新選擇（案件未結案）');
         }
         const args = {
           p_id: Number(id),
@@ -2053,7 +2063,7 @@
           p_note: note || '',
           p_finance_files: hasFiles ? files : null
         };
-        if (closing) args.p_expected_pay_date = payDate;
+        if (closing) args.p_expected_pay_date = payTxt === '' ? null : payTxt;
         let res;
         try {
           res = await boRpc('fin_report_bo_set_status', args);
@@ -2097,7 +2107,12 @@
         const v = r && r.expectedPayDate;
         return (window.FinPayDate && window.FinPayDate.format(v)) || '';
       }
+      /** 豁免類別（日期選填）結案時沒填 → 整行不顯示，避免「—」看起來像漏填；必填類別的舊結案件仍顯示「—」 */
+      function payDateHidden(r) {
+        return !payDateText(r) && !!(window.FinPayDate && window.FinPayDate.isOptional && window.FinPayDate.isOptional(r && r.issueType));
+      }
       function payDateLineHtml(r) {
+        if (payDateHidden(r)) return '';
         return '<p class="muted pay-date" style="margin:0.15rem 0 0">預計出帳日期：' + esc(payDateText(r) || '—') + '</p>';
       }
       /** 唯讀身分的行動區：只顯示狀態與備註、可下載，沒有任何處理按鈕 */
@@ -3164,8 +3179,10 @@
               !confirm('尚未選擇要上傳的金流明細檔案，確定直接結案嗎？')) return;
           const prevText = statusBtn.textContent;
           statusBtn.disabled = true;
-          /* T-279：結案先跳「預計出帳日期」對話框（必填；帶入通過備註可修改）；取消就不送出、不上傳 */
+          /* T-279：結案先跳「預計出帳日期」對話框（帶入通過備註可修改）；取消就不送出、不上傳。
+             豁免類別（領據照會完成、金流明細表調閱申請、止付通知、社宅催收、商辦部）日期選填 */
           let payDate = '';
+          const payOptional = !!(window.FinPayDate && window.FinPayDate.isOptional && row && window.FinPayDate.isOptional(row.issueType));
           if (next === 'closed') {
             closingIds.add(String(id));
             if (!window.FinPayDate) {
@@ -3174,7 +3191,7 @@
               msgEl.textContent = '結案元件未載入，請重新整理頁面後再試（案件未結案）';
               return;
             }
-            const ans = await window.FinPayDate.ask({ id, note });
+            const ans = await window.FinPayDate.ask({ id, note, optional: payOptional });
             if (!ans) {
               closingIds.delete(String(id));
               statusBtn.disabled = false;
@@ -3193,7 +3210,7 @@
               ? await uploadAdminFinanceFiles(items, (i, n) => { statusBtn.textContent = '上傳中 ' + i + '／' + n + '…'; })
               : [];
             if (items.length) statusBtn.textContent = '結案中…';
-            const res = await setStatus(id, next, note, uploaded, payDate);
+            const res = await setStatus(id, next, note, uploaded, payDate, payOptional);
             closingIds.delete(String(id));
             delete closeNotes[String(id)];
             delete ffPicked[ffKey];
@@ -3201,7 +3218,7 @@
             if (!replaceRow(res.row)) await load();
             render();
             msgEl.textContent = next === 'closed'
-              ? ('已結案 #' + id + '（預計出帳日期 ' + window.FinPayDate.format(payDate) + '）' + (note ? '（含通過備註）' : '') + (uploaded.length ? '，已附 ' + uploaded.length + ' 個財務檔案' : ''))
+              ? ('已結案 #' + id + (payDate ? '（預計出帳日期 ' + window.FinPayDate.format(payDate) + '）' : '') + (note ? '（含通過備註）' : '') + (uploaded.length ? '，已附 ' + uploaded.length + ' 個財務檔案' : ''))
               : ('已改為處理中 #' + id);
           } catch (err) {
             closingIds.delete(String(id));

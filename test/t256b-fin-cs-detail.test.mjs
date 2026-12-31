@@ -362,7 +362,7 @@ test('index.html：快取版本號更新（toolbox-auth／fin-report／fin-cs-re
   /* T-279：fin-cs-readonly.js、fin-report.js 再加 -t279pd1（預計出帳日期） */
   assert.ok(INDEX.includes('./js/fin-cs-readonly.js?v=20261229-t256b-fin1-t279pd1"'));
   /* T-126：fin-report.js 再加 -t126h1（案件歷程） */
-  assert.ok(INDEX.includes('./js/fin-report.js?v=20261223-rel1223b-t216-t244-t256-t256bfin1-t126h1-t279pd1"'));
+  assert.ok(INDEX.includes('./js/fin-report.js?v=20261223-rel1223b-t216-t244-t256-t256bfin1-t126h1-t279pd2"'));
   assert.ok(INDEX.includes('./js/toolbox-auth.js?v=20261218-finmgr1-csb1-stab1-20261224-t230-t256-t256b-fin1"'));
   assert.ok(read('mgr-report/index.html').includes('../js/toolbox-auth.js?v=20261218-finmgr1-csb1-stab1-20261224-t230-t256-t256b-fin1"'));
   assert.match(INDEX, /\.fin-cs-ro \.fin-cs-ro-detail \{/);

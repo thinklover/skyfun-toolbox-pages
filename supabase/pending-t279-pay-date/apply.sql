@@ -1,16 +1,21 @@
--- T-279（草稿，未執行）財會專區「預計出帳日期」
+-- T-279（草稿，未執行）財會專區「預計出帳日期」（12/31 11:14 為倢核准套用；由人工執行，本機只有 PGlite 測試、不連線）
 -- 2026-12-31 為倢：「財務按結案要跳出預計出帳日期才可以結案送出 然後前台的案件也要有出現預計出帳時間」
+-- 2026-12-31 11:14 為倢：領據照會完成／金流明細表調閱申請（含舊名「補件與資料查詢」）／止付通知／社宅催收管理相關問題／商辦部
+--   結案「不用填」；必填檢查只放在前端，資料庫只負責儲存。
 --
 -- 內容（單一交易）：
 --   1. public.fin_reports 新增 expected_pay_date date（可為 null；舊資料不動，舊結案件維持 null）
---   2. 三個結案入口改為「多一個參數 p_expected_pay_date text default null」，伺服器端強制結案必填有效日期：
+--   2. 三個結案入口改為「多一個參數 p_expected_pay_date text default null」，伺服器端只檢查「有帶」的日期：
 --        fin_report_bo_set_status(text,bigint,text,text,jsonb)       → (text,bigint,text,text,jsonb,text)
 --        fin_report_finance_set_status(text,bigint,text,text,jsonb)  → (text,bigint,text,text,jsonb,text)
 --        fin_report_admin_set_status(text,bigint,text)               → (text,bigint,text,text)
 --      作法是 DROP 舊簽名再 CREATE 新簽名（同名只留一個 → 不會有 PGRST203 多載歧義）。
 --      新參數放最後且有預設值：舊前端用原本的具名參數呼叫仍會對到新函式；
 --        * 開始處理／退回待處理：照常成功（不需要日期）
---        * 結案：沒帶日期 → 回 {ok:false, code:'pay_date_required'}，案件不會結案
+--        * 結案沒帶／空白日期 → 照常結案；expected_pay_date 保留原值（第一次結案原值就是 null；
+--          避免舊呼叫把已存日期清掉）
+--        * 結案有帶日期 → 檢查格式（YYYY-MM-DD、真實日期）與範圍（2000～2099），無效回 pay_date_invalid、不結案
+--        * 開始處理／退回待處理帶日期 → 回 pay_date_not_close
 --   3. 讀取：fin_report_row_json、fin_report_mine、fin_report_cs_readonly_detail 回傳 expectedPayDate（'YYYY-MM-DD' 字串或 null）
 --      （CREATE OR REPLACE 同簽名，owner／權限／comment 不變）
 --
@@ -82,7 +87,7 @@ $guard$;
 -- ===== 1. 欄位 =====
 alter table public.fin_reports add column if not exists expected_pay_date date;
 comment on column public.fin_reports.expected_pay_date is
-  'T-279 預計出帳日期（財務結案時必填；台灣日期，無時區）。舊結案件為 null。退回待處理時保留原值（另記入 payload.statusResetLog），重新結案時以新日期覆蓋。';
+  'T-279 預計出帳日期（財務結案時填寫；哪些類別必填由前端判斷；台灣日期，無時區）。舊結案件與豁免類別未填者為 null。退回待處理時保留原值（另記入 payload.statusResetLog）；重新結案有帶日期時以新日期覆蓋，沒帶則保留原值。';
 
 -- ===== 2. 結案入口（DROP 舊簽名 → CREATE 新簽名） =====
 drop function public.fin_report_bo_set_status(text, bigint, text, text, jsonb);
@@ -105,7 +110,7 @@ declare
   v_ff_has boolean := false;
   v_ff jsonb := '[]'::jsonb;
   v_log jsonb;
-  -- T-279 預計出帳日期（'YYYY-MM-DD'，只在結案時必填）
+  -- T-279 預計出帳日期（'YYYY-MM-DD'，只在結案時可帶；哪些類別必填由前端判斷）
   v_pay_txt text := btrim(coalesce(p_expected_pay_date, ''));
   v_pay date;
 begin
@@ -120,11 +125,10 @@ begin
     return json_build_object('ok', false, 'error', '狀態僅能設為 submitted、processing 或 closed');
   end if;
 
-  -- T-279：結案必填有效的預計出帳日期；其他狀態不可帶日期
-  if v_status = 'closed' then
-    if v_pay_txt = '' then
-      return json_build_object('ok', false, 'code', 'pay_date_required', 'error', '請填寫預計出帳日期才能結案（案件未結案）');
-    end if;
+  -- T-279：結案時可帶預計出帳日期；其他狀態不可帶日期
+  --   12/31 11:14 為倢：哪些類別必填由前端判斷，資料庫只負責儲存 → 結案沒帶／空白日期照常結案（保留原值，第一次結案即 null）；
+  --   有帶日期才檢查格式與範圍，無效就擋
+  if v_status = 'closed' and v_pay_txt <> '' then
     begin
       if v_pay_txt !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then
         raise exception 'bad';
@@ -139,7 +143,7 @@ begin
     if v_pay < date '2000-01-01' or v_pay > date '2099-12-31' then
       return json_build_object('ok', false, 'code', 'pay_date_invalid', 'error', '預計出帳日期需介於 2000-01-01 與 2099-12-31（案件未結案）');
     end if;
-  elsif v_pay_txt <> '' then
+  elsif v_status <> 'closed' and v_pay_txt <> '' then
     return json_build_object('ok', false, 'code', 'pay_date_not_close', 'error', '預計出帳日期只能在結案時填寫');
   end if;
 
@@ -218,7 +222,7 @@ begin
          handled_at = case when v_status = 'closed' then now() else handled_at end,
          handled_by = case when v_status = 'closed' then v_actor else handled_by end,
          review_note = case when v_status = 'closed' then v_note else review_note end,
-         expected_pay_date = case when v_status = 'closed' then v_pay else expected_pay_date end
+         expected_pay_date = case when v_status = 'closed' then coalesce(v_pay, expected_pay_date) else expected_pay_date end
    where id = p_id
   returning * into v_row;
 
@@ -249,7 +253,7 @@ declare
   -- 12/10 金流明細表調閱申請：財務通過時可附「財務提供檔案」
   v_ff_has boolean := false;
   v_ff jsonb := '[]'::jsonb;
-  -- T-279 預計出帳日期（'YYYY-MM-DD'，只在結案時必填）
+  -- T-279 預計出帳日期（'YYYY-MM-DD'，只在結案時可帶；哪些類別必填由前端判斷）
   v_pay_txt text := btrim(coalesce(p_expected_pay_date, ''));
   v_pay date;
 begin
@@ -275,11 +279,10 @@ begin
       case when v_status = 'closed' then '僅財務部與指定人員可通過' else '僅財務部與指定人員可改為處理中' end);
   end if;
 
-  -- T-279：結案（通過）必填有效的預計出帳日期；處理中不可帶日期
-  if v_status = 'closed' then
-    if v_pay_txt = '' then
-      return json_build_object('ok', false, 'code', 'pay_date_required', 'error', '請填寫預計出帳日期才能結案（案件未結案）');
-    end if;
+  -- T-279：結案（通過）時可帶預計出帳日期；處理中不可帶日期
+  --   12/31 11:14 為倢：哪些類別必填由前端判斷，資料庫只負責儲存 → 結案沒帶／空白日期照常結案（保留原值，第一次結案即 null）；
+  --   有帶日期才檢查格式與範圍，無效就擋
+  if v_status = 'closed' and v_pay_txt <> '' then
     begin
       if v_pay_txt !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then
         raise exception 'bad';
@@ -294,7 +297,7 @@ begin
     if v_pay < date '2000-01-01' or v_pay > date '2099-12-31' then
       return json_build_object('ok', false, 'code', 'pay_date_invalid', 'error', '預計出帳日期需介於 2000-01-01 與 2099-12-31（案件未結案）');
     end if;
-  elsif v_pay_txt <> '' then
+  elsif v_status <> 'closed' and v_pay_txt <> '' then
     return json_build_object('ok', false, 'code', 'pay_date_not_close', 'error', '預計出帳日期只能在結案時填寫');
   end if;
 
@@ -348,7 +351,7 @@ begin
       handled_at = case when v_status = 'closed' then now() else handled_at end,
       handled_by = case when v_status = 'closed' then v_actor else handled_by end,
       review_note = case when v_status = 'closed' then v_note else review_note end,
-      expected_pay_date = case when v_status = 'closed' then v_pay else expected_pay_date end
+      expected_pay_date = case when v_status = 'closed' then coalesce(v_pay, expected_pay_date) else expected_pay_date end
   where id = p_id
   returning * into v_row;
 
@@ -373,7 +376,7 @@ declare
   v_status text := lower(trim(coalesce(p_status, '')));
   v_row public.fin_reports;
   v_cur text;
-  -- T-279 預計出帳日期（'YYYY-MM-DD'，只在結案時必填）
+  -- T-279 預計出帳日期（'YYYY-MM-DD'，只在結案時可帶；哪些類別必填由前端判斷）
   v_pay_txt text := btrim(coalesce(p_expected_pay_date, ''));
   v_pay date;
 begin
@@ -387,11 +390,10 @@ begin
     return json_build_object('ok', false, 'error', '狀態僅能設為 processing 或 closed');
   end if;
 
-  -- T-279：結案必填有效的預計出帳日期；處理中不可帶日期
-  if v_status = 'closed' then
-    if v_pay_txt = '' then
-      return json_build_object('ok', false, 'code', 'pay_date_required', 'error', '請填寫預計出帳日期才能結案（案件未結案）');
-    end if;
+  -- T-279：結案時可帶預計出帳日期；處理中不可帶日期
+  --   12/31 11:14 為倢：哪些類別必填由前端判斷，資料庫只負責儲存 → 結案沒帶／空白日期照常結案（保留原值，第一次結案即 null）；
+  --   有帶日期才檢查格式與範圍，無效就擋
+  if v_status = 'closed' and v_pay_txt <> '' then
     begin
       if v_pay_txt !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then
         raise exception 'bad';
@@ -406,7 +408,7 @@ begin
     if v_pay < date '2000-01-01' or v_pay > date '2099-12-31' then
       return json_build_object('ok', false, 'code', 'pay_date_invalid', 'error', '預計出帳日期需介於 2000-01-01 與 2099-12-31（案件未結案）');
     end if;
-  elsif v_pay_txt <> '' then
+  elsif v_status <> 'closed' and v_pay_txt <> '' then
     return json_build_object('ok', false, 'code', 'pay_date_not_close', 'error', '預計出帳日期只能在結案時填寫');
   end if;
 
@@ -433,7 +435,7 @@ begin
   set status = v_status,
       handled_at = case when v_status = 'closed' then now() else handled_at end,
       handled_by = case when v_status = 'closed' then '財務後台' else handled_by end,
-      expected_pay_date = case when v_status = 'closed' then v_pay else expected_pay_date end
+      expected_pay_date = case when v_status = 'closed' then coalesce(v_pay, expected_pay_date) else expected_pay_date end
   where id = p_id
   returning * into v_row;
 

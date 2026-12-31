@@ -1,4 +1,5 @@
 /* T-279（為倢 2026-12-31 10:43）財會專區「預計出帳日期」：結案必填、前後台顯示
+ * 為倢 12/31 11:14：領據照會完成／金流明細表調閱申請（含舊名補件與資料查詢）／止付通知／社宅催收管理相關問題／商辦部 → 選填
  * 執行：bash /workspace/t279-pay-date/run-js-tests.sh test/t279-fin-pay-date.test.mjs
  * （JSDOM_PATH 指到 jsdom；沒有 jsdom 時 DOM 測試會略過） */
 import test from 'node:test';
@@ -111,6 +112,73 @@ test('FinPayDate.ask：必填日期（沒填不送出）、帶入通過備註可
   assert.match(css, /\.fin-paydate-acts button\{min-height:42px/);
 });
 
+test('FinPayDate.isOptional：豁免類別名單（前後台共用）；其他類別必填', { skip: !JSDOM && '缺少 jsdom' }, () => {
+  const P = payWindow().FinPayDate;
+  for (const t of ['領據照會完成', '金流明細表調閱申請', '補件與資料查詢', '止付通知', '社宅催收管理相關問題', '商辦部', ' 商辦部 ']) {
+    assert.equal(P.isOptional(t), true, t);
+  }
+  for (const t of ['社宅包租金流相關(進件、解約或資料異動)', '社宅租金及款項處理', '一般宅金流相關(進件、解約)', '', null, undefined, '商辦部開發票', '止付']) {
+    assert.equal(P.isOptional(t), false, String(t));
+  }
+  assert.deepEqual(Array.from(P.OPTIONAL_TYPES), ['領據照會完成', '金流明細表調閱申請', '補件與資料查詢', '止付通知', '社宅催收管理相關問題', '商辦部']);
+  /* 後台與前台都用同一個函式判斷，不各自維護名單 */
+  assert.match(DASH, /window\.FinPayDate\.isOptional\(row\.issueType\)/);
+  assert.match(extractFn(FIN, 'finPayDateOptional'), /api\.isOptional\(row\.issueType\)/);
+  assert.ok(!/'補件與資料查詢'/.test(FIN.replace(/\/\*[\s\S]*?\*\//g, '')), 'fin-report.js 不另存名單');
+});
+
+test('FinPayDate.ask({ optional:true })：標示「（選填）」、沒有紅色 *、可不填直接結案、填了照樣回傳、無效日期仍擋', { skip: !JSDOM && '缺少 jsdom' }, async () => {
+  const w = payWindow();
+  const d = w.document;
+  const P = w.FinPayDate;
+  // 不填 → 直接回傳 date ''
+  let p = P.ask({ id: 21, note: '備註', optional: true });
+  let mask = d.querySelector('.fin-paydate-mask');
+  const label = mask.querySelector('label[for="fin-paydate-input"]');
+  assert.equal(label.textContent, '預計出帳日期（選填）');
+  assert.equal(mask.querySelector('.req'), null, '選填沒有紅色 *');
+  assert.equal(mask.querySelector('input').required, false);
+  mask.querySelector('[data-fin-paydate-ok]').click();
+  assert.deepEqual(JSON.parse(JSON.stringify(await p)), { date: '', note: '備註' });
+  assert.equal(d.querySelector('.fin-paydate-mask'), null);
+  // 填有效日期 → 照樣回傳
+  p = P.ask({ id: 21, optional: true });
+  mask = d.querySelector('.fin-paydate-mask');
+  mask.querySelector('input').value = '2027-01-08';
+  mask.querySelector('[data-fin-paydate-ok]').click();
+  assert.equal((await p).date, '2027-01-08');
+  // 超出範圍 → 擋下、不關閉
+  p = P.ask({ id: 21, optional: true });
+  mask = d.querySelector('.fin-paydate-mask');
+  const input = mask.querySelector('input');
+  input.value = '1999-12-31';
+  mask.querySelector('[data-fin-paydate-ok]').click();
+  await tick();
+  assert.ok(d.querySelector('.fin-paydate-mask'), '無效日期不關閉');
+  assert.match(mask.querySelector('[data-fin-paydate-err]').textContent, /預計出帳日期不正確/);
+  // 瀏覽器判定輸入不完整（value 為空但 badInput）→ 仍擋，不當成沒填
+  input.value = '';
+  Object.defineProperty(input, 'validity', { value: { badInput: true }, configurable: true });
+  mask.querySelector('[data-fin-paydate-ok]').click();
+  await tick();
+  assert.ok(d.querySelector('.fin-paydate-mask'), '輸入不完整不關閉');
+  assert.match(mask.querySelector('[data-fin-paydate-err]').textContent, /預計出帳日期不正確/);
+  Object.defineProperty(input, 'validity', { value: { badInput: false }, configurable: true });
+  input.value = '2027-02-01';
+  mask.querySelector('[data-fin-paydate-ok]').click();
+  assert.equal((await p).date, '2027-02-01');
+  // 預設（沒有 optional）仍是必填
+  p = P.ask({ id: 22 });
+  mask = d.querySelector('.fin-paydate-mask');
+  assert.ok(mask.querySelector('.req'));
+  assert.equal(mask.querySelector('input').required, true);
+  mask.querySelector('[data-fin-paydate-ok]').click();
+  await tick();
+  assert.ok(d.querySelector('.fin-paydate-mask'), '必填沒填不關閉');
+  mask.querySelector('[data-fin-paydate-cancel]').click();
+  assert.equal(await p, null);
+});
+
 /* ---------- 後台 admin/fin-report-dashboard.html ---------- */
 function dashDom(rows, rpcImpl) {
   const stripped = DASH.replace(/<script[^>]+src="[^"]+"[^>]*><\/script>/g, '').replace(/<link[^>]+>/g, '');
@@ -144,13 +212,20 @@ function dashDom(rows, rpcImpl) {
 const ROWS = () => [
   { id: 301, createdAt: '2026-12-30T02:00:00Z', status: 'submitted', issueType: '社宅租金及款項處理', userName: '小美', fullName: '王小美', office: '桃一處', payload: { address: '桃園市桃園區測試一路1號', payItem: '其他' }, files: [], lineRecipients: 1, lineError: '' },
   { id: 302, createdAt: '2026-12-29T02:00:00Z', status: 'closed', handledAt: '2026-12-30T03:00:00Z', handledBy: '財務人員', reviewNote: '已處理', expectedPayDate: '2027-01-05', issueType: '社宅租金及款項處理', userName: '小美', fullName: '王小美', office: '桃一處', payload: { address: '桃園市桃園區測試二路2號' }, files: [], lineRecipients: 1, lineError: '' },
-  { id: 303, createdAt: '2026-11-29T02:00:00Z', status: 'closed', handledAt: '2026-11-30T03:00:00Z', handledBy: '財務人員', issueType: '止付通知', userName: '小美', fullName: '王小美', office: '桃一處', payload: { address: '桃園市桃園區測試三路3號' }, files: [], lineRecipients: 1, lineError: '' }
+  { id: 303, createdAt: '2026-11-29T02:00:00Z', status: 'closed', handledAt: '2026-11-30T03:00:00Z', handledBy: '財務人員', issueType: '一般宅金流相關(進件、解約)', userName: '小美', fullName: '王小美', office: '桃一處', payload: { address: '桃園市桃園區測試三路3號' }, files: [], lineRecipients: 1, lineError: '' },
+  { id: 305, createdAt: '2026-11-28T02:00:00Z', status: 'closed', handledAt: '2026-12-31T03:00:00Z', handledBy: '財務人員', issueType: '止付通知', userName: '小美', fullName: '王小美', office: '桃一處', payload: { address: '桃園市桃園區測試五路5號' }, files: [], lineRecipients: 1, lineError: '' },
+  { id: 306, createdAt: '2026-11-27T02:00:00Z', status: 'submitted', issueType: '商辦部', userName: '小美', fullName: '王小美', office: '商辦部', payload: { officeItem: '開立發票', invoiceClient: '測試公司' }, files: [], lineRecipients: 1, lineError: '' }
 ];
 const closeRow = (id, status, extra) => Object.assign(ROWS().find((r) => r.id === id), { status }, extra || {});
 
-test('後台：已結案顯示預計出帳日期（YYYY/MM/DD）；舊結案件沒有日期顯示「—」不壞', { skip: !JSDOM && '缺少 jsdom' }, async () => {
+test('後台：已結案顯示預計出帳日期（YYYY/MM/DD）；舊結案件沒有日期顯示「—」不壞；豁免類別沒日期整行不顯示', { skip: !JSDOM && '缺少 jsdom' }, async () => {
   const t = dashDom(ROWS());
   await tick(80);
+  const act305 = t.d.querySelector('[data-fin-delete="305"]').closest('.col-act, td');
+  assert.match(act305.textContent, /結案時間/);
+  assert.doesNotMatch(act305.textContent, /預計出帳日期/, '止付通知（豁免）沒日期不顯示');
+  const tr305 = t.d.querySelector('[data-fin-delete="305"]').closest('tr').querySelector('td.body');
+  assert.doesNotMatch(tr305.textContent, /預計出帳日期/, '明細也不顯示');
   const act302 = t.d.querySelector('[data-fin-delete="302"]').closest('.col-act, td');
   assert.match(act302.textContent, /預計出帳日期：2027\/01\/05/);
   const act303 = t.d.querySelector('[data-fin-delete="303"]').closest('.col-act, td');
@@ -224,6 +299,56 @@ test('後台結案：跳出對話框（帶入通過備註）→ 取消不送出�
   assert.deepEqual(t.errors, []);
 });
 
+test('後台豁免類別（商辦部）：對話框選填，不填直接結案送 p_expected_pay_date:null；填了照樣送日期', { skip: !JSDOM && '缺少 jsdom' }, async () => {
+  const t = dashDom(ROWS(), (name, args) => ({ data: { ok: true, row: closeRow(306, args.p_status, { expectedPayDate: args.p_expected_pay_date || null }) }, error: null }));
+  await tick(80);
+  const btn = t.d.querySelector('[data-fin-status="closed"][data-fin-id="306"]');
+  btn.click();
+  await tick();
+  const mask = t.d.querySelector('.fin-paydate-mask');
+  assert.match(mask.textContent, /預計出帳日期（選填）/);
+  assert.equal(mask.querySelector('.req'), null);
+  mask.querySelector('[data-fin-paydate-ok]').click();
+  await tick(40);
+  const sent = t.calls.filter((c) => c[0] === 'fin_report_bo_set_status');
+  assert.equal(sent.length, 1, '不填也送出');
+  assert.equal(sent[0][1].p_status, 'closed');
+  assert.ok('p_expected_pay_date' in sent[0][1]);
+  assert.equal(sent[0][1].p_expected_pay_date, null);
+  assert.equal(t.d.getElementById('msg').textContent, '已結案 #306');
+  const act = t.d.querySelector('[data-fin-delete="306"]').closest('.col-act, td');
+  assert.doesNotMatch(act.textContent, /預計出帳日期/, '豁免類別沒日期不顯示「預計出帳日期：—」');
+  assert.deepEqual(t.errors, []);
+
+  // 填了 → 照樣送日期
+  const t2 = dashDom(ROWS(), (name, args) => ({ data: { ok: true, row: closeRow(306, args.p_status, { expectedPayDate: args.p_expected_pay_date }) }, error: null }));
+  await tick(80);
+  t2.d.querySelector('[data-fin-status="closed"][data-fin-id="306"]').click();
+  await tick();
+  const m2 = t2.d.querySelector('.fin-paydate-mask');
+  m2.querySelector('input').value = '2027-01-15';
+  m2.querySelector('[data-fin-paydate-ok]').click();
+  await tick(40);
+  assert.equal(t2.calls.filter((c) => c[0] === 'fin_report_bo_set_status')[0][1].p_expected_pay_date, '2027-01-15');
+  assert.match(t2.d.querySelector('[data-fin-delete="306"]').closest('.col-act, td').textContent, /預計出帳日期：2027\/01\/15/);
+});
+
+test('後台 setStatus：必填類別沒填仍在送出前擋下；豁免類別無效日期也擋', { skip: !JSDOM && '缺少 jsdom' }, async () => {
+  const fn = extractFn(DASH, 'setStatus');
+  const calls = [];
+  const w = payWindow();
+  const setStatus = new Function('window', 'boRpc', 'isMissingRpc', 'NOT_READY_MSG', fn + '\nreturn setStatus;')(
+    w, async (name, args) => { calls.push(args); return { ok: true, row: {} }; }, () => false, 'x');
+  await assert.rejects(() => setStatus(1, 'closed', '', null, '', false), /請填寫預計出帳日期才能結案/);
+  await assert.rejects(() => setStatus(1, 'closed', '', null, undefined), /請填寫預計出帳日期才能結案/);
+  await assert.rejects(() => setStatus(1, 'closed', '', null, '2027-02-30', true), /預計出帳日期不正確/);
+  assert.equal(calls.length, 0);
+  await setStatus(1, 'closed', '', null, '', true);
+  assert.equal(calls[0].p_expected_pay_date, null);
+  await setStatus(1, 'closed', '', null, '2027-01-05', true);
+  assert.equal(calls[1].p_expected_pay_date, '2027-01-05');
+});
+
 test('後台開始處理／退回待處理：參數維持原樣（不帶 p_expected_pay_date、不跳對話框）', { skip: !JSDOM && '缺少 jsdom' }, async () => {
   const t = dashDom(ROWS(), (name, args) => ({ data: { ok: true, row: closeRow(args.p_id, args.p_status) }, error: null }));
   await tick(80);
@@ -278,26 +403,29 @@ test('後台：金流明細表要附檔時，先問日期再上傳（取消就�
   const up = h.indexOf('await uploadAdminFinanceFiles(');
   assert.ok(ask > 0 && up > ask, '對話框在上傳之前');
   assert.match(h, /if \(!ans\) \{\n\s+closingIds\.delete\(String\(id\)\);\n\s+statusBtn\.disabled = false;\n\s+return;/);
-  assert.match(DASH, /rows\.push\(\['預計出帳日期', payDateText\(r\) \|\| '—'\]\)/);
-  assert.ok(DASH.includes('<script src="../js/fin-pay-date.js?v=20261231-t279pd1"></script>'));
+  assert.match(DASH, /if \(String\(r\.status \|\| ''\) === 'closed' && !payDateHidden\(r\)\) rows\.push\(\['預計出帳日期', payDateText\(r\) \|\| '—'\]\)/);
+  assert.ok(DASH.includes('<script src="../js/fin-pay-date.js?v=20261231-t279pd2"></script>'));
   /* 舊的密碼版 fin_report_admin_set_status 仍不呼叫 */
   assert.ok(!/rpc\('fin_report_admin_set_status'/.test(DASH));
 });
 
 /* ---------- 前台 js/fin-report.js ---------- */
-function finFns(rpcImpl) {
+function finFns(rpcImpl, mine) {
   const calls = [];
   const patched = [];
   const src = [
     extractFn(FIN, 'isMissingRpcParamError'),
+    extractFn(FIN, 'finPayDateOptional'),
     extractFn(FIN, 'financeCloseWithPayDate'),
     extractFn(FIN, 'financeSetStatus'),
     extractFn(FIN, 'payDateDisplay')
   ].join('\n');
   const w = JSDOM ? payWindow() : { FinPayDate: null };
-  const fns = new Function('window', 'rpc', 'token', 'patchMineRow', 'renderDash', 'assertNotCsReadonly', 'financeSetStatusWithFiles',
-    src + '\nreturn { financeSetStatus, financeCloseWithPayDate, payDateDisplay };')(
+  const state = { mine: mine || [] };
+  const fns = new Function('window', 'state', 'rpc', 'token', 'patchMineRow', 'renderDash', 'assertNotCsReadonly', 'financeSetStatusWithFiles',
+    src + '\nreturn { financeSetStatus, financeCloseWithPayDate, payDateDisplay, finPayDateOptional };')(
     w,
+    state,
     async (name, args) => { calls.push([name, JSON.parse(JSON.stringify(args))]); return rpcImpl(name, args); },
     () => 'TOK',
     (row) => patched.push(row),
@@ -317,8 +445,33 @@ test('前台結案（通過）：一律帶 p_expected_pay_date＋p_note（含金
   await f.financeSetStatus(7, 'closed', '', files, '2027-03-02');
   assert.deepEqual(f.calls[1][1], { p_token: 'TOK', p_id: 7, p_status: 'closed', p_note: '', p_expected_pay_date: '2027-03-02', p_finance_files: files });
   await assert.rejects(() => f.financeSetStatus(5, 'closed', '', undefined, ''), /請填寫預計出帳日期才能結案/);
-  await assert.rejects(() => f.financeSetStatus(5, 'closed', '', undefined, '2027-02-30'), /請填寫預計出帳日期才能結案/);
+  await assert.rejects(() => f.financeSetStatus(5, 'closed', '', undefined, '2027-02-30'), /預計出帳日期不正確/);
   assert.equal(f.calls.length, 2, '沒有日期不會送出');
+});
+
+test('前台豁免類別（金流明細表／商辦部等）：不填直接通過送 p_expected_pay_date:null；填了照樣送；無效日期擋；必填類別不填仍擋', { skip: !JSDOM && '缺少 jsdom' }, async () => {
+  const mine = [
+    { id: 9, issueType: '商辦部' },
+    { id: 10, issueType: '補件與資料查詢' },
+    { id: 11, issueType: '社宅包租金流相關(進件、解約或資料異動)' }
+  ];
+  const f = finFns((name, args) => ({ ok: true, row: { id: args.p_id, status: 'closed', expectedPayDate: args.p_expected_pay_date } }), mine);
+  assert.equal(f.finPayDateOptional(9), true);
+  assert.equal(f.finPayDateOptional(10), true, '舊名「補件與資料查詢」也豁免');
+  assert.equal(f.finPayDateOptional(11), false);
+  assert.equal(f.finPayDateOptional(999), false, '找不到案件 → 當必填');
+  await f.financeSetStatus(9, 'closed', '', undefined, '');
+  assert.deepEqual(f.calls[0][1], { p_token: 'TOK', p_id: 9, p_status: 'closed', p_note: '', p_expected_pay_date: null });
+  const files = [{ path: 'a', url: 'https://x/a', name: 'a.pdf', kind: 'file' }];
+  await f.financeSetStatus(10, 'closed', '', files, undefined);
+  assert.deepEqual(f.calls[1][1], { p_token: 'TOK', p_id: 10, p_status: 'closed', p_note: '', p_expected_pay_date: null, p_finance_files: files });
+  await f.financeSetStatus(9, 'closed', '', undefined, '2027-01-09');
+  assert.equal(f.calls[2][1].p_expected_pay_date, '2027-01-09');
+  await assert.rejects(() => f.financeSetStatus(9, 'closed', '', undefined, '2027-13-01'), /預計出帳日期不正確/);
+  await assert.rejects(() => f.financeSetStatus(11, 'closed', '', undefined, ''), /請填寫預計出帳日期才能結案/);
+  assert.equal(f.calls.length, 3);
+  // 對話框依類別帶 optional
+  assert.match(extractFn(FIN, 'askFinPayDate'), /optional: finPayDateOptional\(id\)/);
 });
 
 test('前台處理中：參數維持原樣（只有 p_token、p_id、p_status）', { skip: !JSDOM && '缺少 jsdom' }, async () => {
@@ -381,9 +534,9 @@ test('客服唯讀明細：已結案有日期才顯示「預計出帳日期」',
 });
 
 /* ---------- 版本號 ---------- */
-test('index.html：載入 fin-pay-date.js（在 fin-report.js 之前），fin-report.js／fin-cs-readonly.js 快取版本加 -t279pd1', () => {
-  assert.ok(INDEX.includes('<script src="./js/fin-pay-date.js?v=20261231-t279pd1"></script>'));
+test('index.html：載入 fin-pay-date.js（在 fin-report.js 之前），fin-report.js 快取版本加 -t279pd2、fin-cs-readonly.js 加 -t279pd1', () => {
+  assert.ok(INDEX.includes('<script src="./js/fin-pay-date.js?v=20261231-t279pd2"></script>'));
   assert.ok(INDEX.indexOf('./js/fin-pay-date.js') < INDEX.indexOf('./js/fin-report.js?'));
-  assert.match(INDEX, /js\/fin-report\.js\?v=[^"]*-t126h1-t279pd1"/);
+  assert.match(INDEX, /js\/fin-report\.js\?v=[^"]*-t126h1-t279pd2"/);
   assert.match(INDEX, /js\/fin-cs-readonly\.js\?v=[^"]*-t279pd1"/);
 });

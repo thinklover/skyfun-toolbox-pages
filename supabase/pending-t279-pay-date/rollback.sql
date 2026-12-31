@@ -30,9 +30,9 @@ begin
   perform pg_advisory_xact_lock(hashtext('T-279 fin pay date'));
   for r in
     select * from (values
-      ('public.fin_report_bo_set_status(text,bigint,text,text,jsonb,text)',      '471faa3a139c64f967cc13527a952e2c'),
-      ('public.fin_report_finance_set_status(text,bigint,text,text,jsonb,text)', '4d83249970f9292421f8817d8a06e16b'),
-      ('public.fin_report_admin_set_status(text,bigint,text,text)',              '8309c2e318df3799d7995706a685ba87'),
+      ('public.fin_report_bo_set_status(text,bigint,text,text,jsonb,text)',      'c57068ad481dc9c673bda35bf6afb676'),
+      ('public.fin_report_finance_set_status(text,bigint,text,text,jsonb,text)', '43a19c0efe1e28297fcaa37b01ec78d5'),
+      ('public.fin_report_admin_set_status(text,bigint,text,text)',              '4be8189235132e0ea59a46eb3fa062e0'),
       ('public.fin_report_row_json(public.fin_reports)',                         '73410516c3c7e7fcb4aacf445c7d15c5'),
       ('public.fin_report_mine(text)',                                           '01a6fa7e6e1bb739f2d6193461e6e596'),
       ('public.fin_report_cs_readonly_detail(text,bigint)',                      '329b913b9090c6484b75383db17f80b7')
